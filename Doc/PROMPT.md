@@ -223,8 +223,51 @@ I also fixed two things in the PROMPT log.
 You can go ahead with `synth_m4.bat all` in Vivado as described before.
 <!-- /answer -->
 
+<!-- answer -->
+**Claude Code's answer (continued: the turn after a background job)**
+
+The openXC7 tool set (Yosys, nextpnr-xilinx, the xc7a200t chip database, prjxray) has finished building, and the synthesis is running. No timing results yet.
+
+- **L3 (D$ load path, `XC7_LDP` with LU=3 / LU=4)**:
+  - Synthesis took about a minute; place and route is running now.
+  - Size: about 5,600 LUTs, about 4,500 to 5,100 FFs, block RAM 8 RAMB36 and 8 RAMB18.
+  - The 8 RAMB18 seem to be the tag arrays, written to be LUT RAM, mapped to block RAM by Yosys. That changes the delay at the start of M2, so I will look at it carefully when comparing with Vivado.
+- **L1 (issue queue, `XC7_SCHED`)**: Yosys's ABC9 has been running for more than 10 minutes. The dependency matrix and the compare circuits at dispatch seem heavy for ABC9. Place and route follows when it is done.
+
+I also fixed one thing in the PROMPT log.
+
+- **Problem**: until now the hook overwrote the original answer with the answer of a turn that continued after a background job finished. That is why, in entry 3, the answer giving the Vivado procedure was lost.
+- **Fix**: it now appends such answers as a "continuation" instead of overwriting, and the lost answer was restored. The English translation of entry 3 is in PROMPT.md too.
+
+When the results are in, I will put them beside the Vivado results and give you my conclusions.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after a background job)**
+
+The first openXC7 result of L3 (the D$ load path) missed the 125 MHz target (72 MHz with LU=3, 69 MHz with LU=4). The cause was not the tool but how I wrote the RTL.
+
+- **Cause**: the forwarding decision from the store queue chained 12 to 13 LUT levels in one stage (byte mask → overlap → youngest store → its word and mask → coverage), far beyond the design rule of 6 to 8 levels. LU=4 only delayed everything by a stage, so the same chain remained.
+- **What I changed**: the forwarding decision is split over three stages: in M1 the match and coverage of each entry, in M2 the youngest store and its word, in M3 the alignment and the page check.
+  - With LU=3, a load that hits the cache returns in M2. Only a load forwarded from a store returns a cycle late, with a "late" mark. The scheduler takes its dependents back as on a miss, but does not wait for a refill.
+  - LU=4 now has its proper split, with everything together in M3.
+  - The tag arrays are marked to use LUT RAM, because Yosys had mapped them to block RAM.
+- **Test**: PASS with 3 seeds for both LU=3/4. Bug injection catches all 8 bugs, including a new one that drops the "late" mark.
+- **Open question**: how much "a forwarded load is a cycle late" costs in performance has not been estimated with the model yet.
+
+One more result worries me. nextpnr estimates 0.7 to 2.4 ns per net, and on the whole path 12.3 ns of routing against 1.6 ns of logic. I suspect it is much more pessimistic than Vivado, which I will check against the Vivado results I asked for.
+
+Now openXC7 is running the reworked L3 and the place and route of the issue queue. The Vivado results will be of the L3 RTL before the rework. This fix is not pushed to dev yet, so I will tell you again when Vivado should be run on the reworked version.
+<!-- /answer -->
+
 ## 4. 2026-12-06 23:52:02 JST (sent during the work)
 
 ```text
 One thing I forgot to say. As in mmRISC-2 and mmRISC-3, please write every document in both Japanese and English.
+```
+
+## 5. 2026-12-07 01:04:51 JST
+
+```text
+The Vivado run has finished. Please check it.
 ```
