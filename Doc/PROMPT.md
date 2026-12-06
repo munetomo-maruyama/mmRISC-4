@@ -1,0 +1,156 @@
+# mmRISC-4 log of prompts and answers
+
+The prompts the author gave Claude Code and Claude Code's answers to them, in the order they were typed, with the date
+and time (JST), from the first prompt at 2026-12-06 23:06. This is the English translation of `PROMPT_J.md`, the
+original in Japanese.
+
+- Prompts: entries 1 to 3 (up to 2026-12-06 23:43) were written out from the session log; later ones are appended to
+  `PROMPT_J.md` by a Claude Code hook (`.claude/hooks/record_prompt.py`) at every prompt. The text is translated as
+  it is (the marks of pasted text are removed; an attached file stays as `@path`). Messages of the system
+  (background jobs finishing and so on) are not included.
+- Answers: the last answer Claude Code wrote in the turn of that prompt. Up to entry 2 they were written out from the
+  session log; later ones are written into `PROMPT_J.md` by the same script at the end of each turn (Stop hook).
+  Headings are two levels down and links are relative to this file. Short progress notes during the work and tool
+  output are not included.
+- "(button)" marks a prompt sent from the choices of the next step that Claude Code offered (the wording is Claude
+  Code's).
+- "(shell)" marks a command typed in the shell mode (`!`) and its output.
+- Claude Code translates and appends a prompt in the same turn, an answer at the start of the next turn.
+
+## 1. 2026-12-06 23:06:46 JST
+
+```text
+I am starting the development of mmRISC-4.
+The working directory is /home/taka/RISCV/mmRISC-4.
+So far an AI has designed mmRISC-2 and mmRISC-3 automatically.
+Of these, mmRISC-3 was developed with the 64-bit RISC-V RV64GC instruction set and a superscalar, out-of-order architecture, aiming to raise CoreMark as far as possible, and it reached more than 9.0 CoreMark/MHz. According to the mmRISC-3 white paper, its CoreMark performance exceeds that of comparable cores, but the clock is 50 MHz and the result was analysed as coming from doing more work per cycle. Even if mmRISC-3's RTL were implemented in TSMC's 2 nm process, it is estimated to stay around 0.6 GHz because of its many logic levels.
+Against this background, I want to develop mmRISC-4 with the following policy.
+
+(1) The 64-bit RISC-V RB64GC instruction set, superscalar, out-of-order.
+(2) Logic levels such that, implemented in a 2 nm-class process, a clock of around 2 GHz can be estimated as achievable. Review the number of pipeline stages and so on for this.
+(3) mmRISC-4 will also be implemented on the Nexys Video FPGA board for system evaluation; the FPGA clock to aim for is one that gives a reasonable view of (2) above (over 100 MHz).
+(4) Review the superscalar issue width to suit the logic capacity of the FPGA board.
+(5) Add extension instructions defined by the RISC-V standards, and custom instructions, so that the CPU can also process AI (especially edge-AI inference) fast (Vector? FPU extensions?). Make the most of the multipliers built into the FPGA. Study it at a level that fits the Nexys Video's FPGA (200T), and confirm an AI processing library for the CPU and its demo programs running.
+
+From these conditions, please put together a proposal of the target specification mmRISC-4 should aim for.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+From mmRISC-3's documents (README, STRATEGY, ASIC_N2, COMPARE, and the plan from when 100 MHz was abandoned), I put the proposed target specification together in [Doc/TARGET_SPEC_J.md](../Doc/TARGET_SPEC_J.md). All numbers are estimates derived from mmRISC-3's results; nothing has been measured yet.
+
+#### The basic idea
+
+Cut the work of one cycle to about 1/3 to raise the clock, and spend the logic (LUTs) freed on vector and matrix arithmetic. CoreMark/MHz drops by about 30 %, but the clock is 2.5 times higher, so CoreMark/s is expected to be 1.6 to 1.8 times mmRISC-3's.
+
+#### The main points of the proposal
+
+| Item | mmRISC-3 | mmRISC-4 proposal |
+|---|---|---|
+| Width | rename 4, issue 6 | **decode / rename / commit 3**, integer issue 5 + FP + vector |
+| Logic in a stage | 13 to 25 LUT levels | **6 or fewer (8 at most)** |
+| Load-use | 2 | **4** (3 as a stretch goal) |
+| FPGA clock | 50 MHz | **125 MHz** (100 at the least) |
+| Estimate in N2 | about 0.6 GHz | **about 2 GHz** |
+| CoreMark | 8.4/MHz, 420/s | **5.5 to 6.0/MHz, 690 to 750/s** |
+| L1 / L2 | 128K+128K / 512K | 32K+32K / 512K, with prefetch |
+| AI (int8) | none | vector 32 MAC/cycle, matrix 256 MAC/cycle |
+| DSP | 42 | about 420 (of 740) |
+
+#### Why 2 GHz can be claimed
+
+1. **From the ratio of logic levels**: mmRISC-3 has 13 to 25 LUT levels in a stage, 0.45 to 0.85 GHz in N2. Cutting this to 6 to 8 levels gives about 1.5 to 2.5 GHz in N2.
+2. **From the FPGA-to-ASIC speed ratio**: the ratio in mmRISC-3's document (9 to 17 times) applied to 125 MHz gives 1.1 to 2.1 GHz. This alone is weak evidence, so it is used as support.
+3. **Actually synthesize it (a new proposal)**: synthesize and place the core in the open 7 nm PDK (ASAP7) with Yosys and OpenROAD, and measure the timing. The speed-up from 7 nm to N2 is about 1.5 times, so 1.3 GHz or more in ASAP7 means about 2 GHz in N2.
+
+#### AI extensions (three steps)
+
+- **A. RVV 1.0 (VLEN 256)**: 64 bits × 4 lanes; the scalar core sends the instructions after commit. FP64 vector operations get a lower throughput to save area. Aiming at RVA23U64 compliance, ready-made software runs as it is.
+- **B. Zvqdotq (int8 dot-product instructions)**: in standardization, not ratified yet. Implement the draft encoding and follow it when ratified.
+- **C. A custom matrix unit `Xmmmat`**: a 16×16 int8 outer-product accumulate. The accumulators live in the DSPs' internal 48-bit registers, so the DSPs are used up with hardly any LUTs. The semantics follow the matrix extension being standardized (IME).
+- **Software and demos**: TFLite Micro + muRISCV-NN, LiteRT + XNNPACK, and our own `mmAI` library. Demos: MLPerf Tiny, MobileNet-class image classification, and optionally a small LLM with llama.cpp.
+
+#### Resources and risks
+
+- **The LUT budget is about 100k (74 %), right at the limit**. If it overflows, cut in this order: VLEN 128 → width 2 → drop FP64 vector operations.
+- **The biggest risk is whether a 3-wide core fits in 8 ns (125 MHz)**. The first phase (P0) builds the main loops alone to decide, and falls back to 2-wide if they do not fit. mmRISC-3 abandoned 100 MHz after trying to cut stages while keeping 4-wide, so the plan does this check first.
+
+The items for your decision, D1 to D8 (clock target, width, vector configuration, matrix unit or not, RVA23 compliance, main metric, evaluation in ASAP7, TCM or not), are listed in chapter 11 of the document with the recommendation and the alternatives.
+
+Shall we go into P0 with the recommended configuration (3-wide, 125 MHz, VLEN 256 + matrix unit), or revise the proposal first?
+
+Sources:
+- [LLVM: Zvqdotq assembler support](https://lists.llvm.org/pipermail/cfe-commits/Week-of-Mon-20250317/686688.html)
+- [QEMU Zvqdotq patch (draft v0.0.2)](https://patchew.org/QEMU/20250908025117.1728895-1-max.chou@sifive.com)
+- [RISC-V Vector Is Expanding](https://fprox.substack.com/p/risc-v-vector-is-expanding)
+- [RISC-V TSC Meeting 2026-02-04](https://riscv.atlassian.net/wiki/spaces/TSCX/pages/1100742657/2026-02-04+TSC+Meeting)
+- [Ubuntu: Evolution of the RISC-V ISA after RVA23](https://ubuntu.com/blog/evolution-of-the-risc-v-isa-what-next-after-rva23)
+- [IME releases (mirror)](https://hn.jakechampion.name/reader/https://github.com/riscv/integrated-matrix-extension/releases)
+<!-- /answer -->
+
+## 2. 2026-12-06 23:16:54 JST (button)
+
+```text
+Go to P0 with the recommended configuration
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+P0 has started. In the performance model the proposed configuration meets the target, and the first prototype block (the issue queue) is done up to RTL and simulation. Whether it fits in 8 ns (125 MHz) is not known until it is synthesized in Vivado.
+
+#### 1. Performance model
+
+I copied mmRISC-3's cycle model to [Plan/model/](../Plan/model/g4.sh). I first checked that mmRISC-3's actual configuration reproduces 8.633, then ran mmRISC-4's configuration. All rows are in [results/g4.txt](../Plan/model/results/g4.txt).
+
+| Configuration | CoreMark/MHz (`-O2`) |
+|---|---|
+| **Proposed configuration** | **6.27 (about 6.0 as RTL)** |
+| Pessimistic configuration | 5.60 (about 5.35) |
+| Optimistic configuration | 7.37 (about 7.05) |
+| With load-use 3 | 6.83 (+9 %) |
+| 2-wide | 5.37 (−14 %) |
+
+- "As RTL" applies the ratio of 0.957 at which mmRISC-3's actual RTL ran against its model.
+- The target of 5.5 is met. At 125 MHz that is about 750 CoreMark/s, 1.8 times mmRISC-3.
+- The biggest lever is load-use. The next prototype looks first at whether load-use can be 3.
+
+#### 2. The first prototype: the issue queue `M4_SCHED`
+
+- **Configuration**: [M4_SCHED.sv](../RTL/CPU/M4/M4_SCHED/M4_SCHED.sv) has 3 ALU queues of 10 entries and a memory queue of 12 entries, and keeps the dependences of all entries in a bit matrix.
+- **Aim**: take tag comparison out of the loop that decides issue, and keep a cycle's logic within 6 LUT levels. The number of levels is an expectation, not measured yet.
+- **Test**: the random test including load misses and cancellations ([run.sh](../SIM/M4_UNIT/M4_SCHED/run.sh)) passed with all 5 seeds.
+- **Bug injection**: it detected 6 of 7 deliberately injected bugs. The remaining one was a change that does no harm by construction.
+
+#### What I would like you to do
+
+Run the following in the Windows VM and show me `output\OOC_SCHED_T8\summary.txt`.
+
+```
+cd FPGA\M4_OOC
+synth_m4.bat sched
+```
+
+It places and routes at 8 ns and 7 ns. It passes if the slack at 8 ns is positive and the worst path has 6 LUT levels or fewer.
+
+#### Other
+
+- The decisions D1 to D8 are recorded as the recommendations adopted in chapter 11 of [TARGET_SPEC_J.md](../Doc/TARGET_SPEC_J.md). The progress of P0 is in [Plan/P0_J.md](../Plan/P0_J.md).
+- The mmRISC-4 folder is not a git repository yet. If it is to be run with main / dev as mmRISC-3 was, tell me and I will set it up.
+- Yosys and OpenROAD for synthesis in ASAP7 are not built on this machine yet. They will be needed before P4.
+
+Shall I go on with the prototype of the D$ load path (L3) while waiting for the Vivado results, or wait for the results?
+<!-- /answer -->
+
+## 3. 2026-12-06 23:43:46 JST
+
+```text
+I have a few requests.
+(1) As was done in mmRISC-3, record all the prompts I give and the answers you return in Japanese and English md documents PROMPT.
+(2) Commit the working directory as the GitHub repository mmRISC-4, as before. The main branch should show only an overview in documents; the actual work should be committed to the dev branch.
+(3) For synthesizing for the Artix-7 FPGA, consider also working on Ubuntu with openXC7. At first I want to synthesize in parallel with Vivado, compare the performance and decide which to keep using. So please separate the directory for working with Vivado from the directory for working with openXC7.
+
+When the above is ready, I will proceed with the synthesis in Vivado. Please tell me again where to work. Please run the openXC7 synthesis yourself. When each is finished, compare them and tell me your conclusions.
+While those FPGA syntheses are running, please go on with the prototype of the D$ load path (L3).
+```

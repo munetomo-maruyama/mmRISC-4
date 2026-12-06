@@ -1,0 +1,38 @@
+| configuration | -O2 | max | g13 | rv64gc |
+|---|---|---|---|---|
+| **reference** | | | | |
+| mmRISC-3 as built (model; RTL 8.261, board 8.409)              |  8.633 |  9.445 |  8.265 |  7.391 |
+| mmRISC-3 with load-use 4                                       |  6.635 |  7.122 |  6.416 |  5.887 |
+| **mmRISC-4** | | | | |
+| **the proposal (P4)**                                          |  6.270 |  6.717 |  6.107 |  5.584 |
+| **load-use** | | | | |
+| load-use 3                                                     |  6.834 |  7.359 |  6.655 |  6.061 |
+| load-use 5                                                     |  5.788 |  6.127 |  5.622 |  5.150 |
+| **width and ports** | | | | |
+| 2-wide (2 ALU queues, 4 issues)                                |  5.366 |  5.745 |  5.236 |  4.708 |
+| 4-wide (4 ALU queues, 6 issues)                                |  6.470 |  6.854 |  6.278 |  5.895 |
+| one LSU port for loads and stores (4 issues)                   |  6.152 |  6.513 |  5.944 |  5.443 |
+| 2 ALUs + load + store (4 issues)                               |  5.735 |  6.212 |  5.597 |  5.029 |
+| 32-byte fetch                                                  |  6.359 |  6.787 |  6.172 |  5.595 |
+| **queues and window** | | | | |
+| ALU queues of 8, memory queue 8                                |  6.285 |  6.705 |  6.096 |  5.567 |
+| ALU queues of 12, memory queue 16                              |  6.292 |  6.725 |  6.097 |  5.575 |
+| unified queue 32                                               |  6.324 |  6.743 |  6.159 |  5.642 |
+| ROB 96, 128 registers                                          |  6.305 |  6.722 |  6.110 |  5.594 |
+| ROB 48, 80 registers                                           |  6.251 |  6.690 |  6.055 |  5.520 |
+| 12 checkpoints, two a cycle                                    |  6.374 |  6.787 |  6.223 |  5.709 |
+| **pipeline depth** | | | | |
+| fetch a stage more (F5), override at F5                        |  6.189 |  6.572 |  6.016 |  5.535 |
+| decode / rename a stage more                                   |  6.247 |  6.691 |  6.085 |  5.566 |
+| select to EX 3 cycles (RF 2 stages)                            |  6.205 |  6.656 |  6.060 |  5.538 |
+| multiply 4                                                     |  6.263 |  6.706 |  6.096 |  5.567 |
+| **predictor and fusion** | | | | |
+| TAGE S                                                         |  6.211 |  6.691 |  6.036 |  5.511 |
+| TAGE L                                                         |  6.258 |  6.721 |  6.104 |  5.576 |
+| uBTB 16                                                        |  6.220 |  6.573 |  6.070 |  5.564 |
+| fusion 1 (lui / auipc pairs, address + load)                   |  6.541 |  6.741 |  6.374 |  5.844 |
+| **combined** | | | | |
+| pessimistic: load-use 5, F5, decode +1, RF 2 stages            |  5.595 |  5.958 |  5.487 |  5.053 |
+| optimistic: load-use 3, ROB 96, 32-byte fetch, fusion 1        |  7.365 |  7.567 |  7.107 |  6.405 |
+| 2-wide fallback, load-use 4                                    |  5.366 |  5.745 |  5.236 |  4.708 |
+| 2-wide fallback, load-use 3, fusion 1                          |  5.926 |  6.184 |  5.796 |  5.175 |

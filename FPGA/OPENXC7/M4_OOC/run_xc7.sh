@@ -1,0 +1,43 @@
+#!/bin/bash
+#---------------------------------------------------------------------------
+# run_xc7.sh : one P0 harness of mmRISC-4 through openXC7 (yosys +
+#              nextpnr-xilinx), the counterpart of ../../VIVADO/M4_OOC
+#
+#   ./run_xc7.sh [top [period_ns [seed]]]      default XC7_SCHED 8.0 1
+#
+# The SystemVerilog goes through sv2v (yosys's own reader takes only part of
+# SystemVerilog). Output in output/<top>_T<period>[_S<seed>]/:
+#   top.v (sv2v), synth.log, top.json, pnr.log, routed.json, top.fasm,
+#   timing.txt (nextpnr's critical paths), summary.txt
+# Tools: ~/tools/openxc7 (build.sh there), sv2v ~/RISCV/sv2v/bin.
+#---------------------------------------------------------------------------
+set -e
+cd "$(dirname "$0")"
+X=$HOME/tools/openxc7
+SV2V=${SV2V:-$HOME/RISCV/sv2v/bin/sv2v}
+TOP=${1:-XC7_SCHED}; PER=${2:-8.0}; SEED=${3:-1}
+FREQ=$(python3 -c "print(1000.0/$PER)")
+TAG=${TOP}_T${PER}; [ "$SEED" != 1 ] && TAG=${TAG}_S${SEED}
+O=output/$TAG; mkdir -p $O
+RTL=../../../RTL/CPU/M4
+
+$SV2V $RTL/*/*.sv ../../OOC_RTL/*.sv > $O/top.v
+t0=$(date +%s)
+$X/bin/yosys -q -l $O/synth.log -p "read_verilog $O/top.v; synth_xilinx -flatten -abc9 -arch xc7 -top $TOP; tee -o $O/stat.txt stat; write_json $O/top.json"
+t1=$(date +%s)
+$X/bin/nextpnr-xilinx --chipdb $X/chipdb/xc7a200tsbg484-1.bin --xdc nexys_video_ooc.xdc \
+    --json $O/top.json --write $O/routed.json --fasm $O/top.fasm \
+    --freq $FREQ --seed $SEED --timing-allow-fail --log $O/pnr.log > /dev/null 2>&1 || true
+t2=$(date +%s)
+{
+  echo "top $TOP  period $PER ns (target $FREQ MHz)  seed $SEED  openXC7 (yosys + nextpnr-xilinx), xc7a200tsbg484-1"
+  echo "time: synthesis $((t1-t0)) s, place and route $((t2-t1)) s"
+  grep -E "Max frequency for clock" $O/pnr.log | tail -2
+  echo "--- yosys cells"
+  grep -E "LUT[1-6]|FD[CPRS]E|RAM|CARRY4|MUXF[78]|DSP48|RAMB" $O/stat.txt | sed 's/^ *//' | sort | uniq
+  echo "--- nextpnr utilization"
+  sed -n '/Device utilisation/,/^Info: Placed/p' $O/pnr.log | grep -E "SLICE_LUTX|SLICE_FFX|CARRY4|RAMB|DSP|BUFG" | sed 's/^Info: *//'
+} > $O/summary.txt
+# the critical path report
+sed -n '/Critical path report for clock/,/^Info: Max frequency/p' $O/pnr.log > $O/timing.txt || true
+cat $O/summary.txt

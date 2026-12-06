@@ -1,0 +1,40 @@
+@echo off
+REM synth_m4.bat : the P0 blocks of mmRISC-4 in Vivado, out of context
+REM (see synth_m4.tcl and Plan/P0_J.md)
+REM
+REM   synth_m4.bat sched       M4_SCHED at 8.0 ns (125 MHz), then 7.0 ns for the margin,
+REM                            then XC7_SCHED at 8.0 ns (the same netlist as ../../OPENXC7)
+REM   synth_m4.bat sched8      M4_SCHED at 8.0 ns only
+REM   synth_m4.bat cmp         XC7_SCHED at 8.0 ns only (the comparison with openXC7)
+REM   synth_m4.bat schedbig    M4_SCHED with queues of 12 / 16 at 8.0 ns (the model's alternative)
+REM   synth_m4.bat <top> [period [impl [NAME=value ...]]]   one run
+REM
+REM vivado is itself a batch file: "call" it, or this file ends after the first run
+if not exist output mkdir output
+if /i "%~1"=="sched"    goto :sched
+if /i "%~1"=="sched8"   goto :sched8
+if /i "%~1"=="schedbig" goto :schedbig
+if /i "%~1"=="cmp"      goto :cmp
+if not "%~1"=="" (
+    call vivado -mode batch -source synth_m4.tcl -log output\vivado_%~1.log -journal output\vivado_%~1.jou -tclargs %*
+    goto :done
+)
+echo usage: synth_m4.bat sched / sched8 / cmp / schedbig / ^<top^> [period [impl [generics]]]
+goto :done
+
+:sched
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_sched_T8.log -journal output\vivado_sched_T8.jou -tclargs OOC_SCHED 8.0 1
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_sched_T7.log -journal output\vivado_sched_T7.jou -tclargs OOC_SCHED 7.0 1
+:cmp
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_xc7sched_T8.log -journal output\vivado_xc7sched_T8.jou -tclargs XC7_SCHED 8.0 1
+goto :done
+
+:sched8
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_sched_T8.log -journal output\vivado_sched_T8.jou -tclargs OOC_SCHED 8.0 1
+goto :done
+
+:schedbig
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_schedbig_T8.log -journal output\vivado_schedbig_T8.jou -tclargs OOC_SCHED 8.0 1 EA=12 EM=16
+goto :done
+
+:done
