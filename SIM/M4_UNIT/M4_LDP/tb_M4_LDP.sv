@@ -25,7 +25,8 @@ module tb_M4_LDP;
 
     logic i_v, i_sgn; logic [63:0] i_base; logic [11:0] i_imm; logic [1:0] i_size;
     logic [SQN-1:0] i_sqold; logic [TAGW-1:0] i_tag;
-    logic o_v, o_ok, o_miss, o_rp, o_tlbm; logic [63:0] o_data; logic [PAW-1:0] o_pa; logic [TAGW-1:0] o_tag;
+    logic o_v, o_ok, o_miss, o_rp, o_tlbm, o_late; logic [63:0] o_data; logic [PAW-1:0] o_pa; logic [TAGW-1:0] o_tag;
+    logic o2_v, o2_ok, o2_rp; logic [63:0] o2_data; logic [TAGW-1:0] o2_tag;
     logic cw_v; logic [2:0] cw_way; logic [8:0] cw_addr; logic [7:0] cw_be; logic [63:0] cw_data;
     logic tw_v, tw_valid; logic [2:0] tw_way; logic [5:0] tw_set; logic [PPNW-1:0] tw_ppn;
     logic tlbw_v, tlbw_valid; logic [4:0] tlbw_idx; logic [VPNW-1:0] tlbw_vpn; logic [PPNW-1:0] tlbw_ppn;
@@ -48,8 +49,9 @@ module tb_M4_LDP;
     logic [63:0]     sd  [SQN];
     int sq_head = 0, sq_cnt = 0;
     // expected results
-    typedef struct { int kind; longint unsigned data; int tag; } exp_t;   // kind 0 ok 1 miss 2 rp 3 tlbm
-    exp_t eq [$];
+    typedef struct { int kind; longint unsigned data; int tag; bit fw; } exp_t;   // kind 0 ok 1 miss 2 rp 3 tlbm; fw: through a forwarding store
+    exp_t eq [$], lq [$];
+    int nlate = 0;
     int errors = 0, nload = 0, nk [4], cyc = 0, inflight = 0;
 
     function automatic longint unsigned memrd(longint unsigned w);
@@ -63,21 +65,47 @@ module tb_M4_LDP;
 
     task automatic tick();
         @(posedge clk); #1; cyc++;
+        // the late results first (LU 3): they belong to loads reported late a cycle before
+        if (o2_v) begin
+            exp_t e;
+            if (lq.size() == 0) begin $display("ERROR %0d: late result without a late load", cyc); errors++; end
+            else begin
+                int k;
+                e = lq.pop_front();
+                k = o2_rp ? 2 : o2_ok ? 0 : -1;
+                if ((o2_ok + o2_rp) != 1) begin $display("ERROR %0d: late result not ok or replay", cyc); errors++; end
+                else if (k != e.kind) begin $display("ERROR %0d: late load tag %0d outcome %0d, expected %0d", cyc, o2_tag, k, e.kind); errors++; end
+                else if (k == 0 && o2_data != e.data) begin $display("ERROR %0d: late load tag %0d data %h, expected %h", cyc, o2_tag, o2_data, e.data); errors++; end
+                if (o2_tag != TAGW'(e.tag)) begin $display("ERROR: late tag order"); errors++; end
+            end
+        end else if (lq.size() > 0 && lq[0].tag >= 0) begin
+            // a late load must come exactly a cycle after its report
+            $display("ERROR %0d: late load tag %0d without its result", cyc, lq[0].tag); errors++;
+            void'(lq.pop_front());
+        end
         if (o_v) begin
             exp_t e;
             if (eq.size() == 0) begin $display("ERROR: result without a load"); errors++; end
             else begin
                 int k;
                 e = eq.pop_front();
-                k = o_tlbm ? 3 : o_rp ? 2 : o_miss ? 1 : o_ok ? 0 : -1;
-                if ((o_ok + o_miss + o_rp + o_tlbm) != 1) begin
-                    $display("ERROR %0d: not exactly one outcome (ok %b miss %b rp %b tlbm %b)", cyc, o_ok, o_miss, o_rp, o_tlbm); errors++;
-                end else if (k != e.kind) begin
-                    $display("ERROR %0d: load tag %0d outcome %0d, expected %0d", cyc, o_tag, k, e.kind); errors++;
-                end else if (k == 0 && o_data != e.data) begin
-                    $display("ERROR %0d: load tag %0d data %h, expected %h", cyc, o_tag, o_data, e.data); errors++;
-                end
                 if (o_tag != TAGW'(e.tag)) begin $display("ERROR: tag order"); errors++; end
+                if (LU == 3 && e.fw && e.kind != 3) begin
+                    if (!o_late || (o_ok + o_miss + o_rp + o_tlbm) != 0) begin
+                        $display("ERROR %0d: load tag %0d through a store not reported late (late %b ok %b miss %b rp %b tlbm %b)",
+                                 cyc, o_tag, o_late, o_ok, o_miss, o_rp, o_tlbm); errors++;
+                    end
+                    lq.push_back(e); nlate++;
+                end else begin
+                    k = o_tlbm ? 3 : o_rp ? 2 : o_miss ? 1 : o_ok ? 0 : -1;
+                    if (o_late || (o_ok + o_miss + o_rp + o_tlbm) != 1) begin
+                        $display("ERROR %0d: not exactly one outcome (late %b ok %b miss %b rp %b tlbm %b)", cyc, o_late, o_ok, o_miss, o_rp, o_tlbm); errors++;
+                    end else if (k != e.kind) begin
+                        $display("ERROR %0d: load tag %0d outcome %0d, expected %0d", cyc, o_tag, k, e.kind); errors++;
+                    end else if (k == 0 && o_data != e.data) begin
+                        $display("ERROR %0d: load tag %0d data %h, expected %h", cyc, o_tag, o_data, e.data); errors++;
+                    end
+                end
             end
         end
         if (errors > 20) begin $display("FAIL: too many errors"); $finish; end
@@ -152,7 +180,7 @@ module tb_M4_LDP;
                     i_sqold = '0;
                     for (int k = 0; k < nold; k++) i_sqold[(sq_head + k) % SQN] = 1;
                     // expected
-                    e.tag = nload; e.data = 0;
+                    e.tag = nload; e.data = 0; e.fw = 0;
                     if (!pmapped[p]) e.kind = 3;
                     else begin
                         logic [PAW-1:0] pa; logic [7:0] lm; int ys; logic [63:0] w;
@@ -163,6 +191,7 @@ module tb_M4_LDP;
                             if (spa[q][11:3] == off[11:3] && (sbe[q] & lm) != 0) ys = q;   // youngest last
                         end
                         if (ys >= 0) begin
+                            e.fw = 1;
                             if ((sbe[ys] & lm) == lm && spa[ys][PAW-1:12] == pp[p]) begin
                                 e.kind = 0; e.data = aln(sd[ys], off[2:0], size, i_sgn);
                             end else e.kind = 2;
@@ -174,7 +203,7 @@ module tb_M4_LDP;
                     eq.push_back(e); nk[e.kind]++; nload++;
                 end
                 tick();
-                inflight = eq.size();
+                inflight = eq.size() + lq.size();
             end else if (inflight == 0) begin
                 // maintenance, with no load in the pipe
                 act = $urandom_range(0, 9);
@@ -227,12 +256,12 @@ module tb_M4_LDP;
                     end
                 end
             end else begin
-                idle(); tick(); inflight = eq.size();
+                idle(); tick(); inflight = eq.size() + lq.size();
             end
         end
         idle(); repeat (8) tick();
-        if (eq.size() != 0) begin $display("ERROR: %0d loads without a result", eq.size()); errors++; end
-        $display("LU %0d: loads %0d  ok %0d  miss %0d  replay %0d  tlb miss %0d  cycles %0d", LU, nload, nk[0], nk[1], nk[2], nk[3], cyc);
+        if (eq.size() + lq.size() != 0) begin $display("ERROR: %0d loads without a result", eq.size() + lq.size()); errors++; end
+        $display("LU %0d: loads %0d  ok %0d  miss %0d  replay %0d  tlb miss %0d  late %0d  cycles %0d", LU, nload, nk[0], nk[1], nk[2], nk[3], nlate, cyc);
         if (errors == 0) $display("PASS"); else $display("FAIL: %0d errors", errors);
         $finish;
     end

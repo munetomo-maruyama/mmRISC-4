@@ -51,6 +51,7 @@ module tb_M4_SCHED;
     typedef struct { int cyc; int idx; int u; int gcyc; } kill_t;
     kill_t kq [$];
     int refill_at = -1;
+    int nogrant_at = -1;        // a miss is acted on a cycle later: no grant then
     // tags
     int tag_u [1 << TAGW];      // producer µop of the tag (-1: none)
     int tag_t [1 << TAGW];      // the cycle the tag was last given
@@ -115,6 +116,7 @@ module tb_M4_SCHED;
             if (kq.size() > 0 && kq[0].cyc == cyc) begin
                 kill_t k = kq.pop_front();
                 k_v = 1; k_idx = IDXW'(k.idx); nkill++; u_kill[k.u] = 1;
+                nogrant_at = cyc + 1;
                 refill_at = cyc + $urandom_range(3, 15);
             end
             if (refill_at == cyc) begin
@@ -160,6 +162,9 @@ module tb_M4_SCHED;
             #1;
             // record the allocations and the grants of this cycle (before the edge)
             for (int k = 0; k < W; k++) if (d_v[k]) ent2u[d_idx[k]] = ud[k];
+            if (cyc == nogrant_at && g_v != '0) begin
+                $display("ERROR %0d: a grant in the cycle after a miss", cyc); errors++;
+            end
             for (int p = 0; p < NP; p++) begin
                 if (g_v[p]) begin
                     grant_t g; int u;

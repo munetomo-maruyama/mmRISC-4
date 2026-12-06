@@ -18,7 +18,7 @@ module XC7_LDP #(
                       + 1 + 3 + 6 + PPNW + 1                        // tw
                       + 1 + 5 + VPNW + PPNW + 1                     // tlbw
                       + 1 + 4 + 1 + 4 + (PAW - 3) + 8 + 64 + 1 + 4; // sq
-    localparam int OW = 5 + 64 + PAW + TAGW;
+    localparam int OW = 6 + 64 + PAW + TAGW + 3 + 64 + TAGW;
 
     logic [63:0]   lfsr;
     logic [IW-1:0] in;
@@ -68,8 +68,10 @@ module XC7_LDP #(
         .clk(clk), .rst_n(rst_n),
         .i_v(in[A0]), .i_base(in[A1 +: 64]), .i_imm(in[A2 +: 12]), .i_size(in[A3 +: 2]), .i_sgn(in[A4]),
         .i_sqold(in[A5 +: SQN]), .i_tag(in[A6 +: TAGW]),
-        .o_v(out[0]), .o_ok(out[1]), .o_miss(out[2]), .o_rp(out[3]), .o_tlbm(out[4]),
-        .o_data(out[5 +: 64]), .o_pa(out[69 +: PAW]), .o_tag(out[69 + PAW +: TAGW]),
+        .o_v(out[0]), .o_ok(out[1]), .o_miss(out[2]), .o_rp(out[3]), .o_tlbm(out[4]), .o_late(out[5]),
+        .o_data(out[6 +: 64]), .o_pa(out[70 +: PAW]), .o_tag(out[70 + PAW +: TAGW]),
+        .o2_v(out[70 + PAW + TAGW]), .o2_ok(out[71 + PAW + TAGW]), .o2_rp(out[72 + PAW + TAGW]),
+        .o2_data(out[73 + PAW + TAGW +: 64]), .o2_tag(out[137 + PAW + TAGW +: TAGW]),
         .cw_v(in[B0]), .cw_way(in[B1 +: 3]), .cw_addr(in[B2 +: 9]), .cw_be(in[B3 +: 8]), .cw_data(in[B4 +: 64]),
         .tw_v(in[C0]), .tw_way(in[C1 +: 3]), .tw_set(in[C2 +: 6]), .tw_ppn(in[C3 +: PPNW]), .tw_valid(in[C4]),
         .tlbw_v(in[D0]), .tlbw_idx(in[D1 +: 5]), .tlbw_vpn(in[D2 +: VPNW]), .tlbw_ppn(in[D3 +: PPNW]), .tlbw_valid(in[D4]),

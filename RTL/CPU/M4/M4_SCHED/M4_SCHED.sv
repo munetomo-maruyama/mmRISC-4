@@ -18,6 +18,16 @@
 //                                 -> oldest ready (age)     2
 //                                 -> grant -> P & ~wake     1
 //
+// Second version (2026-12-07, after Vivado gave 11 to 14 levels and 81 MHz):
+// nothing but the wake may depend on the grant in the next state of P. The
+// part of P's next state that does not depend on this cycle's grants (new
+// rows, cleared and re-armed columns, P & ~avl) is computed beside the loop
+// as `early`, and P_next = early & ~(keep & wake): one LUT after the wake.
+// A miss is registered and acted on a cycle later (k_v_r); in that cycle no
+// grant is made, so the grant never feeds the take-back. The age matrix of
+// the memory queue holds only older entries of the same kind (load / store),
+// so its select is the same as an ALU queue's.
+//
 // D[i][j] = 1: entry i reads the result of entry j (set at dispatch by
 // comparing the sources with the destinations of the valid entries, a CAM
 // outside the loop, and with those of the older µops of the same group).
@@ -28,11 +38,11 @@
 // count, a short path).
 //
 // Loads wake speculatively (assuming a hit). The hit / miss is known KD
-// cycles after the load's grant: on a miss (k_v, k_idx) every grant of
-// that cycle and every entry granted fewer than SHADOW cycles before is
-// taken back (the datapath squashes the same µops), their columns and the
-// load's are armed again from D, and the load waits for a refill (blk, any
-// refill releases all). An entry leaves when it is granted, awake and old
+// cycles after the load's grant: on a miss (k_v, k_idx in cycle T) every
+// entry granted in cycles T-SHADOW+1 .. T is taken back in cycle T+1 (the
+// datapath squashes the same µops), no grant is made in T+1, their columns
+// and the load's are armed again from D, and the load waits for a refill
+// (blk, any refill releases all). An entry leaves when it is granted, awake and old
 // enough not to be taken back: SHADOW cycles, a load KD + 1.
 //
 // Dispatch: up to W µops a cycle, at most 2 into one queue (the steering's
@@ -102,7 +112,12 @@ module M4_SCHED #(
     logic [2:0]        age [N];         // cycles since the grant (saturating)
     logic [TAGW-1:0]   dtag [N];
     logic [EA-1:0]     Oa [NQA][EA];    // Oa[q][i][j]: j older than i
-    logic [EM-1:0]     Om [EM];
+    logic [EM-1:0]     Om [EM];         // Om[i][j]: j older than i and of the same kind
+    logic              kr;              // a miss of the last cycle
+    logic [IDXW-1:0]   kr_idx;
+    logic [N-1:0]      alloc;           // entries allocated in this cycle
+    logic [IDXW-1:0]   aidx [W];
+    logic [W-1:0]      a_v;
 
     //-----------------------------------------------------------------------
     // ready and select
@@ -110,7 +125,7 @@ module M4_SCHED #(
     logic [N-1:0] rdy, gnt;
     always_comb begin
         for (int i = 0; i < N; i++)
-            rdy[i] = v[i] & ~iss[i] & ~blk[i] & ~(|Pm[i]);
+            rdy[i] = v[i] & ~iss[i] & ~blk[i] & ~kr & ~(|Pm[i]);
     end
 
     always_comb begin
@@ -119,13 +134,8 @@ module M4_SCHED #(
             for (int i = 0; i < EA; i++)
                 gnt[q*EA + i] = rdy[q*EA + i] & ~(|(Oa[q][i] & rdy[q*EA +: EA]));
         end
-        for (int i = 0; i < EM; i++) begin
-            logic [EM-1:0] rl, rs;
-            rl = rdy[MB +: EM] &  isld[MB +: EM];
-            rs = rdy[MB +: EM] & ~isld[MB +: EM];
-            gnt[MB + i] = isld[MB + i] ? (rl[i] & ~(|(Om[i] & rl)))
-                                       : (rs[i] & ~(|(Om[i] & rs)));
-        end
+        for (int i = 0; i < EM; i++)
+            gnt[MB + i] = rdy[MB + i] & ~(|(Om[i] & rdy[MB +: EM]));
     end
     assign g_oh = gnt;
 
@@ -159,10 +169,10 @@ module M4_SCHED #(
     logic [N-1:0] wake, unis, rearm, freee, kmask;
     always_comb begin
         kmask = '0;
-        if (k_v) kmask[k_idx] = 1'b1;
+        if (kr) kmask[kr_idx] = 1'b1;
         for (int j = 0; j < N; j++) begin
             wake[j]  = (gnt[j] & lat1[j]) | wq[j];
-            unis[j]  = k_v & ((iss[j] & (age[j] < 3'(SHADOW))) | gnt[j] | kmask[j]);
+            unis[j]  = kr & ((iss[j] & (age[j] <= 3'(SHADOW))) | kmask[j]);
             rearm[j] = unis[j];
             freee[j] = v[j] & iss[j] & avl[j] & ~unis[j]
                      & (age[j] >= (isld[j] ? 3'(KD + 1) : 3'(SHADOW)));
@@ -178,9 +188,6 @@ module M4_SCHED #(
     //-----------------------------------------------------------------------
     // allocation
     //-----------------------------------------------------------------------
-    logic [N-1:0]    alloc;
-    logic [IDXW-1:0] aidx [W];
-    logic [W-1:0]    a_v;
     always_comb begin
         alloc = '0;
         for (int k = 0; k < W; k++) begin
@@ -232,26 +239,44 @@ module M4_SCHED #(
     logic [EA-1:0]   Oa_n [NQA][EA];
     logic [EM-1:0]   Om_n [EM];
     logic [NQA:0]    q_ok_n;
+    logic [EM-1:0]   om_row;
+    logic [EA-1:0]   oa_row;
 
     always_comb begin
         v_n = ((v & ~freee) & ~fl) | alloc;
-        // matrices: wake clears columns, rearm restores them from D, a new
-        // entry's column is cleared in the old rows, its row written
+        // matrices. Without this cycle's grants (beside the loop): a new row
+        // (its CAM bits, less the producers already awake and not re-armed or
+        // new), a new entry's column cleared in the old rows, a re-armed column
+        // restored from D, else P & ~avl (a producer that woke in the cycle a
+        // consumer was written is cleared here a cycle later). Then the wake:
+        // P_next = early & ~(keep & wake), keep = an old row, a column neither
+        // new nor re-armed.
         for (int i = 0; i < N; i++) begin
+            logic [N-1:0] ns;
+            logic         na;
+            ns = '0; na = 1'b0;
+            for (int k = 0; k < W; k++)
+                if (a_v[k] && aidx[k] == IDXW'(i)) begin ns = nrow[k]; na = 1'b1; end
             for (int j = 0; j < N; j++) begin
-                if (alloc[j]) begin
+                logic early, keep;
+                if (na) begin
+                    Dm_n[i][j] = ns[j];
+                    early      = ns[j] & ~(avl[j] & ~rearm[j] & ~alloc[j]);
+                    keep       = 1'b0;
+                end else if (alloc[j]) begin
                     Dm_n[i][j] = 1'b0;
-                    Pm_n[i][j] = 1'b0;
+                    early      = 1'b0;
+                    keep       = 1'b0;
+                end else if (rearm[j]) begin
+                    Dm_n[i][j] = Dm[i][j];
+                    early      = Dm[i][j];
+                    keep       = 1'b0;
                 end else begin
                     Dm_n[i][j] = Dm[i][j];
-                    Pm_n[i][j] = rearm[j] ? Dm[i][j] : (Pm[i][j] & ~wake[j]);
+                    early      = Pm[i][j] & ~avl[j];
+                    keep       = 1'b1;
                 end
-            end
-        end
-        for (int k = 0; k < W; k++) begin
-            if (a_v[k]) begin
-                Dm_n[aidx[k]] = nrow[k];
-                Pm_n[aidx[k]] = nrow[k] & ~avl_n;
+                Pm_n[i][j] = early & ~(keep & wake[j]);
             end
         end
         // per entry
@@ -303,23 +328,22 @@ module M4_SCHED #(
             for (int jj = 0; jj < EM; jj++)
                 Om_n[i][jj] = alloc[MB + jj] ? 1'b0 : Om[i][jj];
         for (int k = 0; k < W; k++) begin
-            if (a_v[k]) begin
-                if (d_q[k] == QW'(NQA)) begin
-                    logic [EM-1:0] o;
-                    o = v[MB +: EM];
-                    for (int m = 0; m < k; m++)
-                        if (d_v[m] && d_q[m] == d_q[k]) o[aidx[m] - IDXW'(MB)] = 1'b1;
-                    Om_n[aidx[k] - IDXW'(MB)] = o;
-                end else begin
+            // the new row of the age matrix (computed for every slot, written if it allocates)
+            for (int jj = 0; jj < EM; jj++) om_row[jj] = v[MB + jj] & (isld[MB + jj] == d_ld[k]);
+            for (int m = 0; m < k; m++)
+                if (d_v[m] && d_q[m] == d_q[k] && d_ld[m] == d_ld[k]) om_row[aidx[m] - IDXW'(MB)] = 1'b1;
+            oa_row = '0;
+            for (int q = 0; q < NQA; q++)
+                if (d_q[k] == QW'(q)) oa_row = v[q*EA +: EA];
+            for (int m = 0; m < k; m++)
+                if (d_v[m] && d_q[m] == d_q[k] && d_q[k] != QW'(NQA))
                     for (int q = 0; q < NQA; q++)
-                        if (d_q[k] == QW'(q)) begin
-                            logic [EA-1:0] o;
-                            o = v[q*EA +: EA];
-                            for (int m = 0; m < k; m++)
-                                if (d_v[m] && d_q[m] == d_q[k]) o[aidx[m] - IDXW'(q*EA)] = 1'b1;
-                            Oa_n[q][aidx[k] - IDXW'(q*EA)] = o;
-                        end
-                end
+                        if (d_q[k] == QW'(q)) oa_row[aidx[m] - IDXW'(q*EA)] = 1'b1;
+            if (a_v[k]) begin
+                if (d_q[k] == QW'(NQA)) Om_n[aidx[k] - IDXW'(MB)] = om_row;
+                else
+                    for (int q = 0; q < NQA; q++)
+                        if (d_q[k] == QW'(q)) Oa_n[q][aidx[k] - IDXW'(q*EA)] = oa_row;
             end
         end
         // at least 2 free entries next cycle
@@ -343,7 +367,9 @@ module M4_SCHED #(
             cnt <= '{default: '0}; latr <= '{default: '0}; age <= '{default: '0}; dtag <= '{default: '0};
             Oa <= '{default: '{default: '0}}; Om <= '{default: '0};
             q_ok <= '1;
+            kr <= 1'b0; kr_idx <= '0;
         end else begin
+            kr <= k_v; kr_idx <= k_idx;
             v <= v_n; iss <= iss_n; avl <= avl_n; blk <= blk_n; isld <= isld_n; dvld <= dvld_n;
             lat1 <= lat1_n; wq <= wq_n; ta <= ta_n;
             Dm <= Dm_n; Pm <= Pm_n;

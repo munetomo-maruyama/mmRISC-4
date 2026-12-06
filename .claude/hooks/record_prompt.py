@@ -11,9 +11,8 @@
 # Both read the hook's JSON from stdin (.claude/settings.local.json).
 # Messages of the system (task notifications, reminders, the summary of a
 # compaction) are skipped; a command typed in the shell mode (!) is marked. A turn
-# that is continued by a background job ends again later; its entry then
-# gets the newer answer, so it always holds the last thing said for that
-# prompt. Never blocks anything: any error is ignored.
+# that is continued by a background job ends again later; its answer is then
+# appended to the same entry as a continuation (the first answer is kept). Never blocks anything: any error is ignored.
 # The English translation (Doc/PROMPT.md) is added by Claude Code itself: a
 # prompt in the same turn, an answer at the start of the next turn (a hook
 # cannot translate, and the answer is the last thing written in a turn).
@@ -38,7 +37,7 @@ HEADER = """# mmRISC-4 プロンプトと回答の記録
 作者がClaude Codeに入力したプロンプトと、それへのClaude Codeの回答を、入力した日時(JST)の順に記録する。2026-12-06 23:06の最初のプロンプトから。
 
 - プロンプト: 3番(2026-12-06 23:43)まではセッションの記録から書き起こし、それ以降はClaude Codeのフック(`.claude/hooks/record_prompt.py`)が入力のたびに追記する。本文は入力のまま(貼り付けの印は外す。添付ファイルは`@パス`の形で残る)。システムからの通知(バックグラウンド処理の完了など)は含めない。
-- 回答: そのプロンプトへのターンでClaude Codeが最後に書いた回答。2番まではセッションの記録から書き起こし、それ以降は同じスクリプトがターンの終わりに書き込む(Stopフック)。見出しは2段下げ、リンクはこのファイルからの相対パスに直してある。作業途中の短い経過報告やツールの出力は含めない。
+- 回答: そのプロンプトへのターンでClaude Codeが最後に書いた回答。バックグラウンド処理の完了で続いたターンの回答は「続き」として後ろに足す。2番まではセッションの記録から書き起こし、それ以降は同じスクリプトがターンの終わりに書き込む(Stopフック)。見出しは2段下げ、リンクはこのファイルからの相対パスに直してある。作業途中の短い経過報告やツールの出力は含めない。
 - 「(ボタン)」は、Claude Codeが提示した次の作業の選択肢から送信したもの(文面はClaude Codeが用意したもの)。
 - 「(シェル)」は、シェルモード(`!`)で入力したコマンドとその出力。
 - 英訳は`PROMPT.md`。プロンプトは同じターンのうちに、回答は次のターンの初めに、Claude Codeが訳して追記する。
@@ -105,9 +104,14 @@ def entry_spans(s):
     return spans
 
 
+ANS_MORE = '**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**'
+
+
 def set_answer(path, prompt, answer):
-    """put the answer under the latest entry whose prompt is `prompt`
-    (replacing an earlier answer of the same entry)"""
+    """put the answer under the latest entry whose prompt is `prompt`. A turn
+    continued by a background job (no new prompt) ends again: its answer is
+    appended as a continuation, so the first answer is kept; the same answer
+    twice is written once."""
     with open(path, encoding='utf-8') as f:
         s = f.read()
     want = prompt.strip()
@@ -117,8 +121,12 @@ def set_answer(path, prompt, answer):
     else:
         return False
     body = s[a:b]
-    body = re.sub(r'\n<!-- answer -->.*?<!-- /answer -->\n', '\n', body, flags=re.S)
-    body = body.rstrip('\n') + f'\n\n<!-- answer -->\n{ANS_LABEL}\n\n{format_answer(answer)}\n<!-- /answer -->\n'
+    text = format_answer(answer)
+    olds = re.findall(r'<!-- answer -->\n.*?\n\n(.*?)\n<!-- /answer -->', body, flags=re.S)
+    if olds and olds[-1].strip() == text.strip():
+        return True
+    label = ANS_MORE if olds else ANS_LABEL
+    body = body.rstrip('\n') + f'\n\n<!-- answer -->\n{label}\n\n{text}\n<!-- /answer -->\n'
     if b < len(s):
         body += '\n'
     with open(path, 'w', encoding='utf-8') as f:

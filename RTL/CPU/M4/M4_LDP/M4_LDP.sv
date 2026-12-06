@@ -6,27 +6,38 @@
 // offset only, physically tagged, the tag is the physical page number
 // (PA[PAW-1:12]): no synonyms, and the tag compare needs no index bits.
 // 64-byte lines, 64 sets; the data array is 8 blocks of 512 x 64 bits
-// (one RAMB36 a way), read all 8 ways at once.
+// (one RAMB36 a way), read all 8 ways at once. Tags in LUT RAM, one a way.
+//
+// Store-to-load forwarding is split over three stages so that no stage
+// chains "byte mask -> overlap -> youngest -> its word -> coverage"
+// (13 LUT levels in the first version, 2026-12-07):
+//   S1  per store queue entry: the page offset matches and the bytes
+//       overlap (sm), the store covers the load's bytes (cov)
+//   S2  the youngest older match (age matrix), its word and page taken
+//   S3  the word aligned, the page checked
 //
 // Stages (LU = load-use, issue to dependent issue):
 //
 //   LU = 3:
 //   EX  AGU base + imm; the low bits address the block RAMs directly
-//   M1  block RAM out (no output register); each way's word aligned and
-//       extended; DTLB (fully associative CAM) -> PPN; the 8 tags read
-//       (LUT RAM); store queue searched by the page offset (youngest older
-//       store that overlaps, by an age matrix), its word and mask taken
-//   M2  tag == PPN for the 8 ways -> way select; the forwarded word aligned;
-//       the forwarding store's page checked; the result
-//   -> o_* registered (the bypass takes them as M2's result)
+//   M1  block RAM out (no output register), each way's word aligned and
+//       extended; DTLB (fully associative CAM) -> PPN; the 8 tags; S1
+//   M2  tag == PPN for the 8 ways -> way select: the result of a load
+//       without a forwarding store (o_*); S2
+//   M3  S3: the result of a load with a forwarding store (o2_*), a cycle
+//       late: at M2 such a load reports o_late (the scheduler takes its
+//       dependents back as on a miss, without waiting for a refill)
 //
-//   LU = 4: a register after the block RAMs (DOB_REG); the alignment and the
-//       M1 work one stage later (M1 RAM, M2 align / TLB / tags / SQ, M3 select)
+//   LU = 4:
+//   EX  AGU
+//   M1  block RAM (its output register); DTLB, tags, S1
+//   M2  each way's word aligned; S2
+//   M3  tag compare, way select, S3, the result (o_*; o_late and o2_* never)
 //
 // Results: o_ok (data valid: a hit, or a store covering all the bytes),
 // o_miss (no forwarding store, no hit: a refill is needed), o_rp (replay:
 // a store overlaps but does not cover, or its page differs), o_tlbm (DTLB
-// miss). The data is meaningful with o_ok only.
+// miss), o_late (LU 3: the outcome comes on o2_* the next cycle).
 //
 // Write ports (from outside, as the core's store commit and refill would):
 // cw_* writes bytes of one 64-bit word of a way; tw_* writes a tag; tlbw_*
@@ -67,9 +78,16 @@ module M4_LDP #(
     output logic             o_miss,
     output logic             o_rp,
     output logic             o_tlbm,
+    output logic             o_late,
     output logic [63:0]      o_data,
     output logic [PAW-1:0]   o_pa,
     output logic [TAGW-1:0]  o_tag,
+    // the late result of a forwarded load (LU 3)
+    output logic             o2_v,
+    output logic             o2_ok,
+    output logic             o2_rp,
+    output logic [63:0]      o2_data,
+    output logic [TAGW-1:0]  o2_tag,
     // D$ data and tags
     input  logic             cw_v,
     input  logic [WI-1:0]    cw_way,
@@ -126,9 +144,8 @@ module M4_LDP #(
     endfunction
 
     //-----------------------------------------------------------------------
-    // state: data blocks, tags, DTLB, store queue
+    // state: tags, DTLB, store queue
     //-----------------------------------------------------------------------
-    logic [PPNW-1:0]  tagm [WAYS][SETS];
     logic [SETS-1:0]  tagv [WAYS];
     logic [VPNW-1:0]  t_vpn [TLBN];
     logic [PPNW-1:0]  t_ppn [TLBN];
@@ -160,9 +177,10 @@ module M4_LDP #(
     assign ex_va = ex_base + {{52{ex_imm[11]}}, ex_imm};
 
     //-----------------------------------------------------------------------
-    // data blocks: read at the end of EX with the AGU's low bits
+    // data blocks: read at the end of EX with the AGU's low bits;
+    // rd is valid in M1 (LU 3) or M2 (LU 4, the output register)
     //-----------------------------------------------------------------------
-    logic [63:0] rd   [WAYS];
+    logic [63:0] rd [WAYS];
     for (genvar w = 0; w < WAYS; w++) begin : g_way
         (* ram_style = "block" *) logic [63:0] mem [512];
         always_ff @(posedge clk) begin
@@ -182,40 +200,20 @@ module M4_LDP #(
     end
 
     //-----------------------------------------------------------------------
-    // M1 (LU 4: M2): registered EX state; align, DTLB, tags, store queue
+    // M1: DTLB, tags, S1 (and, LU 3, the alignment of each way)
     //-----------------------------------------------------------------------
     logic             a_v, a_sgn;
     logic [VAW-1:0]   a_va;
     logic [1:0]       a_size;
     logic [SQN-1:0]   a_sqold;
     logic [TAGW-1:0]  a_tag;
-    if (LU == 4) begin : g_a4
-        logic             p_v, p_sgn;
-        logic [VAW-1:0]   p_va;
-        logic [1:0]       p_size;
-        logic [SQN-1:0]   p_sqold;
-        logic [TAGW-1:0]  p_tag;
-        always_ff @(posedge clk or negedge rst_n) begin
-            if (!rst_n) begin p_v <= 1'b0; a_v <= 1'b0; end
-            else        begin p_v <= ex_v; a_v <= p_v; end
-        end
-        always_ff @(posedge clk) begin
-            p_va <= ex_va[VAW-1:0]; p_size <= ex_size; p_sgn <= ex_sgn; p_sqold <= ex_sqold; p_tag <= ex_tag;
-            a_va <= p_va; a_size <= p_size; a_sgn <= p_sgn; a_sqold <= p_sqold; a_tag <= p_tag;
-        end
-    end else begin : g_a3
-        always_ff @(posedge clk or negedge rst_n) begin
-            if (!rst_n) a_v <= 1'b0;
-            else        a_v <= ex_v;
-        end
-        always_ff @(posedge clk) begin
-            a_va <= ex_va[VAW-1:0]; a_size <= ex_size; a_sgn <= ex_sgn; a_sqold <= ex_sqold; a_tag <= ex_tag;
-        end
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) a_v <= 1'b0;
+        else        a_v <= ex_v;
     end
-
-    // each way's word aligned
-    logic [63:0] al [WAYS];
-    always_comb for (int w = 0; w < WAYS; w++) al[w] = align(rd[w], a_va[2:0], a_size, a_sgn);
+    always_ff @(posedge clk) begin
+        a_va <= ex_va[VAW-1:0]; a_size <= ex_size; a_sgn <= ex_sgn; a_sqold <= ex_sqold; a_tag <= ex_tag;
+    end
 
     // DTLB
     logic [TLBN-1:0] th;
@@ -228,95 +226,187 @@ module M4_LDP #(
         end
     end
 
-    // tags of the set
+    // tags of the set: one LUT RAM a way (a 2-D array became 14k flip-flops in
+    // Vivado, 2026-12-07)
     logic [PPNW-1:0] tg  [WAYS];
     logic [WAYS-1:0] tgv;
-    always_comb for (int w = 0; w < WAYS; w++) begin
-        tg[w]  = tagm[w][a_va[11:6]];
-        tgv[w] = tagv[w][a_va[11:6]];
+    for (genvar w = 0; w < WAYS; w++) begin : g_tag
+        (* ram_style = "distributed" *) logic [PPNW-1:0] tm [SETS];
+        always_ff @(posedge clk) if (tw_v && tw_way == WI'(w)) tm[tw_set] <= tw_ppn;
+        assign tg[w]  = tm[a_va[11:6]];
+        assign tgv[w] = tagv[w][a_va[11:6]];
     end
 
-    // store queue: the youngest older store whose bytes overlap, by the page offset
+    // S1: the entries whose page offset matches and whose bytes overlap; which cover
     logic [7:0]     lm;
-    logic [SQN-1:0] sm, ss;
-    logic [63:0]    fw;
-    logic [7:0]     fbe;
-    logic [PPNW-1:0] fppn;
+    logic [SQN-1:0] sm, cov;
     always_comb begin
         lm = bmask(a_va[2:0], a_size);
-        for (int i = 0; i < SQN; i++)
-            sm[i] = q_v[i] & q_av[i] & a_sqold[i] & (q_pa[i][11:3] == a_va[11:3]) & (|(q_be[i] & lm));
-        fw = '0; fbe = '0; fppn = '0;
         for (int i = 0; i < SQN; i++) begin
-            ss[i] = sm[i] & ~(|(sm & q_y[i]));
-            if (ss[i]) begin
-                fw   = fw   | q_d[i];
-                fbe  = fbe  | q_be[i];
-                fppn = fppn | q_pa[i][PAW-1:12];
-            end
+            sm[i]  = q_v[i] & q_av[i] & a_sqold[i] & (q_pa[i][11:3] == a_va[11:3]) & (|(q_be[i] & lm));
+            cov[i] = ((q_be[i] & lm) == lm);
         end
     end
 
+    // each way's word aligned, in M1 (LU 3) or M2 (LU 4)
+    logic [63:0] al [WAYS];
+
     //-----------------------------------------------------------------------
-    // M2 (LU 4: M3): tag compare, way select, forwarding, result
+    // M2: S2 (and, LU 3, the tag compare and the result without forwarding;
+    // LU 4, the alignment of each way)
     //-----------------------------------------------------------------------
-    logic             b_v, b_sgn, b_tlbh, b_fany, b_fcov;
+    logic             b_v, b_sgn, b_tlbh, b_fany;
     logic [VAW-1:0]   b_va;
     logic [1:0]       b_size;
     logic [TAGW-1:0]  b_tag;
-    logic [63:0]      b_al [WAYS];
     logic [PPNW-1:0]  b_tg [WAYS];
     logic [WAYS-1:0]  b_tgv;
-    logic [PPNW-1:0]  b_ppn, b_fppn;
-    logic [63:0]      b_fw;
+    logic [PPNW-1:0]  b_ppn;
+    logic [SQN-1:0]   b_sm, b_cov;
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) b_v <= 1'b0;
         else        b_v <= a_v;
     end
     always_ff @(posedge clk) begin
         b_va <= a_va; b_size <= a_size; b_sgn <= a_sgn; b_tag <= a_tag;
-        b_al <= al; b_tg <= tg; b_tgv <= tgv;
+        b_tg <= tg; b_tgv <= tgv;
         b_tlbh <= |th; b_ppn <= tppn;
-        b_fany <= |sm; b_fcov <= ((fbe & lm) == lm); b_fw <= fw; b_fppn <= fppn;
+        b_sm <= sm; b_cov <= cov; b_fany <= |sm;
     end
 
-    logic [WAYS-1:0] hw;
-    logic [63:0]     hd, fd;
-    logic            hit, pam;
+    // S2: the youngest older match, its word and page, whether it covers
+    logic [SQN-1:0]  ss;
+    logic [63:0]     fw;
+    logic [PPNW-1:0] fppn;
+    logic            fcov;
     always_comb begin
-        hd = '0;
-        for (int w = 0; w < WAYS; w++) begin
-            hw[w] = b_tgv[w] & (b_tg[w] == b_ppn);
-            if (hw[w]) hd = hd | b_al[w];
+        fw = '0; fppn = '0;
+        for (int i = 0; i < SQN; i++) begin
+            ss[i] = b_sm[i] & ~(|(b_sm & q_y[i]));
+            if (ss[i]) begin
+                fw   = fw   | q_d[i];
+                fppn = fppn | q_pa[i][PAW-1:12];
+            end
         end
-        hit = |hw;
-        fd  = align(b_fw, b_va[2:0], b_size, b_sgn);
-        pam = (b_fppn == b_ppn);
+        fcov = |(ss & b_cov);
     end
 
+    // the tag compare and way select (M2 for LU 3, M3 for LU 4)
+    logic [WAYS-1:0] hw;
+    logic [63:0]     hd;
+    logic            hit;
+
+    //-----------------------------------------------------------------------
+    // M3: S3 (and, LU 4, the tag compare and the result)
+    //-----------------------------------------------------------------------
+    logic             c_v, c_sgn, c_tlbh, c_fany, c_fcov;
+    logic [VAW-1:0]   c_va;
+    logic [1:0]       c_size;
+    logic [TAGW-1:0]  c_tag;
+    logic [PPNW-1:0]  c_ppn, c_fppn;
+    logic [63:0]      c_fw;
     always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            o_v <= 1'b0; o_ok <= 1'b0; o_miss <= 1'b0; o_rp <= 1'b0; o_tlbm <= 1'b0;
-        end else begin
-            o_v    <= b_v;
-            o_tlbm <= b_v & ~b_tlbh;
-            o_rp   <= b_v &  b_tlbh &  b_fany & ~(b_fcov & pam);
-            o_ok   <= b_v &  b_tlbh & (b_fany ? (b_fcov & pam) : hit);
-            o_miss <= b_v &  b_tlbh & ~b_fany & ~hit;
-        end
+        if (!rst_n) c_v <= 1'b0;
+        else        c_v <= b_v;
     end
     always_ff @(posedge clk) begin
-        o_data <= b_fany ? fd : hd;
-        o_pa   <= {b_ppn, b_va[11:0]};
-        o_tag  <= b_tag;
+        c_va <= b_va; c_size <= b_size; c_sgn <= b_sgn; c_tag <= b_tag;
+        c_tlbh <= b_tlbh; c_ppn <= b_ppn;
+        c_fany <= b_fany; c_fcov <= fcov; c_fw <= fw; c_fppn <= fppn;
+    end
+    logic [63:0] fd;
+    logic        pam;
+    always_comb begin
+        fd  = align(c_fw, c_va[2:0], c_size, c_sgn);
+        pam = (c_fppn == c_ppn);
+    end
+
+    if (LU == 3) begin : g_lu3
+        // align in M1, compare in M2
+        logic [63:0] b_al [WAYS];
+        always_comb for (int w = 0; w < WAYS; w++) al[w] = align(rd[w], a_va[2:0], a_size, a_sgn);
+        always_ff @(posedge clk) b_al <= al;
+        always_comb begin
+            hd = '0;
+            for (int w = 0; w < WAYS; w++) begin
+                hw[w] = b_tgv[w] & (b_tg[w] == b_ppn);
+                if (hw[w]) hd = hd | b_al[w];
+            end
+            hit = |hw;
+        end
+        // the result of M2; a forwarding store makes it late
+        always_ff @(posedge clk or negedge rst_n) begin
+            if (!rst_n) begin
+                o_v <= 1'b0; o_ok <= 1'b0; o_miss <= 1'b0; o_rp <= 1'b0; o_tlbm <= 1'b0; o_late <= 1'b0;
+            end else begin
+                o_v    <= b_v;
+                o_tlbm <= b_v & ~b_tlbh;
+                o_late <= b_v &  b_tlbh &  b_fany;
+                o_ok   <= b_v &  b_tlbh & ~b_fany &  hit;
+                o_miss <= b_v &  b_tlbh & ~b_fany & ~hit;
+                o_rp   <= 1'b0;
+            end
+        end
+        always_ff @(posedge clk) begin
+            o_data <= hd;
+            o_pa   <= {b_ppn, b_va[11:0]};
+            o_tag  <= b_tag;
+        end
+        // the late result of M3
+        always_ff @(posedge clk or negedge rst_n) begin
+            if (!rst_n) begin
+                o2_v <= 1'b0; o2_ok <= 1'b0; o2_rp <= 1'b0;
+            end else begin
+                o2_v  <= c_v & c_tlbh & c_fany;
+                o2_ok <= c_v & c_tlbh & c_fany &  (c_fcov & pam);
+                o2_rp <= c_v & c_tlbh & c_fany & ~(c_fcov & pam);
+            end
+        end
+        always_ff @(posedge clk) begin
+            o2_data <= fd;
+            o2_tag  <= c_tag;
+        end
+    end else begin : g_lu4
+        // align in M2, compare in M3
+        logic [63:0]     c_al [WAYS];
+        logic [PPNW-1:0] c_tg [WAYS];
+        logic [WAYS-1:0] c_tgv;
+        always_comb for (int w = 0; w < WAYS; w++) al[w] = align(rd[w], b_va[2:0], b_size, b_sgn);
+        always_ff @(posedge clk) begin
+            c_al <= al; c_tg <= b_tg; c_tgv <= b_tgv;
+        end
+        always_comb begin
+            hd = '0;
+            for (int w = 0; w < WAYS; w++) begin
+                hw[w] = c_tgv[w] & (c_tg[w] == c_ppn);
+                if (hw[w]) hd = hd | c_al[w];
+            end
+            hit = |hw;
+        end
+        always_ff @(posedge clk or negedge rst_n) begin
+            if (!rst_n) begin
+                o_v <= 1'b0; o_ok <= 1'b0; o_miss <= 1'b0; o_rp <= 1'b0; o_tlbm <= 1'b0; o_late <= 1'b0;
+            end else begin
+                o_v    <= c_v;
+                o_tlbm <= c_v & ~c_tlbh;
+                o_rp   <= c_v &  c_tlbh &  c_fany & ~(c_fcov & pam);
+                o_ok   <= c_v &  c_tlbh & (c_fany ? (c_fcov & pam) : hit);
+                o_miss <= c_v &  c_tlbh & ~c_fany & ~hit;
+                o_late <= 1'b0;
+            end
+        end
+        always_ff @(posedge clk) begin
+            o_data <= c_fany ? fd : hd;
+            o_pa   <= {c_ppn, c_va[11:0]};
+            o_tag  <= c_tag;
+        end
+        assign o2_v = 1'b0; assign o2_ok = 1'b0; assign o2_rp = 1'b0;
+        assign o2_data = '0; assign o2_tag = '0;
     end
 
     //-----------------------------------------------------------------------
     // writes: tags, DTLB, store queue
     //-----------------------------------------------------------------------
-    always_ff @(posedge clk) begin
-        if (tw_v) tagm[tw_way][tw_set] <= tw_ppn;
-    end
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             for (int w = 0; w < WAYS; w++) tagv[w] <= '0;
