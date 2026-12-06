@@ -17,6 +17,10 @@
 # The English translation (Doc/PROMPT.md) is added by Claude Code itself: a
 # prompt in the same turn, an answer at the start of the next turn (a hook
 # cannot translate, and the answer is the last thing written in a turn).
+# The answer is read 5 s after the Stop event by a detached child: the last
+# text of the turn may not be in the transcript when the event comes.
+# A message sent while a turn is running also comes as a prompt; it is marked
+# "(作業中に送信)" by hand.
 #
 # Also imported by the one-off backfill of the entries before the hooks.
 #---------------------------------------------------------------------------
@@ -25,6 +29,7 @@ import json
 import os
 import re
 import sys
+import time
 import zoneinfo
 
 JST = zoneinfo.ZoneInfo('Asia/Tokyo')
@@ -153,10 +158,16 @@ def main():
         root = os.environ.get('CLAUDE_PROJECT_DIR') or data.get('cwd') or '.'
         path = os.path.join(root, 'Doc', 'PROMPT_J.md')
         if len(sys.argv) > 1 and sys.argv[1] == 'answer':
+            # the turn's last text can reach the transcript after the Stop event:
+            # read it a few seconds later, in a detached child (the hook returns at once)
+            if os.fork() != 0:
+                return
+            os.setsid()
+            time.sleep(5)
             prompt, answer = last_turn(data['transcript_path'])
             if prompt and answer:
                 set_answer(path, prompt, answer)
-            return
+            os._exit(0)
         text = unpaste(data.get('prompt') or '')
         if skip(text):
             return

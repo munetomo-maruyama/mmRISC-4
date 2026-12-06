@@ -156,7 +156,7 @@ When the above is ready, I will proceed with the synthesis in Vivado. Please tel
 While those FPGA syntheses are running, please go on with the prototype of the D$ load path (L3).
 ```
 
-## 4. 2026-12-06 23:50:26 JST (sent during the work)
+## 4. 2026-12-06 23:52:02 JST (sent during the work)
 
 ```text
 One thing I forgot to say. As in mmRISC-2 and mmRISC-3, please write every document in both Japanese and English.
