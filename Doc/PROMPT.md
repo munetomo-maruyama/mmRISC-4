@@ -15,6 +15,7 @@ original in Japanese.
 - "(button)" marks a prompt sent from the choices of the next step that Claude Code offered (the wording is Claude
   Code's).
 - "(shell)" marks a command typed in the shell mode (`!`) and its output.
+- "(sent during the work)" marks a message sent while Claude Code was working on a turn; it is answered in the answer of that turn (the entry before).
 - Claude Code translates and appends a prompt in the same turn, an answer at the start of the next turn.
 
 ## 1. 2026-12-06 23:06:46 JST
@@ -153,4 +154,10 @@ I have a few requests.
 
 When the above is ready, I will proceed with the synthesis in Vivado. Please tell me again where to work. Please run the openXC7 synthesis yourself. When each is finished, compare them and tell me your conclusions.
 While those FPGA syntheses are running, please go on with the prototype of the D$ load path (L3).
+```
+
+## 4. 2026-12-06 23:50:26 JST (sent during the work)
+
+```text
+One thing I forgot to say. As in mmRISC-2 and mmRISC-3, please write every document in both Japanese and English.
 ```

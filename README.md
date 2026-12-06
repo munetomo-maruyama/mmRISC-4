@@ -38,8 +38,8 @@ at 8 ns is being measured with Vivado and openXC7.
 
 | File | Contents |
 |---|---|
-| `Doc/TARGET_SPEC_J.md` | The target specification (Japanese): frequency, ISA, microarchitecture, AI extensions, resources, decisions |
-| `Plan/P0_J.md` | P0: the performance model, the loop prototypes and their timing |
+| `Doc/TARGET_SPEC.md` / `Doc/TARGET_SPEC_J.md` | The target specification: frequency, ISA, microarchitecture, AI extensions, resources, decisions |
+| `Plan/P0.md` / `Plan/P0_J.md` | P0: the performance model, the loop prototypes, their timing in Vivado and openXC7 |
 | `Doc/PROMPT_J.md` / `Doc/PROMPT.md` | Every prompt of the author to Claude Code and Claude Code's answer (Japanese original and English translation) |
 
 ## Branches

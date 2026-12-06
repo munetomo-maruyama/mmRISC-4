@@ -1,0 +1,340 @@
+# mmRISC-4 target specification (first edition)
+
+[日本語](TARGET_SPEC_J.md)
+
+- Date: 2026-12-06. A proposal written by Claude Code from the author's policy (1) to (5). **The same day the author
+  adopted all the recommendations of chapter 11 (P0 started).** None of the values has been measured yet.
+- mmRISC-3's documents used as the basis: `../mmRISC-3/README.md`, `Doc/STRATEGY.md`, `Doc/ASIC_N2.md`,
+  `Doc/COMPARE.md`.
+
+---
+
+## 0. Summary
+
+| Item | mmRISC-3 (result) | **mmRISC-4 (proposal)** |
+|---|---|---|
+| ISA | RV64GC + B + Zicond and others | **RV64GC + B + V (RVV 1.0)**, aiming at RVA23U64 compliance. For AI, Zvqdotq (int8 dot product, draft) and custom instructions of a DSP matrix unit |
+| Width | fetch 32 B, rename / commit 4, issue 6 | **fetch 16 to 32 B, decode / rename / commit 3, integer issue 5 + FP + vector** |
+| Pipeline | about 12 integer stages, 13 to 25 LUT levels a stage | **about 14 integer stages, 6 LUT levels or fewer a stage (8 at most)** |
+| Load-use | 2 | **4** (3 as a stretch goal) |
+| L1 / L2 | 128 KB + 128 KB / 512 KB | **32 KB + 32 KB / 512 KB**, hardware prefetch |
+| CPU clock on the FPGA | 50 MHz | **125 MHz** (100 MHz at the least; 150 MHz tried out of context) |
+| Estimate in N2 | about 0.6 GHz | **about 2 GHz** (shown by the ratio of logic levels and by synthesis in an open 7 nm PDK) |
+| CoreMark | 8.409 /MHz, 420 /s (`-O2`) | **5.5 to 6.0 /MHz, 690 to 750 /s (`-O2`, 125 MHz)**; about 11,000 to 12,000 in N2 |
+| AI (int8) | none (scalar only) | **vector 32 MAC/cycle, matrix unit 256 MAC/cycle** (4 / 32 GMAC/s at 125 MHz) |
+| DSP | 42 / 740 | **about 400 / 740** |
+
+In a sentence: **cut the work of a cycle to a third to raise the clock, and spend the logic freed on vectors and
+matrices**. With less work per cycle, CoreMark/MHz drops by about 30 %, but the clock is 2.5 times higher, so
+CoreMark/s is 1.6 to 1.8 times higher.
+
+---
+
+## 1. Lessons from mmRISC-3
+
+1. **The clock was set by the loops packed into one cycle**: wakeup + select (24 entries, 6 selects), load-use 2,
+   bypass + one-cycle ALU. The critical paths have 13 to 25 LUT levels, and **86 to 88 % of the delay is routing**
+   (`ASIC_N2.md` 4).
+2. It was congested at **86.6 % of the LUTs and 95.2 % of the slices**. Congestion lengthens the routing delay further.
+   The 100 MHz plan (abandoned on 2026-11-05) took 75 % as the ceiling.
+3. **The direct reason 100 MHz was abandoned**: the 4-wide `OOO_CPU` took about 18.8 ns against a 10 ns target
+   (`Plan/OOC.md` 28.26). So "cutting stages while keeping the width" does not get there; **the width must shrink so
+   that what is inside the loops gets smaller**.
+4. For reference: NaxRiscv (RV64, OoO, decode 2) runs at 137 MHz on an Artix-7 **-3**, roughly 100 to 110 MHz on a
+   -1. 125 MHz for a 2- to 3-wide OoO core is "a challenge, but a grounded one".
+5. Assets to reuse: the Spike lockstep verification, the performance model (`Plan/model`), the LiteX SoC and the Linux
+   boot procedure, MMU / CSR / debug / PMU, and what was learned bringing up the board.
+
+---
+
+## 2. The frequency target: 2 GHz in N2 and 125 MHz on the FPGA
+
+### 2.1 From the logic levels (the main argument)
+
+mmRISC-3 has 13 to 25 LUT levels a stage, 0.45 to 0.85 GHz in N2 (0.6 GHz in the middle). By the same estimate,
+**cutting a stage's logic to about a third, 6 to 8 LUT levels, gives about 1.5 to 2.5 GHz in N2, almost 2 GHz in the
+middle**. As design rules:
+
+| Rule | Value |
+|---|---|
+| LUT levels a stage | **6 or fewer as the standard, 8 at most** (a carry chain counts one level per 4 bits) |
+| Block RAM / DSP | **always use the output registers** (BRAM's DOB_REG, DSP's MREG / PREG). At most 4 LUT levels in the stage after a read |
+| LUT RAM | at most 4 LUT levels after the read |
+| Fanout | control signals over 32 are replicated. Reset is synchronous and not on the datapath |
+| Fill of the chip | **70 to 75 % of the LUTs, 85 % or less of the slices**. Pblocks for the main blocks |
+
+### 2.2 From the FPGA-to-ASIC ratio (support)
+
+The FPGA-to-N2 ratio of `ASIC_N2.md` (9 to 17 times) applied to 125 MHz gives **1.1 to 2.1 GHz**. The upper end of the
+ratio tends to come with "congested designs dominated by routing", so the upper side can be expected for a less
+congested mmRISC-4, but this alone is weak ground for claiming 2 GHz.
+
+### 2.3 Check it by actual synthesis (proposal)
+
+The FPGA numbers alone are not convincing enough, so **the core is synthesized and placed with Yosys + OpenROAD in the
+open predictive 7 nm PDK (ASAP7)** and its frequency measured by STA (SRAMs as macros or black boxes). The product of
+TSMC's published figures from 7 nm to N2 is about 1.5 (N7→N5 1.15 × N5→N3E 1.18 × N3E→N2 1.125), so **1.3 GHz or more
+in ASAP7 means about 2 GHz in N2**. The OpenLane experience of mmRISC-2-GF180MCU applies directly.
+
+### 2.4 Clocks on the FPGA
+
+| Block | Clock |
+|---|---|
+| CPU core, L1, FPU, vector, matrix unit | **125 MHz** (100 MHz at the least) |
+| L2 | 125 MHz (the same as the CPU; an island at 62.5 MHz if it does not close) |
+| LiteX `sys` (DDR3-800, peripherals) | 100 MHz (as in mmRISC-3) |
+| Between the CPU and LiteX | AXI clock-domain crossing |
+
+---
+
+## 3. ISA
+
+| Group | Contents |
+|---|---|
+| Base | RV64IMAFDC, Zicsr, Zifencei, M / S / U, Sv39 (Sv48 optional), PMP, debug (JTAG / cJTAG) |
+| Bit manipulation and others | Zba, Zbb, Zbs, Zicond, Zcb, Zfa, Zfh (scalar FP16), Zihintpause, Zihintntl, Zimop / Zcmop |
+| Cache operations | Zicbom, Zicboz, **Zicbop (prefetch instructions, useful for streaming AI data)** |
+| Counters | Zicntr, Zihpm, Sscofpmf, Sstc |
+| **Vector** | **V (RVV 1.0, VLEN = 256)**, Zvfh (FP16), Zvfbfmin / Zvfbfwma (BF16), Zvbb, Zvkt |
+| **AI extension (standard draft)** | **Zvqdotq** (4-element int8 dot product accumulated into int32: `vqdot` / `vqdotu` / `vqdotsu` / `vqdotus`). Not ratified as of 2026 and being renamed Zvdot4a8i, so **implement the draft encoding and follow it at ratification** |
+| **AI extension (custom)** | `Xmmmat`: outer-product accumulate with the DSP matrix unit (5.3). Custom opcode space custom-0 / custom-1 |
+| Profile | **Aim at RVA23U64 compliance** (Ubuntu 25.10 and later require RVA23). RVA23S64's H (hypervisor) is not included |
+
+**Why V in full**: a subset such as Zve32x is enough for AI, but V is what RVA23 and ready-made software (GCC / LLVM
+auto-vectorization, Linux, XNNPACK, llama.cpp) run on as they are. To keep the area down, **FP64 vector operations get
+a low throughput of 1 element/cycle**, and the width goes to int8 / 16 / 32 and FP16 / BF16 / FP32.
+
+---
+
+## 4. Scalar microarchitecture
+
+### 4.1 Why 3-wide
+
+- mmRISC-3's OoO part is about 66k LUTs (estimate). To give about 30k to the vector and matrix units, the OoO integer
+  core must fit in **about 35 to 40k LUTs**.
+- The size of the loops goes roughly with the square of the width (rename dependence checks, wakeup tags, bypass,
+  register file ports). 4 → 3 is about 0.56 times.
+- The same width as commercial 2 GHz-class cores (XuanTie C910: 3-issue, 12 stages, 2.5 GHz in 12 nm; SiFive P550:
+  3-wide, 13 stages, about 2.4 GHz in 7 nm).
+- Alternative: **2-wide** (margin in LUTs and frequency, CoreMark/MHz about −10 %). If the P0 prototypes of 3-wide do
+  not fit in 8 ns, go to 2.
+
+### 4.2 Configuration
+
+| Item | Proposal | mmRISC-3 |
+|---|---|---|
+| Fetch | 16 B/cycle (up to 8 parcels with RVC); 32 B if LUTs allow | 32 B |
+| Decode / rename / dispatch / commit | **3** | 4 |
+| Issue ports | **integer 5**: ALU + branch × 2, ALU + multiply (DSP, 3 cycles) + divide, load, store (address and data). **FP 2**: FMA, others. **Vector** to the vector unit's queue | 6 |
+| Issue queues | **distributed by port, 8 to 12 entries**, selected with a dependency matrix (a bit matrix, no tag CAM) and an age matrix | unified 24 |
+| Wakeup + select | 1 cycle (keeps back-to-back issue of one-cycle ALU ops). Loads wake speculatively assuming a hit, with replay | 1 cycle |
+| ROB / LQ / SQ | **64 to 96 / 16 / 16** | 48 / 16 / 16 |
+| Physical registers | integer 96, FP 64 (vector in chapter 5) | 80 |
+| Register file | integer 8 reads, 4 writes. LUT RAM, banked or replicated | 10 reads, 6 writes |
+| Branch prediction | uBTB 32 (small loops without bubbles), TAGE, BTB 512 to 1024, RAS 16, FTQ 32. Override at F4 | uBTB 96, TAGE-M, BTB 256 |
+| Branch misprediction | about 13 cycles | about 10 |
+| Fusion | simple pairs such as LUI+ADDI, AUIPC+JALR (in decode) | none |
+
+### 4.3 Pipeline (integer)
+
+| Stage | Work |
+|---|---|
+| F1 | next pc, uBTB |
+| F2 | block RAM read of I$ / BTB / TAGE, ITLB |
+| F3 | tag compare, way select |
+| F4 | predecode, TAGE / BTB override, into the fetch queue |
+| D1 | instruction extraction, RVC expansion (3 instructions) |
+| D2 | decode, simple fusion |
+| R1 | RAT read, dependences within the group |
+| R2 | free list, checkpoints, RAT write |
+| DS | write into the issue queues, ROB, LQ / SQ |
+| IS | wakeup + select |
+| RF | register file read |
+| EX | bypass, ALU, branch resolution (address generation for loads / stores) |
+| M1 to M3 | D$: BRAM read and DTLB, tag compare and way select, alignment and store forwarding |
+| WB / CM | write back, commit 3 |
+
+Load-use 4 (EX→M1→M2→M3→use). If M2 and M3 can be one stage, 3; measured in P0.
+
+### 4.4 FPU
+
+mmRISC-3's FPU is rebuilt for 125 MHz: the FMA as a 4- to 5-stage pipeline with DSPs, divide and square root
+iterative. Zfh / Zfa added. Whether the FMA shares parts with the vector unit is decided in P0.
+
+---
+
+## 5. Extensions for AI
+
+### 5.1 Policy
+
+In edge-AI inference, **int8 matrix multiplication and convolution are more than 90 % of the computation**. So in three
+steps:
+
+| Step | What | For |
+|---|---|---|
+| A | **RVV 1.0** (VLEN 256) | the base that ready-made libraries and compilers use as they are |
+| B | **Zvqdotq** (4-element int8 dot product) | 32 MACs in one instruction; the inner loops of int8 convolution and fully connected layers |
+| C | **`Xmmmat`: the DSP matrix unit** | uses up the DSPs, with hardly any LUTs |
+
+### 5.2 Vector unit (steps A, B)
+
+| Item | Proposal |
+|---|---|
+| VLEN / DLEN | **256 / 256** (alternatives: 128 / 128 for fewer LUTs, 512 / 256 for fewer instructions) |
+| Organization | **64 bits × 4 lanes**, in order; the scalar core **sends instructions after commit** (decoupled, the same idea as Berkeley's Saturn). Scalar register values are read at dispatch and sent with them |
+| Vector registers | 32 × 256 bits, split by lane, 3 reads 1 write in LUT RAM |
+| Chaining | yes (load → operation → store overlap) |
+| Units | int8 to int64 ALU, multiply / MAC (DSP), FP16 / BF16 / FP32 FMA at full width, FP64 at 1 element/cycle. `vqdot` is 8 lanes × 4 = **32 MAC/cycle** |
+| Vector load / store | directly to the L2, 256 bits wide, coherent with the D$ (the D$ line written back / invalidated). Unit stride once a cycle, strided and indexed by element |
+| Optional: vector TCM | 128 KB for weights and activations, without waiting for DDR3 (about 29 block RAM tiles) |
+| DSP | about 130 (int multiply 32, FP32 FMA 8 lanes, int8 dot product 32 to 64) |
+| LUT | **about 22k** (estimate) |
+
+### 5.3 Matrix unit `Xmmmat` (step C)
+
+- **A 16 × 16 int8 outer-product accumulate array = 256 MAC/cycle**: 128 DSPs with the technique of packing two int8
+  into the DSP48E1's 25 × 18 multiplier, 256 without.
+- **The accumulators are the DSPs' internal 48-bit P registers** (output stationary). No LUTs or flip-flops for the
+  accumulators, so about 6 to 8k LUTs. This is the point of "use the DSPs to the full, not the LUTs".
+- Example instructions (custom, vector registers as operands):
+  - `mm.zero acc` — clear the accumulators
+  - `mm.opacc vs1, vs2` — add the outer product of the 16 int8 of vs1 and the 16 int8 of vs2 to the 16 × 16
+    accumulators (256 MACs in one instruction)
+  - `mm.read vd, acc, row` — one row of the accumulators (16 × int32 = 512 bits, in two) into vector registers
+  - `mm.requant vd, vs, ...` — int32 → int8 requantization (multiplier, shift, zero point, saturation) in one
+    instruction
+- RISC-V's matrix extensions (IME / VME / AME) are not ratified as of 2026; IME uses the vector registers. **The
+  semantics follow IME**, so that the standard encoding can be adopted when ratified.
+- Alternative: drop step C and make DLEN 512 instead (64 MAC/cycle).
+
+### 5.4 Compute estimate (125 MHz, int8)
+
+| Configuration | MAC/cycle | GMAC/s | GOPS |
+|---|---|---|---|
+| Scalar only | about 1 | 0.1 | 0.25 |
+| Vector (`vmacc`) | 16 | 2 | 4 |
+| Vector (`vqdot`) | 32 | 4 | 8 |
+| **Matrix unit** | **256** | **32** | **64** |
+
+DDR3 is 16 bits at 800 MT/s, 1.6 GB/s at most, so the matrix unit pays off for **models whose weights fit in the
+512 KB L2 (and the optional TCM)** (MLPerf Tiny, small MobileNet variants). Large models (LLMs) are bound by memory
+bandwidth, and the vector unit is enough for them.
+
+---
+
+## 6. Memory system
+
+| Item | Proposal | Reason |
+|---|---|---|
+| I$ | 32 KB, 8 ways (for the same reason as the D$) | a size readable in 2 to 3 cycles at 2 GHz class; block RAM goes to AI |
+| D$ | 32 KB, **8 ways (4 KB a way = a page: VIPT without synonyms, the tag is the PPN; changed in P0)**, write back, 1 load + 1 store port (2 loads by banking optional), 8 MSHRs | |
+| L2 | 512 KB, 8 ways, 256 bits wide, three requesters: scalar D$ / I$ and vector | holds the AI weights |
+| Prefetch | stride in the L1D, next line + stream in the L2 | AI and memcpy-like code |
+| MMU | Sv39, ITLB / DTLB 32 each, L2 TLB 512, hardware page walk | |
+| DDR3 | LiteDRAM, 512 MiB, DDR3-800 (as in mmRISC-3) | |
+
+---
+
+## 7. FPGA resource budget (XC7A200T-1)
+
+134,600 LUTs, 365 BRAM tiles, 740 DSPs. **LUT ceiling 75 % (about 101k), target 70 % (about 94k).**
+
+| Part | LUT | BRAM tiles | DSP |
+|---|---|---|---|
+| LiteX SoC + Ethernet | 5.5k | 20 | 0 |
+| L1 / L2 caches, bus, debug, MMIO | 13k | 155 (L2 about 125) | 0 |
+| CSR, MMU, PTW, PMP | 8k | 5 | 0 |
+| Integer OoO core (3-wide), multiply / divide | **36k** | 25 (predictors, ROB) | 16 |
+| Scalar FPU (D, F, Zfh) | 9k | 0 | 15 |
+| Vector unit | **22k** | 8 (TCM apart) | 130 |
+| Matrix unit `Xmmmat` | 7k | 0 | 256 |
+| **Total** | **about 100k (74 %)** | **about 213 (58 %)**, about 242 with the TCM | **about 417 (56 %)** |
+
+The budget is right at the ceiling. If it overflows, in this order: ① VLEN / DLEN 128, −8k; ② width 2, −10k; ③ drop
+FP64 vectors, like Zve64f (giving up RVA23).
+
+---
+
+## 8. Performance targets
+
+| Metric | Target | Basis of the estimate |
+|---|---|---|
+| CPU clock on the FPGA | **125 MHz** (100 at the least; the stretch goal 150 out of context) | chapter 2 |
+| Estimate in N2 | **about 2 GHz** (1.3 GHz or more in ASAP7) | chapter 2 |
+| CoreMark/MHz (`-O2`) | **5.5 or more** (stretch goal 6.0) | from mmRISC-3's 8.4: width 4→3 −8 %, issue 6→5 −2 %, load-use 2→4 −20 %, misprediction +3 −6 %, smaller caches −1 % ≈ 5.7. **P0's model (2026-12-06): 6.27, about 6.0 as RTL, pessimistic 5.35, 6.5 with load-use 3** (`Plan/P0.md` 1) |
+| CoreMark/s | **690 or more** (1.6 times mmRISC-3) | 5.5 × 125 |
+| CoreMark in N2 | about 11,000 (mmRISC-3 about 5,000) | 5.5 × 2,000 |
+| MLPerf Tiny (int8, 4 benchmarks) | against scalar only, 10 times or more with the vector unit, 30 times or more with the matrix unit | from the MAC counts of 5.4, allowing for memory and pre / post processing |
+| Linux | Debian 13 riscv64 boots from the SD card in J3 and runs with a kernel with RVV enabled (6.5 or later) | |
+
+Note that **CoreMark/MHz is no longer the main target**. The main targets are "a frequency that can be argued" and
+"AI inference time", and CoreMark is compared as CoreMark/s.
+
+---
+
+## 9. Software and demos
+
+| Layer | Proposal |
+|---|---|
+| Toolchain | GCC 14 / 15 (RVV 1.0 auto-vectorization and intrinsics). Zvqdotq through LLVM's experimental support or assembler macros |
+| Bare-metal AI | **TensorFlow Lite Micro + muRISCV-NN** (CMSIS-NN ported to RVV), with `vqdot` / `Xmmmat` kernels added |
+| Linux AI | **LiteRT (TFLite) + XNNPACK** (has RVV kernels). ONNX Runtime optional |
+| Our own library | **`mmAI`**: int8 GEMM, convolution, depthwise, pooling, requantization with RVV / `vqdot` / `Xmmmat`, plugged in both as TFLM kernels and as XNNPACK microkernels |
+| Demo 1 | **MLPerf Tiny** (keyword spotting DS-CNN, Visual Wake Words, ResNet-8 image classification, anomaly detection) on bare metal and Linux, timed three ways: scalar / vector / matrix |
+| Demo 2 | **MobileNetV2-class image classification** on Linux. Images from SD or Ethernet, results on UART or HDMI out (the Nexys Video's HDMI) |
+| Demo 3 (optional) | **A small LLM with llama.cpp** (100M to a few hundred million parameters, int8). A few tokens a second expected with the DDR3 bandwidth |
+| Verification | riscv-arch-test (including V), lockstep with Spike (RVV supported; Zvqdotq added by us) |
+
+---
+
+## 10. Order of work (proposal)
+
+| Phase | Contents | Gate |
+|---|---|---|
+| P0 | Freeze the specification. Predict CoreMark/MHz with mmRISC-3's performance model set to 3-wide, load-use 3 / 4, misprediction 13. **Prototypes alone at 8 ns**: issue queue (dependency matrix, 12 entries), register file + bypass, D$ M1 to M3, rename 3, fetch F1 to F4 | all prototypes meet 8 ns; otherwise 2-wide |
+| P1 | The scalar OoO core (without V) at 125 MHz. Spike lockstep, Linux on LiteX | Linux and CoreMark on the board |
+| P2 | The vector unit (RVV 1.0), Zvfh / BF16. arch-test, RVV under Linux | RVV auto-vectorized code runs on the board |
+| P3 | Zvqdotq, `Xmmmat`, `mmAI`, demos | the MLPerf Tiny and image classification demos |
+| P4 | Synthesis and STA in ASAP7, the N2 estimate, the white paper | the ground for 2 GHz |
+
+Parts of P2 and P3 (the vector unit alone and the `mmAI` software) can go on in parallel with P1.
+
+---
+
+## 11. Decisions
+
+**On 2026-12-06 the author adopted all the recommendations and decided to go into P0.** The "recommended" column below
+is the decision.
+
+| # | Item | Decision (recommended) | Alternatives (not taken) |
+|---|---|---|---|
+| D1 | CPU clock target on the FPGA | **125 MHz** (100 at the least) | fixed 100 MHz (synchronous with LiteX, easier) / 150 MHz (assumes 2-wide) |
+| D2 | Width | **3** (2 if it does not fit in 8 ns in P0) | start with 2 |
+| D3 | Vector configuration | **VLEN 256 / DLEN 256** | 128 / 128 (saves LUTs), 512 / 256 |
+| D4 | Extensions for AI | **Zvqdotq (draft) + DSP matrix unit** | standard RVV only / no matrix unit, DLEN 512 |
+| D5 | Profile | **RVA23U64 compliance (V in full, no H)** | a Zve subset for area |
+| D6 | Main metrics | **the ground for the frequency in N2 + AI inference time; CoreMark per second** | keep CoreMark/MHz as a main target |
+| D7 | ASIC estimate | **actual synthesis with ASAP7 + OpenROAD** | literature ratios only, as in mmRISC-3 |
+| D8 | Vector TCM | include (128 KB) | none (L2 only) |
+
+---
+
+## 12. Risks
+
+| Risk | Effect | Countermeasure |
+|---|---|---|
+| 3-wide does not fit in 8 ns | lower frequency or width | decide early with the P0 prototypes; switch to 2-wide |
+| LUTs over 75 % | more routing delay, below 125 MHz | the cutting order of chapter 7; Pblocks |
+| CoreMark/MHz below 5.5 with load-use 4 and a deep pipeline | the CoreMark/s target missed | stronger predictors, load speculation, shorter store forwarding. Even then mmRISC-3 is expected to be beaten per second |
+| A full RVV 1.0 is big (segments, indexed, masks, vrgather in particular) | schedule | slow instructions at 1 element/cycle, microcode-like; performance concentrated on the instructions the AI kernels use |
+| The Zvqdotq / matrix extension specifications change | encoding changes | keep the encodings in one table of the decoder; semantics following IME |
+| DDR3 bandwidth (1.6 GB/s) | units idle on large models | main demos with models that fit in the L2 / TCM; prefetch |
+| ASAP7 is a predictive PDK, not N2 | error in the estimate | give a range; synthesize mmRISC-3 the same way and show the ratio (the ratio of two cores through the same flow has a smaller error) |
+
+---
+
+## References
+
+- mmRISC-3: `README.md`, `Doc/STRATEGY.md`, `Doc/ASIC_N2.md`, `Doc/COMPARE.md`, `Plan/STRATEGY_100MHz.md`
+- Status of Zvqdotq: LLVM's experimental support (https://lists.llvm.org/pipermail/cfe-commits/Week-of-Mon-20250317/686688.html), the QEMU patches (not ratified, draft v0.0.2, https://patchew.org/QEMU/20250908025117.1728895-1-max.chou@sifive.com), the renaming to Zvdot4a8i (https://fprox.substack.com/p/risc-v-vector-is-expanding)
+- Status of the matrix extensions: the releases of the IME specification repository (a version for the committee approval vote in May 2026), the minutes of the RISC-V TSC of 2026-02-04 (https://riscv.atlassian.net/wiki/spaces/TSCX/pages/1100742657/2026-02-04+TSC+Meeting), Ubuntu's article on what comes after RVA23 (https://ubuntu.com/blog/evolution-of-the-risc-v-isa-what-next-after-rva23)

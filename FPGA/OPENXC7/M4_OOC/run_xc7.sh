@@ -3,7 +3,8 @@
 # run_xc7.sh : one P0 harness of mmRISC-4 through openXC7 (yosys +
 #              nextpnr-xilinx), the counterpart of ../../VIVADO/M4_OOC
 #
-#   ./run_xc7.sh [top [period_ns [seed]]]      default XC7_SCHED 8.0 1
+#   ./run_xc7.sh [top [period_ns [NAME=value ...]]]   default XC7_SCHED 8.0
+#   SEED=n ./run_xc7.sh ...                           nextpnr's placement seed (default 1)
 #
 # The SystemVerilog goes through sv2v (yosys's own reader takes only part of
 # SystemVerilog). Output in output/<top>_T<period>[_S<seed>]/:
@@ -15,22 +16,26 @@ set -e
 cd "$(dirname "$0")"
 X=$HOME/tools/openxc7
 SV2V=${SV2V:-$HOME/RISCV/sv2v/bin/sv2v}
-TOP=${1:-XC7_SCHED}; PER=${2:-8.0}; SEED=${3:-1}
+TOP=${1:-XC7_SCHED}; PER=${2:-8.0}; SEED=${SEED:-1}
+shift 2 2>/dev/null || shift $#
 FREQ=$(python3 -c "print(1000.0/$PER)")
-TAG=${TOP}_T${PER}; [ "$SEED" != 1 ] && TAG=${TAG}_S${SEED}
+TAG=${TOP}_T${PER}
+CHP=""
+for g in "$@"; do TAG=${TAG}_${g/=/}; CHP="$CHP chparam -set ${g%%=*} ${g#*=} $TOP;"; done
+[ "$SEED" != 1 ] && TAG=${TAG}_S${SEED}
 O=output/$TAG; mkdir -p $O
 RTL=../../../RTL/CPU/M4
 
 $SV2V $RTL/*/*.sv ../../OOC_RTL/*.sv > $O/top.v
 t0=$(date +%s)
-$X/bin/yosys -q -l $O/synth.log -p "read_verilog $O/top.v; synth_xilinx -flatten -abc9 -arch xc7 -top $TOP; tee -o $O/stat.txt stat; write_json $O/top.json"
+$X/bin/yosys -q -l $O/synth.log -p "read_verilog $O/top.v;$CHP synth_xilinx -flatten -abc9 -arch xc7 -top $TOP; tee -o $O/stat.txt stat; write_json $O/top.json"
 t1=$(date +%s)
 $X/bin/nextpnr-xilinx --chipdb $X/chipdb/xc7a200tsbg484-1.bin --xdc nexys_video_ooc.xdc \
     --json $O/top.json --write $O/routed.json --fasm $O/top.fasm \
     --freq $FREQ --seed $SEED --timing-allow-fail --log $O/pnr.log > /dev/null 2>&1 || true
 t2=$(date +%s)
 {
-  echo "top $TOP  period $PER ns (target $FREQ MHz)  seed $SEED  openXC7 (yosys + nextpnr-xilinx), xc7a200tsbg484-1"
+  echo "top $TOP $*  period $PER ns (target $FREQ MHz)  seed $SEED  openXC7 (yosys + nextpnr-xilinx), xc7a200tsbg484-1"
   echo "time: synthesis $((t1-t0)) s, place and route $((t2-t1)) s"
   grep -E "Max frequency for clock" $O/pnr.log | tail -2
   echo "--- yosys cells"
