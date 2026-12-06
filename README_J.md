@@ -1,0 +1,49 @@
+# mmRISC-4
+
+[English](README.md)
+
+> **Claude Code による設計。** [mmRISC-2](https://github.com/munetomo-maruyama/mmRISC-2)、
+> [mmRISC-3](https://github.com/munetomo-maruyama/mmRISC-3) と同様に、仕様書、RTL、検証、スクリプト、日英の文書は
+> Anthropic の AI コーディングエージェント [Claude Code](https://claude.com/claude-code) が書く。作者は目標を決め、
+> Claude Code が出した案から選び、Vivado と実機を動かす。
+
+mmRISC-3 の後継。**スーパスカラ、アウトオブオーダの 64bit RISC-V CPU(RV64GC + V)** を SystemVerilog で自作する。今回は
+**動作周波数**と**エッジ AI の推論**を狙って設計し、**Digilent Nexys Video(XC7A200T-1SBG484C)** で評価する。
+
+mmRISC-3 は 9.13 CoreMark/MHz に達したが、50 MHz で、1 サイクルに多くの仕事をすることで得たもので、そのまま TSMC N2 に移しても
+約 0.6 GHz と見積もられた。mmRISC-4 は 1 サイクルの仕事を約 1/3 にして、同じ論理が **2 nm 級のプロセスで約 2 GHz** に届くように
+し、浮いた論理をベクトルと行列の演算に回す。
+
+## 目標(案、2026-12-06)
+
+| 項目 | mmRISC-3(実機) | **mmRISC-4(目標)** |
+|---|---|---|
+| ISA | RV64GC + B + Zicond | **RV64GC + B + V(RVV 1.0、VLEN 256)**、RVA23U64 を目指す。Zvqdotq(int8 内積、草案)と DSP のカスタム行列ユニット |
+| 命令幅 | リネーム 4、6 発行 | **デコード / リネーム / コミット 3**、整数 5 発行 + FP + ベクトル |
+| 1 段の論理 | LUT 13〜25 段 | **6 段以下(最大 8)** |
+| FPGA のクロック | 50 MHz | **125 MHz**(下限 100 MHz) |
+| TSMC N2 での推定 | 約 0.6 GHz | **約 2 GHz** |
+| CoreMark(`-O2`) | 8.409 /MHz、420 /秒 | **5.5 /MHz 以上、690 /秒以上** |
+| AI(int8) | — | ベクトル 32 MAC/サイクル、行列 256 MAC/サイクル |
+
+## 現状
+
+**P0(2026-12-06 から)**: 推奨案で仕様を凍結。性能モデルの予測は 6.27 CoreMark/MHz(RTL 換算約 6.0)。最初のループの試作で
+あるスケジューラを書いてテストし、8 ns のタイミングを Vivado と openXC7 で測っているところ。
+
+## 文書(dev ブランチ)
+
+| ファイル | 内容 |
+|---|---|
+| `Doc/TARGET_SPEC_J.md` | 目標仕様: 周波数、ISA、マイクロアーキテクチャ、AI 拡張、資源、決定事項 |
+| `Plan/P0_J.md` | P0: 性能モデル、ループの試作とそのタイミング |
+| `Doc/PROMPT_J.md` / `Doc/PROMPT.md` | 作者が Claude Code に入力したプロンプトと Claude Code の回答のすべて(日本語の原文と英訳) |
+
+## ブランチ
+
+- `main`: この概要のみ(のちにリリース版)
+- `dev`: 開発
+
+## ライセンス
+
+Apache License 2.0([`LICENSE`](LICENSE) と [`NOTICE`](NOTICE) を参照)。

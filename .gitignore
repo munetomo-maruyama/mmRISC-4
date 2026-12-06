@@ -1,0 +1,34 @@
+# macOS
+.DS_Store
+
+# specifications and data sheets of others (kept locally)
+Spec/
+Ref/
+
+__pycache__/
+*.log
+*.jou
+
+# Claude Code: local settings (the prompt-recording hook is registered here)
+.claude/settings.local.json
+
+# Plan: build and run output (work/*.bin are links to mmRISC-3's traces)
+Plan/model/work/
+
+# simulation output
+SIM/**/obj_dir/
+SIM/**/build.log
+
+# Vivado: checkpoints and logs (the reports in output/ are kept)
+FPGA/VIVADO/*/output/*/*.dcp
+FPGA/VIVADO/*/.Xil/
+FPGA/VIVADO/*/clockInfo.txt
+FPGA/VIVADO/*/dfx_runtime.txt
+
+# openXC7: netlists and bitstream data (summary.txt, timing.txt, stat.txt are kept)
+FPGA/OPENXC7/*/output/*/top.v
+FPGA/OPENXC7/*/output/*/top.json
+FPGA/OPENXC7/*/output/*/routed.json
+FPGA/OPENXC7/*/output/*/top.fasm
+FPGA/OPENXC7/*/output/*/*.frames
+FPGA/OPENXC7/*/output/*/*.bit
