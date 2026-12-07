@@ -1,0 +1,25 @@
+top XC7_LDP LU=3  frontend slang  period 8.0 ns (target 125.0 MHz)  seed 1  openXC7 (yosys + nextpnr-xilinx), xc7a200tsbg484-1
+time: synthesis 12 s, place and route 111 s
+Info: Max frequency for clock 'u_ldp.clk': 100.99 MHz (FAIL at 125.00 MHz)
+Info: Max frequency for clock 'u_ldp.clk': 100.12 MHz (FAIL at 125.00 MHz)
+--- yosys cells
+1   FDPE
+1063   LUT2
+1109   LUT6
+1369   LUT4
+1662   LUT5
+3964   FDRE
+654   LUT3
+8   RAMB36E1
+80   RAM64M
+906   FDCE
+--- nextpnr utilization
+	          SLICE_LUTX:  6186/269200     2%
+	           SLICE_FFX:  4871/269200     1%
+	              CARRY4:     0/33650     0%
+	            RAMB18E1:     0/  730     0%
+	        RAMBFIFO36E1:     0/  365     0%
+	            RAMB36E1:     8/  365     2%
+	             DSP48E1:     0/  740     0%
+	            BUFGCTRL:     1/   32     3%
+	                BUFG:     0/   32     0%

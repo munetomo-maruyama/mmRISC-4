@@ -1,0 +1,27 @@
+top XC7_SCHED   frontend slang  period 8.0 ns (target 125.0 MHz)  seed 1  openXC7 (yosys + nextpnr-xilinx), xc7a200tsbg484-1
+time: synthesis 68 s, place and route 172 s
+Info: Max frequency for clock 'u_ooc.clk': 52.97 MHz (FAIL at 125.00 MHz)
+Info: Max frequency for clock 'u_ooc.clk': 48.92 MHz (FAIL at 125.00 MHz)
+--- yosys cells
+138   CARRY4
+159   FDRE
+16   FDSE
+1849   LUT2
+2   MUXF8
+2755   LUT6
+3137   LUT4
+4   MUXF7
+4022   LUT5
+5   FDPE
+5092   FDCE
+566   LUT3
+--- nextpnr utilization
+	          SLICE_LUTX: 13630/269200     5%
+	           SLICE_FFX:  5272/269200     1%
+	              CARRY4:   180/33650     0%
+	            RAMB18E1:     0/  730     0%
+	        RAMBFIFO36E1:     0/  365     0%
+	            RAMB36E1:     0/  365     0%
+	             DSP48E1:     0/  740     0%
+	            BUFGCTRL:     1/   32     3%
+	                BUFG:     0/   32     0%

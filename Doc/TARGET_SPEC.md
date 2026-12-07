@@ -154,7 +154,7 @@ a low throughput of 1 element/cycle**, and the width goes to int8 / 16 / 32 and 
 | M1 to M3 | D$: BRAM read and DTLB, tag compare and way select, alignment and store forwarding |
 | WB / CM | write back, commit 3 |
 
-Load-use 4 (EX→M1→M2→M3→use). If M2 and M3 can be one stage, 3; measured in P0.
+Load-use 4 (EX→M1→M2→M3→use). If M2 and M3 can be one stage, 3; measured in P0. **P0 result (2026-12-07): the LU = 3 prototype `M4_LDP` reaches 128 MHz in Vivado (meets 8 ns), so load-use 3 is adopted** (only loads forwarded from a store come a cycle later; `Plan/P0.md` 2.6).
 
 ### 4.4 FPU
 

@@ -271,3 +271,98 @@ One thing I forgot to say. As in mmRISC-2 and mmRISC-3, please write every docum
 ```text
 The Vivado run has finished. Please check it.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I checked the Vivado results. L3 (the D$ load path) meets 125 MHz even with load-use 3. The issue queue reached only 81 MHz, so I fixed the RTL. Could you run Vivado again on the fixed version?
+
+#### Vivado results (first run)
+
+| Target | Result (8 ns) | Verdict |
+|---|---|---|
+| Issue queue `OOC_SCHED` | −4.3 ns, **81 MHz**, 12 LUT levels | ✗ |
+| Issue queue `XC7_SCHED` (for the comparison with openXC7) | 80 MHz, 11 levels | ✗ |
+| D$ load path `XC7_LDP` LU=3 | +0.25 ns, **129 MHz** | ✓ |
+| D$ load path `XC7_LDP` LU=4 | +0.31 ns, **130 MHz** | ✓ |
+
+- **L3**: the times in the logs show that it was synthesized from the RTL after the forwarding was reworked into 3 stages. **Load-use 3**, worth +9 % in the model, **looks usable**. However, the tag array did not become LUT RAM and was built from about 14,000 flip-flops.
+- **Issue queue**: there were 4 more LUT levels after the grant (the select result), because the grant also fed the take-back on a load miss and the writing of new rows.
+
+#### What I fixed (second RTL, pushed to dev)
+
+- **Issue queue**:
+  - The next state of the matrix is split into the part that does not depend on the grant and the wake part. After the grant there is only 1 LUT level.
+  - A load miss is registered and handled in the next cycle, and no grant is made in that cycle.
+  - Expected 6 to 7 levels. The test passes with 5 seeds, and bug injection caught 8 of 9. The one missed affects only performance, not correctness.
+- **L3**: the tag array is rewritten as LUT RAM per way.
+
+#### Comparison with Vivado (so far)
+
+| | Vivado | openXC7 |
+|---|---|---|
+| L3 (same RTL) | 129 / 130 MHz | **97 / 100 MHz** (about 25 % lower) |
+| Routing delay (per net) | about 0.9 to 1.0 ns | about 1.1 to 1.3 ns |
+| Issue queue (first RTL, through sv2v) | 15.7k LUTs | **189k LUTs**, placement not finished after 30 minutes |
+| Issue queue (second RTL, read directly by Yosys's slang) | not run yet | 12.3k LUTs, synthesis 67 s (place and route running) |
+| L3 tag array | became FFs (first run) | LUT RAM as specified |
+
+My current view is that **Vivado should be the main tool for timing sign-off**. openXC7 gives an Fmax about 25 % lower on the same RTL, and for now there is no way to check whether its estimate is right.
+
+openXC7 is still useful, though. Yosys will also be used for the ASIC evaluation (ASAP7 in P4), so it checks in parallel that the RTL synthesizes cleanly with Yosys. This time it also caught the problem with how the tag array was written. I will make the final decision once both have results for the second RTL.
+
+#### Please run Vivado (second run)
+
+The first results are moved to `output\v1_20261207\`. Please run it the same way as before.
+
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat all
+```
+
+PROMPT_J.md / PROMPT.md are recorded up to entry 5, and the English translations have caught up.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after a background job)**
+
+The second openXC7 run stopped before placement, so I fixed the cause and am running all three again. No frequency results yet.
+
+- **Cause**: Yosys's slang frontend kept the RTL's `assert`s as `$check` cells, which nextpnr could not place, so it stopped.
+- **Fix**: `run_xc7.sh` now removes them with `chformal -remove` before synthesis.
+- **Running again**: the issue queue (`XC7_SCHED`) and the D$ load path (`XC7_LDP` with LU=3 / LU=4).
+
+The comparison through sv2v is also in.
+
+- Synthesizing the second issue queue through sv2v gives about 35k LUTs and 33 DSPs, in 158 s.
+- Reading it directly with slang gives about 12.3k LUTs and no DSPs, in 63 s.
+- If openXC7 is used, reading with slang should be the norm.
+
+When I get the second Vivado results, I will put them side by side with openXC7's.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after a background job)**
+
+The openXC7 results for the second RTL are in. The issue queue is at 49 MHz, still far from the 125 MHz target. The second Vivado run is still going.
+
+| Target | openXC7 (second run) | Worst path |
+|---|---|---|
+| Issue queue `XC7_SCHED` | **49 MHz**, 13.6k LUTs | 12 LUT levels, 18.8 ns routing |
+| D$ load path `XC7_LDP` LU=3 | **100 MHz**, 6.2k LUTs (tags in LUT RAM) | 7 levels, 8.9 ns routing |
+| D$ load path `XC7_LDP` LU=4 | 93 MHz | 8 levels |
+
+In the issue queue, shortening the wake loop seems to have brought the dispatch-side path to the top as the worst path: picking a free entry, turning it into a number, comparing that number in every row and then selecting the new row were all in series. So I made a third version that passes the allocation to the new rows as one-hot, without turning it into a number.
+
+- **Test**: passes with 3 seeds, with the same cycle counts as the previous version. The behavior is unchanged.
+- **Effect in openXC7**: 49 → **67 MHz**. The worst path shrank to 6 LUT levels, within the rule.
+- **What remains**: 14 ns of routing (about 2 ns per net), almost all of the delay. nextpnr does not seem to place and route the high-fanout wake signals well.
+
+This third version is still in the scratch area, not in the repository. Vivado re-reads the RTL at each step, so changing it during the run would leave the five results inconsistent. Please let me know when the second Vivado run has finished. After checking the results I will apply the third version and ask you to run Vivado again.
+<!-- /answer -->
+
+## 6. 2026-12-07 20:15:20 JST
+
+```text
+The Vivado run has finished.
+```
