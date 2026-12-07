@@ -25,10 +25,10 @@
 // the next state. The loop that must close in one cycle
 // (Doc/TARGET_SPEC_J.md 4.2) is then
 //
-//   nr (flop) -> ready = ~nr & ~kr                          1 LUT level
-//             -> oldest ready of the queue (age matrix)     2
-//             -> grant -> wake -> nav = rearm | ~(avl | wake)   1
-//             -> nr_next[i] = ... | |(D[i] & nav)           3 (42-input AND-OR)
+//   nr (flop) = not ready (a miss of the last cycle folded in)
+//             -> oldest ready of the queue (age matrix)     2 LUT levels
+//             -> grant -> nr_next[i] = ... | |(D[i] & nlg & ~gnt)   3 (AND-OR)
+//   (nlg[j]: a latency-1 producer not yet available, from the state only)
 //
 // History (all on 2026-12-07; the cycle counts of the test are unchanged):
 //   v2  after Vivado v1 (81 MHz, 11 to 14 levels): a miss is registered and
@@ -45,6 +45,10 @@
 //       CAM and the older µops of its group), and the old entries' nr is
 //       written from the registered state only, so that no dispatch path
 //       runs through it.
+//   v5  after Vivado v3 (116 to 120 MHz, 7 levels: nr -> grant -> nav ->
+//       AND-OR -> nr, and kr with a fanout of 227 at the start): the
+//       availability split into a state-only part and the latency-1 part, so
+//       that the grant enters the AND-OR tree directly; k_v folded into nr.
 //
 // Loads wake speculatively (assuming a hit). The hit / miss is known KD
 // cycles after the load's grant: on a miss (k_v, k_idx in cycle T) every
@@ -135,7 +139,7 @@ module M4_SCHED #(
     logic [N-1:0] rdy, gnt;
     always_comb begin
         for (int i = 0; i < N; i++)
-            rdy[i] = ~nr[i] & ~kr;
+            rdy[i] = ~nr[i];             // (kr is folded into nr)
     end
 
     always_comb begin
@@ -263,7 +267,7 @@ module M4_SCHED #(
     //-----------------------------------------------------------------------
     logic [N-1:0]    v_n, iss_n, blk_n, isld_n, dvld_n, lat1_n, wq_n, ta_n;
     logic [N-1:0]    Dm_n [N];
-    logic [N-1:0]    nr_n, nav;         // nav[j]: j's result not available next cycle
+    logic [N-1:0]    nr_n, nst, nlg;    // j not available next cycle: nst | (nlg & ~gnt)
     logic [LATW-1:0] cnt_n [N], latr_n [N];
     logic [2:0]      age_n [N];
     logic [TAGW-1:0] dtag_n [N];
@@ -356,19 +360,28 @@ module M4_SCHED #(
         // not ready next cycle. An old entry: written from the registered state
         // only (not from the next-state muxes above, which also carry the new
         // rows), so that no dispatch path runs through it; the wake enters
-        // through nav alone. A new entry: from its slot's snr.
-        for (int j = 0; j < N; j++)
-            nav[j] = rearm[j] | ~(avl[j] | wake[j]);
+        // through the grant alone. A new entry: from its slot's snr.
+        // j not available next cycle = rearm | ~(avl | wake), wake = gnt & lat1 | wq,
+        // split into nst (whatever the grant: state only, beside the loop) and
+        // nlg & gnt-not (a latency-1 producer not yet granted), so that the
+        // grant goes straight into the AND-OR tree. A miss arriving now (k_v)
+        // makes every entry not ready next cycle (no kr in the select).
+        for (int j = 0; j < N; j++) begin
+            nst[j] = rearm[j] | (~avl[j] & ~wq[j] & ~lat1[j]);
+            nlg[j] = ~rearm[j] & ~avl[j] & ~wq[j] & lat1[j];
+        end
         for (int i = 0; i < N; i++) begin
             nr_n[i] = ~v[i] | freee[i] | fl[i]
                     | (~unis[i] & (iss[i] | gnt[i]))
                     | kmask[i] | (~refill & blk[i])
-                    | (|(Dm[i] & nav));
+                    | (|(Dm[i] & nst))
+                    | (|(Dm[i] & nlg & ~gnt));
             if (alloc[i]) begin
                 nr_n[i] = 1'b0;
                 for (int k = 0; k < W; k++)
                     if (sel[k][i]) nr_n[i] = nr_n[i] | snr[k];
             end
+            nr_n[i] = nr_n[i] | k_v;
         end
         // at least 2 free entries next cycle
         q_ok_n = '0;

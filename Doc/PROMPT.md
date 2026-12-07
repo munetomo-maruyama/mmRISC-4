@@ -366,3 +366,75 @@ This third version is still in the scratch area, not in the repository. Vivado r
 ```text
 The Vivado run has finished.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I checked the second Vivado results. The D$ load path meets 125 MHz even with load-use 3, so load-use 3 is adopted. The issue queue is at 95 to 98 MHz, still short of 125 MHz, so I reworked the RTL one step further. It is pushed to dev.
+
+###### Vivado and openXC7 compared (second RTL)
+
+| Target | Vivado | openXC7 | Ratio (openXC7 / Vivado) |
+|---|---|---|---|
+| Issue queue `XC7_SCHED` | −2.2 ns, **98 MHz**, 10 LUT levels | 49 MHz, 12 levels | 0.50 |
+| Issue queue `OOC_SCHED` | **95 MHz**, 11 levels | (Vivado only) | |
+| L3 `XC7_LDP` LU=3 | **+0.19 ns, 128 MHz** ✓ | 100 MHz | 0.78 |
+| L3 `XC7_LDP` LU=4 | +0.47 ns, 133 MHz ✓ | 93 MHz | 0.70 |
+
+- **L3**: the tag array became LUT RAM, and the FFs went from 19,349 to 4,910. I added the adoption of load-use 3 to section 4.3 of the spec.
+- **Issue queue**: the worst path was the wake/select loop itself: making ready from the matrix, selecting, giving the grant, and updating the matrix again with its wake.
+
+###### Which tool to keep
+
+- **Vivado stays the tool for timing decisions.** On the same RTL openXC7 gives 0.5 to 0.8 times Vivado's Fmax, with a large spread between blocks. Most of the delay is routing, 1.1 to 2 ns a net (Vivado about 0.9 to 1.0 ns).
+- On the other hand, both tools agree on whether an RTL change makes things better or worse.
+- **openXC7 is kept in parallel as an aid**, for three uses:
+  - checking that the RTL synthesizes in Yosys (Yosys is also used for ASAP7 in P4);
+  - seeing the LUT levels and the shape of the worst path without waiting for Vivado;
+  - later, checking that a bitstream can be made.
+- The input is slang, not sv2v. Through sv2v the LUT count grows 3 to 15 times.
+
+###### Issue queue v4 (in dev)
+
+- **One-hot allocation**: the allocated entry goes to the new row as one-hot, without turning it into a number. This removed the worst path on the 7 ns side (dispatch).
+- **Ready in a register**: ready is made from the next state and kept in an FF. The loop becomes "FF → select → grant → wake → 42-input AND-OR → FF", expected 7 levels.
+- **P matrix removed**: during verification it turned out that P & ~avl always equals D & ~avl, so the whole 42×42 P matrix was removed.
+
+| Item | Result |
+|---|---|
+| Test | 5 seeds PASS. On seeds 1 to 3 the cycle counts match the earlier version, so the behavior is unchanged |
+| Bug injection | 11 of 14 caught |
+| openXC7 | 49 → **63 MHz**, LUTs 13.6k → 9.8k, FFs 5.3k → 3.6k |
+
+- Of the 3 mutations missed, 2 affect only performance.
+- The remaining one cannot be caught because the bench never flushes. This is a hole in the test, to be added to the bench with L4 (rename).
+- In openXC7 the worst path still has 9 levels.
+
+###### Please run Vivado (third run)
+
+The second results are moved to `output\v2_20261207\`. Please run it the same way as before. L3 is unchanged, so its rerun is for reference.
+
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat all
+```
+
+If the issue queue still misses 8 ns, I will compare two options:
+
+- splitting the select over two stages with the previous cycle (the fallback in spec section 4.2);
+- cutting the ALU queues from 10 entries to 8.
+
+The results are recorded in both languages in section 2.6 of [P0_J.md](../Plan/P0_J.md) / [P0.md](../Plan/P0.md). The PROMPT translations have caught up to entry 5.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after a background job)**
+
+A notice came that the monitor expired, but nothing needs doing. I had already read the openXC7 v4 result (63.4 MHz), recorded it in the documents and pushed it to dev. Still waiting for the third Vivado results.
+<!-- /answer -->
+
+## 7. 2026-12-07 22:17:20 JST
+
+```text
+The third Vivado run has finished.
+```
