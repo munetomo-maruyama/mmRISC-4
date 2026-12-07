@@ -8,7 +8,7 @@
 // Flat packed ports (OOC tops with unpacked array ports are awkward).
 //---------------------------------------------------------------------------
 module OOC_SCHED #(
-    parameter int NQA = 3, EA = 10, EM = 12, W = 3, TAGW = 7, LATW = 3,
+    parameter int NQA = 3, EA = 8, EM = 8, W = 3, TAGW = 7, LATW = 3,
     parameter int KD = 4, LLAT = 4, SHADOW = 2,
     parameter int N = NQA*EA + EM, IDXW = $clog2(N), NP = NQA + 2, QW = $clog2(NQA + 1)
 )(

@@ -438,3 +438,49 @@ A notice came that the monitor expired, but nothing needs doing. I had already r
 ```text
 The third Vivado run has finished.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In the third Vivado run the issue queue v4 rose to **116 to 120 MHz, 7 LUT levels** (95 to 98 MHz in the second). It is 0.4 to 0.6 ns short of 8 ns (125 MHz).
+
+| Target | Result | Worst path | LUTs / FFs |
+|---|---|---|---|
+| `OOC_SCHED` 8 ns | −0.59 ns, **116.5 MHz** | the miss signal `kr` (fanout 227) → grant → nav → 4-level AND-OR → nr | 8.1k / 3.5k (12.9k / 5.3k in the second run) |
+| `OOC_SCHED` 7 ns | 120.4 MHz | dispatch (CAM → snr → nr), 7 levels | |
+| `XC7_SCHED` 8 ns | −0.40 ns, **119.1 MHz** | nr → grant → nav → AND-OR → nr, 7 levels | |
+| `XC7_LDP` LU=3 / 4 | 128.0 / 132.7 MHz (same as the second run) | | |
+
+As expected, the worst path is the wake/select loop itself; nothing else matters any more.
+
+###### Fifth version (v5, pushed to dev)
+
+It removes the one level of nav (fanout 43) that was left after the grant.
+
+- **Availability split**: "the result of producer j cannot be used next cycle" is split into a part independent of the grant and a part for a latency-1 producer not yet granted. Both are made from register values only, so they are computed outside the loop. The grant now goes straight into the AND-OR.
+- **Miss signal moved**: an arriving miss is ORed into nr, and `kr` is taken out of the select stage.
+- **New loop**: nr → select (2 levels) → grant → AND-OR (3 levels) → nr.
+
+| Item | Result |
+|---|---|
+| Test | 5 seeds PASS. Cycle counts exactly the same as v4, so the behavior is unchanged |
+| Bug injection | 10 of 16 caught. Of the 6 missed, 5 only lower the cycle count without breaking correctness, and 1 is the old hole of the bench never flushing |
+| openXC7 | 65.4 MHz, **worst path 6 LUT levels** (9 in v4), within the rule |
+
+###### Please run Vivado (fourth run)
+
+The third results are moved to `output\v3_20261207\`. L3 is unchanged, so only the three issue-queue runs are needed this time.
+
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat sched
+```
+
+If it still misses 8 ns, I will compare splitting the select over two stages with cutting the ALU queues to 8 entries. The results are recorded in both languages in section 2.7 of [P0_J.md](../Plan/P0_J.md) / [P0.md](../Plan/P0.md). The PROMPT translations have caught up to entry 6.
+<!-- /answer -->
+
+## 8. 2026-12-08 00:05:12 JST
+
+```text
+The fourth Vivado run has finished.
+```

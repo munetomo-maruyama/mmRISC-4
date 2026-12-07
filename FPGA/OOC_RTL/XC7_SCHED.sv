@@ -15,7 +15,7 @@ module XC7_SCHED (
     input  logic rst_n,
     output logic o
 );
-    localparam int NQA = 3, EA = 10, EM = 12, W = 3, TAGW = 7, LATW = 3;
+    localparam int NQA = 3, EA = 8, EM = 8, W = 3, TAGW = 7, LATW = 3;
     localparam int N = NQA*EA + EM, IDXW = $clog2(N), NP = NQA + 2, QW = $clog2(NQA + 1);
     // input bits in the order of OOC_SCHED's ports
     localparam int IW = 5*W + W*QW + W*LATW + 3*W*TAGW + 1 + IDXW + 1 + N;

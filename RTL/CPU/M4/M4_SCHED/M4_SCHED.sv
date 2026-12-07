@@ -49,6 +49,10 @@
 //       AND-OR -> nr, and kr with a fanout of 227 at the start): the
 //       availability split into a state-only part and the latency-1 part, so
 //       that the grant enters the AND-OR tree directly; k_v folded into nr.
+//   v6  after Vivado v4 (115 to 117 MHz; the worst paths spread over the
+//       dispatch, CAM -> snr -> nr, and the loop): a new entry is not
+//       selected in the cycle after dispatch (DRDY = 0; the model: -0.4 %),
+//       and queues of 8 (ALU 3 x 8, memory 8; the model: -0.1 %).
 //
 // Loads wake speculatively (assuming a hit). The hit / miss is known KD
 // cycles after the load's grant: on a miss (k_v, k_idx in cycle T) every
@@ -66,14 +70,15 @@
 //---------------------------------------------------------------------------
 module M4_SCHED #(
     parameter int NQA    = 3,      // ALU queues
-    parameter int EA     = 10,     // entries per ALU queue
-    parameter int EM     = 12,     // entries of the memory queue
+    parameter int EA     = 8,      // entries per ALU queue
+    parameter int EM     = 8,      // entries of the memory queue
     parameter int W      = 3,      // dispatch width
     parameter int TAGW   = 7,      // physical register tag bits
     parameter int LATW   = 3,      // latency field (1 .. 2**LATW-1)
     parameter int KD     = 4,      // load grant -> hit / miss known (cycles)
     parameter int LLAT   = 4,      // load-use latency (a load's wake latency)
     parameter int SHADOW = 2,      // grants taken back on a miss: those of fewer cycles before
+    parameter bit DRDY   = 1'b0,   // 1: a new entry may be selected in the cycle after dispatch (snr)
     // derived
     parameter int N      = NQA*EA + EM,
     parameter int IDXW   = $clog2(N),
@@ -112,6 +117,7 @@ module M4_SCHED #(
     initial begin
         assert (SHADOW >= KD - LLAT + 1) else $error("M4_SCHED: SHADOW too small");
         assert (LLAT >= 2) else $error("M4_SCHED: loads wake from the counter");
+        assert (EM >= EA) else $error("M4_SCHED: the free-entry loops run to EM");
     end
 
     //-----------------------------------------------------------------------
@@ -377,22 +383,26 @@ module M4_SCHED #(
                     | (|(Dm[i] & nst))
                     | (|(Dm[i] & nlg & ~gnt));
             if (alloc[i]) begin
-                nr_n[i] = 1'b0;
-                for (int k = 0; k < W; k++)
-                    if (sel[k][i]) nr_n[i] = nr_n[i] | snr[k];
+                // DRDY = 0 (v6): a new entry waits one cycle, its D row
+                // registered, so that no dispatch path (CAM) reaches nr
+                nr_n[i] = ~DRDY;
+                if (DRDY)
+                    for (int k = 0; k < W; k++)
+                        if (sel[k][i]) nr_n[i] = nr_n[i] | snr[k];
             end
             nr_n[i] = nr_n[i] | k_v;
         end
-        // at least 2 free entries next cycle
+        // at least 2 free entries next cycle (a pair of free bits: no adder)
         q_ok_n = '0;
         for (int q = 0; q <= NQA; q++) begin
-            int c; c = 0;
-            if (q < NQA) begin
-                for (int e = 0; e < EA; e++) c += v_n[q*EA + e] ? 0 : 1;
-            end else begin
-                for (int e = 0; e < EM; e++) c += v_n[MB + e] ? 0 : 1;
-            end
-            q_ok_n[q] = (c >= 2);
+            logic seen, two;
+            seen = 1'b0; two = 1'b0;
+            for (int e = 0; e < EM; e++)
+                if (e < ((q < NQA) ? EA : EM)) begin
+                    two  = two  | (seen & ~v_n[((q < NQA) ? q*EA : MB) + e]);
+                    seen = seen | ~v_n[((q < NQA) ? q*EA : MB) + e];
+                end
+            q_ok_n[q] = two;
         end
     end
 

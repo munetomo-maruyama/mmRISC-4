@@ -14,7 +14,7 @@
 //---------------------------------------------------------------------------
 `timescale 1ns/1ps
 module tb_M4_SCHED;
-    localparam int NQA = 3, EA = 10, EM = 12, W = 3, TAGW = 7, LATW = 3;
+    localparam int NQA = 3, EA = 8, EM = 8, W = 3, TAGW = 7, LATW = 3;
     localparam int KD = 4, LLAT = 4, SHADOW = 2;
     localparam int N = NQA*EA + EM, IDXW = $clog2(N), NP = NQA + 2, QW = $clog2(NQA + 1);
     localparam int NUOP = 100000;
