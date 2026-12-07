@@ -31,8 +31,8 @@ would reach about **2 GHz in a 2 nm-class process**, and spends the logic freed 
 ## Status
 
 **P0 (from 2026-12-06)**: the specification is frozen with the recommended options; the performance model predicts
-6.27 CoreMark/MHz (about 6.0 as RTL); the first loop prototype, the scheduler, is written and tested, and its timing
-at 8 ns is being measured with Vivado and openXC7.
+6.27 CoreMark/MHz (about 6.0 as RTL), 6.80 with load-use 3. Of the loop prototypes, the scheduler (127 MHz) and the D$
+load path (128 MHz with load-use 3) meet 8 ns in Vivado. Vivado decides timing; openXC7 is an aid.
 
 ## Documents (on the dev branch)
 

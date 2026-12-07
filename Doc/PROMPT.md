@@ -484,3 +484,56 @@ If it still misses 8 ns, I will compare splitting the select over two stages wit
 ```text
 The fourth Vivado run has finished.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In the fourth Vivado run the issue queue v5 reached **115 to 117 MHz**, almost the same as v4. The worst paths are not in one place but spread over the dispatch side and the loop side, all 0.1 to 0.7 ns short. It is a "wall" where fixing one spot brings up the next; 7 LUT levels with about 1 ns of routing a net seems close to this FPGA's limit.
+
+| Target | Result | Worst path |
+|---|---|---|
+| `OOC_SCHED` 8 ns | −0.54 ns, 117.1 MHz | `d_s2` → CAM → snr → nr (dispatch), 7 levels |
+| `OOC_SCHED` 7 ns | 115.9 MHz | same |
+| `XC7_SCHED` 8 ns | −0.72 ns, 114.6 MHz | `fl` → … → nr, 7 levels |
+
+#### Two moves checked in the performance model
+
+The base is 6.834 CoreMark/MHz with load-use 3.
+
+| Change | CoreMark/MHz |
+|---|---|
+| a new entry is not selected in the cycle after dispatch (dispatch to issue a cycle longer) | 6.806 (−0.4 %) |
+| queues of 8 entries (ALU 3 × 8, memory 8) | 6.829 (−0.1 %) |
+| both | **6.801 (−0.5 %)** |
+
+#### Sixth version (v6, pushed to dev)
+
+- **Dispatch +1 cycle**: the CAM result is written only into the D row and does not reach nr, which removes the slow dispatch paths. The parameter `DRDY=1` brings back v5's behavior.
+- **Queues of 8 entries**: the entries go from 42 to 32.
+- **"At least 2 free" (`q_ok`)**: made without an adder, because openXC7's worst path went through it.
+
+| Item | Result |
+|---|---|
+| Test | 5 seeds PASS |
+| Bug injection | 9 of 14 caught. Of the 5 missed, 4 affect only performance, and the remaining one is the old hole of the bench never flushing |
+| openXC7 | 65 → **87.5 MHz**, LUTs 11.1k → 7.1k |
+
+So far openXC7 has given 0.5 to 0.8 times Vivado's value, so I expect v6 at around 8 ns in Vivado.
+
+#### Please run Vivado (fifth run)
+
+The fourth results are moved to `output\v4_20261208\`. Again only the three issue-queue runs.
+
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat sched
+```
+
+If it meets 8 ns, I will update the queue configuration in the spec and the stages from dispatch to issue. If not, I would like to discuss with you whether to split the select over two stages or to lower the FPGA target to about 115 MHz. The results are recorded in both languages in section 2.8 of [P0_J.md](../Plan/P0_J.md) / [P0.md](../Plan/P0.md). The PROMPT translations have caught up to entry 7.
+<!-- /answer -->
+
+## 9. 2026-12-08 00:43:32 JST
+
+```text
+The fifth Vivado run has finished.
+```
