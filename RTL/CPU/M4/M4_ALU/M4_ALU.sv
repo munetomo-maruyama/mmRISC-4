@@ -1,8 +1,15 @@
 //---------------------------------------------------------------------------
 // M4_ALU.sv
 //
-// mmRISC-3's OOO_ALUF (RTL/CPU/OOO/OOO_ALUF of mmRISC-3), unchanged but for its
-// name, for mmRISC-4's L2 prototype (Plan/P0_J.md 2.10). Its header follows.
+// mmRISC-3's OOO_ALUF (RTL/CPU/OOO/OOO_ALUF of mmRISC-3) for mmRISC-4's L2
+// prototype (Plan/P0_J.md 2.10), its ports unchanged. Changed for 125 MHz
+// after the first Vivado run of M4_EXU (117 MHz, the loop through the adder):
+//   - Zba (add.uw, sh1add .. sh3add(.uw)) has an adder of its own, so that
+//     the main adder (add, sub, slt, a branch) has nothing in front of its
+//     carry (the change of a was one LUT level between EX's mux and it)
+//   - slt is one LUT after the carry out, and the sign of addw goes straight
+//     into the last LUT of the upper half (each was 2 levels)
+// OOO_ALUF's header follows.
 //
 // The ALU of one cycle at 100 MHz (Doc/STRATEGY.md 4.5 loop 2, Plan/OOC.md
 // 28.6). Combinational; OOO_EXU decodes the operation in the stage before, so
@@ -70,18 +77,22 @@ module M4_ALU
         output logic        c_ltu         // with inv: a < b unsigned
     );
 
-    // the adder: one LUT and carry per bit, behind the change of a
-    logic [63:0] az, as;
+    // the adders: the main one (one LUT and carry per bit, nothing in front)
+    // and Zba's (behind the change of a); zba is decoded from registers
+    logic [63:0] az, as, sum2;
     logic [64:0] s65;
+    logic        zba;
     always @(*) begin
-        az = a_uw ? {32'd0, a[31:0]} : a;
+        zba = a_uw || (a_shift != 2'd0);
+        az  = a_uw ? {32'd0, a[31:0]} : a;
         case (a_shift)
             2'd1:    as = {az[62:0], 1'b0};
             2'd2:    as = {az[61:0], 2'd0};
             2'd3:    as = {az[60:0], 3'd0};
             default: as = az;
         endcase
-        s65   = {1'b0, as} + {1'b0, inv ? ~b : b} + {64'd0, inv};
+        sum2  = as + b;
+        s65   = {1'b0, a} + {1'b0, inv ? ~b : b} + {64'd0, inv};
         sum   = s65[63:0];
         c_ltu = !s65[64];
         c_lt  = c_ltu ^ a[63] ^ b[63];
@@ -125,8 +136,8 @@ module M4_ALU
     end
 
     // the rest; czero's zero test is the one late selection of many bits
-    logic [63:0] x, o;
-    logic        cz_pass, fill, slt, sgn;
+    logic [63:0] x, o, e;
+    logic        cz_pass, fill, gs, flip, ga1, ga2, gh1, gh2;
     always @(*) begin
         cz_pass = cz_n ? (b == 64'd0) : (b != 64'd0);
         fill     = (fill63 && a[63]) || (fill31 && a[31]);
@@ -134,16 +145,22 @@ module M4_ALU
         x[15:8]  = (g_zh || g_sxh) ? a[15:8] : g_sb ? {8{a[7]}} : 8'd0;
         x[63:16] = g_sb ? {48{a[7]}} : g_sxh ? {48{a[15]}} : 48'd0;
         o   = ({64{g_log}} & l) | x | ({64{g_cz && cz_pass}} & a) | ({64{fill}} & ~m) | extra;
-        // (one LUT from the carry out, which comes late)
-        slt = (g_slt || g_sltu) && (c_ltu ^ (g_slt && (a[63] ^ b[63])));
-        sgn = (g_addw && sum[31]) || (g_slw && rot[31]);
+        // what does not wait for a carry
+        e[31:0]  = (m[31:0] & rot[31:0]) | o[31:0];
+        e[63:32] = (m[63:32] & rot[63:32]) | o[63:32] | {32{g_slw && rot[31]}};
+        ga1  = g_add  && !zba;  ga2 = g_add  && zba;
+        gh1  = g_addh && !zba;  gh2 = g_addh && zba;
+        // slt = gs & (carry out ^ flip): one LUT from the carry out
+        gs   = g_slt || g_sltu;
+        flip = !(g_slt && (a[63] ^ b[63]));
     end
 
-    // the last level
+    // the last level: one LUT a bit after the adders
     always @(*) begin
-        result[31:0]  = ({32{g_add}} & sum[31:0]) | (m[31:0] & rot[31:0]) | o[31:0];
-        result[0]     = result[0] | slt;
-        result[63:32] = ({32{g_addh}} & sum[63:32]) | (m[63:32] & rot[63:32]) | o[63:32] | {32{sgn}};
+        result[31:0]  = e[31:0] | ({32{ga1}} & sum[31:0]) | ({32{ga2}} & sum2[31:0]);
+        result[0]     = result[0] | (gs && (s65[64] ^ flip));
+        result[63:32] = e[63:32] | ({32{gh1}} & sum[63:32]) | ({32{gh2}} & sum2[63:32])
+                      | {32{g_addw && sum[31]}};
     end
 
 endmodule : M4_ALU

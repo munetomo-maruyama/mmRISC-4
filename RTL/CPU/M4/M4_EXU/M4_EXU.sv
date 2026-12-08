@@ -251,19 +251,35 @@ module M4_EXU #(
     end
 
     logic [63:0]   opq [NR];
-    logic [NS-1:0] selq [NR];
-    always_ff @(posedge clk) begin
-        opq  <= opv;
-        selq <= seln;
+    always_ff @(posedge clk) opq <= opv;
+
+    // EX's selection in 4 copies, one per 16 bits (a single copy drove 64
+    // loads, 1.8 ns of route in Vivado), and r_ex in a copy of its own for
+    // EX's mux (r_d also goes to the RF-stage bypass and the writes)
+    localparam int NQ = 4;
+    logic [NR-1:0][NS-1:0] seln_p;
+    always_comb for (int r = 0; r < NR; r++) seln_p[r] = seln[r];
+    logic [NR-1:0][NS-1:0] selq [NQ];
+    for (genvar c = 0; c < NQ; c++) begin : g_selq
+        (* keep = "true" *) logic [NR-1:0][NS-1:0] q;
+        always_ff @(posedge clk) q <= seln_p;
+        assign selq[c] = q;
+    end
+    (* keep = "true" *) logic [NA-1:0][63:0] r_dx;
+    logic [63:0] wx_d [NW];
+    always_comb begin
+        for (int p = 0; p < NA; p++) wx_d[p] = r_dx[p];
+        wx_d[NA] = ld_d;
     end
 
     // EX's mux (one-hot AND-OR)
     logic [63:0] xv  [NR];
     always_comb begin
-        for (int r = 0; r < NR; r++) begin
-            xv[r] = {64{selq[r][NW]}} & opq[r];
-            for (int w = 0; w < NW; w++) xv[r] = xv[r] | ({64{selq[r][w]}} & w_d[w]);
-        end
+        for (int r = 0; r < NR; r++)
+            for (int b = 0; b < 64; b++) begin
+                xv[r][b] = selq[b/16][r][NW] & opq[r][b];
+                for (int w = 0; w < NW; w++) xv[r][b] = xv[r][b] | (selq[b/16][r][w] & wx_d[w][b]);
+            end
     end
     for (genvar m = 0; m < NM; m++) begin : g_mop
         assign mop[m] = xv[2*NA + m];
@@ -381,6 +397,7 @@ module M4_EXU #(
     always_ff @(posedge clk) begin
         r_t   <= r_tn;
         r_d   <= r_dp;
+        r_dx  <= r_dp;
         x0q_t <= x0_nt;
     end
 

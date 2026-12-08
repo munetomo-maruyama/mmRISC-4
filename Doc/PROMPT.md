@@ -578,3 +578,26 @@ Shall I go on to the L2 prototype (register file + bypass + ALUs)? Or widen L1's
 ```text
 Go on to L2.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The openXC7 run for the L2 block (`XC7_EXU`) is still placing and routing, so it has no timing yet. I'll finish the rest when it completes.
+
+Done so far (nothing committed yet):
+- **L2 test**: `M4_EXU` (the integer register file, bypass and 3 ALUs) passes 5 random seeds of 200k cycles each in Verilator. Bug injection caught 11 of 12 mutations. The one it missed does not change behaviour: the register-file read bypass covers it.
+- **FPGA harness**: I wrote `FPGA/OOC_RTL/XC7_EXU.sv`, the same three-pin, LFSR-driven style as the earlier `XC7_*` harnesses.
+  - Synthesis alone takes 15 s and gives about 10.9k logic LUTs, 1,152 LUT-RAMs and 1.9k FFs.
+  - I registered all inputs and outputs inside the harness. Without that, the LFSR feeding the inputs would put an extra LUT level in front of the register-file read, and folding the outputs together would add levels after `mop` (the memory operands, which leave the block without a register).
+- **Vivado target**: `synth_m4.bat exu` now runs `XC7_EXU` at 8 ns, then 7 ns. `all` also runs it after `sched` and `ldp`.
+- **PROMPT.md**: entry 9's answer is translated and entry 10 ("Go on to L2") is added.
+- **P0 section 2.10**: drafted in both languages, covering the structure, test, bug injection, Verilator pitfalls and integration notes. Only the openXC7 numbers are left to fill in.
+
+When the run finishes, I'll check the logic levels and the worst path, change the RTL if the path needs it, finish 2.10, and commit and push to `dev`. After that I'll ask you to run `synth_m4.bat exu` on the Windows VM.
+<!-- /answer -->
+
+## 11. 2026-12-08 21:11:00 JST
+
+```text
+Vivado run done
+```

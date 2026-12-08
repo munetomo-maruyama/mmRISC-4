@@ -585,3 +585,15 @@ Done so far (nothing committed yet):
 
 When the run finishes, I'll check the logic levels and the worst path, change the RTL if the path needs it, finish 2.10, and commit and push to `dev`. After that I'll ask you to run `synth_m4.bat exu` on the Windows VM.
 <!-- /answer -->
+
+## 11. 2026-12-08 21:11:00 JST
+
+```text
+Vivado run done
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+Archived to `output/exu1_20261208/`. Still waiting on openXC7.
+<!-- /answer -->
