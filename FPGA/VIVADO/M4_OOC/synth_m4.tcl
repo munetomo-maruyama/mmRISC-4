@@ -8,6 +8,8 @@
 #     top       OOC_SCHED / XC7_SCHED / XC7_LDP / XC7_EXU (XC7_*: the same netlists as ../../OPENXC7)   (default OOC_SCHED)
 #     period    clock period in ns              (default 8.0: 125 MHz)
 #     impl      1 = also place and route        (default 1)
+#               2 = and with the Explore directives (place ExtraTimingOpt,
+#                   phys_opt AggressiveExplore, route AggressiveExplore)
 #     generics  NAME=value ... e.g. EA=12 EM=16
 #
 # Outputs in ./output/<top>_T<period>[_<generics>]/ :
@@ -36,6 +38,7 @@ for {set k 0} {$k < [llength $rest]} {incr k} {
 }
 
 set tag "${top}_T[format %g $period]"
+if {$impl == 2} { append tag "_X" }
 foreach g $gens { append tag "_[string map {= {}} $g]" }
 set outdir ./output/$tag
 file mkdir $outdir
@@ -57,9 +60,16 @@ set_output_delay -clock clk 0.0 [get_ports -filter {DIRECTION == OUT}]
 report_utilization -file $outdir/utilization_synth.rpt
 if {$impl} {
     opt_design
-    place_design
-    phys_opt_design
-    route_design
+    if {$impl == 2} {
+        place_design -directive ExtraTimingOpt
+        phys_opt_design -directive AggressiveExplore
+        route_design -directive AggressiveExplore
+        phys_opt_design -directive AggressiveExplore
+    } else {
+        place_design
+        phys_opt_design
+        route_design
+    }
     report_utilization -file $outdir/utilization.rpt
 }
 report_timing_summary -max_paths 20 -file $outdir/timing_summary.rpt

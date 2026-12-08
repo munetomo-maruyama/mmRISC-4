@@ -601,3 +601,46 @@ When the run finishes, I'll check the logic levels and the worst path, change th
 ```text
 Vivado run done
 ```
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after the background work)**
+
+In the first Vivado run L2 gave **117.2 MHz**, 0.534 ns short of 8 ns. I pushed v3 with fixes to dev (87f08d3). Whether it reaches 8 ns has not been checked in Vivado yet.
+
+| Target | Result | Worst path |
+|---|---|---|
+| `XC7_EXU` 8 ns | −0.534 ns, 117.2 MHz | `r_d` → EX mux (2 levels) → Zba's change of a → 65-bit carry → slt (2 levels) → `r_d` |
+| `XC7_EXU` 7 ns | 111.6 MHz | |
+
+The size is 16.0k LUTs (9.8k logic, 6.2k RAM) and 2.1k FFs.
+
+**What is slow**: all the top paths are the EX loop, of three kinds.
+- **slt**: the path in the table. Zba's change takes a level before the carry, and there are 2 more after it.
+- **addw's sign extension**: 2 LUT levels after the carry to bit 31, then a fan-out of 32.
+- **`selq`'s fan-out**: `selq` drives 64 loads and takes 1.8 ns in routing alone, then goes through the rotation into slliw's upper half.
+
+**Fixes in v3**:
+- `selq` copied 4 times, one per 16 bits. EX's mux uses a copy of `r_d` (`r_dx`).
+- `M4_ALU` has an adder of its own for Zba (add.uw, sh1add to sh3add). The main adder, used by add, sub, slt and branches, has no level in front of its carry.
+- slt is one LUT after the carry. addw's sign goes straight into the upper half's last LUT.
+
+**Checked**:
+- The test passes 5 seeds. Bug injection catches all 16, with 2 ALU mutations added.
+- openXC7 went from 64.4 to 60.0 MHz. Its worst path is 11 LUT levels from a `selq` copy through the rotation side. In the first Vivado run the same kind of path had 5 levels, so I take it as openXC7's placement. Vivado's result decides.
+
+The first results are moved to `output\exu1_20261208\`. P0 section 2.10 and PROMPT are updated in both languages.
+
+Please run this on the VM:
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat exu
+```
+
+When it finishes, tell me "Vivado run done".
+<!-- /answer -->
+
+## 12. 2026-12-08 22:51:34 JST
+
+```text
+The Vivado run has finished.
+```

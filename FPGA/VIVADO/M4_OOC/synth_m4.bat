@@ -7,7 +7,8 @@ REM                            then XC7_SCHED at 8.0 ns (the same netlist as ../
 REM   synth_m4.bat sched8      M4_SCHED at 8.0 ns only
 REM   synth_m4.bat cmp         XC7_SCHED at 8.0 ns only (the comparison with openXC7)
 REM   synth_m4.bat ldp         M4_LDP (the D$ load path) at 8.0 ns, load-use 3 and 4 (XC7_LDP)
-REM   synth_m4.bat exu         M4_EXU (L2: register file + bypass + 3 ALUs, XC7_EXU) at 8.0 ns, then 7.0 ns
+REM   synth_m4.bat exu         M4_EXU (L2: register file + bypass + 3 ALUs, XC7_EXU) at 8.0 ns, then 8.0 ns
+REM                            with the Explore directives (impl 2)
 REM   synth_m4.bat all         sched, then ldp, then exu
 REM   synth_m4.bat schedbig    M4_SCHED with queues of 12 / 16 at 8.0 ns (the model's alternative)
 REM   synth_m4.bat <top> [period [impl [NAME=value ...]]]   one run
@@ -41,7 +42,7 @@ call vivado -mode batch -source synth_m4.tcl -log output\vivado_ldp4_T8.log -jou
 if /i not "%~1"=="all" goto :done
 :exu
 call vivado -mode batch -source synth_m4.tcl -log output\vivado_exu_T8.log -journal output\vivado_exu_T8.jou -tclargs XC7_EXU 8.0 1
-call vivado -mode batch -source synth_m4.tcl -log output\vivado_exu_T7.log -journal output\vivado_exu_T7.jou -tclargs XC7_EXU 7.0 1
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_exu_T8X.log -journal output\vivado_exu_T8X.jou -tclargs XC7_EXU 8.0 2
 goto :done
 
 :sched8

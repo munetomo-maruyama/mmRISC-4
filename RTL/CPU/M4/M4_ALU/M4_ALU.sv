@@ -8,7 +8,9 @@
 //     the main adder (add, sub, slt, a branch) has nothing in front of its
 //     carry (the change of a was one LUT level between EX's mux and it)
 //   - slt is one LUT after the carry out, and the sign of addw goes straight
-//     into the last LUT of the upper half (each was 2 levels)
+//     into the last LUT of the upper half (each was 2 levels); what does not
+//     wait for a carry is kept as nets of its own (e, e0), and the upper
+//     half's adder is chosen by 2 bits, so that the last level is one LUT6
 // OOO_ALUF's header follows.
 //
 // The ALU of one cycle at 100 MHz (Doc/STRATEGY.md 4.5 loop 2, Plan/OOC.md
@@ -136,8 +138,9 @@ module M4_ALU
     end
 
     // the rest; czero's zero test is the one late selection of many bits
-    logic [63:0] x, o, e;
-    logic        cz_pass, fill, gs, flip, ga1, ga2, gh1, gh2;
+    logic [63:0] x, o;
+    logic        cz_pass, fill, gs, flip, ga1, ga2;
+    logic [1:0]  hs;
     always @(*) begin
         cz_pass = cz_n ? (b == 64'd0) : (b != 64'd0);
         fill     = (fill63 && a[63]) || (fill31 && a[31]);
@@ -145,22 +148,37 @@ module M4_ALU
         x[15:8]  = (g_zh || g_sxh) ? a[15:8] : g_sb ? {8{a[7]}} : 8'd0;
         x[63:16] = g_sb ? {48{a[7]}} : g_sxh ? {48{a[15]}} : 48'd0;
         o   = ({64{g_log}} & l) | x | ({64{g_cz && cz_pass}} & a) | ({64{fill}} & ~m) | extra;
-        // what does not wait for a carry
-        e[31:0]  = (m[31:0] & rot[31:0]) | o[31:0];
-        e[63:32] = (m[63:32] & rot[63:32]) | o[63:32] | {32{g_slw && rot[31]}};
-        ga1  = g_add  && !zba;  ga2 = g_add  && zba;
-        gh1  = g_addh && !zba;  gh2 = g_addh && zba;
-        // slt = gs & (carry out ^ flip): one LUT from the carry out
+        ga1  = g_add && !zba;
+        ga2  = g_add && zba;
+        // the upper half's adder: 0 none, 1 the sum, 2 Zba's, 3 bit 31 of the sum (addw)
+        hs   = g_addw ? 2'd3 : !g_addh ? 2'd0 : zba ? 2'd2 : 2'd1;
+        // slt = gs & (carry out ^ flip)
         gs   = g_slt || g_sltu;
         flip = !(g_slt && (a[63] ^ b[63]));
     end
 
-    // the last level: one LUT a bit after the adders
+    // what does not wait for a carry, kept as nets of their own so that the
+    // last level is one LUT after the adders (without them Vivado spread the
+    // OR over 3 levels with the sum at the bottom: v3, 112 MHz)
+    (* keep = "true" *) logic [63:0] e;
+    (* keep = "true" *) logic        e0;
     always @(*) begin
-        result[31:0]  = e[31:0] | ({32{ga1}} & sum[31:0]) | ({32{ga2}} & sum2[31:0]);
-        result[0]     = result[0] | (gs && (s65[64] ^ flip));
-        result[63:32] = e[63:32] | ({32{gh1}} & sum[63:32]) | ({32{gh2}} & sum2[63:32])
-                      | {32{g_addw && sum[31]}};
+        e[31:0]  = (m[31:0] & rot[31:0]) | o[31:0];
+        e[63:32] = (m[63:32] & rot[63:32]) | o[63:32] | {32{g_slw && rot[31]}};
+        e0       = e[0] | (ga1 && sum[0]) | (ga2 && sum2[0]);
+    end
+
+    // the last level: one LUT a bit
+    always @(*) begin
+        result[31:0] = e[31:0] | ({32{ga1}} & sum[31:0]) | ({32{ga2}} & sum2[31:0]);
+        result[0]    = e0 | (gs && (s65[64] ^ flip));
+        for (int i = 32; i < 64; i++)
+            case (hs)
+                2'd1:    result[i] = e[i] | sum[i];
+                2'd2:    result[i] = e[i] | sum2[i];
+                2'd3:    result[i] = e[i] | sum[31];
+                default: result[i] = e[i];
+            endcase
     end
 
 endmodule : M4_ALU

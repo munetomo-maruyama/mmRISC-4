@@ -112,6 +112,10 @@ struct OooCfg {
     int slow_lat = 0;           // ... or this many, if not 0
     bool q0_slow = false;       // iqd: ... and only in queue 0
     bool q0_jalr = false;       // iqd: jalr only in queue 0
+    int xclu = 0;               // iqd: a result of an ALU queue reaches a µop of another ALU queue so many cycles
+                                // later than its own (clustered bypass: EX takes only its own port's r_ex)
+    int xclu_mem = 0;           // iqd: an ALU result reaches a µop of the memory queue so many cycles later
+                                // (its EX mux takes no ALU r_ex)
     int alu_split = 0;          // the 2 ALU ports (with alu = 2, mul_shared; Doc/UARCH.md 6.11):
                                 //   0 pooled (either takes any ALU µop, MUL / DIV too)
                                 //   1 ALU0 / ALU1 apart, MUL / DIV and system on ALU0 only (the RTL)
@@ -259,6 +263,7 @@ inline OooResult run_ooo(const std::vector<Rec>& t, const OooCfg& c)
                                                 // group before, the group's µops, its blocks
     std::priority_queue<long, std::vector<long>, std::greater<long>> iqh, ckh;
     std::unordered_map<int, long> ready;        // register -> cycle a dependent may issue
+    std::unordered_map<int, int> prodq;         // xclu: register -> the ALU queue of its producer (-1: none)
     std::unordered_map<int, long> spec;         // register -> cycle its open loads are decided (keep_spec)
     std::unordered_map<long, int> use_alu, use_lsu, use_mul, use_all, use_a0, use_a1, use_mdu, use_p0, use_st, use_br;
     std::priority_queue<long, std::vector<long>, std::greater<long>> qb[8];   // iq_bank: the banks
@@ -446,6 +451,28 @@ inline OooResult run_ooo(const std::vector<Rec>& t, const OooCfg& c)
                     res.st_iq++; d++;
                     continue;
                 }
+                if (c.steer == 4 && !memu && !q0) {
+                    // by dependence (xclu): the queue of the source produced last on an ALU
+                    // queue, if it has room; else the emptiest
+                    int pq = -1; long pr_t = -1;
+                    for (size_t k = i; k <= last; k++)
+                        for (int s2 = 0; s2 < 3; s2++) {
+                            uint8_t r = t[k].src[s2];
+                            if (r == NOREG) continue;
+                            auto f = prodq.find(r); auto g = ready.find(r);
+                            if (f == prodq.end() || f->second < 0 || g == ready.end()) continue;
+                            if (g->second > pr_t) { pr_t = g->second; pq = f->second; }
+                        }
+                    if (pq >= 0 && pr_t + c.xclu > d) {
+                        expire(pq);
+                        if ((int)qh[pq].size() < cap(pq) && !(c.qw && q_wr_c[pq] == d && q_wr_n[pq] >= c.qw)) {
+                            bq = pq;
+                            if (q_wr_c[pq] != d) { q_wr_c[pq] = d; q_wr_n[pq] = 0; }
+                            q_wr_n[pq]++;
+                            break;
+                        }
+                    }
+                }
                 for (int k = 0; k < nq; k++) {
                     int q = lo + (c.steer == 1 ? (rr_q + k) % nq : k);
                     expire(q);
@@ -528,7 +555,15 @@ inline OooResult run_ooo(const std::vector<Rec>& t, const OooCfg& c)
                 if (r == NOREG || (k == last && pair && r == t[i].dst)) continue;
                 if (t[k].cls == C_STORE && r != t[k].base && !c.st_data_issue) continue;   // the data joins later
                 auto it = ready.find(r);
-                if (it != ready.end() && it->second > is) is = it->second;
+                if (it != ready.end()) {
+                    long rr = it->second;
+                    if (c.xclu || c.xclu_mem) {
+                        bool mem = t[k].cls == C_LOAD || t[k].cls == C_STORE;
+                        auto pq = prodq.find(r);
+                        if (pq != prodq.end() && pq->second >= 0) rr += mem ? c.xclu_mem : (pq->second != bq ? c.xclu : 0);
+                    }
+                    if (rr > is) is = rr;
+                }
             }
         bool any_load = nld > 0;
         if (any_load && c.mem_cons && st_addr_known + c.sa_lag > is) is = st_addr_known + c.sa_lag;
@@ -693,7 +728,8 @@ inline OooResult run_ooo(const std::vector<Rec>& t, const OooCfg& c)
                 st_addr_known = std::max(st_addr_known, is);
                 st_data_known = std::max(st_data_known, dr);
             }
-            if (r.dst != NOREG) { ready[r.dst] = rd; if (c.keep_spec) spec[r.dst] = sp; }
+            if (r.dst != NOREG) { ready[r.dst] = rd; if (c.keep_spec) spec[r.dst] = sp;
+                                  if (c.xclu || c.xclu_mem) prodq[r.dst] = (c.iqd && port != 1 && r.cls != C_LOAD) ? bq : -1; }
             done = std::max(done, rd + c.iss_to_ex - 1);
         }
         long cmt = done + 1 + c.cmp_lag;

@@ -597,3 +597,52 @@ Vivado run done
 
 Archived to `output/exu1_20261208/`. Still waiting on openXC7.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+L2 は 1 回目の Vivado で **117.2 MHz** でした。8 ns まで 0.534 ns 足りません。対策した 3 版を dev に push しました(87f08d3)。8 ns に届くかは、まだ Vivado で確かめていません。
+
+| 対象 | 結果 | 最悪パス |
+|---|---|---|
+| `XC7_EXU` 8 ns | −0.534 ns、117.2 MHz | `r_d` → EX の mux(2 段)→ Zba 用の a の変換 → キャリー 65 ビット → slt(2 段)→ `r_d` |
+| `XC7_EXU` 7 ns | 111.6 MHz | |
+
+規模は LUT 16.0k(論理 9.8k、RAM 6.2k)、FF 2.1k です。
+
+**遅いところ**: 上位はすべて EX のループで、次の 3 種類が並びました。
+- **slt**: 上の表の経路です。キャリーの前に Zba の変換が 1 段入り、キャリーの後にも 2 段あります。
+- **addw の符号拡張**: ビット 31 までのキャリーの後に LUT が 2 段あり、そこから 32 本に分かれます。
+- **`selq` の分岐**: `selq` が 64 本に分かれて配線だけで 1.8 ns かかり、回転を通って slliw の上位半分に入ります。
+
+**3 版の対策**:
+- `selq` を 16 ビットごとに 4 つ複製しました。EX の mux には `r_d` の複製(`r_dx`)を使います。
+- `M4_ALU` に Zba(add.uw、sh1add〜sh3add)専用の加算器を加えました。add、sub、slt、分岐が通る主加算器は、キャリーの前に段がなくなりました。
+- slt はキャリーの後 LUT 1 段にしました。addw の符号は上位半分の最後の LUT に直接入れました。
+
+**確認したこと**:
+- 試験は 5 シードで PASS です。バグ注入は ALU 用の 2 種を加えた 16 種をすべて検出しました。
+- openXC7 では 64.4 から 60.0 MHz に下がりました。最悪パスは `selq` の複製から回転側を通る LUT 11 段です。1 回目の Vivado では同じ種類の経路が 5 段だったので、openXC7 の配置のせいとみています。Vivado の結果で判断します。
+
+1 回目の結果は `output\exu1_20261208\` に移しました。P0 の 2.10 節と PROMPT は和英とも更新済みです。
+
+VM で次を実行してください:
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat exu
+```
+
+終わったら「Vivado 実行完了」と知らせてください。
+<!-- /answer -->
+
+## 12. 2026-12-08 22:51:34 JST
+
+```text
+Vivado 実行完了
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+openXC7 for v4 is running (about 4 minutes). I'll commit once it finishes.
+<!-- /answer -->

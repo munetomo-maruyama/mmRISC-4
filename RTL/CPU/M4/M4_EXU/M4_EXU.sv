@@ -265,11 +265,12 @@ module M4_EXU #(
         always_ff @(posedge clk) q <= seln_p;
         assign selq[c] = q;
     end
+    // (r_dx: the 6 ALU operands; r_d: the 3 memory operands)
     (* keep = "true" *) logic [NA-1:0][63:0] r_dx;
-    logic [63:0] wx_d [NW];
+    logic [63:0] wx_d [NW], wm_d [NW];
     always_comb begin
-        for (int p = 0; p < NA; p++) wx_d[p] = r_dx[p];
-        wx_d[NA] = ld_d;
+        for (int p = 0; p < NA; p++) begin wx_d[p] = r_dx[p]; wm_d[p] = r_d[p]; end
+        wx_d[NA] = ld_d; wm_d[NA] = ld_d;
     end
 
     // EX's mux (one-hot AND-OR)
@@ -278,7 +279,8 @@ module M4_EXU #(
         for (int r = 0; r < NR; r++)
             for (int b = 0; b < 64; b++) begin
                 xv[r][b] = selq[b/16][r][NW] & opq[r][b];
-                for (int w = 0; w < NW; w++) xv[r][b] = xv[r][b] | (selq[b/16][r][w] & wx_d[w][b]);
+                for (int w = 0; w < NW; w++)
+                    xv[r][b] = xv[r][b] | (selq[b/16][r][w] & (r < 2*NA ? wx_d[w][b] : wm_d[w][b]));
             end
     end
     for (genvar m = 0; m < NM; m++) begin : g_mop
