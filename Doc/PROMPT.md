@@ -691,3 +691,90 @@ When it finishes, tell me "Vivado run done".
 ```text
 The Vivado run has finished.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+L2 missed 8 ns in the third Vivado run (v4) too.
+
+| Target | Result | Worst path |
+|---|---|---|
+| 8 ns normal | −1.258 ns, 108.0 MHz | the harness's load-result register → EX mux → adder, 14 levels, route 6.2 / 9.1 ns |
+| 8 ns Explore (`impl = 2`) | −0.584 ns, **116.5 MHz** | the same start, 7 levels, **logic 1.3 / route 7.1 ns** |
+
+- The worst path starting inside `M4_EXU` is −0.568 ns: EX mux 2 levels, rotation 3 levels, then the last LUT, with 1 to 1.4 ns per net. The adder paths are close, around −0.55 ns. After the adder there is one level, as intended.
+- All three runs gave 112 to 117 MHz. Cutting logic levels is lost in the routing. With full bypass, 64 bits and 3 ALUs, I take **about 117 MHz** as the limit on the XC7A200T-1.
+- **Shifts in 2 cycles** cost −0.2 % on g14 `-O2` and −8.9 % on g13 rv64gc in the model. The adder paths miss by as much, so this alone would not reach 8 ns.
+
+The results are moved to `output\exu3_20261208\`. P0 section 2.10 and PROMPT are updated in both languages and pushed to dev (fcbb7ab).
+
+**Choices**:
+1. **Set the FPGA target to 115 MHz (8.7 ns) and go on to L4 (recommended)**. It meets the "over 100 MHz" requirement, and L1 (127 MHz) and L3 (128 MHz) have margin at this target.
+2. **Keep chasing 125 MHz**: placement constraints (Pblocks), shifts in 2 cycles, splitting the adder and so on. Whether it gets there is unknown, and it takes several more Vivado runs.
+
+Shall I set the FPGA target to 115 MHz and go on to L4, or keep chasing 125 MHz?
+<!-- /answer -->
+
+## 14. 2026-12-09 00:02:21 JST
+
+```text
+If we aim at 115 MHz, what operating frequency would this RTL be expected to reach when ported to real silicon in a 2 nm process?
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In short, **the estimate in 2 nm is 2 to 3 GHz, and 2 to 2.5 GHz under real sign-off conditions**, in line with the spec's "about 2 GHz in a 2 nm-class process". **Whether the FPGA target is 115 MHz or 125 MHz hardly changes this estimate.** Both are estimates, not measurements.
+
+#### Why the 115 / 125 MHz choice does not affect the ASIC
+
+- L2 is slow on the FPGA because of **routing**. Even in the best result, 7.1 of 8.4 ns was routing. This is the FPGA's programmable routing and does not carry over to an ASIC.
+- What sets an ASIC's frequency is the number of gate levels in a cycle (counted in FO4) and how the pipeline is cut. Aiming at 115 MHz lowers only the target without changing the RTL, so the ASIC's levels are the same.
+- Conversely, adding stages to reach 125 MHz would have made the ASIC faster but lowered the IPC.
+
+#### Estimate 1: counting FO4 (L2's ALU loop)
+
+| Part | FO4 |
+|---|---|
+| flip-flop (clk→q + setup) and the skew / jitter margin | about 5 |
+| EX's 5:1 bypass mux and the wire to the ALU | about 3 to 4 |
+| 64-bit adder (a synthesized prefix adder) | about 9 to 11 |
+| result select (AND-OR, slt) | about 2 to 3 |
+| sending the result to 9 operands, the RF bypass and the writes (with buffers) | about 3 to 4 |
+| **total** | **about 24 to 26** |
+
+I take a 2 nm-class FO4 as about 6 to 7 ps in typical conditions. Real wire loads and the slow sign-off corner (SS, low voltage) make it 1.5 to 1.8 times that in effect.
+
+- Typical: 25 FO4 × about 6.5 ps ≈ 160 ps; with wires about 250 ps, **3 to 4 GHz**.
+- Sign-off: **2 to 2.5 GHz**.
+
+#### Estimate 2: converting from the FPGA result
+
+- **As an ASIC in the same 28 nm**: 6 to 12 times the FPGA, for three reasons:
+  - the ASIC / FPGA ratio in the same process is about 3 to 4 in the literature;
+  - Artix-7 -1 is the slowest speed grade;
+  - this block is jammed by routing, which makes the ratio larger.
+
+  Applied to 115 MHz, about 0.7 to 1.4 GHz, roughly in line with real 28 nm cores.
+- **Speed-up from 28 nm to 2 nm**: the product of each generation's published figure is 2.5 to 3 times.
+- Together about **1.7 to 4 GHz**, centered at about 2.5 GHz, about where estimate 1 lands.
+
+#### Other loops and caveats
+
+- **L1 (the issue queue's wakeup and select)** must also fit in one cycle in an ASIC, and I take it as about the same as the ALU loop (20 to 25 FO4). **In 2 nm too, L1 and L2 will likely set the 2 to 2.5 GHz.**
+- **FPGA-only structures will be rebuilt**: the XOR-based register file in LUT RAM, the one-hot copies, keep and so on. In an ASIC the 9-read, 4-write register file would be rebuilt with flip-flops or a custom multiport RF. Its read is a 96:1 mux tree of about 8 to 10 FO4, which fits in the RF stage.
+- **The caches' SRAM** read time has to be checked separately, within load-use 3's stage allocation.
+- **The gap to 4 GHz-class commercial cores**: they make the adder and bypass hand-optimized circuits and pack a stage into 13 to 16 FO4. With standard cells only synthesized, 2 to 2.5 GHz is the realistic ceiling.
+
+#### Turning the estimate into a measurement
+
+Item 4 of P0's "3. Next": taking `M4_EXU` and `M4_SCHED` through synthesis and place and route in **ASAP7 (a predictive 7 nm PDK)** gives measured values in FO4 terms. Converting those to 2 nm would make this estimate much firmer. It needs Yosys and OpenROAD built, though.
+
+Which next? Aim at 115 MHz and go on to L4, or first check the ASIC frequency in ASAP7?
+<!-- /answer -->
+
+## 15. 2026-12-09 00:04:10 JST
+
+```text
+Aim at 115 MHz and go on to L4.
+```

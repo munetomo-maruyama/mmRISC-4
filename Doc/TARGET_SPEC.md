@@ -18,10 +18,10 @@
 | Pipeline | about 12 integer stages, 13 to 25 LUT levels a stage | **about 14 integer stages, 6 LUT levels or fewer a stage (8 at most)** |
 | Load-use | 2 | **4** (3 as a stretch goal) |
 | L1 / L2 | 128 KB + 128 KB / 512 KB | **32 KB + 32 KB / 512 KB**, hardware prefetch |
-| CPU clock on the FPGA | 50 MHz | **125 MHz** (100 MHz at the least; 150 MHz tried out of context) |
+| CPU clock on the FPGA | 50 MHz | **115 MHz** (100 MHz at the least; first 125 MHz, changed on 2026-12-09 after P0's L2) |
 | Estimate in N2 | about 0.6 GHz | **about 2 GHz** (shown by the ratio of logic levels and by synthesis in an open 7 nm PDK) |
-| CoreMark | 8.409 /MHz, 420 /s (`-O2`) | **5.5 to 6.0 /MHz, 690 to 750 /s (`-O2`, 125 MHz)**; about 11,000 to 12,000 in N2 |
-| AI (int8) | none (scalar only) | **vector 32 MAC/cycle, matrix unit 256 MAC/cycle** (4 / 32 GMAC/s at 125 MHz) |
+| CoreMark | 8.409 /MHz, 420 /s (`-O2`) | **5.5 to 6.0 /MHz, 630 to 690 /s (`-O2`, 115 MHz)**; about 11,000 to 12,000 in N2 |
+| AI (int8) | none (scalar only) | **vector 32 MAC/cycle, matrix unit 256 MAC/cycle** (3.7 / 29 GMAC/s at 115 MHz) |
 | DSP | 42 / 740 | **about 400 / 740** |
 
 In a sentence: **cut the work of a cycle to a third to raise the clock, and spend the logic freed on vectors and
@@ -48,6 +48,8 @@ CoreMark/s is 1.6 to 1.8 times higher.
 ---
 
 ## 2. The frequency target: 2 GHz in N2 and 125 MHz on the FPGA
+
+**Change (2026-12-09)**: the FPGA target is now **115 MHz** (8.7 ns). L2 (register file + bypass + 3 ALUs) stayed at 112 to 117 MHz in Vivado, with over 80 % of the worst path in the FPGA's routing (`Plan/P0.md` 2.10). Cutting the bypass loses 4 to 16 % in the model. The RTL's stages do not change, so the N2 estimate (set by the logic levels of a stage) does not change. The text below about 125 MHz is kept as the first target.
 
 ### 2.1 From the logic levels (the main argument)
 
@@ -80,8 +82,8 @@ in ASAP7 means about 2 GHz in N2**. The OpenLane experience of mmRISC-2-GF180MCU
 
 | Block | Clock |
 |---|---|
-| CPU core, L1, FPU, vector, matrix unit | **125 MHz** (100 MHz at the least) |
-| L2 | 125 MHz (the same as the CPU; an island at 62.5 MHz if it does not close) |
+| CPU core, L1, FPU, vector, matrix unit | **115 MHz** (100 MHz at the least; first 125 MHz) |
+| L2 | 115 MHz (the same as the CPU; an island at 57.5 MHz if it does not close) |
 | LiteX `sys` (DDR3-800, peripherals) | 100 MHz (as in mmRISC-3) |
 | Between the CPU and LiteX | AXI clock-domain crossing |
 
@@ -209,6 +211,8 @@ steps:
 
 ### 5.4 Compute estimate (125 MHz, int8)
 
+(The first target's 125 MHz figures; at 115 MHz, 0.92 times.)
+
 | Configuration | MAC/cycle | GMAC/s | GOPS |
 |---|---|---|---|
 | Scalar only | about 1 | 0.1 | 0.25 |
@@ -259,10 +263,10 @@ FP64 vectors, like Zve64f (giving up RVA23).
 
 | Metric | Target | Basis of the estimate |
 |---|---|---|
-| CPU clock on the FPGA | **125 MHz** (100 at the least; the stretch goal 150 out of context) | chapter 2 |
+| CPU clock on the FPGA | **115 MHz** (100 at the least; first 125) | chapter 2 |
 | Estimate in N2 | **about 2 GHz** (1.3 GHz or more in ASAP7) | chapter 2 |
 | CoreMark/MHz (`-O2`) | **5.5 or more** (stretch goal 6.0) | from mmRISC-3's 8.4: width 4→3 −8 %, issue 6→5 −2 %, load-use 2→4 −20 %, misprediction +3 −6 %, smaller caches −1 % ≈ 5.7. **P0's model (2026-12-06): 6.27, about 6.0 as RTL, pessimistic 5.35, 6.5 with load-use 3** (`Plan/P0.md` 1) |
-| CoreMark/s | **690 or more** (1.6 times mmRISC-3) | 5.5 × 125 |
+| CoreMark/s | **630 or more** (1.5 times mmRISC-3) | 5.5 × 115 |
 | CoreMark in N2 | about 11,000 (mmRISC-3 about 5,000) | 5.5 × 2,000 |
 | MLPerf Tiny (int8, 4 benchmarks) | against scalar only, 10 times or more with the vector unit, 30 times or more with the matrix unit | from the MAC counts of 5.4, allowing for memory and pre / post processing |
 | Linux | Debian 13 riscv64 boots from the SD card in J3 and runs with a kernel with RVV enabled (6.5 or later) | |
@@ -308,7 +312,7 @@ is the decision.
 
 | # | Item | Decision (recommended) | Alternatives (not taken) |
 |---|---|---|---|
-| D1 | CPU clock target on the FPGA | **125 MHz** (100 at the least) | fixed 100 MHz (synchronous with LiteX, easier) / 150 MHz (assumes 2-wide) |
+| D1 | CPU clock target on the FPGA | **115 MHz** (100 at the least; changed from 125 in P0) | fixed 100 MHz (synchronous with LiteX, easier) / 150 MHz (assumes 2-wide) |
 | D2 | Width | **3** (2 if it does not fit in 8 ns in P0) | start with 2 |
 | D3 | Vector configuration | **VLEN 256 / DLEN 256** | 128 / 128 (saves LUTs), 512 / 256 |
 | D4 | Extensions for AI | **Zvqdotq (draft) + DSP matrix unit** | standard RVV only / no matrix unit, DLEN 512 |
