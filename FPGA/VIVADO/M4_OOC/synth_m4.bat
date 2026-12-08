@@ -7,7 +7,8 @@ REM                            then XC7_SCHED at 8.0 ns (the same netlist as ../
 REM   synth_m4.bat sched8      M4_SCHED at 8.0 ns only
 REM   synth_m4.bat cmp         XC7_SCHED at 8.0 ns only (the comparison with openXC7)
 REM   synth_m4.bat ldp         M4_LDP (the D$ load path) at 8.0 ns, load-use 3 and 4 (XC7_LDP)
-REM   synth_m4.bat all         sched, then ldp
+REM   synth_m4.bat exu         M4_EXU (L2: register file + bypass + 3 ALUs, XC7_EXU) at 8.0 ns, then 7.0 ns
+REM   synth_m4.bat all         sched, then ldp, then exu
 REM   synth_m4.bat schedbig    M4_SCHED with queues of 12 / 16 at 8.0 ns (the model's alternative)
 REM   synth_m4.bat <top> [period [impl [NAME=value ...]]]   one run
 REM
@@ -18,12 +19,13 @@ if /i "%~1"=="sched8"   goto :sched8
 if /i "%~1"=="schedbig" goto :schedbig
 if /i "%~1"=="cmp"      goto :cmp
 if /i "%~1"=="ldp"      goto :ldp
+if /i "%~1"=="exu"      goto :exu
 if /i "%~1"=="all"      goto :all
 if not "%~1"=="" (
     call vivado -mode batch -source synth_m4.tcl -log output\vivado_%~1.log -journal output\vivado_%~1.jou -tclargs %*
     goto :done
 )
-echo usage: synth_m4.bat all / sched / sched8 / cmp / ldp / schedbig / ^<top^> [period [impl [generics]]]
+echo usage: synth_m4.bat all / sched / sched8 / cmp / ldp / exu / schedbig / ^<top^> [period [impl [generics]]]
 goto :done
 
 :all
@@ -36,6 +38,10 @@ if /i not "%~1"=="all" goto :done
 :ldp
 call vivado -mode batch -source synth_m4.tcl -log output\vivado_ldp3_T8.log -journal output\vivado_ldp3_T8.jou -tclargs XC7_LDP 8.0 1 LU=3
 call vivado -mode batch -source synth_m4.tcl -log output\vivado_ldp4_T8.log -journal output\vivado_ldp4_T8.jou -tclargs XC7_LDP 8.0 1 LU=4
+if /i not "%~1"=="all" goto :done
+:exu
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_exu_T8.log -journal output\vivado_exu_T8.jou -tclargs XC7_EXU 8.0 1
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_exu_T7.log -journal output\vivado_exu_T7.jou -tclargs XC7_EXU 7.0 1
 goto :done
 
 :sched8

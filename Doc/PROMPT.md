@@ -537,3 +537,44 @@ If it meets 8 ns, I will update the queue configuration in the spec and the stag
 ```text
 The fifth Vivado run has finished.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In the fifth Vivado run, issue queue v6 **meets 8 ns**.
+
+| Target | Result | Worst path | LUT / FF |
+|---|---|---|---|
+| `OOC_SCHED` 8 ns | **+0.13 ns, 127.1 MHz** ✓ | nr → select → grant → AND-OR → nr, **6 LUT levels** | 6.7k / 2.3k |
+| `XC7_SCHED` 8 ns | **+0.12 ns, 126.8 MHz** ✓ | miss cancel (`kr_idx` → `kmask`) → nr, 6 levels | 6.7k / 2.3k |
+| `OOC_SCHED` 7 ns | 137.2 MHz | | |
+
+The history so far:
+
+| Version | Vivado (`OOC_SCHED` 8 ns) | Main change |
+|---|---|---|
+| v1 | 81 MHz, 12 levels | |
+| v2 | 95 MHz, 11 levels | next state that does not depend on grant moved out of the loop, misses taken in a register |
+| v4 | 117 MHz, 7 levels | one-hot allocation (v3), ready in a register, P matrix removed |
+| v5 | 117 MHz, 7 levels | grant straight into the AND-OR, `k_v` into nr |
+| **v6** | **127 MHz, 6 levels** | queues of 8, a new entry waits one cycle, `q_ok` without an adder |
+
+- The size went from 15.7k LUTs / 5.3k FFs in the first run to 6.7k LUTs / 2.3k FFs.
+- The margin is only 1.6 %. The top 50 paths are the loop, the miss cancel and dispatch at almost the same slack. Built into the CPU, it may need placement constraints or one more step. The step I have in mind is making the cancel's `kmask` a cycle earlier.
+- The openXC7 / Vivado ratio was 0.69.
+
+###### What I updated (pushed to dev / main)
+
+- **Spec sections 4.2 and 4.3**: issue queues are ALU 8 × 3 + memory 8 (32 in all), with ready held in a register. A new entry is not selected in the cycle after dispatch, so DS → IS is 2 cycles. The loss in the model is −0.5 % in all.
+- **README**: the status updated in both languages, also on main.
+- **P0 section 2.9 and PROMPT**: recorded in both languages. The PROMPT translations have caught up to entry 8.
+- **Vivado results**: moved to `output\v5_20261208\`.
+
+Shall I go on to the L2 prototype (register file + bypass + ALUs)? Or widen L1's margin first?
+<!-- /answer -->
+
+## 10. 2026-12-08 19:49:52 JST
+
+```text
+Go on to L2.
+```

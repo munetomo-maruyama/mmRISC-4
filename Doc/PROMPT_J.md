@@ -527,3 +527,61 @@ synth_m4.bat sched
 ```text
 5 回目の Vivado実行完了した。
 ```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+Vivado の 5 回目で、発行キュー v6 は **8 ns を満たしました**。
+
+| 対象 | 結果 | 最悪パス | LUT / FF |
+|---|---|---|---|
+| `OOC_SCHED` 8 ns | **+0.13 ns、127.1 MHz** ✓ | nr → 選択 → grant → AND-OR → nr、**LUT 6 段** | 6.7k / 2.3k |
+| `XC7_SCHED` 8 ns | **+0.12 ns、126.8 MHz** ✓ | ミスの取り消し(`kr_idx` → `kmask`)→ nr、6 段 | 6.7k / 2.3k |
+| `OOC_SCHED` 7 ns | 137.2 MHz | | |
+
+これまでの経過は次のとおりです。
+
+| 版 | Vivado(`OOC_SCHED` 8 ns) | 主な変更 |
+|---|---|---|
+| v1 | 81 MHz、12 段 | |
+| v2 | 95 MHz、11 段 | grant によらない次状態をループの外へ、ミスはレジスタで受ける |
+| v4 | 117 MHz、7 段 | one-hot の割り当て(v3)、ready をレジスタに、P 行列を削除 |
+| v5 | 117 MHz、7 段 | grant を直接 AND-OR へ、`k_v` を nr へ |
+| **v6** | **127 MHz、6 段** | キュー 8、新しいエントリは 1 サイクル待つ、`q_ok` を加算器なしで |
+
+- 規模は、1 回目の LUT 15.7k・FF 5.3k から、LUT 6.7k・FF 2.3k に減りました。
+- 余裕は 1.6 % しかありません。上位 50 本は、ループ、ミスの取り消し、ディスパッチがほぼ同じ余裕で並んでいます。CPU に組み込んだときは、配置の制約か、もう一手が要るかもしれません。もう一手として考えているのは、取り消しの `kmask` を 1 サイクル前に作ることです。
+- openXC7 と Vivado の比は 0.69 でした。
+
+###### 反映したもの(dev / main に push 済み)
+
+- **仕様書の 4.2 節と 4.3 節**: 発行キューを ALU 8 × 3 + メモリ 8(計 32)にし、ready はレジスタに持つことにしました。新しいエントリはディスパッチの次のサイクルには選ばないので、DS → IS は 2 サイクルです。モデルでの損失は合わせて −0.5 % です。
+- **README**: 和英とも現状の説明を更新し、main にも反映しました。
+- **P0 の 2.9 節と PROMPT**: 和英で記録しました。PROMPT の英訳は 8 番まで追いついています。
+- **Vivado の結果**: `output\v5_20261208\` に移してあります。
+
+次は L2(レジスタファイル + バイパス + ALU)の試作に進みますか? それとも先に L1 の余裕を広げますか?
+<!-- /answer -->
+
+## 10. 2026-12-08 19:49:52 JST
+
+```text
+L2 へ進む
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+The openXC7 run for the L2 block (`XC7_EXU`) is still placing and routing, so it has no timing yet. I'll finish the rest when it completes.
+
+Done so far (nothing committed yet):
+- **L2 test**: `M4_EXU` (the integer register file, bypass and 3 ALUs) passes 5 random seeds of 200k cycles each in Verilator. Bug injection caught 11 of 12 mutations. The one it missed does not change behaviour: the register-file read bypass covers it.
+- **FPGA harness**: I wrote `FPGA/OOC_RTL/XC7_EXU.sv`, the same three-pin, LFSR-driven style as the earlier `XC7_*` harnesses.
+  - Synthesis alone takes 15 s and gives about 10.9k logic LUTs, 1,152 LUT-RAMs and 1.9k FFs.
+  - I registered all inputs and outputs inside the harness. Without that, the LFSR feeding the inputs would put an extra LUT level in front of the register-file read, and folding the outputs together would add levels after `mop` (the memory operands, which leave the block without a register).
+- **Vivado target**: `synth_m4.bat exu` now runs `XC7_EXU` at 8 ns, then 7 ns. `all` also runs it after `sched` and `ldp`.
+- **PROMPT.md**: entry 9's answer is translated and entry 10 ("Go on to L2") is added.
+- **P0 section 2.10**: drafted in both languages, covering the structure, test, bug injection, Verilator pitfalls and integration notes. Only the openXC7 numbers are left to fill in.
+
+When the run finishes, I'll check the logic levels and the worst path, change the RTL if the path needs it, finish 2.10, and commit and push to `dev`. After that I'll ask you to run `synth_m4.bat exu` on the Windows VM.
+<!-- /answer -->

@@ -5,7 +5,7 @@
 #   cd FPGA/VIVADO/M4_OOC
 #   vivado -mode batch -source synth_m4.tcl -tclargs [top [period [impl [generics...]]]]
 #
-#     top       OOC_SCHED / XC7_SCHED (the same netlist as ../../OPENXC7)   (default OOC_SCHED)
+#     top       OOC_SCHED / XC7_SCHED / XC7_LDP / XC7_EXU (XC7_*: the same netlists as ../../OPENXC7)   (default OOC_SCHED)
 #     period    clock period in ns              (default 8.0: 125 MHz)
 #     impl      1 = also place and route        (default 1)
 #     generics  NAME=value ... e.g. EA=12 EM=16
