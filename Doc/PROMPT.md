@@ -644,3 +644,50 @@ When it finishes, tell me "Vivado run done".
 ```text
 The Vivado run has finished.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+openXC7 for v4 is running (about 4 minutes). I'll commit once it finishes.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after the background work)**
+
+The second Vivado run (v3) gave **112.0 MHz** (−0.932 ns), below the first run's 117.2 MHz. I pushed v4, which fixes the cause, to dev (2716fdb). Whether it reaches 8 ns has not been checked in Vivado yet.
+
+**Why it got worse**: in v3 Vivado spread the OR after the adder over 3 LUT levels and put the late sum at the deepest place. Also, even the rotation path, only 6 LUT levels, missed 8 ns with about 1 ns of routing per net.
+
+**The bypass cannot be cut (checked in the performance model)**: no longer sending ALU results to all ports would make EX's mux one level, but loses a lot of performance.
+
+| Change | g14 `-O2` | g13 rv64gc |
+|---|---|---|
+| base (full bypass) | 6.801 | 6.030 |
+| bypass between ALUs a cycle later | −11.6 % | −16.5 % |
+| the same, steered to the producer's queue | −10.5 % | −12.4 % |
+| only the memory operands a cycle later | −4.2 % | −4.2 % |
+
+Every one loses more than the +7 % of 117 → 125 MHz, so the full bypass stays. The model gained options to try these three.
+
+**Changes in v4**:
+- In `M4_ALU`, what does not wait for the carry stays a signal of its own, and the upper half's adder is chosen by 2 bits. After the adder there is just one LUT6 level.
+- `r_dx` feeds only the 6 ALU operands; the 3 memory ones take `r_d`. The fan-out goes from 9 to 6.
+- `synth_m4.tcl` has `impl = 2`, which runs placement, phys_opt and routing with the Explore directives. `synth_m4.bat exu` runs 8 ns twice, normal place and route and `impl = 2`; the latter's output is tagged `_X`.
+- The test passes 5 seeds; bug injection catches all 18. openXC7 gave 64.5 MHz (v3 60.0).
+
+The second results are moved to `output\exu2_20261208\`. P0 section 2.10 and PROMPT are updated in both languages. If the third run also misses 8 ns, we need to decide between setting the FPGA target by L2 at about 115 MHz and trying placement constraints (Pblocks).
+
+Please run this on the VM:
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat exu
+```
+
+When it finishes, tell me "Vivado run done".
+<!-- /answer -->
+
+## 13. 2026-12-08 23:57:49 JST
+
+```text
+The Vivado run has finished.
+```
