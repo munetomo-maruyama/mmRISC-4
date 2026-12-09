@@ -16,7 +16,7 @@ mmRISC-3 reached 9.13 CoreMark/MHz, but at 50 MHz, by doing much work in each cy
 logic is estimated at only about 0.6 GHz. mmRISC-4 cuts the work of a cycle to about a third, so that the same logic
 would reach about **2 GHz in a 2 nm-class process**, and spends the logic freed on vector and matrix arithmetic.
 
-## Targets (proposal, 2026-12-06)
+## Targets (frozen at the end of P0, 2026-12-09)
 
 | Item | mmRISC-3 (board) | **mmRISC-4 (target)** |
 |---|---|---|
@@ -25,22 +25,23 @@ would reach about **2 GHz in a 2 nm-class process**, and spends the logic freed 
 | Logic in a stage | 13 to 25 LUT levels | **6 or fewer (8 at most)** |
 | FPGA clock | 50 MHz | **115 MHz** (100 MHz at the least; first 125 MHz) |
 | Estimate in TSMC N2 | about 0.6 GHz | **about 2 GHz** |
-| CoreMark (`-O2`) | 8.409 /MHz, 420 /s | **5.5 or more /MHz, 630 or more /s** |
+| CoreMark (`-O2`) | 8.409 /MHz, 420 /s | **5.5 or more /MHz, 630 or more /s** (model at the freeze: about 6.5 /MHz as RTL, about 750 /s) |
 | AI (int8) | — | vector 32 MAC/cycle, matrix 256 MAC/cycle |
 
 ## Status
 
-**P0 (from 2026-12-06)**: the specification is frozen with the recommended options; the performance model predicts
-6.27 CoreMark/MHz (about 6.0 as RTL), 6.80 with load-use 3. Of the loop prototypes, the scheduler (127 MHz) and the D$
-load path (128 MHz with load-use 3) meet 8 ns in Vivado. The register file + bypass + 3 ALUs stays at 112 to 117 MHz
-(mostly FPGA routing), so the FPGA target is now 115 MHz (2026-12-09); the N2 estimate does not change. Next: the
-renamer. Vivado decides timing; openXC7 is an aid.
+**P0 (2026-12-06 to 12-09, finished)**: all six loop prototypes meet 8.7 ns (115 MHz) in Vivado alone — the
+scheduler 127 MHz, the register file + bypass + 3 ALUs 116.5 MHz, the D$ load path with load-use 3 128 MHz, the
+renamer 137 MHz, fetch 116.8 MHz, a vector lane 115.8 MHz — so 3-wide is kept. The FPGA target went from 125 to
+115 MHz because the register file + bypass + ALU loop is bound by FPGA routing; the N2 estimate does not change. The
+spec is frozen as the second edition of `Doc/TARGET_SPEC.md` (performance model: 6.80 CoreMark/MHz, about 6.5 as RTL).
+Next: P1, the scalar OoO core. Vivado decides timing; openXC7 is an aid.
 
 ## Documents (on the dev branch)
 
 | File | Contents |
 |---|---|
-| `Doc/TARGET_SPEC.md` / `Doc/TARGET_SPEC_J.md` | The target specification: frequency, ISA, microarchitecture, AI extensions, resources, decisions |
+| `Doc/TARGET_SPEC.md` / `Doc/TARGET_SPEC_J.md` | The target specification (second edition, frozen): frequency, ISA, microarchitecture, AI extensions, resources, decisions |
 | `Plan/P0.md` / `Plan/P0_J.md` | P0: the performance model, the loop prototypes, their timing in Vivado and openXC7 |
 | `Doc/PROMPT_J.md` / `Doc/PROMPT.md` | Every prompt of the author to Claude Code and Claude Code's answer (Japanese original and English translation) |
 
