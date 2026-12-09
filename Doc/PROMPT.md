@@ -994,3 +994,37 @@ synth_m4.bat vec
 ```text
 The Vivado run has finished.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+L6 (the vector lane) **did not meet 8.7 ns** in Vivado's first run. I found the cause and fixed the RTL; the fixed version has not been through Vivado yet.
+
+| Target | Result | Worst path |
+|---|---|---|
+| `XC7_VLANE` 8.7 ns | **−3.636 ns, 81.1 MHz** | `x_sew` → 3 small carry chains → the 72-bit carry → min / max → `w_d`, 26 levels |
+| the same, `impl = 2` | −3.943 ns, 79.1 MHz | the same shape |
+
+**Cause**: I had written the element boundary as `(k + 1) % (1 << SEW)`. Vivado made the modulo and compare on the variable SEW into 3 small carry chains and put them in series in front of the 72-bit carry: about 3.3 ns. After the 72-bit carry there are only 4 LUT levels, so the loop itself is not heavy.
+
+**The fix (version 3)**:
+- **A table**: the boundary is decided by a table, with no arithmetic on SEW.
+- **Registered a stage ahead**: the separator bits are made a stage ahead into registers, the ALU's in R and the multiplier's accumulation's in X3. The carry's inputs are now only registers and the bypassed operands.
+- **Checks**: the test passes with 5 seeds; bug injection catches all 28 (I added one wrong SEW 16 boundary).
+- **Outlook**: about 3.3 ns off the first run's 12.3 ns, so around 8.7 ns. openXC7 gave 58 MHz, but this path is almost all routing (14.9 ns), so it is no guide.
+- **If still short**: min / max in 2 cycles with the compare moved to the next stage, or ALU-to-ALU chaining a cycle later.
+
+I moved the first run's results to `output\vec1_20261209\`. P0 section 2.13 and PROMPT are updated in both languages and pushed to dev (5661f9b).
+
+Could you run this on the VM once more? Tell me "Vivado run done" when it finishes.
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat vec
+```
+<!-- /answer -->
+
+## 21. 2026-12-09 22:01:36 JST
+
+```text
+The Vivado run has finished.
+```

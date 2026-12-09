@@ -165,10 +165,14 @@ module M4_VLANE (
     logic [4:0]  x_op;
     logic [1:0]  x_sew;
     logic [63:0] x_a, x_b, x_c;
-    logic        x_f1, x_f2, x_f3;             // take W's result (the ALU µop that was in X)
+    // take W's result (the ALU µop that was in X): a copy a byte (the fanout),
+    // and one more for the shift amounts
+    (* keep = "true" *) logic [7:0] x_f1, x_f2, x_f3, x_fs;
     // the result's select, decoded in R: sum, and, or, xor, min / max, shift, op1
     logic        x_ssum, x_sand, x_sor, x_sxor, x_smm, x_ssh, x_smv, x_smin;
-    logic [7:0]  x_eb;                         // the enabled bytes
+    logic [7:0]  x_eb, x_ce;                   // the enabled bytes; the others (vd's old value). 0 when the multiplier writes
+    logic        x_sgn;                        // min / max signed
+    logic [3:0]  x_sw;                         // SEW one-hot
     logic        x_sub, x_rsub;
     logic [15:0] x_sp;                         // seg_add's separators
     always_ff @(posedge clk or negedge rst_n) begin
@@ -178,16 +182,22 @@ module M4_VLANE (
     always_ff @(posedge clk) begin
         x_op <= r_op; x_sew <= r_sew; x_vd <= r_vd;
         x_a <= op1; x_b <= op2; x_c <= vdo;
-        x_f1 <= x_v && x_vd == r_vs1 && !r_sx;
-        x_f2 <= x_v && x_vd == r_vs2;
-        x_f3 <= x_v && x_vd == r_vd;
+        x_f1 <= {8{x_v && x_vd == r_vs1 && !r_sx}};
+        x_fs <= {8{x_v && x_vd == r_vs1 && !r_sx}};
+        x_f2 <= {8{x_v && x_vd == r_vs2}};
+        x_f3 <= {8{x_v && x_vd == r_vd}};
         x_ssum <= r_op == ADD || r_op == SUB || r_op == RSUB;
         x_sand <= r_op == AND; x_sor <= r_op == OR; x_sxor <= r_op == XOR;
         x_smm  <= r_op == MINU || r_op == MIN || r_op == MAXU || r_op == MAX;
         x_smin <= r_op == MINU || r_op == MIN;
         x_ssh  <= r_op == SLL || r_op == SRL || r_op == SRA;
         x_smv  <= r_op == MV;
-        x_eb   <= en_b(r_en, r_sew);
+        // the multiplier's µop in X3 now writes W when this one is in X: then
+        // the ALU's result is 0 and W takes the OR of both
+        x_eb   <= en_b(r_en, r_sew) & {8{~m_v[3]}};
+        x_ce   <= ~en_b(r_en, r_sew) & {8{~m_v[3]}};
+        x_sgn  <= r_op == MIN || r_op == MAX;
+        x_sw   <= 4'b0001 << r_sew;
         x_sub  <= r_op != ADD;
         x_rsub <= r_op == RSUB;
         x_sp   <= seps(r_op != ADD, r_sew);
@@ -198,40 +208,41 @@ module M4_VLANE (
         logic [71:0] z;
         logic [7:0]  lt, pb;
         logic        sub;
-        a = x_f1 ? w_d : x_a;                  // op1
-        b = x_f2 ? w_d : x_b;                  // op2
-        c = x_f3 ? w_d : x_c;                  // vd's old value
+        logic [63:0] as;                       // op1 for the shift amounts
+        for (int k = 0; k < 8; k++) begin
+            a[8*k +: 8]  = x_f1[k] ? w_d[8*k +: 8] : x_a[8*k +: 8];   // op1
+            b[8*k +: 8]  = x_f2[k] ? w_d[8*k +: 8] : x_b[8*k +: 8];   // op2
+            c[8*k +: 8]  = x_f3[k] ? w_d[8*k +: 8] : x_c[8*k +: 8];   // vd's old value
+            as[8*k +: 8] = x_fs[k] ? w_d[8*k +: 8] : x_a[8*k +: 8];
+        end
         // add, sub, rsub, and the compare of min / max (op2 - op1)
         sub = x_sub;
         z   = x_rsub ? seg_add(a, b, 1'b1, x_sp) : seg_add(b, a, sub, x_sp);
         sum = seg_sum(z);
-        for (int k = 0; k < 8; k++) begin      // op2 < op1, at each byte as if it ended an element
+        for (int k = 0; k < 8; k++) begin      // take op2? (op2 < op1 for min), at each byte as if it ended an element
             logic ltu, sb, sa;
             ltu = ~z[9*k + 8];
             sb  = b[8*k + 7]; sa = a[8*k + 7];
-            lt[k] = (x_op == MIN || x_op == MAX) ? ((sb ^ sa) ? sb : ltu) : ltu;
+            lt[k] = x_smin ~^ (x_sgn ? ((sb ^ sa) ? sb : ltu) : ltu);
         end
-        for (int k = 0; k < 8; k++) begin      // spread from the element's last byte: take op2?
-            logic [2:0] t;
-            t = 3'(k) | 3'((1 << x_sew) - 1);
-            pb[k] = x_smin ~^ lt[t];               // min: op2 if op2 < op1
-        end
+        for (int k = 0; k < 8; k++)            // spread from the element's last byte
+            pb[k] = |(x_sw & {lt[k | 7], lt[k | 3], lt[k | 1], lt[k]});
         // shifts: op2 by op1's low bits, per element
         case (x_sew)
             2'd0: for (int e = 0; e < 8; e++) begin
-                logic [7:0] v; logic [2:0] s; v = b[8*e +: 8]; s = a[8*e +: 3];
+                logic [7:0] v; logic [2:0] s; v = b[8*e +: 8]; s = as[8*e +: 3];
                 sh[8*e +: 8] = (x_op == SLL) ? v << s : (x_op == SRA) ? 8'($signed(v) >>> s) : v >> s;
             end
             2'd1: for (int e = 0; e < 4; e++) begin
-                logic [15:0] v; logic [3:0] s; v = b[16*e +: 16]; s = a[16*e +: 4];
+                logic [15:0] v; logic [3:0] s; v = b[16*e +: 16]; s = as[16*e +: 4];
                 sh[16*e +: 16] = (x_op == SLL) ? v << s : (x_op == SRA) ? 16'($signed(v) >>> s) : v >> s;
             end
             2'd2: for (int e = 0; e < 2; e++) begin
-                logic [31:0] v; logic [4:0] s; v = b[32*e +: 32]; s = a[32*e +: 5];
+                logic [31:0] v; logic [4:0] s; v = b[32*e +: 32]; s = as[32*e +: 5];
                 sh[32*e +: 32] = (x_op == SLL) ? v << s : (x_op == SRA) ? 32'($signed(v) >>> s) : v >> s;
             end
             default: begin
-                logic [5:0] s; s = a[5:0];
+                logic [5:0] s; s = as[5:0];
                 sh = (x_op == SLL) ? b << s : (x_op == SRA) ? 64'($signed(b) >>> s) : b >> s;
             end
         endcase
@@ -244,7 +255,7 @@ module M4_VLANE (
             ares[8*k +: 8] = ({8{e & x_ssum}} & sum[8*k +: 8]) | ({8{e & x_sand}} & (a[8*k +: 8] & b[8*k +: 8]))
                            | ({8{e & x_sor}} & (a[8*k +: 8] | b[8*k +: 8])) | ({8{e & x_sxor}} & (a[8*k +: 8] ^ b[8*k +: 8]))
                            | ({8{e & x_ssh}} & sh[8*k +: 8]) | ({8{sa}} & a[8*k +: 8]) | ({8{sb}} & b[8*k +: 8])
-                           | ({8{~e}} & c[8*k +: 8]);
+                           | ({8{x_ce[k]}} & c[8*k +: 8]);
         end
     end
 
@@ -339,7 +350,7 @@ module M4_VLANE (
     end
     always_ff @(posedge clk) begin
         w_vd <= m_v[4] ? m_vd[4] : x_vd;
-        w_d  <= m_v[4] ? mres : ares;
+        w_d  <= ares | ({64{m_v[4]}} & mres);   // ares is 0 when m_v[4]
     end
     // synthesis translate_off
     always_ff @(posedge clk) if (rst_n && x_v && m_v[4]) $error("M4_VLANE: the ALU and the multiplier reach W together");
