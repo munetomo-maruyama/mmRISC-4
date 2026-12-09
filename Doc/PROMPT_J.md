@@ -867,3 +867,46 @@ openXC7 (`XC7_FETCH`, 8.7 ns) and the 30-mutation bug injection are both running
 
 The second openXC7 run on `XC7_FETCH` (after the F4 rework) is still in place and route. The test and bug injection are done: 8 seeds PASS and 30 of 30 mutations caught. Once openXC7 finishes I'll look at the timing, then write P0 2.12 and commit.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+L5(フェッチ `M4_FETCH`)を作りました。試験は 8 シードで PASS、バグ注入は 30 種すべて検出です。ただし openXC7 は **70〜73 MHz** で、115 MHz に届くかは Vivado で確かめる必要があります。
+
+**構成**(16 バイト / サイクル):
+
+| 段 | 中身 |
+|---|---|
+| F1 | uBTB(16 セット × 2 ウェイ = 32 エントリ)で、次のブロックを同じサイクルに出す |
+| F2 | ブロック RAM の読み出し(I$ 32 KB 4 ウェイ、BTB 512、TAGE 基本表 + タグ付き 2 表)、ITLB 32 を引く |
+| F3 | I$ のタグ比較とウェイ選択、TAGE の提供表の選択。ITLB か I$ のミスならここで止める |
+| F4 | プリデコード(RVC と、ブロックをまたぐ 32 ビット命令)。uBTB の予測を検査し、違えばオーバーライド(3 サイクルの損失) |
+| F5 | レジスタから、最初の taken 転送と次の pc を決める。RAS の更新と uBTB の学習もここで行う |
+
+- **オーバーライドの判定**: 最初は「最初の taken 転送を選び、飛び先を加算器で出して比べる」形で、openXC7 は 47.7 MHz でした。uBTB の予測が正しいかを検査する形に変えました。飛び先は、即値と F3 で前もって計算した差を比べるだけなので、加算器を通りません。
+- **RAS**: 頂上と 2 番目をレジスタに持ち、F5 の更新を F4 へバイパスします。
+
+**試験**:
+- **方法**: 64 KB のランダムなプログラムを、命令を 1 つずつたどるモデルと照合します。リダイレクト、I$ と ITLB のリフィル、TAGE と BTB への書き込みを混ぜています。
+- **ベンチが見つけた RTL のバグ**: c.j、c.beqz、分岐の即値の符号拡張が 1 ビット足りませんでした。また、リダイレクトと同じサイクルの RAS の push を捨てていました。どちらも直しました。
+- **ベンチ側の改善**: 最初はベンチの弱点で 4 種を見逃しました。そのうち 1 種は元の RTL と等価だったので、その項を削除しました。残りはベンチを直して検出しています。
+- **不要なオーバーライドの検査**: 「uBTB が正しかったのにオーバーライドした」も誤りとして数えるようにしました。性能だけに効くバグを捕まえるためです。
+
+**openXC7**: 7 版で 47.7 MHz から 70〜73 MHz まで上げました。いまの最悪パスは、プリデコード → 命令の開始位置 → taken の判定 → 最初の taken の LUT 9〜10 段です。経路の 75 % は配線です。規模は LUT 8.0k、FF 5.2k、ブロック RAM は 36 Kb 11 個と 18 Kb 5 個です。
+
+これまでの Vivado との比(openXC7 が Vivado の 0.5〜0.8 倍、L4 だけ 1.0)から見ると、Vivado では 90〜140 MHz と幅があります。足りなければ次の手は、命令の種類のビットを F3 でウェイごとに作り、F4 の段を減らすことです。
+
+P0 の 2.12 節と PROMPT を和英で書き、`synth_m4.bat` に `fet` を加えて dev に push しました(a356b06)。`fet` は 8.7 ns を通常の配置配線と `impl = 2` の 2 回流します。
+
+VM で次を実行してもらえますか? 終わったら「Vivado 実行完了」と知らせてください。
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat fet
+```
+<!-- /answer -->
+
+## 18. 2026-12-09 20:59:16 JST
+
+```text
+Vivado 実行完了
+```

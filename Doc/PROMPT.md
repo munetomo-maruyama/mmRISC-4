@@ -871,3 +871,46 @@ openXC7 (`XC7_FETCH`, 8.7 ns) and the 30-mutation bug injection are both running
 
 The second openXC7 run on `XC7_FETCH` (after the F4 rework) is still in place and route. The test and bug injection are done: 8 seeds PASS and 30 of 30 mutations caught. Once openXC7 finishes I'll look at the timing, then write P0 2.12 and commit.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after the background work)**
+
+I built L5 (fetch, `M4_FETCH`). The test passes with 8 seeds and bug injection catches all 30 mutations. But openXC7 gives **70 to 73 MHz**, so whether it reaches 115 MHz has to be checked in Vivado.
+
+**Structure** (16 bytes a cycle):
+
+| Stage | Contents |
+|---|---|
+| F1 | the uBTB (16 sets × 2 ways = 32 entries) gives the next block in the same cycle |
+| F2 | block RAM reads (I$ 32 KB 4 ways, BTB 512, TAGE base table + 2 tagged tables); the ITLB 32 looked up |
+| F3 | the I$'s tag compare and way select, TAGE's provider; an ITLB or I$ miss stops here |
+| F4 | predecode (RVC, and 32-bit instructions across blocks). The uBTB's prediction is checked; if wrong, an override (3 cycles lost) |
+| F5 | from registers, the first taken transfer and the next pc; the RAS's update and the uBTB's training too |
+
+- **The override's decision**: at first it was "select the first taken transfer, make its target with an adder, compare": 47.7 MHz in openXC7. It now checks whether the uBTB's prediction is right. A target is only an immediate compared with a difference computed beforehand in F3, so no adder is in the way.
+- **RAS**: the top and the second in registers; F5's update is bypassed to F4.
+
+**Test**:
+- **Method**: a 64 KB random program is checked against a model that walks the instructions one by one, with redirects, I$ and ITLB refills, and writes to TAGE and the BTB mixed in.
+- **RTL bugs the bench found**: the sign extension of the c.j, c.beqz and branch immediates was a bit short, and the RAS push in the same cycle as a redirect was dropped. Both fixed.
+- **Bench improvements**: at first 4 were missed through the bench's weaknesses. One of them was equivalent to the original RTL, so I removed that term; the rest are caught after fixing the bench.
+- **Check for needless overrides**: "overrode though the uBTB was right" now counts as an error, to catch bugs that only hurt performance.
+
+**openXC7**: in 7 versions from 47.7 MHz to 70 to 73 MHz. The worst path now is predecode → instruction starts → taken → first taken, 9 to 10 LUT levels; 75 % of the path is routing. Size: 8.0k LUTs, 5.2k FFs, block RAM 11 of 36 Kb and 5 of 18 Kb.
+
+By the ratios to Vivado so far (openXC7 at 0.5 to 0.8 of Vivado, L4 alone 1.0), Vivado would give 90 to 140 MHz: a wide range. If short, the next step is making the instruction-kind bits per way in F3 to cut F4's levels.
+
+I wrote P0 section 2.12 and PROMPT in both languages, added `fet` to `synth_m4.bat`, and pushed to dev (a356b06). `fet` runs 8.7 ns twice, normal place and route and `impl = 2`.
+
+Could you run this on the VM? Tell me "Vivado run done" when it finishes.
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat fet
+```
+<!-- /answer -->
+
+## 18. 2026-12-09 20:59:16 JST
+
+```text
+The Vivado run has finished.
+```
