@@ -1068,3 +1068,42 @@ The Vivado run has finished.
 ```text
 The Vivado run has finished.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Version 4 of L6 (the vector lane `M4_VLANE`) **meets 8.7 ns** in Vivado. "The Vivado run has finished" arrived twice; I took both as the same third run.
+
+| Target | Result | Worst path |
+|---|---|---|
+| `XC7_VLANE` 8.7 ns | **+0.064 ns, 115.8 MHz** | `w_d` → bypass → 72-bit carry (18 CARRY4s) → 4 LUT levels → `w_d`, 25 levels |
+| the same, `impl = 2` | **+0.042 ns, 115.5 MHz** | the same shape |
+
+- **What remains**: the worst path is now only the chaining loop itself, with 4 LUT levels after the carry. The SEW modulo behind the first run's 81 MHz and the bypass fanout of the second run are gone.
+- **Margin**: only 0.04 to 0.06 ns, the smallest of L1 to L6. If it falls short in the whole core there are 3 moves, written in P0:
+  - min / max in 2 cycles;
+  - ALU-to-ALU chaining a cycle later;
+  - SEW 64's carry split into two 32-bit halves with a conditional sum.
+- **Estimate for 4 lanes**: about 14.5k LUTs and 32 DSPs, 11 % of the XC7A200T's LUTs and 4 % of its DSPs.
+
+**The prototypes (target 115 MHz, 8.7 ns)**:
+
+| Loop | Vivado |
+|---|---|
+| L1 scheduler | 127 MHz |
+| L2 register file + bypass + ALU | 116.5 MHz (with the Explore directives) |
+| L3 D$ load path | 128 MHz |
+| L4 renaming | 137 MHz |
+| L5 fetch | 116.8 MHz |
+| L6 vector lane | 115.8 MHz |
+
+I moved the third run's results to `output\vec3_20261209\`. P0 section 2.13, the table, the next steps and PROMPT are updated in both languages and pushed to dev (44721fd).
+
+Next, shall I wrap up P0 and freeze the spec, or first widen L6's margin?
+<!-- /answer -->
+
+## 24. 2026-12-09 23:03:05 JST
+
+```text
+Wrap up P0.
+```
