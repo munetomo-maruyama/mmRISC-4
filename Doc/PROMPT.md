@@ -1107,3 +1107,37 @@ Next, shall I wrap up P0 and freeze the spec, or first widen L6's margin?
 ```text
 Wrap up P0.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I wrapped up P0 and **froze the spec as the second edition**.
+
+**The gate**: all six prototypes meet 8.7 ns (115 MHz) in Vivado, so 3-wide is kept. The loops closed in one cycle are 6 to 9 LUT levels (carry chains aside), against 13 to 25 in mmRISC-3: about a third, as aimed.
+
+**Main changes in the spec (`Doc/TARGET_SPEC*.md`, second edition)**:
+- **Values updated**: the values decided in P0 replace the old ones in the text.
+  - FPGA target 115 MHz, load-use 3.
+  - D$ 8 ways × 4 KB, I$ 4 ways × 8 KB.
+  - Issue queues ALU 8 × 3 + memory 8.
+  - Register file 9 reads 4 writes in XOR banks, with a full bypass.
+  - 8 checkpoints, F4 checks the uBTB's prediction, ROB 64.
+  - The structure of the vector lane.
+- **Decisions D9 to D13**: load-use 3, the issue queues, the bypass, Vivado as sign-off and the cache shapes are added to chapter 11 as P0's decisions.
+- **Chapter 13**: the changes from the first edition to the second, with the P0 sections they rest on.
+- **Performance outlook**: 6.80 CoreMark/MHz in the model, about 6.5 as RTL; about 750 CoreMark/s at 115 MHz (1.8 times mmRISC-3).
+
+**Points to watch**:
+- **The LUT budget looks likely to be exceeded.** The prototypes alone are 34k; adding estimates for decode, the ROB, LQ / SQ and multiply / divide puts the integer core at **about 45k** against a budget of 36k. The chip comes to about 109k (81 %), over the 75 % ceiling. It is still an estimate, so I will measure the integrated core early in P1; if it is over, the spec's cutting order applies (VLEN 128 first). This is written as a risk in chapters 7 and 12.
+- **Some blocks have little margin.** At 8.7 ns: L2 +0.12, L5 +0.14, L6 +0.06 ns. For L5 and L6, P0 chapter 3 lists what to do per block if they fall short. L2 has no cheap move (clustering loses 10 % or more in the model).
+
+P0 has a new chapter 3, "Wrap-up": the list of prototypes, what worked and what did not, and the points carried to P1 (bench holes and blocks not yet prototyped). The README's status is updated too. Pushed to dev (fba3fa7), and the README copied to main (0df2a53).
+
+Next, shall I write the P1 plan (`Plan/P1.md`), or first close P0's bench holes (L1's flush, L3's writes racing loads)?
+<!-- /answer -->
+
+## 25. 2026-12-09 23:13:41 JST
+
+```text
+Write the P1 plan
+```

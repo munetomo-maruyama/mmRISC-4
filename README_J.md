@@ -32,7 +32,7 @@ mmRISC-3 は 9.13 CoreMark/MHz に達したが、50 MHz で、1 サイクルに�
 127 MHz、レジスタファイル + バイパス + ALU 3 本 116.5 MHz、load-use 3 の D$ のロード経路 128 MHz、リネーム 137 MHz、
 フェッチ 116.8 MHz、ベクトルのレーン 115.8 MHz で、3 命令幅のまま進む。レジスタファイル + バイパス + ALU のループが FPGA の
 配線で決まるため、FPGA の目標は 125 MHz から 115 MHz にした(N2 の見積もりは変わらない)。仕様は `Doc/TARGET_SPEC_J.md` の
-第 2 版として凍結(性能モデル: 6.80 CoreMark/MHz、RTL 換算約 6.5)。次は P1、スカラーの OoO コア。
+第 2 版として凍結(性能モデル: 6.80 CoreMark/MHz、RTL 換算約 6.5)。次は P1、スカラーの OoO コア(`Plan/P1_J.md`)。
 タイミングの判定は Vivado、openXC7 は補助。
 
 ## 文書(dev ブランチ)
@@ -41,6 +41,7 @@ mmRISC-3 は 9.13 CoreMark/MHz に達したが、50 MHz で、1 サイクルに�
 |---|---|
 | `Doc/TARGET_SPEC_J.md` / `Doc/TARGET_SPEC.md` | 目標仕様(第 2 版、凍結): 周波数、ISA、マイクロアーキテクチャ、AI 拡張、資源、決定事項 |
 | `Plan/P0_J.md` / `Plan/P0.md` | P0: 性能モデル、ループの試作、Vivado と openXC7 でのタイミング |
+| `Plan/P1_J.md` / `Plan/P1.md` | P1 の計画: スカラーの OoO コアを 115 MHz で、ステップ S1〜S5 |
 | `Doc/PROMPT_J.md` / `Doc/PROMPT.md` | 作者が Claude Code に入力したプロンプトと Claude Code の回答のすべて(日本語の原文と英訳) |
 
 ## ブランチ
