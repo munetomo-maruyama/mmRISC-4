@@ -825,3 +825,49 @@ When it finishes, tell me "Vivado run done".
 ```text
 The Vivado run has finished.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+L4 (the renamer `M4_RENAME`) **meets 8.7 ns with margin** in Vivado.
+
+| Target | Result | Size |
+|---|---|---|
+| `XC7_RENAME` 8.7 ns | **+1.406 ns, 137.1 MHz** | 2.6k LUTs (0.2k of them RAM), 1.1k FFs |
+| the same, with the Explore directives (`impl = 2`) | +1.341 ns, 135.9 MHz | the same |
+
+- The top paths are 1 to 2 LUT levels from the harness's input registers, almost all routing. They come from the harness's placement, not from `M4_RENAME`'s own paths.
+- The worst path starting inside `M4_RENAME` is the checkpoint's write data (4 LUT levels), with +2.1 ns of slack (+1.6 ns with Explore).
+- The ratio to openXC7 is 1.0 (both about 137 MHz), the closest so far. I think it is because the block is small and routing is not congested.
+
+**The prototypes so far (against the 115 MHz, 8.7 ns target)**:
+
+| Loop | Vivado |
+|---|---|
+| L1 scheduler | 127 MHz |
+| L2 register file + bypass + ALU | 116.5 MHz (with the Explore directives) |
+| L3 D$ load path | 128 MHz |
+| L4 renaming | 137 MHz |
+
+I moved the results to `output\ren1_20261209\`. P0 section 2.11 and PROMPT are updated in both languages and pushed to dev (36546f7).
+
+The prototypes left are L5 fetch (F1 to F4: uBTB 32, I$, TAGE's override) and L6 the vector lane. Shall I go on to L5?
+<!-- /answer -->
+
+## 17. 2026-12-09 19:47:11 JST
+
+```text
+Go on to L5.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+openXC7 (`XC7_FETCH`, 8.7 ns) and the 30-mutation bug injection are both running. Once they finish I'll read the results, write P0 2.12, then commit and push.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after the background work)**
+
+The second openXC7 run on `XC7_FETCH` (after the F4 rework) is still in place and route. The test and bug injection are done: 8 seeds PASS and 30 of 30 mutations caught. Once openXC7 finishes I'll look at the timing, then write P0 2.12 and commit.
+<!-- /answer -->

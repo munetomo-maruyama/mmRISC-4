@@ -821,3 +821,49 @@ synth_m4.bat ren
 ```text
 Vivado 実行完了
 ```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+L4(リネーム `M4_RENAME`)は Vivado で **8.7 ns を余裕をもって満たしました**。
+
+| 対象 | 結果 | 規模 |
+|---|---|---|
+| `XC7_RENAME` 8.7 ns | **+1.406 ns、137.1 MHz** | LUT 2.6k(うち RAM 0.2k)、FF 1.1k |
+| 同、Explore の指示付き(`impl = 2`) | +1.341 ns、135.9 MHz | 同じ |
+
+- 上位の経路は、ハーネスの入力レジスタから LUT 1〜2 段で、ほとんどが配線です。ハーネスの配置によるもので、`M4_RENAME` 自体の経路ではありません。
+- `M4_RENAME` の中から始まる最悪は、チェックポイントの書き込みデータ(LUT 4 段)で、余裕は +2.1 ns(Explore では +1.6 ns)です。
+- openXC7 との比は 1.0(どちらも約 137 MHz)で、これまでで一番近い値です。ブロックが小さく、配線の混雑が少ないためとみています。
+
+**ここまでの単体試作(115 MHz、8.7 ns の目標に対して)**:
+
+| ループ | Vivado |
+|---|---|
+| L1 スケジューラ | 127 MHz |
+| L2 レジスタファイル + バイパス + ALU | 116.5 MHz(Explore の指示付き) |
+| L3 D$ のロード経路 | 128 MHz |
+| L4 リネーム | 137 MHz |
+
+結果は `output\ren1_20261209\` に移しました。P0 の 2.11 節と PROMPT は和英で更新し、dev に push 済みです(36546f7)。
+
+残っている単体試作は、L5 フェッチ(F1〜F4: uBTB 32、I$、TAGE のオーバーライド)と L6 ベクトルのレーンです。次は L5 に進みますか?
+<!-- /answer -->
+
+## 17. 2026-12-09 19:47:11 JST
+
+```text
+L5 へ進む
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+openXC7 (`XC7_FETCH`, 8.7 ns) and the 30-mutation bug injection are both running. Once they finish I'll read the results, write P0 2.12, then commit and push.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The second openXC7 run on `XC7_FETCH` (after the F4 rework) is still in place and route. The test and bug injection are done: 8 seeds PASS and 30 of 30 mutations caught. Once openXC7 finishes I'll look at the timing, then write P0 2.12 and commit.
+<!-- /answer -->
