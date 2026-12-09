@@ -35,7 +35,7 @@ scheduler 127 MHz, the register file + bypass + 3 ALUs 116.5 MHz, the D$ load pa
 renamer 137 MHz, fetch 116.8 MHz, a vector lane 115.8 MHz — so 3-wide is kept. The FPGA target went from 125 to
 115 MHz because the register file + bypass + ALU loop is bound by FPGA routing; the N2 estimate does not change. The
 spec is frozen as the second edition of `Doc/TARGET_SPEC.md` (performance model: 6.80 CoreMark/MHz, about 6.5 as RTL).
-Next: P1, the scalar OoO core. Vivado decides timing; openXC7 is an aid.
+Next: P1, the scalar OoO core (`Plan/P1.md`). Vivado decides timing; openXC7 is an aid.
 
 ## Documents (on the dev branch)
 
@@ -43,6 +43,7 @@ Next: P1, the scalar OoO core. Vivado decides timing; openXC7 is an aid.
 |---|---|
 | `Doc/TARGET_SPEC.md` / `Doc/TARGET_SPEC_J.md` | The target specification (second edition, frozen): frequency, ISA, microarchitecture, AI extensions, resources, decisions |
 | `Plan/P0.md` / `Plan/P0_J.md` | P0: the performance model, the loop prototypes, their timing in Vivado and openXC7 |
+| `Plan/P1.md` / `Plan/P1_J.md` | P1 plan: the scalar OoO core at 115 MHz, steps S1 to S5 |
 | `Doc/PROMPT_J.md` / `Doc/PROMPT.md` | Every prompt of the author to Claude Code and Claude Code's answer (Japanese original and English translation) |
 
 ## Branches
