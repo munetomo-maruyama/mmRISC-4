@@ -914,3 +914,41 @@ synth_m4.bat fet
 ```text
 The Vivado run has finished.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+L5 (fetch, `M4_FETCH`) **meets 8.7 ns** in Vivado, but with little margin.
+
+| Target | Result | Worst path | Size |
+|---|---|---|---|
+| `XC7_FETCH` 8.7 ns | **+0.142 ns, 116.8 MHz** | F1's uBTB loop (LUT RAM → tag compare → select → pc), 9 levels | 5.9k LUTs, 4.5k FFs, 13.5 BRAM tiles |
+| the same, with the Explore directives (`impl = 2`) | +0.182 ns, 117.4 MHz | harness input → ITLB (routing only) | the same |
+
+- F1's loop, F4's override (12 levels, +0.26 ns) and F4's target adder (+0.30 ns) all sit at 8.4 to 8.6 ns. The reworked F4 passed, but the margin is only 0.14 to 0.3 ns.
+- The ratio to openXC7 (70 to 73 MHz) is 0.6, within the range so far.
+- If it falls short in the whole core, there are 3 moves, written in P0:
+  - move the uBTB's tag compare ahead of F1;
+  - make F4's instruction-kind bits per way in F3;
+  - move the target's addition to F5.
+
+**The prototypes (target 115 MHz, 8.7 ns)**:
+
+| Loop | Vivado |
+|---|---|
+| L1 scheduler | 127 MHz |
+| L2 register file + bypass + ALU | 116.5 MHz (with the Explore directives) |
+| L3 D$ load path | 128 MHz |
+| L4 renaming | 137 MHz |
+| L5 fetch | 116.8 MHz |
+
+I moved the results to `output\fet1_20261209\`. P0 section 2.12 and PROMPT are updated in both languages and pushed to dev (1c83931).
+
+The only prototype left is L6 (the vector lane, ahead of P2). Shall I go on to L6, or wrap up P0 and freeze the spec?
+<!-- /answer -->
+
+## 19. 2026-12-09 21:16:06 JST
+
+```text
+Go on to L6.
+```
