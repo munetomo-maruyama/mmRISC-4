@@ -1028,3 +1028,43 @@ synth_m4.bat vec
 ```text
 The Vivado run has finished.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Vivado's second run of L6 (the vector lane) came close. Normal place and route falls just short; with the Explore directives it meets 8.7 ns.
+
+| Target | Result | Worst path |
+|---|---|---|
+| `XC7_VLANE` 8.7 ns | −0.133 ns, 113.2 MHz | `x_f1` (fanout 311) → bypass → the 72-bit carry → 5 LUT levels → `w_d` |
+| the same, `impl = 2` | **+0.089 ns, 116.1 MHz** | the same shape |
+
+The cause of the first run's 81 MHz (SEW's modulo in front of the carry) is gone. What remains is the chaining loop itself, in two shapes:
+- the 5 LUT levels after the carry;
+- the path from the bypassed shift amount's large fanout (191) into SEW 64's barrel shifter.
+
+**What version 4 changes**:
+- **4 levels after the carry**: the compare and the min / max pick are in one LUT a byte, spread over the element by a one-hot SEW. The multiplier's result enters the last OR (the ALU's selects are zeroed a stage ahead from the valid of the multiplier in X3).
+- **Fanout split**: the bypass selects are copied per byte, and the shift amounts get a bypass of their own.
+- **Checks**: the test passes with 5 seeds; bug injection catches all 30.
+
+I moved the second run's results to `output\vec2_20261209\`. P0 section 2.13 and PROMPT are updated in both languages and pushed to dev (2a5ae2f).
+
+Could you run this on the VM a third time? Tell me "Vivado run done" when it finishes.
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat vec
+```
+<!-- /answer -->
+
+## 22. 2026-12-09 22:36:45 JST
+
+```text
+The Vivado run has finished.
+```
+
+## 23. 2026-12-09 22:37:12 JST
+
+```text
+The Vivado run has finished.
+```
