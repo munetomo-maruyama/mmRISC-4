@@ -61,7 +61,21 @@ module M4_VLANE (
 
     // byte k ends an element of SEW s
     function automatic logic etop(input int k, input logic [1:0] s);
-        return ((k + 1) % (1 << s)) == 0;
+        case (s)                               // a table (k is a constant): no arithmetic on s
+            2'd0:    return 1'b1;
+            2'd1:    return k % 2 == 1;
+            2'd2:    return k % 4 == 3;
+            default: return k == 7;
+        endcase
+    endfunction
+    // the separators of seg_add, made a stage ahead (registered): {x, y} a byte
+    function automatic logic [15:0] seps(input logic sub, input logic [1:0] s);
+        logic [15:0] r;
+        for (int k = 0; k < 8; k++) begin
+            r[k]     = etop(k, s) ? sub : 1'b1;
+            r[8 + k] = etop(k, s) ? sub : 1'b0;
+        end
+        return r;
     endfunction
     // the enables by byte
     function automatic logic [7:0] en_b(input logic [7:0] en, input logic [1:0] s);
@@ -73,13 +87,13 @@ module M4_VLANE (
     // passes the carry (1 + 0) or, at an element's end, stops it (0 + 0) or
     // makes the next element's carry in (1 + 1, a subtraction); its sum bit is
     // the element's carry out
-    function automatic logic [71:0] seg_add(input logic [63:0] a, input logic [63:0] b, input logic sub, input logic [1:0] s);
+    function automatic logic [71:0] seg_add(input logic [63:0] a, input logic [63:0] b, input logic sub, input logic [15:0] sp);
         logic [71:0] x, y;
         for (int k = 0; k < 8; k++) begin
             x[9*k +: 8] = a[8*k +: 8];
             y[9*k +: 8] = sub ? ~b[8*k +: 8] : b[8*k +: 8];
-            x[9*k + 8]  = etop(k, s) ? sub : 1'b1;
-            y[9*k + 8]  = etop(k, s) ? sub : 1'b0;
+            x[9*k + 8]  = sp[k];
+            y[9*k + 8]  = sp[8 + k];
         end
         return x + y + 72'(sub);
     endfunction
@@ -155,6 +169,8 @@ module M4_VLANE (
     // the result's select, decoded in R: sum, and, or, xor, min / max, shift, op1
     logic        x_ssum, x_sand, x_sor, x_sxor, x_smm, x_ssh, x_smv, x_smin;
     logic [7:0]  x_eb;                         // the enabled bytes
+    logic        x_sub, x_rsub;
+    logic [15:0] x_sp;                         // seg_add's separators
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) x_v <= 1'b0;
         else        x_v <= go & ~r_op[4];
@@ -172,6 +188,9 @@ module M4_VLANE (
         x_ssh  <= r_op == SLL || r_op == SRL || r_op == SRA;
         x_smv  <= r_op == MV;
         x_eb   <= en_b(r_en, r_sew);
+        x_sub  <= r_op != ADD;
+        x_rsub <= r_op == RSUB;
+        x_sp   <= seps(r_op != ADD, r_sew);
     end
     logic [63:0] ares;
     always_comb begin
@@ -183,8 +202,8 @@ module M4_VLANE (
         b = x_f2 ? w_d : x_b;                  // op2
         c = x_f3 ? w_d : x_c;                  // vd's old value
         // add, sub, rsub, and the compare of min / max (op2 - op1)
-        sub = x_op != ADD;
-        z   = (x_op == RSUB) ? seg_add(a, b, 1'b1, x_sew) : seg_add(b, a, sub, x_sew);
+        sub = x_sub;
+        z   = x_rsub ? seg_add(a, b, 1'b1, x_sp) : seg_add(b, a, sub, x_sp);
         sum = seg_sum(z);
         for (int k = 0; k < 8; k++) begin      // op2 < op1, at each byte as if it ended an element
             logic ltu, sb, sa;
@@ -293,7 +312,11 @@ module M4_VLANE (
                          prod_n[32*e +: 32] = mp[4*e][31:0] + {mp[4*e + 1][15:0] + mp[4*e + 2][15:0], 16'd0};
         endcase
     end
-    always_ff @(posedge clk) prod <= prod_n;
+    logic [15:0] m4_sp;                        // X4's separators
+    always_ff @(posedge clk) begin
+        prod  <= prod_n;
+        m4_sp <= seps(m_op[3] == NMSAC, (m_op[3] == QDOT || m_op[3] == QDOTU) ? 2'd2 : m_sew[3]);
+    end
     // X4: the accumulation
     logic [63:0] mres;
     always_comb begin
@@ -302,7 +325,7 @@ module M4_VLANE (
         logic       q;
         q = m_op[4] == QDOT || m_op[4] == QDOTU;
         s = q ? 2'd2 : m_sew[4];
-        mres = (m_op[4] == MUL) ? prod : seg_sum(seg_add(m_c[4], prod, m_op[4] == NMSAC, s));
+        mres = (m_op[4] == MUL) ? prod : seg_sum(seg_add(m_c[4], prod, m_op[4] == NMSAC, m4_sp));
         eb = en_b(m_en[4], s);
         for (int k = 0; k < 8; k++) if (!eb[k]) mres[8*k +: 8] = m_c[4][8*k +: 8];
     end

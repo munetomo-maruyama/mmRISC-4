@@ -1,24 +1,26 @@
 top XC7_VLANE   frontend slang  period 8.7 ns (target 114.9425287356322 MHz)  seed 1  openXC7 (yosys + nextpnr-xilinx), xc7a200tsbg484-1
-time: synthesis 12 s, place and route 40 s
-Info: Max frequency for clock 'u_vl.clk': 42.42 MHz (FAIL at 114.94 MHz)
-Info: Max frequency for clock 'u_vl.clk': 62.02 MHz (FAIL at 114.94 MHz)
+time: synthesis 8 s, place and route 41 s
+Info: Max frequency for clock 'u_vl.clk': 45.62 MHz (FAIL at 114.94 MHz)
+Info: Max frequency for clock 'u_vl.clk': 58.04 MHz (FAIL at 114.94 MHz)
 --- yosys cells
 1   FDPE
-1042   LUT3
-1145   LUT5
-1235   FDRE
+1024   LUT3
+1052   LUT5
+1243   FDRE
+14   LUT1
 15   MUXF8
 30   MUXF7
 32   RAM32M
-380   LUT6
-404   LUT4
-550   LUT2
+402   LUT4
+492   LUT2
+495   LUT6
+6   FDSE
 70   FDCE
 8   DSP48E1
 87   CARRY4
 --- nextpnr utilization
-	          SLICE_LUTX:  4323/269200     1%
-	           SLICE_FFX:  1306/269200     0%
+	          SLICE_LUTX:  4310/269200     1%
+	           SLICE_FFX:  1320/269200     0%
 	              CARRY4:    87/33650     0%
 	            RAMB18E1:     0/  730     0%
 	        RAMBFIFO36E1:     0/  365     0%

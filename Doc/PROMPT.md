@@ -952,3 +952,45 @@ The only prototype left is L6 (the vector lane, ahead of P2). Shall I go on to L
 ```text
 Go on to L6.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I built L6 (one lane of the vector unit, `M4_VLANE`). The test passes with 5 seeds and bug injection catches all 27 mutations. openXC7 gives **62 to 67 MHz**, so whether it reaches 115 MHz has to be checked in Vivado.
+
+**Structure** (one of 4 lanes of 64 bits for VLEN 256):
+
+| Stage | Contents |
+|---|---|
+| R | read the lane's part of the VRF (32 × 64 bits, LUT RAM, 3 reads 1 write), the same cycle's write bypassed. Hazards hold here |
+| X | the ALU (SEW 8 to 64): add / sub, logic, min / max, shifts, mv. One cycle; a dependent ALU instruction can follow the next cycle (chaining) |
+| X1 to X4 | the multiplier of 8 DSPs: vmul / vmacc / vnmsac at SEW 8 / 16 / 32. vqdot / vqdotu (int8 4-element dot products) at 8 MACs a cycle: the spec's 32 MACs a cycle with 4 lanes |
+| W | the write (1 port); R holds so that the ALU and the multiplier never arrive together |
+
+- **Adds per SEW**: separator bits between bytes give adds of any SEW on one carry chain. The separator's sum bit is the element's carry out, used directly by min / max.
+- **Not in the prototype**: SEW 64 multiplies, and operations across elements (compares into masks, reductions, slides, gathers): the work of the sequencer and the network between lanes.
+
+**Test**:
+- **Method**: the bench plays the sequencer, mostly on 8 registers so that hazards are frequent, and checks the lane's writes against a model that computes element by element.
+- **Amount**: per seed about 116k µops, 27k of them multiplies and 11k vqdot; 47k cycles held in R.
+- **Bug injection**: all 27 caught on the first try: bypasses, 4 hazards, separator bits, signed compares, shifts, masks, SEW 32 partial products, vqdot, and more.
+
+**openXC7**:
+- **Worst path**: the chaining loop, W's result → bypass → 72-bit carry (SEW 64's compare) → W.
+- **Size**: per lane 4.3k LUTs, 1.3k FFs, 8 DSPs; for 4 lanes 17k LUTs and 32 DSPs.
+- **Outlook in Vivado**: carry chains are where openXC7 and Vivado differ most. If short: min / max in 2 cycles, or ALU-to-ALU chaining a cycle later.
+
+I wrote P0 section 2.13 and PROMPT in both languages, added `vec` to `synth_m4.bat`, and pushed to dev (ed7dbd2). `vec` runs 8.7 ns twice, normal place and route and `impl = 2`.
+
+Could you run this on the VM? Tell me "Vivado run done" when it finishes.
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat vec
+```
+<!-- /answer -->
+
+## 20. 2026-12-09 21:41:25 JST
+
+```text
+The Vivado run has finished.
+```
