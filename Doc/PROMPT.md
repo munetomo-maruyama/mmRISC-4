@@ -778,3 +778,50 @@ Which next? Aim at 115 MHz and go on to L4, or first check the ASIC frequency in
 ```text
 Aim at 115 MHz and go on to L4.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Waiting for openXC7 on `XC7_RENAME`, then I'll fill in the numbers and commit.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after the background work)**
+
+I built L4 (the renamer `M4_RENAME`). The test passes, and openXC7 gives **137.4 MHz**, above 115 MHz. Vivado has not been run yet. Before that, I recorded the change of the FPGA target to 115 MHz (8.7 ns) in the spec, P0 and README (on main too), in both languages. The N2 estimate is unchanged.
+
+**L4's structure** (3 µops a cycle, split as the spec's R1 / R2):
+
+| Stage | Contents |
+|---|---|
+| R1 | RAT read (6 sources + 3 old mappings), dependences within the group and on the group in R2, the plan of the RAT's write |
+| R2 | new tags read from the free list, sources and old mappings settled, the RAT written |
+| DS | output registers; the checkpoint written in the first cycle |
+
+- **Checkpoints**: when written in DS, the writes of the µops after the branch in the same group are undone before saving. So a restore takes one cycle (mmRISC-3: 2).
+- **Free list**: a ring of 64 places in 4 banks of LUT RAM. Each bank has a row register, so there is no adder in front of the read.
+- **Flow control**: a new group is taken only when 9 or more registers were free in the last cycle.
+
+**Test**:
+- **Method**: what leaves DS is checked against a model built apart from the RTL: sources and old mappings equal to the speculative map, new tags not in use, checkpoint ids not in use, and the map put back by restores and flushes.
+- **Result**: 5 seeds PASS; per seed about 250k µops, 40k checkpoints, 10k restores and 18k cycles held by register shortage.
+- **Bug injection**: all 17 caught. At first 2 were missed, because the bench never ran short of registers; I raised the ROB's limit to 80 and put in phases without commits.
+
+**openXC7** (8.7 ns): 137.4 MHz, 4.3k LUTs and 1.1k FFs. The worst path is 4 LUT levels (from a commit to the free-list write). openXC7 has been 0.5 to 0.8 times Vivado, so Vivado should meet it with margin.
+
+I wrote P0 section 2.11 in both languages, added `ren` to `synth_m4.bat`, and pushed to dev (b859d0e). `ren` runs 8.7 ns twice, normal place and route and `impl = 2`.
+
+Please run this on the VM:
+```
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat ren
+```
+
+When it finishes, tell me "Vivado run done".
+<!-- /answer -->
+
+## 16. 2026-12-09 19:37:11 JST
+
+```text
+The Vivado run has finished.
+```

@@ -85,7 +85,7 @@
 | L1 | **ウェイクアップ + 選択**(分散キュー、依存行列) | `M4_SCHED` | **v6 で 127 MHz(Vivado)、8 ns を満たす** |
 | L2 | レジスタファイル(9 リード 4 ライト)+ バイパス + ALU 3 本 | `M4_EXU` | **Vivado 116.5 MHz(4 版、Explore)。FPGA の目標を 115 MHz に変更** |
 | L3 | D$ のロード経路(load-use 3 と 4) | `M4_LDP` | **LU = 3 で 128 MHz(Vivado)、load-use 3 を採用** |
-| L4 | リネーム 3(R1 R2、チェックポイント) | `M4_RENAME` | **試験 PASS、openXC7 137 MHz、Vivado 待ち** |
+| L4 | リネーム 3(R1 R2、チェックポイント) | `M4_RENAME` | **Vivado 137 MHz、8.7 ns を満たす** |
 | L5 | フェッチ F1〜F4(uBTB 32、I$、TAGE のオーバーライド) | `M4_FETCH` | 未着手 |
 | L6 | ベクトルユニットのレーン(64 ビット、DSP の MAC) | `M4_VLANE` | 未着手(P2 の先行) |
 
@@ -431,11 +431,21 @@ ROB の上限をレジスタより多い 80 にし、コミットのない時期
 
 - openXC7 はこれまで Vivado の 0.5〜0.8 倍だったので、Vivado では余裕をもって 8.7 ns を満たす見込み。判定は Vivado(`synth_m4.bat ren`: 8.7 ns の通常と `impl = 2`)。
 
+**Vivado(1 回目、`FPGA/VIVADO/M4_OOC/output/ren1_20261209/`)**:
+
+| 対象 | 結果 | 最悪パス | LUT(論理 + RAM)/ FF |
+|---|---|---|---|
+| `XC7_RENAME` 8.7 ns | **+1.406 ns、137.1 MHz** ✓ | ハーネスの入力レジスタ → `r2_ws`、2 段、配線 6.4 ns | 2.6k(2.4k + 0.2k)/ 1.1k |
+| `XC7_RENAME` 8.7 ns、`impl = 2` | +1.341 ns、135.9 MHz ✓ | ハーネスの入力レジスタ → `arat`、2 段 | 2.6k / 1.1k |
+
+- 上位はハーネスの入力レジスタから 1〜2 段で、配線がほとんど(ハーネスの配置による)。`M4_RENAME` の中から始まる最悪はチェックポイントの書き込みデータ(`ds_wr` / `ds_ck` → `ckm`、LUT 4 段)で、+2.145 ns(`impl = 2` では +1.563 ns)。
+- **L4 は 115 MHz を余裕をもって満たす**。openXC7(137.4 MHz)と Vivado の比は 1.0 で、これまでで一番近い(小さく、配線の混雑が少ないため)。
+
 ---
 
 ## 3. 次の作業
 
-1. L4 の Vivado の結果(`synth_m4.bat ren`)を見る。次は L5(フェッチ)。FPGA の目標は 115 MHz(8.7 ns)。
+1. L5(フェッチ F1〜F4: uBTB 32、I$、TAGE のオーバーライド)を書く。FPGA の目標は 115 MHz(8.7 ns)。
 2. L1 のベンチにフラッシュを加える。L3 に書き込みとロードの競合の試験を加え、LU = 3 で転送が 1 サイクル遅れる分をモデルで見積もる。
 3. L4、L5、L6。
 4. ASAP7(OpenROAD-flow-scripts の `platforms/asap7` は手元にある。Yosys と OpenROAD のビルドが要る)で `M4_SCHED` を合成して、FPGA の段数と ASIC の遅延の対応を早めに取る(P4 の先行)。
