@@ -12,7 +12,8 @@ REM                            with the Explore directives (impl 2)
 REM   synth_m4.bat ren         M4_RENAME (L4: renaming, XC7_RENAME) at 8.7 ns (115 MHz), normal and impl 2
 REM   synth_m4.bat fet         M4_FETCH (L5: fetch F1 .. F4, XC7_FETCH) at 8.7 ns, normal and impl 2
 REM   synth_m4.bat vec         M4_VLANE (L6: a vector lane, XC7_VLANE) at 8.7 ns, normal and impl 2
-REM   synth_m4.bat dec         M4_DECODE (P1 S1: FTQ, D1, D2, R1, XC7_DECODE) at 8.7 ns, normal and impl 2
+REM   synth_m4.bat dec         M4_DECODE (P1 S1: FTQ, D1, D2, R1, XC7_DECODE) at 8.7 ns, normal and impl 2,
+REM                            with D1's write bypass (BYP=1) and without (BYP=0)
 REM   synth_m4.bat all         sched, then ldp, then exu, then ren, then fet, then vec
 REM   synth_m4.bat schedbig    M4_SCHED with queues of 12 / 16 at 8.0 ns (the model's alternative)
 REM   synth_m4.bat <top> [period [impl [NAME=value ...]]]   one run
@@ -66,8 +67,10 @@ call vivado -mode batch -source synth_m4.tcl -log output\vivado_vec_T87X.log -jo
 goto :done
 
 :dec
-call vivado -mode batch -source synth_m4.tcl -log output\vivado_dec_T87.log -journal output\vivado_dec_T87.jou -tclargs XC7_DECODE 8.7 1
-call vivado -mode batch -source synth_m4.tcl -log output\vivado_dec_T87X.log -journal output\vivado_dec_T87X.jou -tclargs XC7_DECODE 8.7 2
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_dec_T87.log -journal output\vivado_dec_T87.jou -tclargs XC7_DECODE 8.7 1 BYP=1
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_dec_T87X.log -journal output\vivado_dec_T87X.jou -tclargs XC7_DECODE 8.7 2 BYP=1
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_dec0_T87.log -journal output\vivado_dec0_T87.jou -tclargs XC7_DECODE 8.7 1 BYP=0
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_dec0_T87X.log -journal output\vivado_dec0_T87X.jou -tclargs XC7_DECODE 8.7 2 BYP=0
 goto :done
 
 :sched8

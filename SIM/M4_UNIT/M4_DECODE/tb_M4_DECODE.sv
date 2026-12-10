@@ -18,7 +18,7 @@
 // rd, rs1 / rs2 (when used), nonspec. Also: a rare µop only in slot 0, at
 // most one ck in R1, and the FTQ's read port against the blocks written.
 //---------------------------------------------------------------------------
-module tb_M4_DECODE;
+module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     import M4_PKG::*;
     localparam int HL = 40;
     localparam int NCYC = 200000;
@@ -44,7 +44,7 @@ module tb_M4_DECODE;
     logic [2:0]          r1_v;
     uop_t [2:0]          r1_u;
 
-    M4_DECODE #(.HL(HL)) dut (.*);
+    M4_DECODE #(.HL(HL), .BYP(BYP)) dut (.*);
 
     //-----------------------------------------------------------------------
     // the program
@@ -165,6 +165,7 @@ module tb_M4_DECODE;
     longint e_pc;                                 // fetch's next block
     bit     e_hin;
     int     inflight [$];                         // blocks of taken µops (for redirects)
+    int     last_uop = 0;                       // the watchdog: µops expected, none taken
     int     cyc = 0, n_err = 0, n_uop = 0, n_blk = 0, n_red = 0, n_fl = 0, n_hin = 0, n_part = 0, n_g3 = 0;
     int     n_rare = 0, n_ck = 0, n_rq = 0, n_rel = 0;
     int     rq_seq = -1, n_drop = 0;
@@ -246,7 +247,7 @@ module tb_M4_DECODE;
         if (u.nonspec !== i.nonspec)     err($sformatf("nonspec (inst %h)", i.inst));
         if (i.rare) n_rare++;
         if (i.ck) n_ck++;
-        n_uop++;
+        n_uop++; last_uop = cyc;
         if (e.blast) bks[e.blk].done = 1;
         inflight.push_back(e.blk);
         if (inflight.size() > 64) void'(inflight.pop_front());
@@ -311,6 +312,9 @@ module tb_M4_DECODE;
             end
             rd_v = red; flush = fl;
             if (red || fl) begin restart(); inflight = {}; end
+
+            if (exq.size() == 0 || red || fl) last_uop = cyc;
+            else if (cyc - last_uop > 200) begin err("no µop for 200 cycles, some expected"); last_uop = cyc; end
 
             // renaming takes a prefix
             ckok = $urandom_range(0, 9) != 0;

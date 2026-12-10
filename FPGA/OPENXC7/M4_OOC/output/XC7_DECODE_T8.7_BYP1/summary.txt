@@ -1,0 +1,29 @@
+top XC7_DECODE BYP=1  frontend slang  period 8.7 ns (target 114.9425287356322 MHz)  seed 1  openXC7 (yosys + nextpnr-xilinx), xc7a200tsbg484-1
+time: synthesis 31 s, place and route 82 s
+Info: Max frequency for clock 'u_dec.clk': 69.41 MHz (FAIL at 114.94 MHz)
+Info: Max frequency for clock 'u_dec.clk': 66.80 MHz (FAIL at 114.94 MHz)
+--- yosys cells
+10   MUXF7
+1123   LUT6
+117   FDCE
+1669   LUT5
+171   RAM32M
+2478   FDRE
+4   LUT1
+4   MUXF8
+45   CARRY4
+5   FDPE
+759   LUT3
+782   LUT2
+9   FDSE
+915   LUT4
+--- nextpnr utilization
+	          SLICE_LUTX:  7018/269200     2%
+	           SLICE_FFX:  2609/269200     0%
+	              CARRY4:    52/33650     0%
+	            RAMB18E1:     0/  730     0%
+	        RAMBFIFO36E1:     0/  365     0%
+	            RAMB36E1:     0/  365     0%
+	             DSP48E1:     0/  740     0%
+	            BUFGCTRL:     1/   32     3%
+	                BUFG:     0/   32     0%

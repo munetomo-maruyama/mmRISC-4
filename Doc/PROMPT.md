@@ -1184,3 +1184,50 @@ Go to S1 with P1-1 to P1-4 as recommended? Or change some of them?
 ```text
 Go to S1 as recommended.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I recorded decisions P1-1 to P1-4 as recommended, started S1, and built its first block, **M4_DECODE** (the fetch queue and decode, 3 instructions a cycle). It works in the bench. Whether it reaches 115 MHz is not yet checked in Vivado. Pushed to dev (4053b7c).
+
+**Contents** ([M4_DECODE.sv](../RTL/CPU/M4/M4_DECODE/M4_DECODE.sv), [M4_PKG.sv](../RTL/CPU/M4/M4_PKG/M4_PKG.sv))
+- **FTQ**: holds 32 blocks. Predecode happens as a block is written. RVC expansion happens there too, so it is in no loop.
+- **D1**: picks the next 3 instructions from the two oldest undecoded blocks. A rare instruction only in slot 0, at most one checkpoint a group.
+- **D2**: three of mmRISC-2's decoder (copied unchanged to `RTL/CPU/CORE`).
+- **R1 / G**: keep what is left when renaming takes only part of a group.
+- From fetch's out to R1 is 2 cycles.
+
+**Verification** ([tb_M4_DECODE.sv](../SIM/M4_UNIT/M4_DECODE/tb_M4_DECODE.sv))
+- Tested with a random program and a fetch model following M4_FETCH's out contract. All 5 seeds PASS (about 450k µops a seed, redirects and flushes included).
+- Bug injection catches 48 of 50 mutations. The 2 missed change nothing.
+- On the way I found a hole: blocks fetch presents in a redirect's cycle were not tested. Added to the bench.
+
+**Timing (openXC7, 8.7 ns)**
+- 58.7 MHz at first, because D1's loop went through the FTQ's RAM reads and a count.
+- With the window in registers, the candidates for each count taken computed ahead, and the adders removed, it is now **71.4 MHz** (7.0k LUTs, 2.6k FFs).
+- The worst path is now D2's decode (13 LUT levels). It is not a loop, so if it falls short it can be split by a stage, at the cost of a cycle more on a redirect.
+- The ratio between openXC7 and Vivado differs by block, so Vivado decides.
+
+**Vivado preparation**
+- A `dec` target in [synth_m4.bat](../FPGA/VIVADO/M4_OOC/synth_m4.bat), and the harness `FPGA/OOC_RTL/XC7_DECODE.sv`.
+- The synthesis scripts now read the package first, and `RTL/CPU/CORE` too.
+
+P1 chapter 8 (S1 progress) and PROMPT 25 to 26 are written in both languages.
+
+Please run this on the Windows VM.
+
+```bash
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+```
+```bash
+synth_m4.bat dec
+```
+
+Tell me "Vivado run done" when it finishes.
+<!-- /answer -->
+
+## 27. 2026-12-10 21:00:46 JST
+
+```text
+Vivado run done
+```

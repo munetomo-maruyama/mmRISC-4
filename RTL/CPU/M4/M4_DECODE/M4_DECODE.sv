@@ -5,23 +5,24 @@
 //
 //   FTQ  NF blocks (32) in a ring, written from M4_FETCH's out_* (the cycle
 //        after F4). An entry lives from fetch to the commit of its last
-//        instruction (rel_n): its parcels as 8 instruction words, the
-//        starts that are instructions of the block (vm), and per start:
-//        rare (decoded in slot 0 only, OOO_RARE's rule), ck (a branch or a
-//        jalr: takes a checkpoint), lm (the block's last instruction). RVC
-//        instructions are expanded here (CORE_DECOMP a parcel, from
-//        M4_FETCH's registers: beside every loop); the parcels stay too, for
-//        an RVC instruction's mtval. The block's pc, taken, next pc and history stay for the branch unit
-//        (rq_*) and, later, the predictors' training. A 32-bit instruction
-//        across two blocks belongs to the second: its word 0 is {parcel 0,
-//        the first block's parcel 7}, its pc the first block's parcel 7
-//        (hbase). A block with no instruction of its own (only such a first
-//        half) is not written
-//   D1   from the two oldest undecoded blocks (dh, dh + 1: the window, its
-//        starts left in registers) the first 3 starts, in order: a rare one
-//        only in slot 0, and at most one ck a group (M4_RENAME takes one
+//        instruction (rel_n): the block's instructions packed in order
+//        (k = 0 .. n-1: word, first parcel, parcel number, rare (decoded in
+//        slot 0 only, OOO_RARE's rule), ck (a branch or a jalr: takes a
+//        checkpoint)). RVC instructions are expanded here (CORE_DECOMP a
+//        parcel, from M4_FETCH's registers: beside every loop). The block's
+//        pc, taken, next pc and history stay for the branch unit (rq_*) and,
+//        later, the predictors' training. A 32-bit instruction across two
+//        blocks belongs to the second: its word is {parcel 0, the first
+//        block's parcel 7}, its pc the first block's parcel 7 (hbase). A
+//        block with no instruction of its own (only such a first half) is
+//        not written
+//   D1   from the two oldest undecoded blocks (dh, dh + 1: the window, in
+//        registers as counts left) the next 3 instructions, in order: a rare
+//        one only in slot 0, and at most one ck a group (M4_RENAME takes one
 //        checkpoint a group: a second would wait there anyway). Their words,
-//        pcs and FTQ ids into d1_*. Up to 2 blocks finished a cycle
+//        pcs and FTQ ids into d1_*. Up to 2 blocks finished a cycle. BYP: the
+//        window may take the block written in the cycle (else from the FTQ
+//        only, a cycle later)
 //   D2   each word (expanded already) decoded (CORE_DEC),
 //        into the group register R1 (r1_*: M4_RENAME's in_*), or into G when
 //        R1 is not taken whole. R1 takes a prefix (in_take, late from
@@ -37,6 +38,7 @@ module M4_DECODE
 #(
     parameter int HL = 40,                       // global history
     parameter int NF = 32,                       // FTQ entries
+    parameter bit BYP = 1'b1,                    // D1 may take the block written in the cycle
     parameter int FW = $clog2(NF)
 )(
     input  logic                clk,
@@ -92,17 +94,21 @@ module M4_DECODE
 
     //-----------------------------------------------------------------------
     // FTQ
+    //
+    // An entry holds its block's instructions packed in order (k = 0 .. n-1:
+    // the k-th start), so that D1 needs no search: the starts left are a
+    // count and an offset
     //-----------------------------------------------------------------------
     logic [FW:0]   head, dh, tail;               // a bit more: full is not empty
-    logic [255:0]  q_w    [NF];                 // the instruction words, RVC ones expanded
-    logic [127:0]  q_par  [NF];                 // the parcels (an RVC instruction's own bits)
+    logic [7:0][31:0] q_w   [NF];               // the instruction words, RVC ones expanded
+    logic [7:0][15:0] q_par [NF];               // the first parcels (an RVC instruction's own bits)
+    logic [7:0][2:0]  q_pos [NF];               // the parcels they start at
     logic [7:0]    q_rvc  [NF];
     logic [7:0]    q_cill [NF];                 // a reserved RVC encoding
-    logic [7:0]    q_vm   [NF];
+    logic [3:0]    q_n    [NF];                 // how many (1 .. 8)
     logic [7:0]    q_rare [NF];
     logic [7:0]    q_ck   [NF];
-    logic [7:0]    q_lm   [NF];
-    logic          q_hin  [NF];
+    logic          q_hin  [NF];                 // instruction 0 begins in the block before
     logic          q_tk   [NF];
     logic [VA-1:4] q_base [NF];
     logic [VA-1:4] q_hbase[NF];
@@ -111,46 +117,64 @@ module M4_DECODE
 
     // the block as written
     logic [15:0]  hpar;                          // the last block's parcel 7
-    logic [7:0]   w_vm, w_rare, w_ck, w_lm, w_rvc, w_cill;
-    logic [255:0] w_w;
+    logic [7:0]   w_vm;                          // the starts, by parcel
+    logic [7:0][31:0] w_w, w_x;                  // by start: the word; by parcel: expanded
+    logic [7:0][15:0] w_par;
+    logic [7:0][2:0]  w_pos;
+    logic [7:0]   w_rare, w_ck, w_rvc, w_cill, w_xi;
+    logic [3:0]   w_n;
     logic         wr;
-    logic [7:0][31:0] w_x;                       // each parcel expanded
-    logic [7:0]   w_xi;
     for (genvar p = 0; p < 8; p++) begin : g_x
         CORE_DECOMP u_decomp (.insn_c(f_data[16*p +: 16]), .insn(w_x[p]), .illegal(w_xi[p]));
     end
     always_comb begin
         logic [15:0] par [9];
         logic [15:0] fp;
+        logic [7:0][31:0] pw;
+        logic [7:0][15:0] pp;
+        logic [7:0]  pr, pc, pv, pi;
+        logic [2:0]  rk;
         for (int p = 0; p < 8; p++) par[p] = f_data[16*p +: 16];
         par[8] = 16'h0;
         w_vm = f_st & (8'hFF >> (3'd7 - f_end));
         if (f_hin) w_vm[0] = 1'b1;
         if (w_vm[7] && par[7][1:0] == 2'b11) w_vm[7] = 1'b0;   // a first half: the next block's
-        for (int p = 0; p < 8; p++) begin
-            w_rvc[p]  = par[p][1:0] != 2'b11;
-            w_cill[p] = w_xi[p];
-            w_w[32*p +: 32] = w_rvc[p] ? w_x[p] : {par[p+1], par[p]};
+        for (int p = 0; p < 8; p++) begin        // by parcel
+            pv[p] = par[p][1:0] != 2'b11;
+            pi[p] = w_xi[p];
+            pw[p] = pv[p] ? w_x[p] : {par[p+1], par[p]};
+            pp[p] = par[p];
             fp = (p == 0 && f_hin) ? hpar : par[p];
-            w_rare[p] = rarep(fp);
-            w_ck[p]   = ckp(fp);
+            pr[p] = rarep(fp);
+            pc[p] = ckp(fp);
         end
-        if (f_hin) begin w_w[31:0] = {par[0], hpar}; w_rvc[0] = 1'b0; end
-        w_lm = '0;
-        for (int p = 0; p < 8; p++) if (w_vm[p]) w_lm = 8'(1) << p;
+        if (f_hin) begin pw[0] = {par[0], hpar}; pv[0] = 1'b0; end
+        // packed by start
+        w_w = '0; w_par = '0; w_pos = '0; w_rare = '0; w_ck = '0; w_rvc = '0; w_cill = '0;
+        rk = '0;
+        for (int p = 0; p < 8; p++) begin
+            for (int k = 0; k < 8; k++) begin
+                if (w_vm[p] && rk == 3'(k)) begin
+                    w_w[k] = pw[p]; w_par[k] = pp[p]; w_pos[k] = 3'(p);
+                    w_rare[k] = pr[p]; w_ck[k] = pc[p]; w_rvc[k] = pv[p]; w_cill[k] = pi[p];
+                end
+            end
+            rk = rk + 3'(w_vm[p]);
+        end
+        w_n = 4'($countones(w_vm));
     end
     assign wr = f_v & ~rd_v & ~flush & (|w_vm);
 
     always_ff @(posedge clk) begin
         if (wr) begin
             q_w[tail[FW-1:0]]     <= w_w;
-            q_par[tail[FW-1:0]]   <= f_data;
+            q_par[tail[FW-1:0]]   <= w_par;
+            q_pos[tail[FW-1:0]]   <= w_pos;
             q_rvc[tail[FW-1:0]]   <= w_rvc;
             q_cill[tail[FW-1:0]]  <= w_cill;
-            q_vm[tail[FW-1:0]]    <= w_vm;
+            q_n[tail[FW-1:0]]     <= w_n;
             q_rare[tail[FW-1:0]]  <= w_rare;
             q_ck[tail[FW-1:0]]    <= w_ck;
-            q_lm[tail[FW-1:0]]    <= w_lm;
             q_hin[tail[FW-1:0]]   <= f_hin;
             q_tk[tail[FW-1:0]]    <= f_taken;
             q_base[tail[FW-1:0]]  <= f_pc[VA-1:4];
@@ -166,49 +190,47 @@ module M4_DECODE
     assign rq_hist  = q_hist[rq_id];
 
     //-----------------------------------------------------------------------
-    // D1: the first 3 starts of the two oldest undecoded blocks
+    // D1: the next 3 instructions of the two oldest undecoded blocks
     //
-    // The loop that closes in a cycle is D1's: which starts go, which blocks
-    // are finished, the next window. So the window (blocks dh and dh + 1:
-    // the starts not yet decoded, rare, ck) is in registers, and its next
-    // value comes from itself, from the FTQ's entries dh + 2 and dh + 3
-    // (read at registered addresses, a2 / a3) or from the block written in
-    // the cycle. The words, pcs and the rest come from the FTQ at a0 / a1
-    // (registered too), beside the loop
+    // The loop that closes in a cycle is D1's: how many go, which blocks are
+    // finished, the next window. So the window (blocks dh and dh + 1: how
+    // many instructions left, their rare and ck bits shifted to the next
+    // one, block dh's offset) is in registers, and its next value is chosen
+    // by the count taken among 4 candidates made beside the cuts, from the
+    // window, from the FTQ's entries dh + 2 / dh + 3 (read at registered
+    // addresses, a2 / a3) or from the block written in the cycle. The words,
+    // pcs and the rest come from the FTQ at a0 / a1 (registered too), beside
+    // the loop
     //-----------------------------------------------------------------------
     logic          acc;                          // D1 and D2 may move (G is empty)
     logic [FW-1:0] a0, a1, a2, a3;               // dh .. dh + 3
     logic [FW:0]   nd;                           // undecoded blocks (tail - dh)
-    logic [1:0]    wv;                           // the window's blocks are there
-    logic [1:0][7:0] wst, wra, wck;              // starts left, rare, ck
+    logic [1:0][3:0] wn;                         // instructions left (0: no block)
+    logic [1:0][7:0] wra, wck;                   // rare, ck, from the next one
+    logic [2:0]    wof;                          // block dh's instructions already gone
 
-    logic [15:0]       c, rr, cc;
-    logic [2:0][15:0]  sel;                      // the first, second, third start
-    logic [2:0]        ok;
-    logic [1:0]        nt;                       // how many go: 0 .. 3
+    logic [2:0]    sv, sb, srr, scc;             // per slot: there, from block dh + 1, rare, ck
+    logic [2:0][2:0] si;                         // its index in its entry
+    logic [2:0]    sl;                           // the block's last
+    logic [2:0]    ok;
+    logic [1:0]    nt;                           // how many go: 0 .. 3
     always_comb begin
-        logic r1x, r2x, c0, c1, c2;
-        c  = {wv[1] ? wst[1] : 8'h0, wv[0] ? wst[0] : 8'h0};
-        rr = {wra[1], wra[0]};
-        cc = {wck[1], wck[0]};
-        begin                                    // find-first three times (ORs, no carries)
-            logic [15:0] r;
-            r = c;
-            for (int k = 0; k < 3; k++) begin
-                logic below;
-                below = 1'b0;
-                for (int i = 0; i < 16; i++) begin
-                    sel[k][i] = r[i] & ~below;
-                    below     = below | r[i];
-                end
-                r = r & ~sel[k];
+        for (int j = 0; j < 3; j++) begin
+            logic [3:0] u;
+            u = 4'(j) - wn[0];
+            if (4'(j) < wn[0]) begin
+                sv[j] = 1'b1; sb[j] = 1'b0;
+                srr[j] = wra[0][j]; scc[j] = wck[0][j];
+                si[j] = wof + 3'(j); sl[j] = 4'(j) == wn[0] - 4'd1;
+            end else begin
+                sv[j] = u < wn[1]; sb[j] = 1'b1;
+                srr[j] = wra[1][u[2:0]]; scc[j] = wck[1][u[2:0]];
+                si[j] = u[2:0]; sl[j] = u == wn[1] - 4'd1;
             end
         end
-        r1x = |(sel[1] & rr); r2x = |(sel[2] & rr);
-        c0  = |(sel[0] & cc); c1  = |(sel[1] & cc); c2 = |(sel[2] & cc);
-        ok[0] = |sel[0];
-        ok[1] = ok[0] & |sel[1] & ~r1x & ~(c0 & c1);
-        ok[2] = ok[1] & |sel[2] & ~r2x & ~((c0 | c1) & c2);
+        ok[0] = sv[0];
+        ok[1] = ok[0] & sv[1] & ~srr[1] & ~(scc[0] & scc[1]);
+        ok[2] = ok[1] & sv[2] & ~srr[2] & ~((scc[0] | scc[1]) & scc[2]);
         nt = !acc ? 2'd0 : ok[2] ? 2'd3 : ok[1] ? 2'd2 : ok[0] ? 2'd1 : 2'd0;   // ok is a prefix
     end
 
@@ -220,79 +242,72 @@ module M4_DECODE
     logic [2:0][FW-1:0]       s_ftq;
     always_comb begin
         for (int k = 0; k < 3; k++) begin
-            logic       blk, hs;
-            logic [2:0] p;
-            blk = |sel[k][15:8];
-            hs  = (sel[k][0] & q_hin[a0]) | (sel[k][8] & q_hin[a1]);
-            p = '0;
-            s_w[k] = '0; s_par[k] = '0;
-            for (int i = 0; i < 16; i++) begin
-                if (sel[k][i]) p = p | 3'(i % 8);
-                s_w[k]   = s_w[k]   | ({32{sel[k][i]}} & ((i < 8) ? q_w[a0][32*(i%8) +: 32]   : q_w[a1][32*(i%8) +: 32]));
-                s_par[k] = s_par[k] | ({16{sel[k][i]}} & ((i < 8) ? q_par[a0][16*(i%8) +: 16] : q_par[a1][16*(i%8) +: 16]));
-            end
-            s_rvc[k]  = |(sel[k] & {q_rvc[a1], q_rvc[a0]});
-            s_cill[k] = |(sel[k] & {q_cill[a1], q_cill[a0]});
+            logic [FW-1:0] e;
+            logic [2:0]    x;
+            e = sb[k] ? a1 : a0;
+            x = si[k];
             s_v[k]     = ok[k];
-            s_ftq[k]   = blk ? a1 : a0;
-            s_pc[k]    = hs ? {(blk ? q_hbase[a1] : q_hbase[a0]), 3'd7} : {(blk ? q_base[a1] : q_base[a0]), p};
-            s_blast[k] = |(sel[k] & {q_lm[a1], q_lm[a0]});
-            s_pt[k]    = s_blast[k] & (blk ? q_tk[a1] : q_tk[a0]);
+            s_ftq[k]   = e;
+            s_w[k]     = sb[k] ? q_w[a1][x]   : q_w[a0][x];
+            s_par[k]   = sb[k] ? q_par[a1][x] : q_par[a0][x];
+            s_rvc[k]   = sb[k] ? q_rvc[a1][x] : q_rvc[a0][x];
+            s_cill[k]  = sb[k] ? q_cill[a1][x] : q_cill[a0][x];
+            s_pc[k]    = (x == 3'd0 && (sb[k] ? q_hin[a1] : q_hin[a0]))
+                       ? {(sb[k] ? q_hbase[a1] : q_hbase[a0]), 3'd7}
+                       : {(sb[k] ? q_base[a1] : q_base[a0]), (sb[k] ? q_pos[a1][x] : q_pos[a0][x])};
+            s_blast[k] = sl[k];
+            s_pt[k]    = sl[k] & (sb[k] ? q_tk[a1] : q_tk[a0]);
         end
     end
 
-    // the window's next value, for each count taken (beside the cuts, which
-    // choose among them last): block dh' + j is the window's block (what is
-    // left of it), the block written now (tail = dh + o), or the FTQ's entry
-    // dh + 2 / dh + 3
+    // the window's next value, for each count taken t (beside the cuts,
+    // which choose among them last): block dh' + j is o = dh' + j - dh: the
+    // window's block o (what is left of it), the FTQ's entry dh + o
+    // (o = 2, 3) or the block written now (tail = dh + o)
     logic [3:0]            ndg, nde;             // nd > o, nd == o (o = 0 .. 3)
     for (genvar o = 0; o < 4; o++) begin : g_nd
         assign ndg[o] = nd >  (FW+1)'(o);
         assign nde[o] = nd == (FW+1)'(o);
     end
     logic [3:0][1:0]       adv_c;
-    logic [3:0][1:0]       nwv_c;
-    logic [3:0][1:0][7:0]  nst_c, nra_c, nck_c;
+    logic [3:0][1:0][3:0]  nn_c;
+    logic [3:0][1:0][7:0]  nra_c, nck_c;
+    logic [3:0][2:0]       nof_c;
     always_comb begin
         for (int t = 0; t < 4; t++) begin
-            logic [15:0]     cs;
-            logic [1:0][7:0] rm;
-            logic            d0, d1;
-            cs = '0;
-            for (int k = 0; k < 3; k++) if (k < t) cs = cs | sel[k];
-            rm[0] = wst[0] & ~cs[7:0];
-            rm[1] = wst[1] & ~cs[15:8];
-            d0 = wv[0] & ~|rm[0];
-            d1 = wv[1] & ~|rm[1];
+            logic       d0, d1;
+            logic [3:0] u;                       // gone from block dh + 1
+            d0 = wn[0] != 4'd0 && 4'(t) >= wn[0];
+            d1 = d0 && wn[1] != 4'd0 && 4'(t) >= wn[0] + wn[1];
             adv_c[t] = d0 ? (d1 ? 2'd2 : 2'd1) : 2'd0;
+            u = d0 ? 4'(t) - wn[0] : 4'd0;
+            nof_c[t] = 3'd0;
             for (int j = 0; j < 2; j++) begin
-                logic [3:0] o;                   // one-hot dh' + j - dh: 0 .. 3
-                o = 4'(1) << (adv_c[t] + 2'(j));
-                if (o[0] && wv[0] || o[1] && wv[1]) begin   // still in the window
-                    nwv_c[t][j] = 1'b1;
-                    nst_c[t][j] = o[0] ? rm[0]  : rm[1];
-                    nra_c[t][j] = o[0] ? wra[0] : wra[1];
-                    nck_c[t][j] = o[0] ? wck[0] : wck[1];
-                end else if (|(o & ndg)) begin   // in the FTQ
-                    nwv_c[t][j] = 1'b1;
-                    nst_c[t][j] = o[2] ? q_vm[a2]   : q_vm[a3];
-                    nra_c[t][j] = o[2] ? q_rare[a2] : q_rare[a3];
-                    nck_c[t][j] = o[2] ? q_ck[a2]   : q_ck[a3];
+                logic [2:0] o;
+                o = 3'(adv_c[t]) + 3'(j);
+                if (o == 3'd0 && wn[0] != 4'd0) begin
+                    nn_c[t][j] = wn[0] - 4'(t); nra_c[t][j] = wra[0] >> t; nck_c[t][j] = wck[0] >> t;
+                    nof_c[t] = wof + 3'(t);
+                end else if (o == 3'd1 && wn[1] != 4'd0) begin
+                    nn_c[t][j] = wn[1] - u; nra_c[t][j] = wra[1] >> u; nck_c[t][j] = wck[1] >> u;
+                    if (j == 0) nof_c[t] = u[2:0];
+                end else if ((o >= 3'd2 || !BYP) && o < 3'd4 && ndg[o[1:0]]) begin   // in the FTQ
+                    // (without BYP a block comes into the window from the FTQ only)
+                    case (o[1:0])
+                        2'd0:    begin nn_c[t][j] = q_n[a0]; nra_c[t][j] = q_rare[a0]; nck_c[t][j] = q_ck[a0]; end
+                        2'd1:    begin nn_c[t][j] = q_n[a1]; nra_c[t][j] = q_rare[a1]; nck_c[t][j] = q_ck[a1]; end
+                        2'd2:    begin nn_c[t][j] = q_n[a2]; nra_c[t][j] = q_rare[a2]; nck_c[t][j] = q_ck[a2]; end
+                        default: begin nn_c[t][j] = q_n[a3]; nra_c[t][j] = q_rare[a3]; nck_c[t][j] = q_ck[a3]; end
+                    endcase
                 end else begin                   // written now, or nothing
-                    nwv_c[t][j] = wr && |(o & nde);
-                    nst_c[t][j] = w_vm; nra_c[t][j] = w_rare; nck_c[t][j] = w_ck;
+                    nn_c[t][j]  = (BYP && wr && o < 3'd4 && nde[o[1:0]]) ? w_n : 4'd0;
+                    nra_c[t][j] = BYP ? w_rare : 8'h0; nck_c[t][j] = BYP ? w_ck : 8'h0;
                 end
             end
         end
     end
     logic [1:0]       adv;
-    logic [1:0]       nwv;
-    logic [1:0][7:0]  nst, nra, nck;
     assign adv = adv_c[nt];
-    assign nwv = nwv_c[nt];
-    assign nst = nst_c[nt];
-    assign nra = nra_c[nt];
-    assign nck = nck_c[nt];
 
     logic [2:0]          d1_v, d1_blast, d1_pt, d1_rvc, d1_cill;
     logic [2:0][31:0]    d1_w;
@@ -306,24 +321,24 @@ module M4_DECODE
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            head <= '0; dh <= '0; tail <= '0; nd <= '0; wv <= '0; d1_v <= '0; fq_ok <= 1'b0;
+            head <= '0; dh <= '0; tail <= '0; nd <= '0; wn <= '0; d1_v <= '0; fq_ok <= 1'b0;
             a0 <= FW'(0); a1 <= FW'(1); a2 <= FW'(2); a3 <= FW'(3);
         end else begin
             head <= head + (FW+1)'(rel_n);
             if (fl) begin
                 logic [FW:0] p;
                 p = flush ? head + (FW+1)'(rel_n) : rdp + (FW+1)'(1);
-                tail <= p; dh <= p; nd <= '0; wv <= '0;
+                tail <= p; dh <= p; nd <= '0; wn <= '0;
                 a0 <= p[FW-1:0]; a1 <= p[FW-1:0] + FW'(1); a2 <= p[FW-1:0] + FW'(2); a3 <= p[FW-1:0] + FW'(3);
             end else begin
                 if (wr) tail <= tail + (FW+1)'(1);
+                wn <= nn_c[nt];
                 // the sums beside the loop, adv choosing among them last
                 case (adv)
                     2'd1:    begin dh <= dh + (FW+1)'(1); nd <= nd + (FW+1)'(wr) - (FW+1)'(1); end
                     2'd2:    begin dh <= dh + (FW+1)'(2); nd <= nd + (FW+1)'(wr) - (FW+1)'(2); end
                     default: nd <= nd + (FW+1)'(wr);
                 endcase
-                wv <= nwv;
                 case (adv)
                     2'd1:    begin a0 <= a1; a1 <= a2; a2 <= a3; a3 <= a3 + FW'(1); end
                     2'd2:    begin a0 <= a2; a1 <= a3; a2 <= a3 + FW'(1); a3 <= a3 + FW'(2); end
@@ -337,7 +352,7 @@ module M4_DECODE
         end
     end
     always_ff @(posedge clk) begin
-        wst <= nst; wra <= nra; wck <= nck;
+        wra <= nra_c[nt]; wck <= nck_c[nt]; wof <= nof_c[nt];
     end
     always_ff @(posedge clk) begin
         if (acc) begin

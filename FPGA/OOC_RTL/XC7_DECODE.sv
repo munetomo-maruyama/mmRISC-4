@@ -8,7 +8,9 @@
 //---------------------------------------------------------------------------
 module XC7_DECODE
     import M4_PKG::*;
-(
+#(
+    parameter bit BYP = 1'b1
+)(
     input  logic clk,
     input  logic rst_n,
     output logic o
@@ -33,7 +35,7 @@ module XC7_DECODE
                    A8 = A7 + (VA-1), A9 = A8 + HL, AA = A9 + 1, AB = AA + 5, AC = AB + 1, AD = AC + 2, AE = AD + 5;
     localparam int B1 = 1, B2 = B1 + (VA-4), B3 = B2 + 1, B4 = B3 + (VA-1), B5 = B4 + HL, B6 = B5 + 3;
 
-    M4_DECODE #(.HL(HL)) u_dec (
+    M4_DECODE #(.HL(HL), .BYP(BYP)) u_dec (
         .clk(clk), .rst_n(rst_n),
         .f_v(inq[0]), .f_pc(inq[A1 +: VA-1]), .f_data(inq[A2 +: 128]), .f_st(inq[A3 +: 8]), .f_hin(inq[A4]),
         .f_end(inq[A5 +: 3]), .f_taken(inq[A6]), .f_next(inq[A7 +: VA-1]), .f_hist(inq[A8 +: HL]),
