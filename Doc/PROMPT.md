@@ -1141,3 +1141,46 @@ Next, shall I write the P1 plan (`Plan/P1.md`), or first close P0's bench holes 
 ```text
 Write the P1 plan
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I wrote the P1 plan in [Plan/P1.md](../Plan/P1.md) and [Plan/P1_J.md](../Plan/P1_J.md).
+
+**Aim and gate**: the scalar OoO core (without V) running on the board at **115 MHz** (100 MHz at the least). The gate: Linux (Debian 13) from SD, CoreMark, and **5.5 CoreMark/MHz or more**.
+
+**Principles**:
+- **What is built anew and what is reused**: only the loops that decide the clock (P0's L1 to L5) are built anew. CSRs, the walker, PMP, debug, the FPU, L2, LiteX and so on are mmRISC-2 / -3 parts already proven on the board.
+- **Timing at every step**: mmRISC-3 found out at the end that it needed 18.8 ns. Learning from that, at the end of every step the **whole core** goes through Vivado at 8.7 ns, with a new `synth_m4.bat core`.
+- **Measure LUTs early**: P0's estimate is about 45k, likely over the 36k budget. It is measured as soon as the core is first put together.
+
+**Steps**:
+
+| Step | Contents | Gate |
+|---|---|---|
+| S1 | The integer skeleton (fetch to commit, multiply / divide). Memory a simple D$ model, M mode only | riscv-tests in lock-step. Vivado on the whole core and the **LUT count** |
+| S2 | The memory side (`M4_LDP`, LQ / SQ, miss handling, L2, atomics) | arch-test I / M / A / C / B. CoreMark's cycle count against the model |
+| S3 | Privilege (S / U, interrupts, Sv39, PMP, debug, PMU) | Linux boots in simulation |
+| S4 | FPU (F / D / Zfh / Zfa) | arch-test F / D |
+| S5 | On the board with LiteX | P1's gate |
+
+- **How S1 goes**: the largest step. First the new decode (D1 / D2) and the ROB 64 as units with benches, then the skeleton.
+- **The rule at the end of S1**: if the integer core is **up to 40k, go on**. Above that, we choose the cuts together before S2.
+- **Whether to drop to 100 MHz**: decided at the end of S2, once the memory side is in.
+
+**Decisions for you** (recommendation first):
+- **P1-1 FPU**: reuse mmRISC-2's `FPU_PIPE` (9 cycles for every operation, proven on the board). The alternative: a new FMA using DSPs.
+- **P1-2 Fusion 1** (+4.3 % in the model): add it after S2, as a lever once the timing is known. The alternative: from the start of S1.
+- **P1-3 When P2 (vector) starts**: after S3, once the interface from commit to the vector unit is settled. The alternative: in parallel from S1.
+- **P1-4 The LUT rule**: the 40k rule above. The alternative: wait until the board (S5).
+
+P0's next steps, the README and PROMPT are updated in both languages and pushed to dev (1f554e7). The README is copied to main too (6c60878).
+
+Go to S1 with P1-1 to P1-4 as recommended? Or change some of them?
+<!-- /answer -->
+
+## 26. 2026-12-10 19:59:49 JST
+
+```text
+Go to S1 as recommended.
+```

@@ -12,6 +12,7 @@ REM                            with the Explore directives (impl 2)
 REM   synth_m4.bat ren         M4_RENAME (L4: renaming, XC7_RENAME) at 8.7 ns (115 MHz), normal and impl 2
 REM   synth_m4.bat fet         M4_FETCH (L5: fetch F1 .. F4, XC7_FETCH) at 8.7 ns, normal and impl 2
 REM   synth_m4.bat vec         M4_VLANE (L6: a vector lane, XC7_VLANE) at 8.7 ns, normal and impl 2
+REM   synth_m4.bat dec         M4_DECODE (P1 S1: FTQ, D1, D2, R1, XC7_DECODE) at 8.7 ns, normal and impl 2
 REM   synth_m4.bat all         sched, then ldp, then exu, then ren, then fet, then vec
 REM   synth_m4.bat schedbig    M4_SCHED with queues of 12 / 16 at 8.0 ns (the model's alternative)
 REM   synth_m4.bat <top> [period [impl [NAME=value ...]]]   one run
@@ -27,12 +28,13 @@ if /i "%~1"=="exu"      goto :exu
 if /i "%~1"=="ren"      goto :ren
 if /i "%~1"=="fet"      goto :fet
 if /i "%~1"=="vec"      goto :vec
+if /i "%~1"=="dec"      goto :dec
 if /i "%~1"=="all"      goto :all
 if not "%~1"=="" (
     call vivado -mode batch -source synth_m4.tcl -log output\vivado_%~1.log -journal output\vivado_%~1.jou -tclargs %*
     goto :done
 )
-echo usage: synth_m4.bat all / sched / sched8 / cmp / ldp / exu / ren / fet / vec / schedbig / ^<top^> [period [impl [generics]]]
+echo usage: synth_m4.bat all / sched / sched8 / cmp / ldp / exu / ren / fet / vec / dec / schedbig / ^<top^> [period [impl [generics]]]
 goto :done
 
 :all
@@ -61,6 +63,11 @@ if /i not "%~1"=="all" goto :done
 :vec
 call vivado -mode batch -source synth_m4.tcl -log output\vivado_vec_T87.log -journal output\vivado_vec_T87.jou -tclargs XC7_VLANE 8.7 1
 call vivado -mode batch -source synth_m4.tcl -log output\vivado_vec_T87X.log -journal output\vivado_vec_T87X.jou -tclargs XC7_VLANE 8.7 2
+goto :done
+
+:dec
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_dec_T87.log -journal output\vivado_dec_T87.jou -tclargs XC7_DECODE 8.7 1
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_dec_T87X.log -journal output\vivado_dec_T87X.jou -tclargs XC7_DECODE 8.7 2
 goto :done
 
 :sched8

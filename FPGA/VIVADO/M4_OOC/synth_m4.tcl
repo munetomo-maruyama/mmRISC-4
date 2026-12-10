@@ -5,7 +5,7 @@
 #   cd FPGA/VIVADO/M4_OOC
 #   vivado -mode batch -source synth_m4.tcl -tclargs [top [period [impl [generics...]]]]
 #
-#     top       OOC_SCHED / XC7_SCHED / XC7_LDP / XC7_EXU / XC7_RENAME / XC7_FETCH / XC7_VLANE (XC7_*: the same netlists as ../../OPENXC7)   (default OOC_SCHED)
+#     top       OOC_SCHED / XC7_SCHED / XC7_LDP / XC7_EXU / XC7_RENAME / XC7_FETCH / XC7_VLANE / XC7_DECODE (XC7_*: the same netlists as ../../OPENXC7)   (default OOC_SCHED)
 #     period    clock period in ns              (default 8.0: 125 MHz)
 #     impl      1 = also place and route        (default 1)
 #               2 = and with the Explore directives (place ExtraTimingOpt,
@@ -45,7 +45,8 @@ file mkdir $outdir
 puts "INFO: $top $gens, clock period $period ns, place and route: $impl"
 
 set_part $part
-read_verilog -sv [concat [glob $m4/*/*.sv] [glob ../../OOC_RTL/*.sv]]
+# the package first; mmRISC-2's decoder (RTL/CPU/CORE) for M4_DECODE
+read_verilog -sv [concat $m4/M4_PKG/M4_PKG.sv [lsearch -all -inline -not [glob $m4/*/*.sv] *M4_PKG.sv] [glob ../../../RTL/CPU/CORE/*/*.sv] [glob ../../OOC_RTL/*.sv]]
 
 set gargs {}
 foreach g $gens { lappend gargs -generic $g }

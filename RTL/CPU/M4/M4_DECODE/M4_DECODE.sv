@@ -1,0 +1,489 @@
+`timescale 1ns/1ps
+//---------------------------------------------------------------------------
+// M4_DECODE : mmRISC-4's fetch queue and decode, 3 instructions a cycle
+//             (P1 step S1; Plan/P1_J.md 2, Doc/TARGET_SPEC_J.md 4.3 D1 D2)
+//
+//   FTQ  NF blocks (32) in a ring, written from M4_FETCH's out_* (the cycle
+//        after F4). An entry lives from fetch to the commit of its last
+//        instruction (rel_n): its parcels as 8 instruction words, the
+//        starts that are instructions of the block (vm), and per start:
+//        rare (decoded in slot 0 only, OOO_RARE's rule), ck (a branch or a
+//        jalr: takes a checkpoint), lm (the block's last instruction). RVC
+//        instructions are expanded here (CORE_DECOMP a parcel, from
+//        M4_FETCH's registers: beside every loop); the parcels stay too, for
+//        an RVC instruction's mtval. The block's pc, taken, next pc and history stay for the branch unit
+//        (rq_*) and, later, the predictors' training. A 32-bit instruction
+//        across two blocks belongs to the second: its word 0 is {parcel 0,
+//        the first block's parcel 7}, its pc the first block's parcel 7
+//        (hbase). A block with no instruction of its own (only such a first
+//        half) is not written
+//   D1   from the two oldest undecoded blocks (dh, dh + 1: the window, its
+//        starts left in registers) the first 3 starts, in order: a rare one
+//        only in slot 0, and at most one ck a group (M4_RENAME takes one
+//        checkpoint a group: a second would wait there anyway). Their words,
+//        pcs and FTQ ids into d1_*. Up to 2 blocks finished a cycle
+//   D2   each word (expanded already) decoded (CORE_DEC),
+//        into the group register R1 (r1_*: M4_RENAME's in_*), or into G when
+//        R1 is not taken whole. R1 takes a prefix (in_take, late from
+//        renaming): what is left moves to the front. D1 and D2 wait while G
+//        is full (a register: no late signal in their enables)
+//
+// fq_ok (to M4_FETCH): room for the blocks in F1 .. F4 and out.
+// Recovery: rd_v keeps the FTQ up to rd_ftq (the redirecting branch's
+// block) and empties decode; flush empties the FTQ too.
+//---------------------------------------------------------------------------
+module M4_DECODE
+    import M4_PKG::*;
+#(
+    parameter int HL = 40,                       // global history
+    parameter int NF = 32,                       // FTQ entries
+    parameter int FW = $clog2(NF)
+)(
+    input  logic                clk,
+    input  logic                rst_n,
+
+    // ---- M4_FETCH's out_*
+    input  logic                f_v,
+    input  logic [VA-1:1]       f_pc,
+    input  logic [127:0]        f_data,
+    input  logic [7:0]          f_st,
+    input  logic                f_hin,
+    input  logic [2:0]          f_end,
+    input  logic                f_taken,
+    input  logic [VA-1:1]       f_next,
+    input  logic [HL-1:0]       f_hist,
+    output logic                fq_ok,
+
+    // ---- recovery, release
+    input  logic                rd_v,
+    input  logic [FW-1:0]       rd_ftq,
+    input  logic                flush,
+    input  logic [1:0]          rel_n,           // blocks released at the head
+
+    // ---- FTQ read (the branch unit)
+    input  logic [FW-1:0]       rq_id,
+    output logic [VA-1:4]       rq_base,
+    output logic                rq_taken,
+    output logic [VA-1:1]       rq_next,
+    output logic [HL-1:0]       rq_hist,
+
+    // ---- R1 (M4_RENAME's in_*)
+    output logic [2:0]          r1_v,            // a prefix
+    output uop_t [2:0]          r1_u,
+    input  logic [1:0]          in_take
+);
+
+    //-----------------------------------------------------------------------
+    // predecode of a first parcel
+    //-----------------------------------------------------------------------
+    function automatic logic rarep(input logic [15:0] p);   // OOO_RARE
+        logic r32;
+        case (p[6:2])
+            5'b01011, 5'b00011, 5'b11100: r32 = 1'b1;          // AMO, MISC-MEM, SYSTEM
+            default:                      r32 = 1'b0;
+        endcase
+        return (p[1:0] == 2'b11) ? r32 : (p == 16'h9002);       // c.ebreak
+    endfunction
+    function automatic logic ckp(input logic [15:0] p);     // a branch or a jalr
+        if (p[1:0] == 2'b11) return p[6:0] == 7'b1100011 || p[6:0] == 7'b1100111;
+        return (p[1:0] == 2'b01 && p[15:14] == 2'b11) ||                        // c.beqz, c.bnez
+               (p[1:0] == 2'b10 && p[15:13] == 3'b100 && p[11:7] != 5'd0 && p[6:2] == 5'd0);   // c.jr, c.jalr
+    endfunction
+
+    //-----------------------------------------------------------------------
+    // FTQ
+    //-----------------------------------------------------------------------
+    logic [FW:0]   head, dh, tail;               // a bit more: full is not empty
+    logic [255:0]  q_w    [NF];                 // the instruction words, RVC ones expanded
+    logic [127:0]  q_par  [NF];                 // the parcels (an RVC instruction's own bits)
+    logic [7:0]    q_rvc  [NF];
+    logic [7:0]    q_cill [NF];                 // a reserved RVC encoding
+    logic [7:0]    q_vm   [NF];
+    logic [7:0]    q_rare [NF];
+    logic [7:0]    q_ck   [NF];
+    logic [7:0]    q_lm   [NF];
+    logic          q_hin  [NF];
+    logic          q_tk   [NF];
+    logic [VA-1:4] q_base [NF];
+    logic [VA-1:4] q_hbase[NF];
+    logic [VA-1:1] q_next [NF];
+    logic [HL-1:0] q_hist [NF];
+
+    // the block as written
+    logic [15:0]  hpar;                          // the last block's parcel 7
+    logic [7:0]   w_vm, w_rare, w_ck, w_lm, w_rvc, w_cill;
+    logic [255:0] w_w;
+    logic         wr;
+    logic [7:0][31:0] w_x;                       // each parcel expanded
+    logic [7:0]   w_xi;
+    for (genvar p = 0; p < 8; p++) begin : g_x
+        CORE_DECOMP u_decomp (.insn_c(f_data[16*p +: 16]), .insn(w_x[p]), .illegal(w_xi[p]));
+    end
+    always_comb begin
+        logic [15:0] par [9];
+        logic [15:0] fp;
+        for (int p = 0; p < 8; p++) par[p] = f_data[16*p +: 16];
+        par[8] = 16'h0;
+        w_vm = f_st & (8'hFF >> (3'd7 - f_end));
+        if (f_hin) w_vm[0] = 1'b1;
+        if (w_vm[7] && par[7][1:0] == 2'b11) w_vm[7] = 1'b0;   // a first half: the next block's
+        for (int p = 0; p < 8; p++) begin
+            w_rvc[p]  = par[p][1:0] != 2'b11;
+            w_cill[p] = w_xi[p];
+            w_w[32*p +: 32] = w_rvc[p] ? w_x[p] : {par[p+1], par[p]};
+            fp = (p == 0 && f_hin) ? hpar : par[p];
+            w_rare[p] = rarep(fp);
+            w_ck[p]   = ckp(fp);
+        end
+        if (f_hin) begin w_w[31:0] = {par[0], hpar}; w_rvc[0] = 1'b0; end
+        w_lm = '0;
+        for (int p = 0; p < 8; p++) if (w_vm[p]) w_lm = 8'(1) << p;
+    end
+    assign wr = f_v & ~rd_v & ~flush & (|w_vm);
+
+    always_ff @(posedge clk) begin
+        if (wr) begin
+            q_w[tail[FW-1:0]]     <= w_w;
+            q_par[tail[FW-1:0]]   <= f_data;
+            q_rvc[tail[FW-1:0]]   <= w_rvc;
+            q_cill[tail[FW-1:0]]  <= w_cill;
+            q_vm[tail[FW-1:0]]    <= w_vm;
+            q_rare[tail[FW-1:0]]  <= w_rare;
+            q_ck[tail[FW-1:0]]    <= w_ck;
+            q_lm[tail[FW-1:0]]    <= w_lm;
+            q_hin[tail[FW-1:0]]   <= f_hin;
+            q_tk[tail[FW-1:0]]    <= f_taken;
+            q_base[tail[FW-1:0]]  <= f_pc[VA-1:4];
+            q_hbase[tail[FW-1:0]] <= f_pc[VA-1:4] - (VA-4)'(1);
+            q_next[tail[FW-1:0]]  <= f_next;
+            q_hist[tail[FW-1:0]]  <= f_hist;
+        end
+        if (f_v && !rd_v && !flush) hpar <= f_data[127:112];
+    end
+    assign rq_base  = q_base[rq_id];
+    assign rq_taken = q_tk[rq_id];
+    assign rq_next  = q_next[rq_id];
+    assign rq_hist  = q_hist[rq_id];
+
+    //-----------------------------------------------------------------------
+    // D1: the first 3 starts of the two oldest undecoded blocks
+    //
+    // The loop that closes in a cycle is D1's: which starts go, which blocks
+    // are finished, the next window. So the window (blocks dh and dh + 1:
+    // the starts not yet decoded, rare, ck) is in registers, and its next
+    // value comes from itself, from the FTQ's entries dh + 2 and dh + 3
+    // (read at registered addresses, a2 / a3) or from the block written in
+    // the cycle. The words, pcs and the rest come from the FTQ at a0 / a1
+    // (registered too), beside the loop
+    //-----------------------------------------------------------------------
+    logic          acc;                          // D1 and D2 may move (G is empty)
+    logic [FW-1:0] a0, a1, a2, a3;               // dh .. dh + 3
+    logic [FW:0]   nd;                           // undecoded blocks (tail - dh)
+    logic [1:0]    wv;                           // the window's blocks are there
+    logic [1:0][7:0] wst, wra, wck;              // starts left, rare, ck
+
+    logic [15:0]       c, rr, cc;
+    logic [2:0][15:0]  sel;                      // the first, second, third start
+    logic [2:0]        ok;
+    logic [1:0]        nt;                       // how many go: 0 .. 3
+    always_comb begin
+        logic r1x, r2x, c0, c1, c2;
+        c  = {wv[1] ? wst[1] : 8'h0, wv[0] ? wst[0] : 8'h0};
+        rr = {wra[1], wra[0]};
+        cc = {wck[1], wck[0]};
+        begin                                    // find-first three times (ORs, no carries)
+            logic [15:0] r;
+            r = c;
+            for (int k = 0; k < 3; k++) begin
+                logic below;
+                below = 1'b0;
+                for (int i = 0; i < 16; i++) begin
+                    sel[k][i] = r[i] & ~below;
+                    below     = below | r[i];
+                end
+                r = r & ~sel[k];
+            end
+        end
+        r1x = |(sel[1] & rr); r2x = |(sel[2] & rr);
+        c0  = |(sel[0] & cc); c1  = |(sel[1] & cc); c2 = |(sel[2] & cc);
+        ok[0] = |sel[0];
+        ok[1] = ok[0] & |sel[1] & ~r1x & ~(c0 & c1);
+        ok[2] = ok[1] & |sel[2] & ~r2x & ~((c0 | c1) & c2);
+        nt = !acc ? 2'd0 : ok[2] ? 2'd3 : ok[1] ? 2'd2 : ok[0] ? 2'd1 : 2'd0;   // ok is a prefix
+    end
+
+    // the selected words, pcs, ids
+    logic [2:0]               s_v, s_blast, s_pt, s_rvc, s_cill;
+    logic [2:0][31:0]         s_w;
+    logic [2:0][15:0]         s_par;
+    logic [2:0][VA-1:1]       s_pc;
+    logic [2:0][FW-1:0]       s_ftq;
+    always_comb begin
+        for (int k = 0; k < 3; k++) begin
+            logic       blk, hs;
+            logic [2:0] p;
+            blk = |sel[k][15:8];
+            hs  = (sel[k][0] & q_hin[a0]) | (sel[k][8] & q_hin[a1]);
+            p = '0;
+            s_w[k] = '0; s_par[k] = '0;
+            for (int i = 0; i < 16; i++) begin
+                if (sel[k][i]) p = p | 3'(i % 8);
+                s_w[k]   = s_w[k]   | ({32{sel[k][i]}} & ((i < 8) ? q_w[a0][32*(i%8) +: 32]   : q_w[a1][32*(i%8) +: 32]));
+                s_par[k] = s_par[k] | ({16{sel[k][i]}} & ((i < 8) ? q_par[a0][16*(i%8) +: 16] : q_par[a1][16*(i%8) +: 16]));
+            end
+            s_rvc[k]  = |(sel[k] & {q_rvc[a1], q_rvc[a0]});
+            s_cill[k] = |(sel[k] & {q_cill[a1], q_cill[a0]});
+            s_v[k]     = ok[k];
+            s_ftq[k]   = blk ? a1 : a0;
+            s_pc[k]    = hs ? {(blk ? q_hbase[a1] : q_hbase[a0]), 3'd7} : {(blk ? q_base[a1] : q_base[a0]), p};
+            s_blast[k] = |(sel[k] & {q_lm[a1], q_lm[a0]});
+            s_pt[k]    = s_blast[k] & (blk ? q_tk[a1] : q_tk[a0]);
+        end
+    end
+
+    // the window's next value, for each count taken (beside the cuts, which
+    // choose among them last): block dh' + j is the window's block (what is
+    // left of it), the block written now (tail = dh + o), or the FTQ's entry
+    // dh + 2 / dh + 3
+    logic [3:0]            ndg, nde;             // nd > o, nd == o (o = 0 .. 3)
+    for (genvar o = 0; o < 4; o++) begin : g_nd
+        assign ndg[o] = nd >  (FW+1)'(o);
+        assign nde[o] = nd == (FW+1)'(o);
+    end
+    logic [3:0][1:0]       adv_c;
+    logic [3:0][1:0]       nwv_c;
+    logic [3:0][1:0][7:0]  nst_c, nra_c, nck_c;
+    always_comb begin
+        for (int t = 0; t < 4; t++) begin
+            logic [15:0]     cs;
+            logic [1:0][7:0] rm;
+            logic            d0, d1;
+            cs = '0;
+            for (int k = 0; k < 3; k++) if (k < t) cs = cs | sel[k];
+            rm[0] = wst[0] & ~cs[7:0];
+            rm[1] = wst[1] & ~cs[15:8];
+            d0 = wv[0] & ~|rm[0];
+            d1 = wv[1] & ~|rm[1];
+            adv_c[t] = d0 ? (d1 ? 2'd2 : 2'd1) : 2'd0;
+            for (int j = 0; j < 2; j++) begin
+                logic [3:0] o;                   // one-hot dh' + j - dh: 0 .. 3
+                o = 4'(1) << (adv_c[t] + 2'(j));
+                if (o[0] && wv[0] || o[1] && wv[1]) begin   // still in the window
+                    nwv_c[t][j] = 1'b1;
+                    nst_c[t][j] = o[0] ? rm[0]  : rm[1];
+                    nra_c[t][j] = o[0] ? wra[0] : wra[1];
+                    nck_c[t][j] = o[0] ? wck[0] : wck[1];
+                end else if (|(o & ndg)) begin   // in the FTQ
+                    nwv_c[t][j] = 1'b1;
+                    nst_c[t][j] = o[2] ? q_vm[a2]   : q_vm[a3];
+                    nra_c[t][j] = o[2] ? q_rare[a2] : q_rare[a3];
+                    nck_c[t][j] = o[2] ? q_ck[a2]   : q_ck[a3];
+                end else begin                   // written now, or nothing
+                    nwv_c[t][j] = wr && |(o & nde);
+                    nst_c[t][j] = w_vm; nra_c[t][j] = w_rare; nck_c[t][j] = w_ck;
+                end
+            end
+        end
+    end
+    logic [1:0]       adv;
+    logic [1:0]       nwv;
+    logic [1:0][7:0]  nst, nra, nck;
+    assign adv = adv_c[nt];
+    assign nwv = nwv_c[nt];
+    assign nst = nst_c[nt];
+    assign nra = nra_c[nt];
+    assign nck = nck_c[nt];
+
+    logic [2:0]          d1_v, d1_blast, d1_pt, d1_rvc, d1_cill;
+    logic [2:0][31:0]    d1_w;
+    logic [2:0][15:0]    d1_par;
+    logic [2:0][VA-1:1]  d1_pc;
+    logic [2:0][FW-1:0]  d1_ftq;
+    logic                fl;
+    logic [FW:0]         rdp;                    // the redirect's block, as a pointer
+    assign fl  = rd_v | flush;
+    assign rdp = {rd_ftq < head[FW-1:0] ? ~head[FW] : head[FW], rd_ftq};
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            head <= '0; dh <= '0; tail <= '0; nd <= '0; wv <= '0; d1_v <= '0; fq_ok <= 1'b0;
+            a0 <= FW'(0); a1 <= FW'(1); a2 <= FW'(2); a3 <= FW'(3);
+        end else begin
+            head <= head + (FW+1)'(rel_n);
+            if (fl) begin
+                logic [FW:0] p;
+                p = flush ? head + (FW+1)'(rel_n) : rdp + (FW+1)'(1);
+                tail <= p; dh <= p; nd <= '0; wv <= '0;
+                a0 <= p[FW-1:0]; a1 <= p[FW-1:0] + FW'(1); a2 <= p[FW-1:0] + FW'(2); a3 <= p[FW-1:0] + FW'(3);
+            end else begin
+                if (wr) tail <= tail + (FW+1)'(1);
+                // the sums beside the loop, adv choosing among them last
+                case (adv)
+                    2'd1:    begin dh <= dh + (FW+1)'(1); nd <= nd + (FW+1)'(wr) - (FW+1)'(1); end
+                    2'd2:    begin dh <= dh + (FW+1)'(2); nd <= nd + (FW+1)'(wr) - (FW+1)'(2); end
+                    default: nd <= nd + (FW+1)'(wr);
+                endcase
+                wv <= nwv;
+                case (adv)
+                    2'd1:    begin a0 <= a1; a1 <= a2; a2 <= a3; a3 <= a3 + FW'(1); end
+                    2'd2:    begin a0 <= a2; a1 <= a3; a2 <= a3 + FW'(1); a3 <= a3 + FW'(2); end
+                    default: ;
+                endcase
+            end
+            if (fl)       d1_v <= '0;
+            else if (acc) d1_v <= s_v;
+            // room for F1 .. F4, out and this cycle's write
+            fq_ok <= (FW+1)'(NF) - (tail - head) >= (FW+1)'(7);
+        end
+    end
+    always_ff @(posedge clk) begin
+        wst <= nst; wra <= nra; wck <= nck;
+    end
+    always_ff @(posedge clk) begin
+        if (acc) begin
+            d1_w <= s_w; d1_par <= s_par; d1_rvc <= s_rvc; d1_cill <= s_cill; d1_pc <= s_pc; d1_ftq <= s_ftq; d1_blast <= s_blast; d1_pt <= s_pt;
+        end
+    end
+
+    //-----------------------------------------------------------------------
+    // D2: expand, decode (mmRISC-3's OOO_DEC for 3 slots)
+    //-----------------------------------------------------------------------
+    localparam logic [4:0] CMD_LOAD = 5'd0, CMD_STORE = 5'd1;
+    uop_t [2:0] dg;
+    for (genvar k = 0; k < 3; k++) begin : g_slot
+        localparam bit S0 = (k == 0);
+        logic [31:0] xi;
+        logic        c_ill, rvc;
+        assign rvc   = d1_rvc[k];
+        assign c_ill = d1_cill[k];
+        assign xi    = d1_w[k];
+
+        logic        d_ill, we_rd, is_mdu, is_load, is_store, fe, fei, cbo, ecall, ebreak, mret, sret, wfi;
+        logic        is_fp_load, is_fp_store, use_rs1, use_rs2, a_uw, b_sel, word_op, is_branch, is_jal, is_jalr;
+        logic        mem_signed, l_sfence, l_csr, l_csr_imm_sel, l_csr_wr, l_csr_rd, l_fp, l_fp_fmt, l_fp_we_rd;
+        logic        l_fp_int_signed, l_fp_int_w;
+        logic [11:0] l_csr_addr;
+        logic [1:0]  l_csr_op, a_shift, a_sel, mem_size;
+        logic [4:0]  l_fp_op, l_mem_cmd, d_rd, rs1, rs2;
+        logic [2:0]  l_fp_rm, l_use_fs, br_op;
+        logic [3:0]  mdu_op;
+        logic [5:0]  alu_op;
+        logic [63:0] d_imm;
+        /* verilator lint_off PINCONNECTEMPTY */
+        CORE_DEC u_dec
+            (.insn(xi),
+             .rs1(rs1), .rs2(rs2), .rd(d_rd), .use_rs1(use_rs1), .use_rs2(use_rs2), .we_rd(we_rd),
+             .imm(d_imm), .alu_op(alu_op), .a_uw(a_uw), .a_shift(a_shift), .a_sel(a_sel), .b_sel(b_sel),
+             .word_op(word_op),
+             .is_branch(is_branch), .is_jal(is_jal), .is_jalr(is_jalr), .br_op(br_op),
+             .is_mdu(is_mdu), .mdu_op(mdu_op),
+             .is_load(is_load), .is_store(is_store), .mem_cmd(l_mem_cmd), .mem_size(mem_size), .mem_signed(mem_signed),
+             .is_fence(fe), .is_fence_i(fei), .is_cbo_zero(cbo), .is_ecall(ecall), .is_ebreak(ebreak),
+             .is_mret(mret), .is_sret(sret), .is_sfence(l_sfence), .is_wfi(wfi), .illegal(d_ill),
+             .is_fp(l_fp), .fp_arith(), .fp_op(l_fp_op), .fp_fmt(l_fp_fmt), .fp_rm(l_fp_rm),
+             .use_fs1(l_use_fs[0]), .use_fs2(l_use_fs[1]), .use_fs3(l_use_fs[2]), .fp_we_rd(l_fp_we_rd),
+             .fp_int_signed(l_fp_int_signed), .fp_int_w(l_fp_int_w), .is_fp_load(is_fp_load), .is_fp_store(is_fp_store),
+             .is_csr(l_csr), .csr_addr(l_csr_addr), .csr_op(l_csr_op), .csr_imm_sel(l_csr_imm_sel),
+             .csr_wr(l_csr_wr), .csr_rd(l_csr_rd));
+        /* verilator lint_on PINCONNECTEMPTY */
+        /* verilator lint_off UNUSEDSIGNAL */
+        logic [63:0] imm_full;
+        logic        u_fpl, u_fps;
+        /* verilator lint_on UNUSEDSIGNAL */
+        assign imm_full = d_imm;
+        assign u_fpl = is_fp_load; assign u_fps = is_fp_store;
+
+        always_comb begin
+            logic ill, ld, st, amo, sysm;
+            uop_t u;
+            ill  = d_ill || (rvc && c_ill);
+            ld   = is_load  && !is_store && l_mem_cmd == CMD_LOAD;
+            st   = is_store && !is_load  && l_mem_cmd == CMD_STORE;
+            amo  = is_load && (is_store || l_mem_cmd != CMD_LOAD);
+            sysm = l_csr || fe || fei || mret || sret || wfi || l_sfence;
+            u = '0;
+            u.pc      = d1_pc[k];
+            u.ftq     = d1_ftq[k];
+            u.blast   = d1_blast[k];
+            u.pt      = d1_pt[k];
+            u.rvc     = rvc;
+            u.inst    = rvc ? {16'h0, d1_par[k]} : d1_w[k];
+            u.ill     = ill;
+            if (ill || ecall || ebreak)          u.cls = C_NONE;
+            else if (cbo || amo)                 u.cls = C_AMO;
+            else if (ld)                         u.cls = C_LD;
+            else if (st)                         u.cls = C_ST;
+            else if (is_branch || is_jal || is_jalr) u.cls = C_BR;
+            else if (is_mdu || sysm)             u.cls = C_X0;
+            else if (l_fp)                       u.cls = C_FP;
+            else                                 u.cls = C_ALU;
+            u.ck      = !ill && (is_branch || is_jalr);
+            u.nonspec = S0 && !ill && (sysm || amo || cbo);
+            u.rd      = (we_rd && !ill) ? d_rd : 5'd0;
+            u.rs1 = rs1; u.rs2 = rs2; u.use_rs1 = use_rs1; u.use_rs2 = use_rs2;
+            u.imm     = imm_full[31:0];
+            u.alu_op = alu_op; u.a_uw = a_uw; u.a_shift = a_shift; u.a_sel = a_sel; u.b_sel = b_sel;
+            u.word_op = word_op;
+            u.is_branch = is_branch; u.is_jal = is_jal; u.is_jalr = is_jalr; u.br_op = br_op;
+            u.mdu_op  = mdu_op;
+            u.mem_cmd = S0 ? l_mem_cmd : {4'd0, is_store};
+            u.mem_size = mem_size; u.mem_signed = mem_signed;
+            // the rare classes' fields: slot 0 only (D1 puts them nowhere else)
+            u.sys         = S0 ? {wfi, sret, mret, ebreak, ecall, cbo, fei, fe} : '0;
+            u.is_sfence   = S0 && l_sfence;
+            u.is_csr      = S0 && l_csr;
+            u.csr_addr    = S0 ? l_csr_addr : '0;
+            u.csr_op      = S0 ? l_csr_op : '0;
+            u.csr_imm_sel = S0 && l_csr_imm_sel;
+            u.csr_wr      = S0 && l_csr_wr;
+            u.csr_rd      = S0 && l_csr_rd;
+            u.is_fp = l_fp; u.fp_op = l_fp_op; u.fp_fmt = l_fp_fmt; u.fp_rm = l_fp_rm; u.use_fs = l_use_fs;
+            u.rs3 = xi[31:27]; u.frd = xi[11:7]; u.fp_we_rd = l_fp_we_rd;
+            u.fp_int_signed = l_fp_int_signed; u.fp_int_w = l_fp_int_w;
+            dg[k] = u;
+        end
+    end
+
+    //-----------------------------------------------------------------------
+    // R1 and G
+    //-----------------------------------------------------------------------
+    logic [2:0]  g_v;
+    uop_t [2:0]  g_u;
+    logic [1:0]  r1_n;                           // |r1_v, as a count
+    assign acc = ~|g_v;
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            r1_v <= '0; g_v <= '0; r1_n <= '0;
+        end else if (fl) begin
+            r1_v <= '0; g_v <= '0; r1_n <= '0;
+        end else if (in_take == r1_n) begin      // R1 empties: G, else D2
+            if (|g_v) begin r1_v <= g_v;  r1_n <= 2'(g_v[0]) + 2'(g_v[1]) + 2'(g_v[2]); g_v <= '0; end
+            else      begin r1_v <= d1_v; r1_n <= 2'(d1_v[0]) + 2'(d1_v[1]) + 2'(d1_v[2]); end
+        end else begin                           // a part (or nothing) taken: the rest to the front
+            r1_v <= r1_v >> in_take;
+            r1_n <= r1_n - in_take;
+            if (acc) g_v <= d1_v;
+        end
+    end
+    always_ff @(posedge clk) begin
+        if (in_take == r1_n) begin
+            r1_u <= (|g_v) ? g_u : dg;
+        end else begin
+            case (in_take)
+                2'd1:    begin r1_u[0] <= r1_u[1]; r1_u[1] <= r1_u[2]; end
+                2'd2:          r1_u[0] <= r1_u[2];
+                default: ;
+            endcase
+            if (acc) g_u <= dg;
+        end
+    end
+
+`ifndef SYNTHESIS
+    always_ff @(posedge clk) if (rst_n && wr && (tail - head) == (FW+1)'(NF))
+        $error("M4_DECODE: the FTQ overflows");
+    always_ff @(posedge clk) if (rst_n && !fl && in_take > r1_n)
+        $error("M4_DECODE: more taken than in R1");
+`endif
+
+endmodule : M4_DECODE

@@ -33,11 +33,11 @@ RTL=../../../RTL/CPU/M4
 
 t0=$(date +%s)
 if [ "$FE" = sv2v ]; then
-  $SV2V $RTL/*/*.sv ../../OOC_RTL/*.sv > $O/top.v
+  $SV2V $RTL/M4_PKG/M4_PKG.sv $RTL/../CORE/*/*.sv $(ls $RTL/*/*.sv | grep -v M4_PKG) ../../OOC_RTL/*.sv > $O/top.v
   READ="read_verilog $O/top.v;$CHP"
 else
   # the RTL's assertions become $check cells, which nextpnr cannot place
-  READ="read_slang $RTL/*/*.sv ../../OOC_RTL/*.sv --top $TOP $GSL; chformal -remove;"
+  READ="read_slang $RTL/M4_PKG/M4_PKG.sv $RTL/../CORE/*/*.sv $(ls $RTL/*/*.sv | grep -v M4_PKG | tr '\n' ' ') ../../OOC_RTL/*.sv --top $TOP $GSL; chformal -remove;"
 fi
 $X/bin/yosys -q -l $O/synth.log -p "$READ synth_xilinx -flatten -abc9 -arch xc7 -top $TOP; tee -o $O/stat.txt stat; write_json $O/top.json"
 t1=$(date +%s)
