@@ -1274,3 +1274,41 @@ Tell me "Vivado run done" when it finishes.
 ```text
 Vivado run done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In Vivado run 2, both builds of version 2 **met 8.7 ns**. D1's loop is no longer the worst, so the rework did its job. But a problem with how resources were used turned up, so I made version 3. Version 3 is not yet checked in Vivado.
+
+| Version 2 | Normal | impl 2 | LUTs / FFs |
+|---|---|---|---|
+| `BYP=1` | 116.9 MHz | 116.5 MHz | 12.8k / 15.5k |
+| `BYP=0` | 116.1 MHz | 117.1 MHz | 12.7k / 15.5k |
+
+**The problem**: LUTs rose from version 1's 5.6k to 12.8k, and FFs from 2.4k to 15.5k. Vivado's log shows the FTQ's words, parcels and parcel numbers (480 bits × 32) built of flip-flops, not LUT RAM. The cause: they were read with a variable index straight into 2-D packed entries.
+
+**The fix in version 3**: whole entries are read into wires first, and the selection is made from those.
+- The bench passes as before, with both `BYP=1` and `BYP=0`.
+- In openXC7 they are LUT RAM (RAM32M): 7.5k LUTs, 2.6k FFs, 73.6 MHz (`BYP=1`) and 80.0 MHz (`BYP=0`).
+- Back in RAM, reads and writes take the RAM's time. Version 2's margin is only about 0.1 ns, so run 3 has to show whether 8.7 ns holds.
+- I would like to choose the bypass by run 3's result.
+
+Run 2's reports are moved to `output/dec2_20261210`. P1 8.1 and PROMPT 27 to 28 are updated in both languages and pushed to dev (7c99ea9).
+
+Please run this on the Windows VM once more.
+
+```bash
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+```
+```bash
+synth_m4.bat dec
+```
+
+Tell me "Vivado run done" when it finishes.
+<!-- /answer -->
+
+## 29. 2026-12-10 23:21:09 JST
+
+```text
+Vivado run done
+```
