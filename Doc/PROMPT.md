@@ -1312,3 +1312,31 @@ Tell me "Vivado run done" when it finishes.
 ```text
 Vivado run done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In Vivado run 3, M4_DECODE version 3 **met 8.7 ns in all four runs**, and the FTQ is back in LUT RAM.
+
+| Version 3 | Normal | impl 2 |
+|---|---|---|
+| `BYP=1` | 116.8 MHz (slack +0.14 ns) | 115.8 MHz (+0.06 ns) |
+| `BYP=0` | 117.2 MHz (+0.17 ns) | 120.1 MHz (+0.37 ns) |
+
+- **Resources**: 5.6k LUTs (0.8k of them RAM) and 2.4k FFs, back to version 1's level from version 2's 12.8k LUTs / 15.5k FFs. In Vivado's log, q_w / q_par / q_pos are RAM32M.
+- **Worst paths**: the FTQ write. One is the fanout from the tail pointer to the RAM's write address. The other runs from the fetch input through the packing into the RAM's data.
+- **D1's loop**: not in the top 20 in the normal implementation. It appears only in `BYP=1`'s impl 2, with +0.23 ns of slack.
+- **Decision: `BYP=1` is the default.** Both met timing, so I chose the one that loses no cycle after a redirect. `BYP=0` is kept as a spare.
+- **If the full core falls short**: there are two remedies. Duplicate the tail pointer, or register the write and go back to `BYP=0`.
+- **Thin margin**: `BYP=1`'s impl 2 has only +0.06 ns of slack. It has to be checked in the full core.
+
+Run 3's reports are in `output/dec3_20261210`. P1 8.1 and chapter 9 and PROMPT 28 to 29 are updated in both languages and pushed to dev (5c2d31c). Partway through, the script that updates the plan stopped once, so one commit (7e0b3e2) went in without the P1 changes; 5c2d31c, right after it, fixes that.
+
+Next, in the plan's order, is the ROB 64 as a unit with a bench. Shall I go on to the ROB 64, or do something else first?
+<!-- /answer -->
+
+## 30. 2026-12-10 23:23:37 JST
+
+```text
+On to the ROB 64
+```

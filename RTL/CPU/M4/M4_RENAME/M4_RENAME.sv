@@ -39,7 +39,8 @@
 //               ck_ok is low (the controller keeps the open ones below NCK,
 //               counting the 2 that can be in R2 / DS). The ids go out in a
 //               ring; a restore gives its own id out next (its branch is
-//               resolved, the younger ones are gone)
+//               resolved, the younger ones are gone); flush_all starts
+//               them at 0 again
 //
 // A group waits in R1 unless 9 registers were free in the last cycle
 // (free_ok: the groups in R2 and R1 and a cycle's lag). The table is not
@@ -416,7 +417,8 @@ module M4_RENAME #(
             arat    <= arat_n;
             head    <= head_n;
             rb      <= rb_n;
-            if (restore && !flush_all)          ck_next <= restore_id;
+            if (flush_all)                      ck_next <= '0;          // none open (M4_ROB counts from 0)
+            else if (restore)                   ck_next <= restore_id;
             else if (adv1 && |(take & in_ck))   ck_next <= cinc(ck_next);
         end
     end
