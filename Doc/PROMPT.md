@@ -1231,3 +1231,46 @@ Tell me "Vivado run done" when it finishes.
 ```text
 Vivado run done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+M4_DECODE did not reach 8.7 ns in Vivado run 1 (100.8 MHz, 108.7 MHz with impl 2). What fell short was not D2, as openXC7 suggested, but **D1's loop** (10 LUT levels): the find-first chain picking 3 instructions, the cuts on top of it, and the choice of the next window.
+
+**Changes in version 2**
+- **Instructions packed at the write**: as a block is written into the FTQ, its instructions are packed in order. D1 no longer has to search.
+- **The window as counts**: the window holds only "instructions left and an offset". A slot's source is decided by a compare of registers, so the cuts take 2 to 3 levels.
+- **The bypass can be chosen**: whether the block written in the cycle goes straight into the window is switched by the parameter `BYP`.
+
+| Version | openXC7 (8.7 ns) | Worst path |
+|---|---|---|
+| Version 1 (Vivado 100.8 MHz) | 71.4 MHz | — |
+| Version 2, `BYP=1` | 66.8 MHz | fetch's inputs → packing → window |
+| Version 2, `BYP=0` | 84.9 MHz | D2 (D1's loop is no longer the worst) |
+
+`BYP=0` is faster, but a block can be decoded only from the cycle after it is written. After a redirect or when fetch falls behind, it is a cycle longer: about −1 % in P0's model. I would like to choose by Vivado's result.
+
+**Verification**
+- Both versions PASS with all 5 seeds.
+- Bug injection catches all 51 with `BYP=1`. With `BYP=0` it is 49; the other 2 touch only the bypass, so they have no effect in that version.
+- A mutation that stops decoding passed, which showed a hole in the bench. I added a watchdog that fails when µops are expected and none come for 200 cycles.
+
+`synth_m4.bat dec` now runs 4 jobs (`BYP=1` / `0` × normal / impl 2). Run 1's reports are moved to `output/dec1_20261210`. P1 8.1 and PROMPT 26 to 27 are updated in both languages and pushed to dev (6b0087d).
+
+Please run this on the Windows VM.
+
+```bash
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+```
+```bash
+synth_m4.bat dec
+```
+
+Tell me "Vivado run done" when it finishes.
+<!-- /answer -->
+
+## 28. 2026-12-10 22:32:29 JST
+
+```text
+Vivado run done
+```

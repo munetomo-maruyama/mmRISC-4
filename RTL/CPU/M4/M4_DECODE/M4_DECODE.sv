@@ -100,9 +100,10 @@ module M4_DECODE
     // count and an offset
     //-----------------------------------------------------------------------
     logic [FW:0]   head, dh, tail;               // a bit more: full is not empty
-    logic [7:0][31:0] q_w   [NF];               // the instruction words, RVC ones expanded
-    logic [7:0][15:0] q_par [NF];               // the first parcels (an RVC instruction's own bits)
-    logic [7:0][2:0]  q_pos [NF];               // the parcels they start at
+    // (whole entries in and out: the arrays are LUT RAM, read at a0 / a1)
+    logic [255:0]  q_w    [NF];                 // the instruction words, RVC ones expanded
+    logic [127:0]  q_par  [NF];                 // the first parcels (an RVC instruction's own bits)
+    logic [23:0]   q_pos  [NF];                 // the parcels they start at
     logic [7:0]    q_rvc  [NF];
     logic [7:0]    q_cill [NF];                 // a reserved RVC encoding
     logic [3:0]    q_n    [NF];                 // how many (1 .. 8)
@@ -240,23 +241,36 @@ module M4_DECODE
     logic [2:0][15:0]         s_par;
     logic [2:0][VA-1:1]       s_pc;
     logic [2:0][FW-1:0]       s_ftq;
+    logic [1:0][7:0][31:0] e_w;                  // entries a0, a1 as read
+    logic [1:0][7:0][15:0] e_par;
+    logic [1:0][7:0][2:0]  e_pos;
+    logic [1:0][7:0]       e_rvc, e_cill;
+    logic [1:0]            e_hin, e_tk;
+    logic [1:0][VA-1:4]    e_base, e_hbase;
+    assign e_w     = {q_w[a1],     q_w[a0]};
+    assign e_par   = {q_par[a1],   q_par[a0]};
+    assign e_pos   = {q_pos[a1],   q_pos[a0]};
+    assign e_rvc   = {q_rvc[a1],   q_rvc[a0]};
+    assign e_cill  = {q_cill[a1],  q_cill[a0]};
+    assign e_hin   = {q_hin[a1],   q_hin[a0]};
+    assign e_tk    = {q_tk[a1],    q_tk[a0]};
+    assign e_base  = {q_base[a1],  q_base[a0]};
+    assign e_hbase = {q_hbase[a1], q_hbase[a0]};
     always_comb begin
         for (int k = 0; k < 3; k++) begin
-            logic [FW-1:0] e;
-            logic [2:0]    x;
-            e = sb[k] ? a1 : a0;
+            logic       b;
+            logic [2:0] x;
+            b = sb[k];
             x = si[k];
             s_v[k]     = ok[k];
-            s_ftq[k]   = e;
-            s_w[k]     = sb[k] ? q_w[a1][x]   : q_w[a0][x];
-            s_par[k]   = sb[k] ? q_par[a1][x] : q_par[a0][x];
-            s_rvc[k]   = sb[k] ? q_rvc[a1][x] : q_rvc[a0][x];
-            s_cill[k]  = sb[k] ? q_cill[a1][x] : q_cill[a0][x];
-            s_pc[k]    = (x == 3'd0 && (sb[k] ? q_hin[a1] : q_hin[a0]))
-                       ? {(sb[k] ? q_hbase[a1] : q_hbase[a0]), 3'd7}
-                       : {(sb[k] ? q_base[a1] : q_base[a0]), (sb[k] ? q_pos[a1][x] : q_pos[a0][x])};
+            s_ftq[k]   = b ? a1 : a0;
+            s_w[k]     = e_w[b][x];
+            s_par[k]   = e_par[b][x];
+            s_rvc[k]   = e_rvc[b][x];
+            s_cill[k]  = e_cill[b][x];
+            s_pc[k]    = (x == 3'd0 && e_hin[b]) ? {e_hbase[b], 3'd7} : {e_base[b], e_pos[b][x]};
             s_blast[k] = sl[k];
-            s_pt[k]    = sl[k] & (sb[k] ? q_tk[a1] : q_tk[a0]);
+            s_pt[k]    = sl[k] & e_tk[b];
         end
     end
 
