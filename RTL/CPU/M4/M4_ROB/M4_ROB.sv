@@ -172,9 +172,10 @@ module M4_ROB #(
         end
     end
     for (genvar b = 0; b < NB; b++) begin : g_bank
-        (* ram_style = "distributed" *) pay_t mem [HB];
+        // (a flat vector: Vivado split an array of the struct into its fields and made flip-flops)
+        (* ram_style = "distributed" *) logic [$bits(pay_t)-1:0] mem [HB];
         always_ff @(posedge clk) if (bwe[b]) mem[bwa[b]] <= bwd[b];
-        assign bq[b] = mem[bra[b]];
+        assign bq[b] = pay_t'(mem[bra[b]]);
     end
     always_comb for (int k = 0; k < NB; k++) hp[k] = bq[2'(head[1:0] + 2'(k))];
 

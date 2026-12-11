@@ -175,16 +175,18 @@
   - Verilator 5.020 で 2 つ注意がいる。always_comb から呼ぶ関数がモジュールの信号を読むと、それが感度に入らない(関数を使わず、その場に書いた)。タイミングつきのプロセスから幅の広いベクタの要素に書くと、値が抜けることがある(ベンチではベクタ全体で書く)。
 - **タイミング**(openXC7、8.7 ns):
 
-| 版 | 変更 | openXC7 |
-|---|---|---|
-| 1 | 距離を引き算で求め、そこから決める | 55.3 MHz、5.3k LUT、1.3k FF、RAM32M 48 |
-| 2 | head + k、tail + k、head + n − 1 をレジスタに。「ROB にある」「どちらが古い」を添字と周回ビットの比較で決める。nc / nck / restore のポートの後ろは値ごとに候補を作り、最後に選ぶ。restore の状態書き込みから trap / irq の項を外す | **75.3 MHz**、6.3k LUT、1.7k FF |
+| 版 | 変更 | openXC7 | Vivado(8.7 ns) |
+|---|---|---|---|
+| 1 | 距離を引き算で求め、そこから決める | 55.3 MHz、5.3k LUT、1.3k FF、RAM32M 48 | |
+| 2 | head + k、tail + k、head + n − 1 をレジスタに。「ROB にある」「どちらが古い」を添字と周回ビットの比較で決める。nc / nck / restore のポートの後ろは値ごとに候補を作り、最後に選ぶ。restore の状態書き込みから trap / irq の項を外す | **75.3 MHz**、6.3k LUT、1.7k FF | **115.5 MHz**(impl 2 で 117.6)。ただし 5.3k LUT、5.6k FF(ペイロードが FF) |
+| 3 | ペイロードの RAM を平らなベクタの配列に | 74.6 MHz、6.3k LUT、1.7k FF、RAM32M 48 | (実行 2 で確かめる) |
 
+  - Vivado の実行 1: 2 本とも 8.7 ns を満たした(余裕 +0.04 ns、impl 2 で +0.20 ns)。最悪パスは openXC7 と同じで、exc / done の 64:1 → コミットの連鎖 → nc → head_ns / head_v / rob_ok / used。ただし Vivado は packed struct の配列を項目ごとに分け、RAM にできずに FF で作った(Synth 8-7186)。版 3 では RAM を平らなベクタの配列にし、読んだあとで struct に戻す。レポートは `FPGA/VIVADO/M4_OOC/output/rob1_20261211` に残した。
   - 残る最悪パスは head + k → done / exc の 64:1 → コミットの連鎖 → nc の選択。M4_DECODE の版 3 は openXC7 で 73.6 MHz、Vivado で 116.8 MHz だった。
   - ハーネスは `FPGA/OOC_RTL/XC7_ROB.sv`。入力は LFSR のビット 2 つの XOR で作る。M4_DECODE と同じ作りにすると、b と b + 64 の入力が同じになってしまったので、組み合わせが重ならないように変えた。`synth_m4.bat rob` で流す。
 
 ## 9. 次の作業
 
-1. Vivado で M4_ROB を流す(`synth_m4.bat rob`)。
+1. Vivado で M4_ROB の版 3 を流す(`synth_m4.bat rob`)。ペイロードが LUT RAM になり、8.7 ns を保つことを確かめる。
 2. ロックステップのベンチ `SIM/M4_CORE` を mmRISC-3 からコミット 3 に直す。
 3. 骨組みを組む。まず ALU だけ、次に分岐とリダイレクト、次に X0 のポート。

@@ -1340,3 +1340,54 @@ Next, in the plan's order, is the ROB 64 as a unit with a bench. Shall I go on t
 ```text
 On to the ROB 64
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+M4_ROB (`RTL/CPU/M4/M4_ROB`) is built. The bench passes all 11 seeds, and openXC7 reaches 75.3 MHz at 8.7 ns. Pushed to dev (06f1383). It has not been run in Vivado yet.
+
+**Structure**
+- **Payload**: in LUT RAM, 4 banks by the index mod 4. A dispatch's 3 entries are consecutive, and so are a commit's, so each bank sees one write and one read a cycle.
+- **Status** (done / exc / mp / ckv): in flip-flops, written by the 5 completion ports.
+- **Every output is a register**: commit, restore, trap / flush, the head, `rob_ok` and `ck_ok`.
+- **Restore** takes the oldest mispredict among those reported by branch ports 0..2. Trap and irq empty the ROB. Priority: trap, then irq, then restore.
+- **Checkpoints**: the ROB counts the open ones and gives out `ck_ok`.
+- **M4_RENAME changed to match**: flush_all resets `ck_next` to 0. Its bench still passes.
+
+**Verification** (`SIM/M4_UNIT/M4_ROB`)
+- Per seed: about 145k commits, 4.3k restores and 860 traps.
+- Bug injection caught 43 of the 46 applicable mutations with seed 1.
+- Of the 3 missed, 2 do not change behaviour. The third, the edge case of a restore at the last branch of a full ROB, is caught by seeds 10 and 11.
+- Two Verilator 5.020 problems came up on the way, and both are worked around:
+  - Signals read inside a function called from always_comb did not go into the sensitivity list.
+  - Element writes to wide vectors from a timed process were lost.
+
+**Timing** (openXC7, 8.7 ns)
+- The first version reached 55.3 MHz.
+- Three changes brought it to 75.3 MHz:
+  - head + k and tail + k are kept in registers.
+  - Subtraction is replaced by compares of indices and lap bits.
+  - After nc / nck / the restore's port, a candidate is built for each value and chosen last.
+- M4_DECODE version 3 reached 73.6 MHz in openXC7 and 116.8 MHz in Vivado. The ROB is likely to reach 8.7 ns in Vivado too, but that is not checked yet.
+- The worst path left runs from head + k through the 64:1 select of done / exc and the commit chain.
+- In the harness, built like M4_DECODE's, inputs b and b + 64 came out equal. That is fixed so that no two overlap.
+
+P1 8.2 and chapter 9 and PROMPT 29 to 30 are updated in both languages.
+
+Please run these two on the Windows VM.
+
+```bash
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+```
+```bash
+synth_m4.bat rob
+```
+
+Tell me "Vivado run done" when it finishes.
+<!-- /answer -->
+
+## 31. 2026-12-11 19:29:29 JST
+
+```text
+Vivado run done
+```
