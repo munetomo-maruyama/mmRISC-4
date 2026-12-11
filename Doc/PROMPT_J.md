@@ -1424,3 +1424,34 @@ synth_m4.bat rob
 ```text
 Vivado 実行完了
 ```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+Vivado 実行 2 で、M4_ROB 版 3 は **2 本とも 8.7 ns を満たしました**。ペイロードも LUT RAM になったので、M4_ROB はこれで完了とします。
+
+| 版 3 | 通常 | impl 2 |
+|---|---|---|
+| fmax | 116.3 MHz（余裕 +0.10 ns） | 116.9 MHz（+0.15 ns） |
+| 資源 | 4.5k LUT（うち RAM 192）、1.7k FF | 同じ |
+
+- **資源**: 実行 1 では FF が 5.6k ありましたが、1.7k に減りました。Synth 8-7186 の警告も出なくなっています。RAM の読み出しが入っても、余裕は実行 1 の +0.04 ns から +0.10 ns に増えました。
+- **最悪パス**: 実行 1 と同じです。head + k / done からコミットの連鎖と nc を通って、head_ns / head_v / used に入ります。
+- **コア全体で足りなくなった場合**: head_ns / head_v を nc の候補ごとに先に作っておき、最後に選ぶ形にします。
+
+実行 2 のレポートは `output/rob2_20261211` に残しました。P1 の 8.2 節と 9 章、PROMPT の 31〜32 も和英で更新し、dev に push 済みです（4abea4f）。
+
+計画の次は、ロックステップのベンチ `SIM/M4_CORE` を、mmRISC-3 のものから 1 サイクル 3 コミットに合わせて直す作業です。M4_CORE のベンチに進みますか、それとも別の作業を先にしますか？
+<!-- /answer -->
+
+## 33. 2026-12-11 19:54:12 JST
+
+```text
+M4_CORE ベンチへ
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+Running mutate.py again with the 2 strings fixed; waiting for it.
+<!-- /answer -->

@@ -1428,3 +1428,28 @@ Tell me "Vivado run done" when it finishes.
 ```text
 Vivado run done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In Vivado run 2, M4_ROB version 3 **met 8.7 ns in both runs**. The payload is now LUT RAM too, so M4_ROB is done.
+
+| Version 3 | Normal | impl 2 |
+|---|---|---|
+| fmax | 116.3 MHz (slack +0.10 ns) | 116.9 MHz (+0.15 ns) |
+| Resources | 4.5k LUTs (192 of them RAM), 1.7k FFs | the same |
+
+- **Resources**: FFs went down from run 1's 5.6k to 1.7k, and the Synth 8-7186 warning is gone. Even with the RAM read in the path, the slack grew from run 1's +0.04 ns to +0.10 ns.
+- **Worst path**: the same as in run 1. It runs from head + k / done through the commit chain and nc into head_ns / head_v / used.
+- **If the full core falls short**: build head_ns / head_v ahead for each nc candidate and choose last.
+
+Run 2's reports are in `output/rob2_20261211`. P1 8.2 and chapter 9 and PROMPT 31 to 32 are updated in both languages and pushed to dev (4abea4f).
+
+Next in the plan is the lock-step bench `SIM/M4_CORE`, adapted from mmRISC-3's to 3 commits a cycle. Shall I go on to the M4_CORE bench, or do something else first?
+<!-- /answer -->
+
+## 33. 2026-12-11 19:54:12 JST
+
+```text
+On to the M4_CORE bench
+```
