@@ -52,6 +52,7 @@ module M4_RENAME #(
     parameter int TAGW = 7,
     parameter int NCK  = 8,
     parameter int W    = 3,
+    parameter int PAYW = 1,                       // the payload carried beside the µops (M4_CORE: the decoded fields)
     parameter int CW   = $clog2(NCK)
 )(
     input  logic                       clk,
@@ -65,6 +66,7 @@ module M4_RENAME #(
     input  logic [W-1:0]               in_ck,     // a checkpoint after this µop
     input  logic                       ck_ok,     // a checkpoint may be taken
     output logic [1:0]                 in_take,   // µops taken at this edge, 0 .. 3
+    input  logic [W-1:0][PAYW-1:0]     in_pay,    // carried to ds_pay unchanged
 
     // ---- DS
     output logic [W-1:0]               ds_v,
@@ -74,6 +76,7 @@ module M4_RENAME #(
     output logic [W-1:0][TAGW-1:0]     ds_old,    // for the ROB: back to the free list at its commit
     output logic [W-1:0]               ds_ck,
     output logic [CW-1:0]              ds_ckid,   // the group's checkpoint id
+    output logic [W-1:0][PAYW-1:0]     ds_pay,
     input  logic                       ds_take,   // the group in DS leaves at this edge
 
     // ---- commit, in order
@@ -128,6 +131,7 @@ module M4_RENAME #(
     logic [W-1:0][W-1:0]        r2_og, r2_op;      // an old mapping: the same
     logic [31:0][W-1:0]         r2_ws;             // the RAT's write: the slot that writes a register
     logic [CW-1:0]              r2_ckid;
+    logic [W-1:0][PAYW-1:0]     r2_pay;
 
     // DS's private registers
     logic [W-1:0][4:0]          ds_adst;
@@ -224,6 +228,7 @@ module M4_RENAME #(
             r2_op   <= op_n;
             r2_ws   <= ws_n;
             r2_ckid <= ck_next;
+            r2_pay  <= in_pay;
         end
     end
 
@@ -290,6 +295,7 @@ module M4_RENAME #(
             ds_ck   <= r2_ck;
             ds_ckid <= r2_ckid;
             ds_adst <= r2_adst;
+            ds_pay  <= r2_pay;
             ds_h0   <= head;
         end
     end

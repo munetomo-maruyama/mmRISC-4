@@ -34,6 +34,8 @@ module tb_M4_RENAME;
     logic [W-1:0][TAGW-1:0]     ds_dst, ds_old;
     logic [CW-1:0]              ds_ckid;
     logic                       ds_take;
+    logic [W-1:0][0:0]          in_pay, ds_pay;    // (the payload: carried, not checked here)
+    assign in_pay = '0;
     logic [W-1:0]               cmt_wr;
     logic [W-1:0][4:0]          cmt_arch;
     logic [W-1:0][TAGW-1:0]     cmt_new, cmt_old;

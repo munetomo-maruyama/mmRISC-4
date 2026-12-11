@@ -1,0 +1,51 @@
+//---------------------------------------------------------------------------
+// XC7_CORE : M4_CORE (P1 S1.1: the skeleton, ALU µops only: M4_FETCH,
+//            M4_DECODE, M4_RENAME, M4_ROB, M4_SCHED, M4_EXU and the glue)
+//            with three pins, for Vivado and openXC7 alike (as XC7_ROB):
+//            the refill inputs (I$, its tags, the ITLB, miss_done) from a
+//            64-bit LFSR through a register, the outputs (the misses, the
+//            observation ports) registered and XORed into one pin.
+//---------------------------------------------------------------------------
+module XC7_CORE (
+    input  logic clk,
+    input  logic rst_n,
+    output logic o
+);
+    localparam int VA = 39;
+    localparam int I0 = 0,       I1 = I0 + 1,   I2 = I1 + 1,   I3 = I2 + 2,   I4 = I3 + 9,   I5 = I4 + 128,
+                   I6 = I5 + 1,  I7 = I6 + 2,   I8 = I7 + 7,   I9 = I8 + 29,  IA = I9 + 1,   IB = IA + 5,
+                   IW = IB + 56;
+    localparam int O0 = 0,       O1 = O0 + 1,   O2 = O1 + 1,   O3 = O2 + (VA-1), O4 = O3 + 3, O5 = O4 + 3*(VA-1),
+                   O6 = O5 + 3,  OW = O6 + 3*64;
+
+    logic [63:0]   lfsr;
+    logic [IW-1:0] in, inq;
+    logic [OW-1:0] out, outq;
+    logic [15:0]   mid;
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) lfsr <= 64'h1;
+        else        lfsr <= {lfsr[62:0], lfsr[63] ^ lfsr[62] ^ lfsr[60] ^ lfsr[59]};
+    end
+    always_comb for (int b = 0; b < IW; b++) in[b] = lfsr[b % 64] ^ lfsr[(b % 64 + 1 + b / 64) % 64];
+    always_ff @(posedge clk) inq <= in;
+
+    M4_CORE u_core (
+        .clk(clk), .rst_n(rst_n),
+        .miss_v(out[O0]), .miss_tlb(out[O1]), .miss_pc(out[O2 +: VA-1]), .miss_done(inq[I0]),
+        .icf_v(inq[I1]), .icf_way(inq[I2 +: 2]), .icf_addr(inq[I3 +: 9]), .icf_d(inq[I4 +: 128]),
+        .rt_v(inq[I5]), .rt_way(inq[I6 +: 2]), .rt_idx(inq[I7 +: 7]), .rt_d(inq[I8 +: 29]),
+        .tl_v(inq[I9]), .tl_idx(inq[IA +: 5]), .tl_d(inq[IB +: 56]),
+        .obs_cmt_v(out[O3 +: 3]), .obs_cmt_pc(out[O4 +: 3*(VA-1)]), .obs_wb_v(out[O5 +: 3]), .obs_wb_d(out[O6 +: 3*64])
+    );
+
+    always_ff @(posedge clk) begin
+        outq <= out;
+        for (int g = 0; g < 16; g++) begin
+            logic x; x = 1'b0;
+            for (int b = g; b < OW; b += 16) x ^= outq[b];
+            mid[g] <= x;
+        end
+        o <= ^mid;
+    end
+endmodule

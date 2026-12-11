@@ -17,6 +17,9 @@
 //     C_AMO   AMO / LR / SC, cbo.zero: the memory queue, at the ROB head
 //     C_FP    the FPU (not a load or store)
 //     C_NONE  never issued: an exception at decode (illegal, ecall, ebreak)
+//
+//   dsp_t   what of a µop goes on past renaming (M4_RENAME's payload, then
+//           the issue queues' and the ROB's): where it is, what it does
 //---------------------------------------------------------------------------
 package M4_PKG;
 
@@ -77,5 +80,32 @@ package M4_PKG;
         logic          fp_int_signed;
         logic          fp_int_w;
     } uop_t;
+
+    localparam logic [1:0] A_RS1 = 2'd0, A_PC = 2'd1, A_ZERO = 2'd2;    // CORE_DEC's a_sel
+
+    typedef struct packed {
+        logic [VA-1:1] pc;
+        logic [4:0]    ftq;
+        logic          blast;
+        logic          pt;
+        logic          rvc;
+        logic [31:0]   inst;
+        logic          ill;
+        logic [2:0]    cls;
+        logic          nonspec;
+        logic [4:0]    rd;
+        logic          s1v;        // rs1 read from a register (not x0, not pc / 0)
+        logic          s2v;        // rs2 read from a register (not x0, not the immediate)
+        logic [1:0]    a_sel;
+        logic [31:0]   imm;
+        logic [5:0]    alu_op;
+        logic          a_uw;
+        logic [1:0]    a_shift;
+        logic          word_op;
+        logic          is_branch;
+        logic          is_jal;
+        logic          is_jalr;
+        logic [2:0]    br_op;
+    } dsp_t;
 
 endpackage : M4_PKG

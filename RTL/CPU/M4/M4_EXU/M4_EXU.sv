@@ -205,6 +205,12 @@ module M4_EXU #(
         for (genvar w = 0; w < NW; w++) begin : g_bank
             (* ram_style = "distributed" *) logic [63:0] mem_l [64];
             (* ram_style = "distributed" *) logic [63:0] mem_h [NH];
+            // every copy starts at 0, as LUT RAM does in the FPGA: the XOR of a group's banks is a
+            // register's value only if all copies agree (a simulation's random start broke it)
+            initial begin
+                for (int i = 0; i < 64; i++) mem_l[i] = '0;
+                for (int i = 0; i < NH; i++) mem_h[i] = '0;
+            end
             always_ff @(posedge clk) begin
                 if (wg_v[g][w] && !wg_t[g][w][TAGW-1]) mem_l[wg_t[g][w][5:0]]   <= wdat[w];
                 if (wg_v[g][w] &&  wg_t[g][w][TAGW-1]) mem_h[wg_t[g][w][HW-1:0]] <= wdat[w];

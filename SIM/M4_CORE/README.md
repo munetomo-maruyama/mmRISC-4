@@ -2,7 +2,7 @@
 
 [日本語](README_J.md)
 
-P1 step S1 (`Plan/P1.md`). This is the C++ side of the test bench of the mmRISC-4 core, built before the core and tested with a stand-in core. It is mmRISC-3's `SIM/CORE` and `SIM/LOCKSTEP`, changed to **3 commits a cycle without fused pairs**. The Verilator bench of the core (`tb_core`) comes with the skeleton.
+P1 step S1 (`Plan/P1.md`). This is the C++ side of the test bench of the mmRISC-4 core, built before the core and tested with a stand-in core. It is mmRISC-3's `SIM/CORE` and `SIM/LOCKSTEP`, changed to **3 commits a cycle without fused pairs**. The Verilator bench of the core (`tb_core`) runs the skeleton `M4_CORE` from S1.1 on (below).
 
 | File | Content |
 |---|---|
@@ -11,6 +11,10 @@ P1 step S1 (`Plan/P1.md`). This is the C++ side of the test bench of the mmRISC-
 | `standin.cc` | The bench's test: a second Spike as a stand-in core on the bench's memory |
 | `build.sh` / `run_standin.sh` | Build `obj/standin`, then run it on riscv-tests and CoreMark → `results/standin.txt` |
 | `mutate.py` | Bug injection into the bench and the checker's `tohost` rule → `results/mutate.txt` |
+| `tb_core.cpp` / `build_core.sh` | The core (`RTL/CPU/M4/M4_CORE`) under Verilator on the bench, with a model of the I$ / ITLB miss handler → `obj/core/VM4_CORE` |
+| `run_core.sh` | S1's programs on the core in lock-step, 3 seeds, two refill settings → `results/core.txt` |
+| `mutate_core.py` | Bug injection into the core's glue → `results/mutate_core.txt` |
+| `s1/` | S1's random programs: `gen_s1.py` (kinds `alu`, `chain`), `build.sh`, `link.ld`; the programs in `s1/work` |
 
 The programs come from the other repositories: riscv-tests from mmRISC-2's `SIM/SIM_CORE/rvtests`, and CoreMark from mmRISC-3's `Plan/trace/work` (g14 -O2 and sf + -flto). Spike is `~/RISCV/toolchain/spike-install` (`SPIKE=` for another).
 
@@ -62,3 +66,42 @@ There are 18 changes, each built and run on 4 riscv-tests and a CoreMark build: 
 - the ELF loader, the architectural memory and the watchdog.
 
 mmRISC-3's 5 pair mutations gave way to the port's and the bench's new ones, and 2 strings were matched again to the current code.
+
+## The core: `tb_core` (S1.1, 2026-12-11)
+
+`tb_core` runs `M4_CORE` (the skeleton: ALU µops only, `Plan/P1.md` 8.4) on the bench, its trace port (`ifdef M4_TRACE`) in lock-step with Spike at every instruction.
+
+- **The I$ and the ITLB** are refilled by a model of the miss handler on the bench's memory, as in `M4_FETCH`'s unit bench. A miss is served 0 to n cycles later (`-rwait n`, 8 by default). An ITLB miss writes an identity mapping into a random entry. An I$ miss invalidates a random way of the set, writes the line's 4 parts of 16 bytes, then its tag, then `miss_done`. With `-preload`, a miss also writes every later line of its page up to the program's end, so that straight-line programs run from a warm I$.
+- **The programs** (`s1/gen_s1.py`) set every register with `li`, then run random instructions of `M4_ALU`'s operations, and end at `pass: j pass` (`-exit pass`: the run passes when that instruction commits).
+  - `alu`: 400 instructions with chains on a few registers and runs of independent ones.
+  - `chain`: 1,500 instructions, mostly long chains on one or two registers, so that the queues fill and dispatch stalls (with `-preload`).
+  - The assembler compresses what it can.
+- **The reset** gives the asynchronous resets their falling edge before the first clock edge (`rst_n` 1, then 0). With `rst_n` 0 from the start, `M4_EXU`'s write-address registers kept their random start through the first edge and wrote into one copy of the register file.
+
+`./run_core.sh` (50 programs of each kind, seeds 1 to 3, `-rwait 8` then `-rwait 0 -preload`): **600 runs pass**.
+
+| Kind | Refills | Instructions | IPC | IPC from the first commit |
+|---|---|---|---|---|
+| `alu` | `-rwait 8` | 98,835 | 0.839 | 0.886 |
+| `alu` | `-preload` | 98,835 | 1.311 | 2.720 |
+| `chain` | `-rwait 8` | 267,486 | 0.863 | 0.881 |
+| `chain` | `-preload` | 267,486 | 1.256 | 1.770 |
+
+Without `-preload`, every line misses: the front end limits the IPC. With it, a group of 3 is dispatched almost every cycle after the first commit (`-preload`'s page takes about 250 cycles before it).
+
+`./mutate_core.py`: 21 changes to `M4_CORE` and `M4_EXU`, each run on 5 `alu` and 5 `chain` programs with both refill settings. **21 of 21 detected** (`results/mutate_core.txt`). They cover:
+- the decode of the sources;
+- the dispatch: the queues' room, the queue of a slot, the ROB written without the group;
+- the scheduler's inputs: latency, wakeup tags, the destination;
+- the payload of the queues (ROB index, sources, Zba shift, word ops, `.uw`, the write);
+- the issue (the pc of `auipc`, the immediate's sign, a port's grants);
+- the completion (a cycle early, the ROB index of the wrong stage);
+- the trace;
+- the register file's start.
+
+Not in the list, because they are equivalent in S1.1:
+- the ROB's room at dispatch: with ALU µops only, the queues (24 entries) fill first and the ROB holds at most about 30;
+- a µop's length: seen only at branches and traps;
+- x0 written: its reads take 0 anyway.
+
+They come back with S1.2 / S2.

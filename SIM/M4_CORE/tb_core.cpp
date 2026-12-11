@@ -1,0 +1,187 @@
+//---------------------------------------------------------------------------
+// tb_core.cpp : mmRISC-4's core (M4_CORE) under Verilator on the bench
+// (bench.h), its commit trace in lock-step with Spike at every instruction
+// (Plan/P1.md S1)
+//
+//   tb_core [-seed <n>] [-exit <symbol>] [-max <cycles>] [-hang <cycles>] [-rwait <n>] [-preload] [-v] <elf> ...
+//
+// The I$ and the ITLB are refilled by a model of a miss handler here, on
+// the bench's Memory (as M4_FETCH's unit bench): a miss is served 0 to n
+// cycles later (-rwait n, 8 by default); an ITLB miss writes an identity mapping (no translation
+// yet) into a random entry; an I$ miss invalidates a random way of the set,
+// writes its 4 parts of 16 bytes, then its tag, then miss_done.
+// S1.1 (ALU µops only): the programs of s1/gen_s1.py end at the symbol
+// `pass` (-exit pass), with no HTIF: the run passes when that instruction
+// commits with every instruction before it as Spike ran it. s1's chain
+// programs (one µop a cycle) fill the queues and the ROB when the front end
+// runs ahead: -preload writes, at an I$ miss, every line after it in its page
+// up to the program's end (the symbol `pass`), so that the straight-line
+// programs of S1.1 (no loops before S1.2) are fetched from a warm I$.
+// -v: the cycles with 0 .. 3 commits, the refills, the cycles and IPC from
+// the first commit (without the start's misses: -preload's page takes ~250).
+//---------------------------------------------------------------------------
+#include "VM4_CORE.h"
+#include "verilated.h"
+
+#include "bench.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include <string>
+#include <vector>
+
+
+// a 64-bit field k of a VlWide of 64-bit elements
+template <class Wd> static uint64_t w64(const Wd& w, int k) { return (uint64_t)w[2 * k] | ((uint64_t)w[2 * k + 1] << 32); }
+
+// the miss handler's model
+struct Refill {
+    std::mt19937_64 rng;
+    int st = 0, wait = 0, way = 0;
+    uint64_t a = 0, line = 0, end = 0;     // the line being written; -preload: the lines up to end, at the first miss
+    bool tlb = false;
+    uint64_t n_tlb = 0, n_ic = 0;
+    int maxw = 8;
+    explicit Refill(uint64_t seed, int w) : rng(seed), maxw(w) {}
+    // before the edge: drive the refill inputs from the outputs as they are
+    void drive(VM4_CORE* t, Memory& m)
+    {
+        t->icf_v = 0; t->rt_v = 0; t->tl_v = 0; t->miss_done = 0;
+        uint64_t mpc = (uint64_t)t->miss_pc << 1;
+        switch (st) {
+        case 0:
+            if (t->miss_v) { a = mpc; line = a & ~63ull; tlb = t->miss_tlb; wait = rng() % (maxw + 1); st = 1; }
+            break;
+        case 1:
+            if (wait > 0) { wait--; break; }
+            if (tlb) {
+                uint64_t vpn = (a >> 12) & ((1ull << 27) - 1);
+                t->tl_v = 1; t->tl_idx = rng() % 32;
+                t->tl_d = (1ull << 55) | (vpn << 28) | ((a >> 12) & ((1ull << 28) - 1));
+                n_tlb++;
+                st = 7;
+            } else {
+                way = rng() % 4;
+                t->rt_v = 1; t->rt_way = way; t->rt_idx = (line >> 6) & 127; t->rt_d = (line >> 12) & ((1u << 28) - 1);
+                n_ic++;
+                st = 2;
+            }
+            break;
+        case 2: case 3: case 4: case 5: {
+            uint64_t la = line + 16 * (st - 2);
+            uint32_t d[4];
+            m.read(la, d, 16);
+            t->icf_v = 1; t->icf_way = way; t->icf_addr = (la >> 4) & 511;
+            for (int i = 0; i < 4; i++) t->icf_d[i] = d[i];
+            st++;
+            break;
+        }
+        case 6:
+            t->rt_v = 1; t->rt_way = way; t->rt_idx = (line >> 6) & 127;
+            t->rt_d = (1u << 28) | ((line >> 12) & ((1u << 28) - 1));
+            st = 7;
+            // -preload: the next line of the same page (the ITLB maps a page: a line of the next
+            // page waits for its own miss), until end
+            if (line + 64 < end && ((line + 64) >> 12) == (line >> 12)) { line += 64; way = rng() % 4; st = 8; }
+            else end = 0;
+            break;
+        case 7:
+            if (t->miss_v && mpc == a) t->miss_done = 1;
+            st = 0;
+            break;
+        case 8:                                 // the next line's tag invalid first
+            t->rt_v = 1; t->rt_way = way; t->rt_idx = (line >> 6) & 127; t->rt_d = (line >> 12) & ((1u << 28) - 1);
+            st = 2;
+            break;
+        }
+    }
+};
+
+static int run(const std::string& elf, const std::string& exit_sym, uint64_t seed, uint64_t max, uint64_t hang, int rwait, bool preload, bool v)
+{
+    BenchCfg bc;
+    bc.elf = elf;
+    bc.exit_sym = exit_sym;
+    bc.max_cycles = max;
+    bc.hang_cycles = hang;
+    Bench b(bc);
+    if (b.entry() != 0x80000000ull) { printf("%s: entry %llx, not the core's reset pc\n", elf.c_str(), (unsigned long long)b.entry()); return 1; }
+    VerilatedContext ctx;
+    ctx.randReset(2);
+    ctx.randSeed((int)seed);
+    VM4_CORE* t = new VM4_CORE(&ctx);
+    Refill rf(seed, rwait);
+    uint64_t pend = preload ? b.symbol("pass") + 64 : 0;
+    t->clk = 0; t->rst_n = 1;
+    t->miss_done = 0; t->icf_v = 0; t->rt_v = 0; t->tl_v = 0;
+    t->eval();
+    t->rst_n = 0; t->eval();            // the asynchronous resets' edge before any clock edge
+    for (int i = 0; i < 4; i++) { t->clk = 1; t->eval(); t->clk = 0; t->eval(); }
+    t->rst_n = 1; t->eval();
+    uint64_t by_n[4] = {0, 0, 0, 0}, cyc = 0, first = 0, insns = 0;
+    while (!b.done()) {
+        if (rf.st == 0 && t->miss_v && pend) rf.end = pend;     // (every miss: a page at a time)
+        rf.drive(t, b.mem());
+        t->clk = 1; t->eval();
+        // the trace after the edge
+        TraceSlot s[TRACE_W];
+        int n = 0;
+        for (int k = 0; k < TRACE_W; k++) {
+            if (!((t->tr_v >> k) & 1)) break;
+            TraceSlot& x = s[n++];
+            x.pc = w64(t->tr_pc, k);
+            x.insn = t->tr_insn[k];
+            x.trap = (t->tr_trap >> k) & 1;
+            x.cause = w64(t->tr_cause, k);
+            x.rd = ((t->tr_wr >> k) & 1) ? (int)((t->tr_rd >> (5 * k)) & 31) : -1;
+            x.rd_val = w64(t->tr_val, k);
+        }
+        by_n[n]++;
+        cyc++;
+        if (n && !insns) first = cyc;
+        insns += n;
+        b.commit(s, n);
+        b.tick();
+        t->clk = 0; t->eval();
+    }
+    printf("%s\n", b.summary(elf.substr(elf.find_last_of('/') + 1)).c_str());
+    if (v)
+        printf("    cycles with 0 / 1 / 2 / 3 commits: %llu / %llu / %llu / %llu; ITLB refills %llu, I$ refills %llu;"
+               " from the first commit: %llu cycles, IPC %.3f\n",
+               (unsigned long long)by_n[0], (unsigned long long)by_n[1], (unsigned long long)by_n[2],
+               (unsigned long long)by_n[3], (unsigned long long)rf.n_tlb, (unsigned long long)rf.n_ic,
+               (unsigned long long)(cyc - first + 1), (double)insns / (double)(cyc - first + 1));
+    t->final();
+    delete t;
+    return b.passed() ? 0 : 1;
+}
+
+int main(int argc, char** argv)
+{
+    uint64_t seed = 1, max = 2000000, hang = 2000;
+    std::string exit_sym;
+    int rwait = 8;
+    bool preload = false;
+    bool v = false;
+    std::vector<std::string> elfs;
+    for (int i = 1; i < argc; i++) {
+        std::string a = argv[i];
+        if (a == "-seed" && i + 1 < argc) seed = strtoull(argv[++i], nullptr, 0);
+        else if (a == "-exit" && i + 1 < argc) exit_sym = argv[++i];
+        else if (a == "-max" && i + 1 < argc) max = strtoull(argv[++i], nullptr, 0);
+        else if (a == "-hang" && i + 1 < argc) hang = strtoull(argv[++i], nullptr, 0);
+        else if (a == "-rwait" && i + 1 < argc) rwait = atoi(argv[++i]);
+        else if (a == "-preload") preload = true;
+        else if (a == "-v") v = true;
+        else if (a.size() && a[0] == '+') continue;       // (Verilator's)
+        else elfs.push_back(a);
+    }
+    int fails = 0;
+    for (auto& e : elfs) {
+        try { fails += run(e, exit_sym, seed, max, hang, rwait, preload, v); }
+        catch (std::exception& ex) { printf("%s: ERROR %s\n", e.c_str(), ex.what()); fails++; }
+    }
+    printf("tb_core: %zu programs, %d failures: %s\n", elfs.size(), fails, fails ? "FAIL" : "PASS");
+    return fails;
+}

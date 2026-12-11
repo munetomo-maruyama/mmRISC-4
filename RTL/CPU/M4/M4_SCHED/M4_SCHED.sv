@@ -98,7 +98,7 @@ module M4_SCHED #(
     input  logic [TAGW-1:0]      d_s2  [W],
     input  logic [W-1:0]         d_dv,
     input  logic [TAGW-1:0]      d_d   [W],
-    output logic [IDXW-1:0]      d_idx [W],   // the entry each µop took
+    output logic [IDXW-1:0]      d_idx [W],   // the entry each µop takes (if dispatched: not gated by d_v)
     output logic [NQA:0]         q_ok,        // registered: at least 2 free entries
     // grants
     output logic [NP-1:0]        g_v,
@@ -238,8 +238,14 @@ module M4_SCHED #(
             end
             a_v[k] = d_v[k];
             alloc  = alloc | sel[k];
+            // d_idx: the entry slot k takes if it is dispatched, without d_v[k] itself (the core's
+            // payload write: its enable not on the dispatch decision, M4_CORE)
             aidx[k] = '0;
-            for (int i = 0; i < N; i++) if (sel[k][i]) aidx[k] = aidx[k] | IDXW'(i);
+            for (int i = 0; i < N; i++) begin
+                logic inq;
+                inq = (i >= MB) ? (d_q[k] == QW'(NQA)) : (d_q[k] == QW'(i / EA));
+                if (inq & (first ? lo_oh[i] : hi_oh[i])) aidx[k] = aidx[k] | IDXW'(i);
+            end
         end
     end
     always_comb for (int k = 0; k < W; k++) d_idx[k] = aidx[k];

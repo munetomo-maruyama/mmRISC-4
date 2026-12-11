@@ -1453,3 +1453,43 @@ Next in the plan is the lock-step bench `SIM/M4_CORE`, adapted from mmRISC-3's t
 ```text
 On to the M4_CORE bench
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Running mutate.py again with the 2 strings fixed; waiting for it.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after the background work)**
+
+The lock-step bench `SIM/M4_CORE` is ready. With the stand-in core, all 177 programs pass, the port mutations are all caught (1,665 of 1,665), and bug injection into the bench itself is caught 18 of 18. It is pushed to dev (e790930). The bench that runs the real core under Verilator, `tb_core`, comes with the skeleton.
+
+**What changed from mmRISC-3**
+- mmRISC-3's `SIM/CORE` and `SIM/LOCKSTEP` are now one directory.
+- **The trace port** has 3 slots a cycle, one instruction a slot. M4 fuses no instructions, so the pair fields are gone. A cycle of 4 or more slots fails the run.
+- **The stand-in core** (a second Spike) commits 0 to 3 slots a cycle, 3 in half the cycles.
+- The checker `lockstep.cc` is mmRISC-3's as it is. The ISA is mmRISC-3's too; V is added to the reference with the vector unit.
+
+**What was found and fixed**
+- The first run failed `rv64mi-p-breakpoint`. On a trigger's breakpoint, Spike takes the trap inside one step and goes on to run the handler's first instruction. mmRISC-3's checker learned this on November 22, but its stand-in did not. The stand-in now handles it the way the checker does.
+- In the bug injection, 2 changes did not apply at first: the code had changed since mmRISC-3 and their strings no longer matched. They were matched again, and all 18 are caught.
+
+**Results**
+| Item | Result |
+|---|---|
+| 175 riscv-tests `-p-` and 2 CoreMark | all PASS (6.08 M slots, 1.43 M cycles of 3 slots) |
+| 11 kinds of port mutation | 1,665 of 1,665 caught |
+| bug injection into the bench | 18 of 18 caught |
+| watchdog, a cycle of 4 slots, HTIF alone | pass |
+
+`SIM/M4_CORE/README.md` and README_J.md describe the trace port and the results. P1 8.3 and chapter 9 and PROMPT 32 to 33 are updated in both languages.
+
+Next is the skeleton: ALU only first, with the commit-trace port and `tb_core`. Shall I go on to the skeleton, or do something else first?
+<!-- /answer -->
+
+## 34. 2026-12-11 20:27:52 JST
+
+```text
+On to the skeleton
+```

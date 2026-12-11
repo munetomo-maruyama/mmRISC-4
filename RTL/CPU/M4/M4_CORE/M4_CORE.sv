@@ -1,0 +1,453 @@
+`timescale 1ns/1ps
+//---------------------------------------------------------------------------
+// M4_CORE : mmRISC-4's core (P1 step S1, Plan/P1_J.md 3)
+//
+// S1.1, the skeleton with ALU µops only:
+//
+//   M4_FETCH   F1 .. F4 (the I$ and ITLB refilled from outside: the bench's
+//              model, as in M4_FETCH's unit bench; the predictors not trained)
+//   M4_DECODE  FTQ, D1, D2, R1
+//   M4_RENAME  R1, R2, DS; the decoded fields ride along as its payload (dsp_t)
+//   dispatch   the group in DS taken whole when the ROB has room for 3 and
+//              each queue it goes to has room (slot k -> ALU queue k: at most
+//              one µop a queue, so q_ok's 2 free entries are enough)
+//   M4_ROB     64 entries, commit 3
+//   M4_SCHED   3 ALU queues of 8 (the memory queue unused); the payload of
+//              an entry kept here, written at dispatch, read at the grant
+//   issue      the grant's payload registered: M4_EXU's RF stage inputs
+//   M4_EXU     RF, EX, r_ex; the ROB's completion at r_ex (a µop's own valid
+//              and ROB index carried beside it: r_v is a write only)
+//
+// Branches, jal / jalr: not yet resolved (S1.2). A jal / branch in this step
+// goes through an ALU as a µop that writes nothing (a test ends at a `j .`).
+// The ALU ops are M4_ALU's (add / sub / slt(u) / logic / Zba / shifts by an
+// immediate / bexti / sext / zext.h / czero); the others (register shifts,
+// rotations, min / max, clz / ctz / cpop, rev8, orc.b, bset / bclr / binv)
+// go to the slow ALU on port 0 later (S1.3, with x0).
+//
+// The commit-trace port (`ifdef M4_TRACE, simulation only: SIM/M4_CORE's
+// TraceSlot): the ROB's commits a cycle after its cmt_* (the value written
+// from a shadow of the register file, written as M4_EXU writes it).
+//---------------------------------------------------------------------------
+module M4_CORE
+    import M4_PKG::*;
+#(
+    parameter logic [VA-1:1] RESET_PC = 38'h4000_0000     // 0x8000_0000
+)(
+    input  logic               clk,
+    input  logic               rst_n,
+
+    // ---- I$ / ITLB misses, refilled from outside (M4_FETCH's ports)
+    output logic               miss_v,
+    output logic               miss_tlb,
+    output logic [VA-1:1]      miss_pc,
+    input  logic               miss_done,
+    input  logic               icf_v,         // (M4_FETCH's rf_*)
+    input  logic [1:0]         icf_way,
+    input  logic [8:0]         icf_addr,
+    input  logic [127:0]       icf_d,
+    input  logic               rt_v,
+    input  logic [1:0]         rt_way,
+    input  logic [6:0]         rt_idx,
+    input  logic [28:0]        rt_d,
+    input  logic               tl_v,
+    input  logic [4:0]         tl_idx,
+    input  logic [55:0]        tl_d,
+
+    // ---- observation (registers of M4_ROB and M4_EXU): the commits and the
+    //      values written; nothing else leaves the core before S2's memory, so
+    //      the OOC harness (XC7_CORE) takes them to keep the back end
+    output logic [2:0]         obs_cmt_v,
+    output logic [2:0][VA-1:1] obs_cmt_pc,
+    output logic [2:0]         obs_wb_v,
+    output logic [2:0][63:0]   obs_wb_d
+`ifdef M4_TRACE
+    ,
+    // ---- the commit-trace port (3 slots, program order, a prefix)
+    output logic [2:0]         tr_v,
+    output logic [2:0][63:0]   tr_pc,
+    output logic [2:0][31:0]   tr_insn,
+    output logic [2:0]         tr_trap,
+    output logic [2:0][63:0]   tr_cause,
+    output logic [2:0]         tr_wr,
+    output logic [2:0][4:0]    tr_rd,
+    output logic [2:0][63:0]   tr_val
+`endif
+);
+    localparam int W = 3, HL = 40, NF = 32, FW = 5, NREG = 96, TAGW = 7, NCK = 8, CW = 3;
+    localparam int NROB = 64, RW = 6, NCMP = 5, NBR = 3;
+    localparam int NQA = 3, EA = 8, EM = 8, NS = NQA*EA + EM, IDXW = $clog2(NS), NP = NQA + 2, QW = $clog2(NQA + 1);
+    localparam int NA = 3;
+
+    //-----------------------------------------------------------------------
+    // fetch
+    //-----------------------------------------------------------------------
+    logic               f_v, f_hin, f_taken, f_ovr, fq_ok;
+    logic [VA-1:1]      f_pc, f_next;
+    logic [127:0]       f_data;
+    logic [7:0]         f_st;
+    logic [2:0]         f_end;
+    logic [HL-1:0]      f_hist;
+
+    // the back end's redirect (registers): a restore or a flush
+    logic               restore, flush, trap;
+    logic [RW-1:0]      restore_rob;
+    logic [CW-1:0]      restore_ck;
+    logic [FW-1:0]      restore_ftq;
+    logic [VA-1:1]      restore_pc;
+    logic [4:0]         trap_cause;
+    logic [VA-1:1]      trap_pc;
+
+    M4_FETCH #(.VA(VA), .HL(HL), .RESET_PC(RESET_PC)) u_fetch (
+        .clk(clk), .rst_n(rst_n),
+        .be_redirect(restore || flush), .be_pc(restore ? restore_pc : RESET_PC),   // (the trap vector: S3)
+        .be_hist('0), .be_ras_ptr('0), .be_ras_top('0), .fq_ok(fq_ok),
+        .out_v(f_v), .out_pc(f_pc), .out_data(f_data), .out_st(f_st), .out_hin(f_hin), .out_end(f_end),
+        .out_taken(f_taken), .out_next(f_next), .out_hist(f_hist), .out_ovr(f_ovr),
+        .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_done(miss_done),
+        .tw_v(1'b0), .tw_t('0), .tw_idx('0), .tw_d('0), .bw_v(1'b0), .bw_idx('0), .bw_d('0),
+        .rf_v(icf_v), .rf_way(icf_way), .rf_addr(icf_addr), .rf_d(icf_d),
+        .rt_v(rt_v), .rt_way(rt_way), .rt_idx(rt_idx), .rt_d(rt_d),
+        .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d)
+    );
+
+    //-----------------------------------------------------------------------
+    // decode
+    //-----------------------------------------------------------------------
+    logic [W-1:0]       r1_v;
+    uop_t [W-1:0]       r1_u;
+    logic [1:0]         in_take;
+    logic [1:0]         rel_n;
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic [VA-1:4]      rq_base;
+    logic               rq_taken;
+    logic [VA-1:1]      rq_next;
+    logic [HL-1:0]      rq_hist;
+    /* verilator lint_on UNUSEDSIGNAL */
+
+    M4_DECODE #(.HL(HL), .NF(NF)) u_dec (
+        .clk(clk), .rst_n(rst_n),
+        .f_v(f_v), .f_pc(f_pc), .f_data(f_data), .f_st(f_st), .f_hin(f_hin), .f_end(f_end),
+        .f_taken(f_taken), .f_next(f_next), .f_hist(f_hist), .fq_ok(fq_ok),
+        .rd_v(restore), .rd_ftq(restore_ftq), .flush(flush), .rel_n(rel_n),
+        .rq_id('0), .rq_base(rq_base), .rq_taken(rq_taken), .rq_next(rq_next), .rq_hist(rq_hist),
+        .r1_v(r1_v), .r1_u(r1_u), .in_take(in_take)
+    );
+
+    //-----------------------------------------------------------------------
+    // rename (the decoded fields as its payload)
+    //-----------------------------------------------------------------------
+    localparam int PAYW = $bits(dsp_t);
+    logic [W-1:0][1:0][4:0]      in_src;
+    logic [W-1:0]                in_wr, in_ck;
+    logic [W-1:0][4:0]           in_dst;
+    logic [W-1:0][PAYW-1:0]      in_pay;
+    always_comb
+        for (int k = 0; k < W; k++) begin
+            dsp_t p;
+            uop_t u;
+            u = r1_u[k];
+            in_src[k][0] = u.rs1;
+            in_src[k][1] = u.rs2;
+            in_wr[k]     = u.rd != 5'd0;
+            in_dst[k]    = u.rd;
+            in_ck[k]     = u.ck;
+            p.pc = u.pc; p.ftq = u.ftq; p.blast = u.blast; p.pt = u.pt; p.rvc = u.rvc; p.inst = u.inst;
+            p.ill = u.ill; p.cls = u.cls; p.nonspec = u.nonspec; p.rd = u.rd;
+            p.s1v = u.use_rs1 && u.rs1 != 5'd0 && u.a_sel == A_RS1;
+            p.s2v = u.use_rs2 && u.rs2 != 5'd0 && !u.b_sel;
+            p.a_sel = u.a_sel; p.imm = u.imm; p.alu_op = u.alu_op; p.a_uw = u.a_uw; p.a_shift = u.a_shift;
+            p.word_op = u.word_op; p.is_branch = u.is_branch; p.is_jal = u.is_jal; p.is_jalr = u.is_jalr;
+            p.br_op = u.br_op;
+            in_pay[k] = p;
+        end
+
+    logic [W-1:0]                ds_v, ds_wr, ds_ck;
+    logic [W-1:0][1:0][TAGW-1:0] ds_src;
+    logic [W-1:0][TAGW-1:0]      ds_dst, ds_old;
+    logic [CW-1:0]               ds_ckid;
+    logic [W-1:0][PAYW-1:0]      ds_pay;
+    logic                        ds_take, ck_ok;
+    logic [W-1:0]                cmt_v, cmt_wr;
+    logic [W-1:0][4:0]           cmt_arch;
+    logic [W-1:0][TAGW-1:0]      cmt_new, cmt_old;
+    logic [W-1:0][VA-1:1]        cmt_pc;
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic                        ren_ready;
+    /* verilator lint_on UNUSEDSIGNAL */
+
+    M4_RENAME #(.NREG(NREG), .TAGW(TAGW), .NCK(NCK), .W(W), .PAYW(PAYW)) u_ren (
+        .clk(clk), .rst_n(rst_n),
+        .in_v(r1_v), .in_src(in_src), .in_wr(in_wr), .in_dst(in_dst), .in_ck(in_ck), .ck_ok(ck_ok),
+        .in_take(in_take), .in_pay(in_pay),
+        .ds_v(ds_v), .ds_src(ds_src), .ds_wr(ds_wr), .ds_dst(ds_dst), .ds_old(ds_old), .ds_ck(ds_ck),
+        .ds_ckid(ds_ckid), .ds_pay(ds_pay), .ds_take(ds_take),
+        .cmt_wr(cmt_v & cmt_wr), .cmt_arch(cmt_arch), .cmt_new(cmt_new), .cmt_old(cmt_old),
+        .restore(restore), .restore_id(restore_ck), .flush_all(flush),
+        .ready(ren_ready)
+    );
+
+    //-----------------------------------------------------------------------
+    // dispatch: the group in DS, whole
+    //-----------------------------------------------------------------------
+    dsp_t [W-1:0]        dp;
+    logic [W-1:0]        d_iq;                   // goes to an ALU queue
+    logic [NQA:0]        q_ok;
+    logic                rob_ok;
+    logic [W-1:0][RW-1:0] disp_rob;
+    always_comb begin
+        logic ok;
+        for (int k = 0; k < W; k++) begin
+            dp[k]   = dsp_t'(ds_pay[k]);
+            d_iq[k] = ds_v[k] && (dp[k].cls == C_ALU || dp[k].cls == C_BR);
+        end
+        // registers only (the ROB's, the scheduler's, the redirect): ds_take goes on through
+        // M4_RENAME's go / adv1 / in_take to M4_DECODE's R1, so it waits for no slot's class;
+        // every ALU queue's room is asked for (openXC7: 46.8 -> 55.2 MHz with the payload's
+        // enable, this the next path)
+        ok = rob_ok && !restore && !flush && (&q_ok[NQA-1:0]);
+        ds_take = ok;
+    end
+
+    // the ROB's dispatch
+    logic [W-1:0]               disp_v, disp_ld, disp_st, disp_ns, disp_blast, disp_exc;
+    logic [W-1:0][VA-1:1]       disp_pc;
+    logic [W-1:0][4:0]          disp_arch, disp_cause;
+    logic [W-1:0][2:0]          disp_len;
+    logic [W-1:0][FW-1:0]       disp_ftq;
+    always_comb
+        for (int k = 0; k < W; k++) begin
+            disp_v[k]     = ds_v[k] && ds_take;
+            disp_pc[k]    = dp[k].pc;
+            disp_arch[k]  = dp[k].rd;
+            disp_ld[k]    = 1'b0;
+            disp_st[k]    = 1'b0;
+            disp_ns[k]    = dp[k].nonspec;
+            disp_len[k]   = dp[k].rvc ? 3'd2 : 3'd4;
+            disp_ftq[k]   = dp[k].ftq;
+            disp_blast[k] = dp[k].blast;
+            disp_exc[k]   = dp[k].cls == C_NONE;         // (illegal, ecall, ebreak: S3)
+            disp_cause[k] = 5'd2;
+        end
+
+    //-----------------------------------------------------------------------
+    // the ROB
+    //-----------------------------------------------------------------------
+    logic [NCMP-1:0]            cmp_v, cmp_exc;
+    logic [NCMP-1:0][RW-1:0]    cmp_rob;
+    logic [NCMP-1:0][4:0]       cmp_cause;
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic                       head_v, head_ns;
+    logic [RW-1:0]              head_rob;
+    logic [1:0]                 cmt_ld_n, cmt_st_n;
+    /* verilator lint_on UNUSEDSIGNAL */
+
+    M4_ROB #(.VA(VA), .W(W), .NROB(NROB), .TAGW(TAGW), .NCK(NCK), .NCMP(NCMP), .NBR(NBR), .FW(FW)) u_rob (
+        .clk(clk), .rst_n(rst_n),
+        .rob_ok(rob_ok), .disp_v(disp_v), .disp_pc(disp_pc), .disp_wr(ds_wr), .disp_arch(disp_arch),
+        .disp_new(ds_dst), .disp_old(ds_old), .disp_ld(disp_ld), .disp_st(disp_st), .disp_ns(disp_ns),
+        .disp_len(disp_len), .disp_ftq(disp_ftq), .disp_blast(disp_blast), .disp_ck(ds_ck),
+        .disp_exc(disp_exc), .disp_cause(disp_cause), .disp_rob(disp_rob),
+        .cmp_v(cmp_v), .cmp_rob(cmp_rob), .cmp_exc(cmp_exc), .cmp_cause(cmp_cause),
+        .cmp_mp('0), .cmp_ck('0), .cmp_ftq('0), .cmp_tgt('0),
+        .irq(1'b0), .one(1'b0),
+        .head_v(head_v), .head_rob(head_rob), .head_ns(head_ns),
+        .cmt_v(cmt_v), .cmt_wr(cmt_wr), .cmt_arch(cmt_arch), .cmt_new(cmt_new), .cmt_old(cmt_old),
+        .cmt_pc(cmt_pc), .cmt_ld_n(cmt_ld_n), .cmt_st_n(cmt_st_n), .rel_n(rel_n),
+        .restore(restore), .restore_rob(restore_rob), .restore_ck(restore_ck), .restore_ftq(restore_ftq),
+        .restore_pc(restore_pc), .flush(flush), .trap(trap), .trap_cause(trap_cause), .trap_pc(trap_pc),
+        .ck_ok(ck_ok)
+    );
+
+    //-----------------------------------------------------------------------
+    // the scheduler and the payload of its entries
+    //-----------------------------------------------------------------------
+    logic [W-1:0]        d_v, d_ld, d_s1v, d_s2v, d_dv;
+    logic [QW-1:0]       d_q   [W];
+    logic [2:0]          d_lat [W];
+    logic [TAGW-1:0]     d_s1  [W], d_s2 [W], d_d [W];
+    logic [IDXW-1:0]     d_idx [W];
+    logic [NP-1:0]       g_v;
+    logic [IDXW-1:0]     g_idx [NP];
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic [NS-1:0]       g_oh;
+    /* verilator lint_on UNUSEDSIGNAL */
+    always_comb
+        for (int k = 0; k < W; k++) begin
+            d_v[k]   = d_iq[k] && ds_take;
+            d_q[k]   = QW'(k);
+            d_ld[k]  = 1'b0;
+            d_lat[k] = 3'd1;
+            d_s1v[k] = dp[k].s1v;
+            d_s1[k]  = ds_src[k][0];
+            d_s2v[k] = dp[k].s2v;
+            d_s2[k]  = ds_src[k][1];
+            d_dv[k]  = ds_wr[k];
+            d_d[k]   = ds_dst[k];
+        end
+
+    M4_SCHED #(.NQA(NQA), .EA(EA), .EM(EM), .W(W), .TAGW(TAGW)) u_sch (
+        .clk(clk), .rst_n(rst_n),
+        .d_v(d_v), .d_q(d_q), .d_ld(d_ld), .d_lat(d_lat), .d_s1v(d_s1v), .d_s1(d_s1), .d_s2v(d_s2v), .d_s2(d_s2),
+        .d_dv(d_dv), .d_d(d_d), .d_idx(d_idx), .q_ok(q_ok),
+        .g_v(g_v), .g_idx(g_idx), .g_oh(g_oh),
+        .k_v(1'b0), .k_idx('0), .refill(1'b0), .fl('0)
+    );
+
+    // the payload of an ALU queue's entry: what the RF stage needs; written
+    // whether or not the group is taken (an entry not taken stays free): the
+    // enable of some 3,600 flip-flops kept off the dispatch decision (ds_take:
+    // the ROB's and the queues' room), 7.8 ns of routing in openXC7
+    typedef struct packed {
+        logic [5:0]          op;
+        logic                word, uw;
+        logic [1:0]          shift;
+        logic                wr;
+        logic [TAGW-1:0]     dst;
+        logic [1:0]          use_;
+        logic [1:0][TAGW-1:0] src;
+        logic [1:0]          a_sel;
+        logic [VA-1:1]       pc;
+        logic [31:0]         imm;
+        logic [RW-1:0]       rob;
+    } iqp_t;
+    localparam int NIA = NQA*EA;
+    iqp_t iq [NIA];
+    always_ff @(posedge clk)
+        for (int k = 0; k < W; k++)
+            if (d_iq[k]) begin
+                iq[d_idx[k]].op    <= dp[k].alu_op;
+                iq[d_idx[k]].word  <= dp[k].word_op;
+                iq[d_idx[k]].uw    <= dp[k].a_uw;
+                iq[d_idx[k]].shift <= dp[k].a_shift;
+                iq[d_idx[k]].wr    <= ds_wr[k];
+                iq[d_idx[k]].dst   <= ds_dst[k];
+                iq[d_idx[k]].use_  <= {dp[k].s2v, dp[k].s1v};
+                iq[d_idx[k]].src   <= ds_src[k];
+                iq[d_idx[k]].a_sel <= dp[k].a_sel;
+                iq[d_idx[k]].pc    <= dp[k].pc;
+                iq[d_idx[k]].imm   <= dp[k].imm;
+                iq[d_idx[k]].rob   <= disp_rob[k];
+            end
+
+    //-----------------------------------------------------------------------
+    // issue: the grants' payload into M4_EXU's RF stage registers
+    //-----------------------------------------------------------------------
+    logic [NA-1:0]                 rf_v, rf_word, rf_uw, rf_wr, rf_br;
+    logic [NA-1:0][5:0]            rf_op;
+    logic [NA-1:0][1:0]            rf_shift, rf_use;
+    logic [NA-1:0][TAGW-1:0]       rf_dst;
+    logic [NA-1:0][2:0]            rf_brop;
+    logic [NA-1:0][1:0][TAGW-1:0]  rf_src;
+    logic [NA-1:0][1:0][63:0]      rf_const;
+    logic [NA-1:0][RW-1:0]         rf_rob, ex_rob, rx_rob;
+    logic [NA-1:0]                 ex_v, rx_v;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) rf_v <= '0;
+        else        rf_v <= g_v[NA-1:0];
+    always_ff @(posedge clk)
+        for (int p = 0; p < NA; p++) begin
+            iqp_t e;
+            e = iq[g_idx[p]];
+            rf_op[p]       <= e.op;
+            rf_word[p]     <= e.word;
+            rf_uw[p]       <= e.uw;
+            rf_shift[p]    <= e.shift;
+            rf_wr[p]       <= e.wr;
+            rf_dst[p]      <= e.dst;
+            rf_use[p]      <= e.use_;
+            rf_src[p]      <= e.src;
+            rf_const[p][0] <= (e.a_sel == A_PC) ? {{(64-VA){e.pc[VA-1]}}, e.pc, 1'b0} : 64'd0;
+            rf_const[p][1] <= {{32{e.imm[31]}}, e.imm};
+            rf_br[p]       <= 1'b0;
+            rf_brop[p]     <= '0;
+            rf_rob[p]      <= e.rob;
+        end
+
+    //-----------------------------------------------------------------------
+    // execute
+    //-----------------------------------------------------------------------
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic [2:0][63:0]          mop;
+    logic [NA-1:0]             br_v, br_take;
+    /* verilator lint_on UNUSEDSIGNAL */
+    logic [NA-1:0]             r_v;
+    logic [NA-1:0][TAGW-1:0]   r_t;
+    logic [NA-1:0][63:0]       r_d;
+
+    M4_EXU #(.NREG(NREG), .TAGW(TAGW), .NA(NA)) u_exu (
+        .clk(clk), .rst_n(rst_n),
+        .rf_v(rf_v), .rf_op(rf_op), .rf_word(rf_word), .rf_uw(rf_uw), .rf_shift(rf_shift), .rf_wr(rf_wr),
+        .rf_dst(rf_dst), .rf_br(rf_br), .rf_brop(rf_brop), .rf_use(rf_use), .rf_src(rf_src), .rf_const(rf_const),
+        .rf_muse('0), .rf_msrc('0), .rf_mconst('0),
+        .ld_nv(1'b0), .ld_nt('0), .ld_v(1'b0), .ld_t('0), .ld_d('0),
+        .x0_nv(1'b0), .x0_nt('0), .x0_d('0),
+        .mop(mop), .r_v(r_v), .r_t(r_t), .r_d(r_d), .br_v(br_v), .br_take(br_take)
+    );
+
+    assign obs_cmt_v = cmt_v;
+    assign obs_cmt_pc = cmt_pc;
+    assign obs_wb_v = r_v;
+    assign obs_wb_d = r_d;
+
+    // a µop's own valid and ROB index beside it: RF -> EX -> r_ex
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin ex_v <= '0; rx_v <= '0; end
+        else        begin ex_v <= rf_v; rx_v <= ex_v; end
+    always_ff @(posedge clk) begin ex_rob <= rf_rob; rx_rob <= ex_rob; end
+
+    // completion at r_ex
+    always_comb begin
+        cmp_v = '0; cmp_rob = '0; cmp_exc = '0; cmp_cause = '0;
+        for (int p = 0; p < NA; p++) begin cmp_v[p] = rx_v[p]; cmp_rob[p] = rx_rob[p]; end
+    end
+
+`ifdef M4_DEBUG
+    int cyc = 0;
+    always_ff @(posedge clk) begin
+        cyc <= cyc + 1;
+        for (int k = 0; k < W; k++)
+            if (disp_v[k]) $display("%0d DS%0d pc %h rob %0d idx %0d dst %0d src %0d/%0d use %b%b wr %b", cyc, k, {dp[k].pc, 1'b0},
+                                    disp_rob[k], d_idx[k], ds_dst[k], ds_src[k][0], ds_src[k][1], dp[k].s2v, dp[k].s1v, ds_wr[k]);
+        for (int p = 0; p < NA; p++)
+            if (g_v[p]) $display("%0d G%0d idx %0d rob %0d", cyc, p, g_idx[p], iq[g_idx[p]].rob);
+        for (int p = 0; p < NA; p++)
+            if (r_v[p]) $display("%0d R%0d t %0d d %h", cyc, p, r_t[p], r_d[p]);
+        for (int p = 0; p < NA; p++)
+            if (rf_v[p]) $display("%0d RF%0d src %0d/%0d use %b opv %h %h", cyc, p, rf_src[p][0], rf_src[p][1], rf_use[p],
+                                  u_exu.opv[2*p], u_exu.opv[2*p+1]);
+        for (int p = 0; p < NA; p++)
+            if (ex_v[p]) $display("%0d EX%0d a %h b %h", cyc, p, u_exu.xv[2*p], u_exu.xv[2*p+1]);
+    end
+`endif
+
+`ifdef M4_TRACE
+    //-----------------------------------------------------------------------
+    // the commit-trace port (simulation only)
+    //-----------------------------------------------------------------------
+    logic [63:0] shadow [NREG];                  // the register file as M4_EXU writes it
+    logic [31:0] t_insn [NROB];                  // the instruction of a ROB entry
+    logic [RW-1:0] cptr;                         // the head (it moves by commits only)
+    initial for (int i = 0; i < NREG; i++) shadow[i] = 64'd0;
+    always_ff @(posedge clk) begin
+        for (int p = 0; p < NA; p++) if (r_v[p]) shadow[r_t[p]] <= r_d[p];
+        for (int k = 0; k < W; k++) if (disp_v[k]) t_insn[disp_rob[k]] <= dp[k].inst;
+    end
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) cptr <= '0;
+        else        cptr <= cptr + RW'(32'(cmt_v[0]) + 32'(cmt_v[1]) + 32'(cmt_v[2]));
+    always_comb
+        for (int k = 0; k < W; k++) begin
+            tr_v[k]     = cmt_v[k] || (k == 0 && trap);
+            tr_pc[k]    = trap && k == 0 ? {{(64-VA){trap_pc[VA-1]}}, trap_pc, 1'b0}
+                                         : {{(64-VA){cmt_pc[k][VA-1]}}, cmt_pc[k], 1'b0};
+            tr_insn[k]  = t_insn[cptr + RW'(k)];
+            tr_trap[k]  = trap && k == 0;
+            tr_cause[k] = 64'(trap_cause);
+            tr_wr[k]    = cmt_wr[k] && !(trap && k == 0);
+            tr_rd[k]    = cmt_arch[k];
+            tr_val[k]   = shadow[cmt_new[k]];
+        end
+`endif
+
+endmodule : M4_CORE
