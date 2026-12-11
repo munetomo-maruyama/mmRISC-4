@@ -1391,3 +1391,40 @@ Tell me "Vivado run done" when it finishes.
 ```text
 Vivado run done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In Vivado run 1, M4_ROB met 8.7 ns in both runs. But the payload was not LUT RAM: it was built of flip-flops. Version 3, which fixes that, is not yet checked in Vivado.
+
+| Run 1 | Normal | impl 2 |
+|---|---|---|
+| fmax | 115.5 MHz (slack +0.04 ns) | 117.6 MHz (+0.20 ns) |
+| Resources | 5.3k LUTs, 5.6k FFs, LUT RAM 0 | |
+
+- **Worst path**: the same one openXC7 showed. It runs from the 64:1 select of exc / done through the commit chain and nc into head_ns / head_v / rob_ok / used.
+- **Why it was not RAM**: Vivado split the array of the packed struct into its fields (Synth 8-7186). That made about 4k extra FFs.
+- **The fix in version 3**: the RAM is an array of flat vectors, and the read is cast back to the struct.
+  - The bench passes 7 seeds.
+  - openXC7 shows 48 RAM32M at 74.6 MHz.
+- Back in RAM, reads take the RAM's delay. With only +0.04 ns of slack, run 2 has to show whether 8.7 ns holds.
+
+Run 1's reports are in `output/rob1_20261211`. P1 8.2 and chapter 9 and PROMPT 30 to 31 are updated in both languages and pushed to dev (4522c8d).
+
+Please run these two on the Windows VM once more.
+
+```bash
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+```
+```bash
+synth_m4.bat rob
+```
+
+Tell me "Vivado run done" when it finishes.
+<!-- /answer -->
+
+## 32. 2026-12-11 19:50:10 JST
+
+```text
+Vivado run done
+```

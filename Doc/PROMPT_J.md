@@ -1387,3 +1387,40 @@ synth_m4.bat rob
 ```text
 Vivado 実行完了
 ```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+Vivado 実行 1 で、M4_ROB は 2 本とも 8.7 ns を満たしました。ただしペイロードが LUT RAM にならず、フリップフロップで作られていました。直した版 3 はまだ Vivado で確かめていません。
+
+| 実行 1 | 通常 | impl 2 |
+|---|---|---|
+| fmax | 115.5 MHz（余裕 +0.04 ns） | 117.6 MHz（+0.20 ns） |
+| 資源 | 5.3k LUT、5.6k FF、LUT RAM 0 | |
+
+- **最悪パス**: openXC7 で見えていたものと同じです。exc / done の 64:1 選択からコミットの連鎖、nc を通って head_ns / head_v / rob_ok / used に入ります。
+- **RAM にならなかった原因**: packed struct の配列を、Vivado が項目ごとに分けてしまいました（Synth 8-7186）。そのため約 4k の FF が余分にできています。
+- **版 3 で直した点**: RAM を平らなベクタの配列にし、読んだあとで struct に戻すようにしました。
+  - ベンチはシード 7 本で PASS しています。
+  - openXC7 では RAM32M 48 個で、74.6 MHz です。
+- RAM に戻ると読み出しに RAM の遅延が入ります。余裕は +0.04 ns しかないので、実行 2 で 8.7 ns を保てるか確かめる必要があります。
+
+実行 1 のレポートは `output/rob1_20261211` に残しました。P1 の 8.2 節と 9 章、PROMPT の 30〜31 も和英で更新し、dev に push 済みです（4522c8d）。
+
+Windows VM で次の 2 つをもう一度実行してください。
+
+```bash
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+```
+```bash
+synth_m4.bat rob
+```
+
+終わったら「Vivado 実行完了」と知らせてください。
+<!-- /answer -->
+
+## 32. 2026-12-11 19:50:10 JST
+
+```text
+Vivado 実行完了
+```
