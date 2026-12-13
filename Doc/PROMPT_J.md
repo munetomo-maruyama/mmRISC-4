@@ -1648,3 +1648,77 @@ Rebuild, regression and openXC7 are running in the background; I'll continue whe
 
 Bug injection is still running; I'll check its result, then commit.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+S1.2b は完成し、dev に push しました（5a081db）。予測器（TAGE と BTB）がコミットから学習し、restore で fetch の履歴と RAS が戻るようになりました。全回帰（900 回）が PASS し、バグ注入は 55 件すべてを検出しています。
+
+**入れたもの**
+- **fetch**: 各ブロックに 3 つの情報を付けて出し、FTQ に置きます。
+  - 予測に使った TAGE のエントリ
+  - そのブロックの前の履歴
+  - そのブロックの前の RAS（ポインタ、先頭、その下）
+- **TAGE の書き込みポート**: 表ごとに 1 つ持つようにしました。
+- **コアの表**: ROB 番号で引く表（分岐と jalr のリンク、FTQ のブロック、種類、予測）を持たせました。1 グループに分岐は 1 つまでなので、書き込みポートは 1 つで、LUT RAM になります。
+- **restore での回復**:
+  - 履歴: そのブロックの前の履歴に、分岐の本当の結果を足して戻します。
+  - RAS: そのブロックの前の状態に戻し、call なら push、return なら pop します。
+- **コミットからの学習**:
+  - ROB に出力 `cmt_ck` と `cmt_mp` を足しました。
+  - 8 段のキューから 1 サイクルに 1 本ずつ学習します。provider のカウンタを更新し、外れたときは次の表にエントリを作ります。間接ジャンプは BTB に書きます。
+  - FTQ の解放は 10 サイクル遅らせ、学習が読むまでエントリが残るようにしました。
+
+**結果**
+- `br` の restore は 1,000 命令あたり **22.5 回**です（S1.2a の乱数の表では 61 回）。最初のコミットからの IPC は 0.62 から **0.82** に上がりました。
+- 各部分を外したときの restore 回数（`br` 20 本、設計どおりで 1,951 回）は次のとおりです。
+
+| 外したもの | restore 回数 |
+|---|---|
+| 学習 | 6,312 |
+| BTB | 3,499 |
+| 表 1 に新しいエントリを作る処理 | 3,255 |
+| 履歴の回復 | 2,689 |
+| RAS の先頭の回復 | 2,342 |
+
+- `chain` の IPC は 1.755 から 1.751 にわずかに下がりました。FTQ の解放を遅らせた分、空きが少し減るためです。
+- 予測器のバグは値を変えないので、lock-step では見つかりません。そこで、`br` 20 本の restore 回数が設計より増えたら検出、とする判定を足しました（18 件）。
+
+**問題と対処**
+- `br` のプログラムでは、初め RAS の回復が一度も試されていませんでした。関数の中に分岐を置き、f → g の 2 段の呼び出しと、RAS がいつも外す return を足して試せるようにしました。
+- openXC7 の 1 回目は 33.2 MHz でした。ROB 番号の表をスロットのループで書いたため、書き込みポートが 3 つの FF の表になっていました。書き込みを 1 ポートにまとめ、コミットでの読み出しをレジスタに取って **49.2 MHz** にしました。LUT は 42.3k です。
+- 今の最悪パスは、restore → FTQ の RAS ポインタ → ±1 → fetch の RAS への書き込みです。配線が 18.6 ns、論理は 1.8 ns なので、Vivado で判断します。足りなければ `be_*` にレジスタを入れます（restore ごとに 1 サイクル増えます）。
+
+P1 の 8.6 節と 9 章、SIM/M4_CORE の README、PROMPT の 36〜37 を和英で更新しました。
+
+予測器の BRAM に書き込むようになったので、Vivado はもう表を削除しません。予測器を入れての初めての計測として、次を実行してください。
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+That alert came from an old watcher on a test run that had already finished, so it can be ignored. Nothing has changed since my last message: S1.2b is on dev (5a081db), and the next step is still your run of `synth_m4.bat core` in Vivado.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+That was the last of the background waits from earlier runs. It produced nothing new and no more are running. S1.2b is on dev (5a081db); the next step is your Vivado run of `synth_m4.bat core`.
+<!-- /answer -->
+
+## 38. 2026-12-13 14:43:24 JST
+
+```text
+Vivado実行完了した。
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+The docs are ready except for the openXC7 figure. I'll commit when the background run finishes.
+<!-- /answer -->

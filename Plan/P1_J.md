@@ -299,8 +299,20 @@ S1.2 は 2 段階に分ける。**S1.2a** は分岐とジャンプを解決し�
 
   - S1.2a より増えた 3.8k LUT は、FTQ の新しいフィールド(約 200 ビット × 32、読み出しポートごとの LUT RAM)、`bi` / `btg`、学習の回路。予測器の BRAM に書き込むようになったので、Vivado もそれを残す(RAMB36 が 11、RAMB18 が 5)。
   - Vivado で回復のパスが足りなければ、`be_*` にレジスタを入れる(restore ごとに 1 サイクル増える)。
+- **Vivado run 2**(版 2、2026-12-13、予測器入り。レポートは `FPGA/VIVADO/M4_OOC/output/core2_20261213`):
+
+| | 通常 | impl 2 |
+|---|---|---|
+| 最悪の余裕(reg2reg) | −0.570 ns、**107.9 MHz**。満たさない終点 246、TNS −40.2 ns | **0.000 ns、114.9 MHz** ✓(満たさない終点なし) |
+| 最悪パス | `restore_rob` → `bi` の 64:1 の読み出し(MUXF) → `be_ras_ptr` → fetch の `ras_n[ptr − 1]` → `sec_q`。10 段、論理 2.0 / 配線 7.2 ns | 同じ。10 段、配線 6.7 ns |
+| 満たさない終点(最悪 50 本) | `M4_EXU` の `r_dx` / `r_d` 26、fetch の `sec_q` 22、`restore_rob` 2 | — |
+| 資源 | **37.0k LUT**(うち RAM 5.8k)、19.9k FF、BRAM 16.5 タイル(RAMB36 14、RAMB18 5) | 37.1k LUT、19.9k FF |
+
+  - **impl 2 ではまだ 8.7 ns を満たす**(余裕ちょうど 0)。予測器の BRAM も入っている。P0 の fetch の最悪パス(uBTB のループ、F4 の override)は最悪 50 本に入らない。
+  - **ただし `bi` と `btg` が FF になった。** packed struct の配列(`M4_ROB` の run 1 のペイロードと同じ)と、読み出しポート 4 つのターゲットの表。約 5.6k FF と、読み出しポートごとの 64:1 の mux になった。S1.1 より増えた 8.7k LUT の多くはこれとみられ、最悪パスにもなった。FTQ の新しいフィールド(32 × 200 ビット)は LUT RAM になっている。
+- **版 3**: `bi` と `btg` を平らなベクタの配列にし、`ram_style = "distributed"` を付けた。ベンチの結果は変わらない(restore は同じ 1,951 回)。openXC7 は変わらない(49.2 MHz、42.3k LUT、16.8k FF。yosys は版 2 ですでに LUT RAM にしていた)。Vivado をもう一度: `synth_m4.bat core`。
 
 ## 9. 次の作業
 
-1. **Vivado** `synth_m4.bat core`: 予測器を入れての初めての実行。
-2. 次に S1.3(x0 のポート)。
+1. **Vivado run 3** `synth_m4.bat core`(版 3): `bi` / `btg` が LUT RAM になるか、LUT と restore → RAS のパス。
+2. 次に S1.3(x0 のポート)。LUT(run 2 で 37.0k。整数コアの予算 36k、4.2)は run 3 のあとで見直す。

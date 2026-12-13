@@ -1616,3 +1616,59 @@ Go on to S1.2b, or run Vivado's `synth_m4.bat core` first?
 ```text
 On to S1.2b
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+S1.2b is done and pushed to dev (5a081db). The predictors (TAGE and the BTB) are trained from commit, and fetch's history and RAS are recovered at a restore. The whole regression (900 runs) passes, and bug injection detects all 55 changes.
+
+**What went in**
+- **Fetch**: each block goes out with three things, kept in the FTQ:
+  - the TAGE entries it was predicted from
+  - the history before the block
+  - the RAS before the block (pointer, top, the one below)
+- **TAGE's write ports**: one per table now.
+- **A table in the core by ROB index** (a branch or jalr's link, FTQ block, kind, prediction). A group has at most one branch, so it has one write port and becomes LUT RAM.
+- **Recovery at a restore**:
+  - history: the history before the block, plus the branch's real outcome
+  - RAS: back to the state before the block; a call pushes, a return pops
+- **Training from commit**:
+  - The ROB got two outputs, `cmt_ck` and `cmt_mp`.
+  - From a queue of 8, one branch a cycle is trained: the provider's counter is updated, and on a miss an entry is made in the next table. Indirect jumps write the BTB.
+  - The FTQ's release is delayed 10 cycles, so the entries stay until the training reads them.
+
+**Results**
+- `br`: **22.5** restores per 1,000 instructions (61 with S1.2a's random tables). IPC from the first commit up from 0.62 to **0.82**.
+- Restores with one part taken out (20 `br` programs; the design gives 1,951):
+
+| Taken out | Restores |
+|---|---|
+| training | 6,312 |
+| BTB | 3,499 |
+| new entries in table 1 | 3,255 |
+| history recovery | 2,689 |
+| recovery of the RAS's top | 2,342 |
+
+- `chain`'s IPC fell slightly, 1.755 → 1.751: the delayed release leaves the FTQ a little less room.
+- Predictor bugs change no value, so lock-step cannot see them. A check was added that counts such a change as detected when the restores on 20 `br` programs exceed the design's (18 changes).
+
+**Problems and fixes**
+- At first the `br` programs never exercised the RAS recovery. Branches inside the functions, two levels of calls f → g, and a return the RAS always mispredicts now exercise it.
+- openXC7's first run gave 33.2 MHz: the ROB-index table was written in a loop over the slots, so it became a flip-flop table with 3 write ports. With one write port and the commit's read registered: **49.2 MHz**, 42.3k LUTs.
+- The worst path now is restore → the FTQ's RAS pointer → ±1 → fetch's RAS write. Routing is 18.6 ns, logic 1.8 ns, so Vivado decides. If it falls short, `be_*` gets a register (one cycle more per restore).
+
+P1 8.6 and chapter 9, SIM/M4_CORE's README and PROMPT 36 to 37 are updated in both languages.
+
+The predictors' BRAMs are written now, so Vivado no longer removes the tables. For the first measurement with the predictors in, please run:
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+<!-- /answer -->
+
+## 38. 2026-12-13 14:43:24 JST
+
+```text
+Vivado run done.
+```

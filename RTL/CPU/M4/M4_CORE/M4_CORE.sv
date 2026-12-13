@@ -565,9 +565,12 @@ module M4_CORE
         logic [FW-1:0] ftq;
         logic          br, jr, call, ret, pt;
     } bi_t;
-    // one write port each (LUT RAM): the group's checkpoint slot chosen first
-    bi_t           bi  [NROB];                    // by ROB index: a branch / jalr's (one a group)
-    logic [VA-1:1] btg [NROB];                    // its target: predicted, the right one at a restore
+    // one write port each (LUT RAM): the group's checkpoint slot chosen first. Flat
+    // vectors: an array of a packed struct became flip-flops in Vivado, with a 64:1
+    // mux a read port (core run 2: 5.6k FFs, the worst path restore -> the RAS)
+    localparam int BIW = $bits(bi_t);
+    (* ram_style = "distributed" *) logic [BIW-1:0] bi  [NROB];   // by ROB index: a branch / jalr's (one a group)
+    (* ram_style = "distributed" *) logic [VA-1:1]  btg [NROB];   // its target: predicted, the right one at a restore
     logic          bw_ck;
     logic [RW-1:0] bw_a, ba;
     bi_t           bw_e;
@@ -584,7 +587,7 @@ module M4_CORE
         bd    = restore ? restore_pc  : bw_t;
     end
     always_ff @(posedge clk) begin
-        if (bw_ck) bi[bw_a] <= bw_e;
+        if (bw_ck) bi[bw_a] <= BIW'(bw_e);
         if (bw_ck || restore) btg[ba] <= bd;
     end
 
@@ -592,7 +595,7 @@ module M4_CORE
     // before the block with the jalr's push or pop
     always_comb begin
         bi_t r;
-        r = bi[restore_rob];
+        r = bi_t'(bi[restore_rob]);
         be_hist = '0; be_ras_ptr = '0; be_ras_top = '0;          // (a flush: S3)
         if (restore) begin
             be_hist    = {rs_ghist[HL-2:0], r.jr | ~r.pt};       // (a mispredicted branch: not pt)
@@ -627,7 +630,7 @@ module M4_CORE
     always_ff @(posedge clk)
         for (int k = 0; k < W; k++) begin
             bi_t b;
-            b = bi[cq + RW'(k)];
+            b = bi_t'(bi[cq + RW'(k)]);
             ce[k] <= '{link: b.link, ftq: b.ftq, br: b.br, btb: b.jr & ~b.ret, tk: b.jr | (b.pt ^ cmt_mp[k]),
                        tgt: btg[cq + RW'(k)]};
         end
@@ -636,7 +639,7 @@ module M4_CORE
         else
             for (int k = 0; k < W; k++) begin
                 bi_t b;
-                b = bi[cq + RW'(k)];
+                b = bi_t'(bi[cq + RW'(k)]);
                 cpush[k] <= cmt_v[k] && (cmt_ck[k] || cmt_mp[k]) && (b.br || (b.jr && !b.ret)) && !flush;
             end
     te_t           tqe [NTQ];
