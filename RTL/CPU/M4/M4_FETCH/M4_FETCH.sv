@@ -254,6 +254,12 @@ module M4_FETCH #(
     initial begin
         for (int i = 0; i < 512; i++) bm[i] = '0;
         for (int i = 0; i < 1024; i++) begin t0m[i] = '0; t1m[i] = '0; t2m[i] = '0; end
+`ifdef M4_RANDTAB
+        // simulation only, until the core trains TAGE (P1 S1.2b): random counters, so that
+        // branches are predicted taken as well as not (the BTB stays empty: its targets would
+        // send fetch outside the program)
+        for (int i = 0; i < 1024; i++) begin t0m[i] = 16'($urandom); t1m[i] = $urandom; t2m[i] = $urandom; end
+`endif
     end
     logic [51:0] b1, b_q;
     logic [15:0] e01, e0_q;

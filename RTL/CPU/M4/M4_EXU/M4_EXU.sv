@@ -48,6 +48,12 @@
 // of a bank with 3 reads and one write is one RAM64M per bit). Register 0 is not special: whoever reads
 // x0 has use = 0 and its constant (0).
 //
+// Jumps (P1 S1.2): a µop with rf_jmp writes rf_link (pc + its length, from
+// the issue stage) through the ALU's extra, the ALU's own units off; its adder
+// still adds the operands, so a jalr (a = rs1, b = its offset) has its target
+// in br_s at EX + 1 (a jal's sum is not used). Conditional branches compare
+// with rf_br on ports 0 .. NBR-1 as before.
+//
 // The ports are packed arrays (Verilator 5.020 does not re-evaluate logic fed
 // by an element of an unpacked input array that a bench writes).
 //---------------------------------------------------------------------------
@@ -71,6 +77,8 @@ module M4_EXU #(
     input  logic [NA-1:0][TAGW-1:0] rf_dst,
     input  logic [NA-1:0]           rf_br,
     input  logic [NA-1:0][2:0]      rf_brop,
+    input  logic [NA-1:0]           rf_jmp,          // jal / jalr: the result is rf_link
+    input  logic [NA-1:0][63:0]     rf_link,
     input  logic [NA-1:0][1:0]      rf_use,          // the source is a register
     input  logic [NA-1:0][1:0][TAGW-1:0] rf_src,
     input  logic [NA-1:0][1:0][63:0] rf_const,       // what a source not in use takes (imm, pc, 0)
@@ -98,7 +106,8 @@ module M4_EXU #(
     output logic [NA-1:0][63:0]     r_d,
     // ---- EX + 1: branches
     output logic [NA-1:0]           br_v,
-    output logic [NA-1:0]           br_take
+    output logic [NA-1:0]           br_take,
+    output logic [NA-1:0][63:0]     br_s             // EX + 1: the adder's sum (a jalr's target)
 );
 
     localparam int NW = NA + 1;            // write ports
@@ -304,7 +313,7 @@ module M4_EXU #(
         logic [63:0] m_n;
         always_comb begin
             op  = rf_op[p];
-            wn  = rf_v[p] & rf_wr[p];
+            wn  = rf_v[p] & rf_wr[p] & ~rf_jmp[p];  // (a jump: its units off, the link by extra)
             nsh = rf_word[p] ? {1'b0, rf_const[p][1][4:0]} : rf_const[p][1][5:0];
             case (op)
                 ALU_SLL:          m_n = (rf_word[p] ? 64'hFFFF_FFFF : ~64'd0) & (~64'd0 << nsh);
@@ -318,7 +327,7 @@ module M4_EXU #(
         logic [1:0]  c_ash;
         logic [2:0]  c_lop;
         logic [5:0]  c_amt;
-        logic [63:0] c_m;
+        logic [63:0] c_m, c_x;
         logic c_gaddw, c_f63, c_f31, c_gslw, c_gslt, c_gsltu, c_gzh, c_gsb, c_gsxh, c_czn;
         always_ff @(posedge clk) begin
             c_inv   <= rf_br[p] || op == ALU_SUB || op == ALU_SLT || op == ALU_SLTU;
@@ -342,6 +351,7 @@ module M4_EXU #(
             c_gsxh  <= wn && op == ALU_SEXTH;
             c_gcz   <= wn && (op == ALU_CZEQZ || op == ALU_CZNEZ);
             c_czn   <= op == ALU_CZNEZ;
+            c_x     <= (rf_v[p] & rf_wr[p] & rf_jmp[p]) ? rf_link[p] : 64'd0;
             ex_wr[p]   <= rf_wr[p];
             ex_dst[p]  <= rf_dst[p];
             ex_br[p]   <= rf_br[p] && (p < NBR);
@@ -358,9 +368,9 @@ module M4_EXU #(
         /* verilator lint_on UNUSEDSIGNAL */
         logic        c_eq, c_lt, c_ltu;
         if (p == 0) begin : g_x0
-            assign extra = x0q_v ? x0_d : 64'd0;
+            assign extra = (x0q_v ? x0_d : 64'd0) | c_x;
         end else begin : g_nx
-            assign extra = 64'd0;
+            assign extra = c_x;
         end
         M4_ALU u_alu
             (.a(xv[2*p]), .b(xv[2*p + 1]), .inv(c_inv), .a_uw(c_uw), .a_shift(c_ash),
@@ -374,6 +384,7 @@ module M4_EXU #(
         logic [2:0] fl_op;
         always_ff @(posedge clk) begin
             fl_eq <= c_eq; fl_lt <= c_lt; fl_ltu <= c_ltu; fl_op <= ex_brop[p];
+            br_s[p] <= sum;
         end
         always_ff @(posedge clk or negedge rst_n)
             if (!rst_n) br_v[p] <= 1'b0;

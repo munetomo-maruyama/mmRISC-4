@@ -1546,3 +1546,33 @@ Shall I run Vivado's `synth_m4.bat core`, or go on to S1.2 (branches and the red
 ```text
 Vivado run done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The ALU-only skeleton M4_CORE **meets 8.7 ns with Vivado's impl 2** (+0.060 ns, 115.7 MHz). The normal run falls slightly short.
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.248 ns, 111.8 MHz (22 failing endpoints, TNS −1.88 ns) | **+0.060 ns, 115.7 MHz** |
+| Worst path | inside the EXU: port 0's bypass → ALU 2's adder carry → result select → `r_d` (13 levels, 6.1 ns of routing) | inside the EXU: the write address → the register file's LUT RAM (0 levels, 8.1 ns of routing) |
+| Resources | **28.3k LUTs** (5.4k of them RAM), 12.9k FFs, 10 BRAM | about the same |
+
+**What it shows**
+- Of the 50 worst paths of the normal run, 47 are inside the EXU and 3 are fetch → the decoder's FTQ (−0.12 ns). The EXU alone in P0 gave 108 MHz normal and 116.5 MHz with impl 2, so joining the blocks does not change it.
+- The back-pressure path dispatch → rename → decode, openXC7's worst, is not among Vivado's 50 worst. Paths between blocks are not a problem so far.
+- 28.3k LUTs: against the integer core's budget of 36k, about 8k remain for the branch unit, the x0 port and M4_LDP.
+
+**Caution**
+Synthesis removed the predictors' tables (TAGE and the BTB, in BRAM): the core does not train them yet, so their write enables are always 0. P0's worst paths in fetch (the uBTB loop of F1, F4's override, slack +0.14 ns) may therefore be missing from this result. They will be measured with Vivado again after S1.2 connects the training.
+
+The reports are kept in `FPGA/VIVADO/M4_OOC/output/core1_20261213`. P1 8.4 and chapter 9 and PROMPT 34 to 35 are updated in both languages and pushed to dev (705b5cd).
+
+Next is S1.2: connect the branch results to the ROB's completion and restore, train the predictors from commit, and put loops and calls in the programs. Shall I go on to S1.2, or do something else first?
+<!-- /answer -->
+
+## 36. 2026-12-13 11:03:54 JST
+
+```text
+On to S1.2.
+```

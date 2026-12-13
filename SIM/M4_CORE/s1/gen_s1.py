@@ -14,6 +14,15 @@
 #     chain  (S1.1) the same, mostly long chains on one or two registers:
 #            1 µop a cycle at most, so the front end gets ahead, the
 #            queues and the ROB fill and dispatch stalls
+#     br     (S1.2) a loop of n instructions run 8 to 24 times: forward
+#            branches on random registers (taken or not by the data) and on
+#            the loop counter, inner loops, calls (jal / jalr with ra or t0,
+#            returned by ret / jr t0), indirect jumps (la; jr), runs of ALU
+#            instructions; around some branches a chain of 8 to 24 µops on one
+#            register before and after it: the branch resolves early, and the
+#            chain behind it waits in the queues when it is mispredicted (their
+#            flush). x1 (ra), x5 (t0), x6 (t1), x26 (inner count) and
+#            x27 (the loop count) are kept for these
 #---------------------------------------------------------------------------
 import random, sys
 
@@ -74,9 +83,73 @@ def main():
                     d = '%s %s' % (op, ', '.join(a))
                 out.append('    ' + d)
                 i += 1
+    elif kind == 'br':
+        keep = {'x1', 'x5', 'x6', 'x26', 'x27'}
+        free = [r for r in regs if r not in keep]
+        lab = [0]
+        def new():
+            lab[0] += 1
+            return 'L%d' % lab[0]
+        def alus(k):
+            return ['    ' + alu(rnd, free) for _ in range(k)]
+        def chain(k, r):                                   # k µops in a chain on register r
+            return ['    %s %s, %s, %s' % (rnd.choice(['add', 'xor', 'sub', 'or']), r, r, rnd.choice(free))
+                    for _ in range(k)]
+        BR = ['beq', 'bne', 'blt', 'bge', 'bltu', 'bgeu']
+        nf = rnd.randint(2, 4)
+        out.append('    li x27, %d' % rnd.randint(8, 24))
+        out.append('loop:')
+        out += ['    la x6, f0', '    c.jalr x6']            # (at least one RVC call: its link pc + 2)
+        i = 0
+        while i < n:
+            k = rnd.random()
+            if k < 0.30:                                   # forward branch on the data
+                cr = rnd.choice(free[1:])
+                l = new(); a, b = rnd.choice([r for r in free if r != cr]), rnd.choice([r for r in free if r != cr])
+                long = rnd.random() < 0.5
+                if long:                                   # the chain goes on behind the branch
+                    out += chain(rnd.randint(8, 24), cr)
+                if rnd.random() < 0.3:
+                    c = [r for r in ['x8', 'x9', 'x10', 'x11', 'x12', 'x13', 'x14', 'x15'] if r != cr]
+                    out.append('    %s %s, %s' % (rnd.choice(['beqz', 'bnez']), rnd.choice(c), l))
+                else:
+                    out.append('    %s %s, %s, %s' % (rnd.choice(BR), a, b, l))
+                body = chain(rnd.randint(8, 24), cr) if long else alus(rnd.randint(0, 6))
+                out += body; out.append(l + ':'); i += 1 + len(body)
+            elif k < 0.40:                                 # forward branch on the loop count
+                l = new(); t = rnd.choice(free[1:])
+                out.append('    andi %s, x27, %d' % (t, rnd.choice([1, 2, 3, 4])))
+                out.append('    %s %s, %s' % (rnd.choice(['beqz', 'bnez']), t, l))
+                body = alus(rnd.randint(1, 4)); out += body; out.append(l + ':'); i += 2 + len(body)
+            elif k < 0.48:                                 # inner loop
+                l = new()
+                out.append('    li x26, %d' % rnd.randint(1, 6))
+                out.append(l + ':')
+                body = alus(rnd.randint(1, 5)); out += body
+                out.append('    addi x26, x26, -1')
+                out.append('    bnez x26, %s' % l); i += 3 + len(body)
+            elif k < 0.60:                                 # call
+                fi = rnd.randrange(nf); c = rnd.random()
+                if c < 0.4:   out.append('    jal ra, f%d' % fi)
+                elif c < 0.6: out += ['    la x6, f%d' % fi, '    jalr ra, x6']
+                elif c < 0.75: out += ['    la x6, f%d' % fi, '    c.jalr x6']
+                else:         out.append('    jal t0, g%d' % fi)
+                i += 2
+            elif k < 0.68:                                 # indirect jump forward
+                l = new()
+                out += ['    la x6, %s' % l, '    jr x6']
+                out += alus(rnd.randint(0, 3)); out.append(l + ':'); i += 3
+            else:
+                body = alus(rnd.randint(2, 8)); out += body; i += len(body)
+        out += ['    addi x27, x27, -1', '    bnez x27, loop']
     else:
         sys.exit('unknown kind ' + kind)
-    out += ['pass:', '    j pass', '',
+    out += ['pass:', '    j pass']
+    if kind == 'br':
+        for fi in range(nf):
+            out.append('f%d:' % fi); out += alus(rnd.randint(1, 8)); out.append('    ret')
+            out.append('g%d:' % fi); out += alus(rnd.randint(1, 8)); out.append('    jr t0')
+    out += ['',
             '    .section .tohost, "aw", @progbits', '    .align 6',
             '    .globl tohost', 'tohost: .dword 0', '    .align 6', '    .globl fromhost', 'fromhost: .dword 0']
     print('\n'.join(out))

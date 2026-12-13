@@ -1542,3 +1542,51 @@ Vivado の `synth_m4.bat core` を実行しますか、それとも先に S1.2�
 ```text
 Vivado実行完了した。
 ```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+ALU だけの骨組み M4_CORE は、Vivado の **impl 2 で 8.7 ns を満たしました**（+0.060 ns、115.7 MHz）。通常の実行はわずかに足りません。
+
+| | 通常 | impl 2 |
+|---|---|---|
+| 最悪の余裕 | −0.248 ns、111.8 MHz（満たさない終点 22、TNS −1.88 ns） | **+0.060 ns、115.7 MHz** |
+| 最悪パス | EXU の中: ポート 0 のバイパス → ALU 2 の加算器のキャリー → 結果の選択 → `r_d`（13 段、配線 6.1 ns） | EXU の中: 書き込みアドレス → レジスタファイルの LUT RAM（0 段、配線 8.1 ns） |
+| 資源 | **28.3k LUT**（うち RAM 5.4k）、12.9k FF、BRAM 10 | ほぼ同じ |
+
+**読み取れること**
+- 通常の実行で最悪の 50 パスは、47 本が EXU の中、3 本が fetch → デコーダの FTQ（−0.12 ns）でした。EXU は P0 の単体でも、通常 108 MHz・impl 2 で 116.5 MHz だったので、結合しても状況は同じです。
+- openXC7 で最悪だった、ディスパッチ → リネーム → デコードの逆圧のパスは、Vivado の最悪 50 本に入りませんでした。ブロック間のパスは今のところ問題になっていません。
+- LUT は 28.3k です。整数コアの予算 36k に対して、分岐ユニット、x0 のポート、M4_LDP に使えるのは残り約 8k です。
+
+**注意点**
+合成で、予測器の表（TAGE と BTB、BRAM）が削除されていました。コアがまだ予測器を学習させておらず、書き込みイネーブルが常に 0 だからです。このため、P0 の fetch で最悪だったパス（F1 の uBTB のループ、F4 の override、余裕 +0.14 ns）は、今回の結果に入っていない可能性があります。S1.2 で学習をつないでから、もう一度 Vivado で測ります。
+
+レポートは `FPGA/VIVADO/M4_OOC/output/core1_20261213` に残しました。P1 の 8.4 節と 9 章、PROMPT の 34〜35 も和英で更新し、dev に push 済みです（705b5cd）。
+
+次は S1.2 です。分岐の結果を ROB の完了と restore につなぎ、予測器をコミットから学習させ、プログラムにループと呼び出しを入れます。S1.2 に進みますか、それとも別の作業を先にしますか？
+<!-- /answer -->
+
+## 36. 2026-12-13 11:03:54 JST
+
+```text
+S1.2 へ進む
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+Docs and regression are done; the openXC7 run of XC7_CORE is still in synthesis. When it finishes, I'll put its result into P1 §8.5, then commit and push.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The build and openXC7 rerun are going in the background; I'll pick it up when it completes.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+Regression and bug injection are running again with the link change; when they finish, I'll commit and push.
+<!-- /answer -->

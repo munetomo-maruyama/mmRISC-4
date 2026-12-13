@@ -70,7 +70,7 @@ module XC7_EXU #(
     M4_EXU #(.NREG(NREG), .TAGW(TAGW), .NA(NA), .NM(NM)) u_exu (
         .clk(clk), .rst_n(rst_n),
         .rf_v(rf_v), .rf_op(rf_op), .rf_word(rf_word), .rf_uw(rf_uw), .rf_shift(rf_shift),
-        .rf_wr(rf_wr), .rf_dst(rf_dst), .rf_br(rf_br), .rf_brop(rf_brop),
+        .rf_wr(rf_wr), .rf_dst(rf_dst), .rf_br(rf_br), .rf_brop(rf_brop), .rf_jmp('0), .rf_link('0),
         .rf_use(rf_use), .rf_src(rf_src), .rf_const(rf_const),
         .rf_muse(rf_muse), .rf_msrc(rf_msrc), .rf_mconst(rf_mconst),
         .ld_nv(inq[L0]), .ld_nt(inq[L0 + 1 +: TAGW]), .ld_v(inq[L0 + 1 + TAGW]),
@@ -80,7 +80,7 @@ module XC7_EXU #(
         .r_v(out[NM * 64 +: NA]), .r_t(out[NM * 64 + NA +: NA * TAGW]),
         .r_d(out[NM * 64 + NA + NA * TAGW +: NA * 64]),
         .br_v(out[NM * 64 + NA + NA * TAGW + NA * 64 +: NA]),
-        .br_take(out[NM * 64 + 2 * NA + NA * TAGW + NA * 64 +: NA])
+        .br_take(out[NM * 64 + 2 * NA + NA * TAGW + NA * 64 +: NA]), .br_s()
     );
 
     always_ff @(posedge clk) begin

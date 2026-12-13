@@ -69,7 +69,7 @@ mmRISC-3's 5 pair mutations gave way to the port's and the bench's new ones, and
 
 ## The core: `tb_core` (S1.1, 2026-12-11)
 
-`tb_core` runs `M4_CORE` (the skeleton: ALU µops only, `Plan/P1.md` 8.4) on the bench, its trace port (`ifdef M4_TRACE`) in lock-step with Spike at every instruction.
+`tb_core` runs `M4_CORE` (the skeleton: ALU µops only in S1.1, `Plan/P1.md` 8.4) on the bench, its trace port (`ifdef M4_TRACE`) in lock-step with Spike at every instruction.
 
 - **The I$ and the ITLB** are refilled by a model of the miss handler on the bench's memory, as in `M4_FETCH`'s unit bench. A miss is served 0 to n cycles later (`-rwait n`, 8 by default). An ITLB miss writes an identity mapping into a random entry. An I$ miss invalidates a random way of the set, writes the line's 4 parts of 16 bytes, then its tag, then `miss_done`. With `-preload`, a miss also writes every later line of its page up to the program's end, so that straight-line programs run from a warm I$.
 - **The programs** (`s1/gen_s1.py`) set every register with `li`, then run random instructions of `M4_ALU`'s operations, and end at `pass: j pass` (`-exit pass`: the run passes when that instruction commits).
@@ -105,3 +105,37 @@ Not in the list, because they are equivalent in S1.1:
 - x0 written: its reads take 0 anyway.
 
 They come back with S1.2 / S2.
+
+## Branches: `br` (S1.2a, 2026-12-13)
+
+`M4_CORE` now resolves branches and jumps and restores on a misprediction (`Plan/P1.md` 8.5).
+
+- **The program kind `br`**: a loop of 150 instructions, run 8 to 24 times (counter x27). Inside the loop:
+  - forward branches on random registers (all six conditions, `c.beqz` / `c.bnez`) and on the loop count;
+  - inner loops (counter x26);
+  - calls: `jal ra`, `la` + `jalr ra`, `c.jalr`, and `jal t0` returned by `jr t0`, to functions after `pass:`;
+  - indirect jumps (`la` + `jr`);
+  - around half of the data branches, a chain of 8 to 24 µops on one register before and after it. The branch resolves early, and the chain behind it waits in the queues when it is mispredicted. This is what tests the queues' flush.
+  - x1, x5, x6, x26 and x27 are kept for these.
+- **`M4_RANDTAB`** (set by `build_core.sh`, simulation only): TAGE's tables start random, so branches are predicted both ways until S1.2b trains them. The BTB stays empty: its targets would send fetch outside the program.
+- **The trace port's `tr_restore`**: `-v` prints the number of restores.
+
+`./run_core.sh`: **900 runs pass** (50 programs of each kind, seeds 1 to 3, both refill settings). `br` makes 73,157 restores in 1,196,814 instructions (61 per 1,000).
+
+| Kind | Refills | Instructions | IPC | IPC from the first commit |
+|---|---|---|---|---|
+| `br` | `-rwait 8` | 598,407 | 0.619 | 0.623 |
+| `br` | `-preload` | 598,407 | 0.599 | 0.616 |
+
+`alu` and `chain` are unchanged. `br`'s IPC is low because of the restores (random predictions) and the I$ misses after each jump outside the warm lines.
+
+`./mutate_core.py` now also runs 5 `br` programs: **37 of 37 detected**. The 16 new ones cover:
+- a branch's rs2 not read, and a branch against x0 compared with its offset;
+- `bx` at dispatch (always the target; the next pc of RVC 4 bytes on);
+- the link of c.jal / c.jalr, jal's link from the ALU, no link, the ALU's units on for a jump;
+- the resolution (taken taken as mispredicted, jalr never mispredicted, jalr's target its prediction, the checkpoint, the FTQ block, the next checkpoint's id);
+- the queues' flush (none; the branch flushed too and the youngest kept).
+
+Left out because they are equivalent: the FTQ read at slot 0's block (a wrong jalr prediction costs restores, not values), and the tail copy at a restore (until the next dispatch, the entries it would add are flushed already).
+
+The bench found one bug: a branch's rs2 was not read (`M4_DECODE`'s `b_sel` for a branch is the immediate). The flush was at first not detected, because a mispredicted branch resolved after the µops behind it. The chains around branches fixed that: without the flush, 27 to 30 of 50 programs fail.

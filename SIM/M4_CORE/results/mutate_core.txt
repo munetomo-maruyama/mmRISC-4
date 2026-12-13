@@ -19,4 +19,20 @@
 18 DETECTED      completion: the ROB index a stage early
 19 DETECTED      trace: the instruction of slot 0 for all
 20 DETECTED      EXU: the register file's banks start random (the XOR copies disagree)
-21 mutations, 21 detected
+21 DETECTED      decode: a branch's rs2 not read (its b_sel is the immediate)
+22 DETECTED      dispatch: a branch's other way always its target
+23 DETECTED      dispatch: the next pc of an RVC branch / jalr 4 bytes on
+24 DETECTED      issue: the link of c.jal / c.jalr 4 bytes on
+25 DETECTED      issue: a branch against x0 compares with its offset
+26 DETECTED      issue: jal not a jump (its link from the ALU)
+27 DETECTED      resolution: a branch mispredicted when taken
+28 DETECTED      resolution: a jalr never mispredicted
+29 DETECTED      resolution: a jalr's target its prediction
+30 DETECTED      resolution: the checkpoint 0
+31 DETECTED      resolution: the FTQ block 0
+32 DETECTED      payload: the next checkpoint id
+33 DETECTED      restore: the queues not flushed
+34 DETECTED      restore: the branch flushed from its queue too (and the youngest kept)
+35 DETECTED      EXU: a jump's ALU units on (the link ORed with the sum)
+36 DETECTED      EXU: no link
+37 mutations, 37 detected
