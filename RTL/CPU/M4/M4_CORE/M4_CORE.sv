@@ -423,33 +423,81 @@ module M4_CORE
     } iqp_t;
     localparam int NIA = NQA*EA;
     iqp_t iq [NIA];
+    // who writes an entry (Vivado run 4: one write of any slot into any queue
+    // made queue 0's 24 entries a 3:1 mux of all fields, 7k LUTs more and the
+    // worst paths): queue q's entries from slot q; queue 0's also from the x0
+    // µop of slot 1 or 2 (D1: at most one; M4_SCHED gives it queue 0's highest
+    // free entry), with only the fields an x0 µop uses, muxed from registers
+    // first. Its immediate is a shift amount or a bit index: imm[5:0] (the
+    // slow ALU reads xb[5:0] for those); the RF stage reads only imm[5:0] of
+    // an x0 µop (an R-type with rs2 x0 reads its immediate: 0).
+    typedef struct packed {
+        logic [5:0]           op;
+        logic                 word, uw;
+        logic [1:0]           shift;
+        logic                 wr;
+        logic [TAGW-1:0]      dst;
+        logic [1:0]           use_;
+        logic [1:0][TAGW-1:0] src;
+        logic [1:0]           a_sel;
+        logic [5:0]           imm;
+        logic [RW-1:0]        rob;
+        logic [1:0]           xk;
+        logic [3:0]           mop;
+    } iqx_t;
+    function automatic iqp_t pay(int k);       // slot k's payload
+        iqp_t e;
+        e.op    = dp[k].alu_op;
+        e.word  = dp[k].word_op;
+        e.uw    = dp[k].a_uw;
+        e.shift = dp[k].a_shift;
+        e.wr    = ds_wr[k];
+        e.dst   = ds_dst[k];
+        e.use_  = {dp[k].s2v, dp[k].s1v};
+        e.src   = ds_src[k];
+        e.a_sel = dp[k].a_sel;
+        e.pc    = dp[k].pc;
+        e.imm   = dp[k].imm;
+        e.rob   = disp_rob[k];
+        e.br    = dp[k].is_branch;
+        e.jmp   = dp[k].is_jal || dp[k].is_jalr;
+        e.jr    = dp[k].is_jalr;
+        e.pt    = dp[k].pt;
+        e.rvc   = dp[k].rvc;
+        e.brop  = dp[k].br_op;
+        e.bx    = d_bx[k];
+        e.ck    = ds_ckid;
+        e.ftq   = dp[k].ftq;
+        e.xk    = dp[k].cls == C_X0 ? dp[k].x0k : X_NONE;
+        e.mop   = dp[k].mdu_op;
+        return e;
+    endfunction
+    logic            xs_v, x1;                 // slot 1 or 2 has an x0 µop for queue 0 (x1: slot 1's)
+    logic [IDXW-1:0] xs_idx;
+    iqx_t            xs;
+    always_comb begin
+        iqp_t e;
+        x1     = d_iq[1] && d_x0[1];
+        e      = x1 ? pay(1) : pay(2);
+        xs_v   = x1 || (d_iq[2] && d_x0[2]);
+        xs_idx = x1 ? d_idx[1] : d_idx[2];
+        xs     = '{op: e.op, word: e.word, uw: e.uw, shift: e.shift, wr: e.wr, dst: e.dst, use_: e.use_,
+                   src: e.src, a_sel: e.a_sel, imm: e.imm[5:0], rob: e.rob, xk: e.xk, mop: e.mop};
+    end
     always_ff @(posedge clk)
-        for (int k = 0; k < W; k++)
-            if (d_iq[k] && d_idx[k] < IDXW'(NIA)) begin    // (a full queue: no entry, M4_SCHED gives MB)
-                iq[d_idx[k]].op    <= dp[k].alu_op;
-                iq[d_idx[k]].word  <= dp[k].word_op;
-                iq[d_idx[k]].uw    <= dp[k].a_uw;
-                iq[d_idx[k]].shift <= dp[k].a_shift;
-                iq[d_idx[k]].wr    <= ds_wr[k];
-                iq[d_idx[k]].dst   <= ds_dst[k];
-                iq[d_idx[k]].use_  <= {dp[k].s2v, dp[k].s1v};
-                iq[d_idx[k]].src   <= ds_src[k];
-                iq[d_idx[k]].a_sel <= dp[k].a_sel;
-                iq[d_idx[k]].pc    <= dp[k].pc;
-                iq[d_idx[k]].imm   <= dp[k].imm;
-                iq[d_idx[k]].rob   <= disp_rob[k];
-                iq[d_idx[k]].br    <= dp[k].is_branch;
-                iq[d_idx[k]].jmp   <= dp[k].is_jal || dp[k].is_jalr;
-                iq[d_idx[k]].jr    <= dp[k].is_jalr;
-                iq[d_idx[k]].pt    <= dp[k].pt;
-                iq[d_idx[k]].rvc   <= dp[k].rvc;
-                iq[d_idx[k]].brop  <= dp[k].br_op;
-                iq[d_idx[k]].bx    <= d_bx[k];
-                iq[d_idx[k]].ck    <= ds_ckid;
-                iq[d_idx[k]].ftq   <= dp[k].ftq;
-                iq[d_idx[k]].xk    <= dp[k].cls == C_X0 ? dp[k].x0k : X_NONE;
-                iq[d_idx[k]].mop   <= dp[k].mdu_op;
+        for (int i = 0; i < NIA; i++) begin
+            int q;
+            q = i / EA;
+            if (d_iq[q] && !(q != 0 && d_x0[q]) && d_idx[q] == IDXW'(i))
+                iq[i] <= pay(q);
+            else if (q == 0 && xs_v && xs_idx == IDXW'(i)) begin
+                iq[i].op    <= xs.op;    iq[i].word <= xs.word; iq[i].uw  <= xs.uw;  iq[i].shift <= xs.shift;
+                iq[i].wr    <= xs.wr;    iq[i].dst  <= xs.dst;  iq[i].use_ <= xs.use_; iq[i].src <= xs.src;
+                iq[i].a_sel <= xs.a_sel; iq[i].imm[5:0] <= xs.imm; iq[i].rob <= xs.rob;
+                iq[i].br    <= 1'b0;     iq[i].jmp  <= 1'b0;    iq[i].jr  <= 1'b0;
+                iq[i].xk    <= xs.xk;    iq[i].mop  <= xs.mop;
             end
+        end
 
     // the flush of the queues on a restore: the entries younger than the branch,
     // against the tail before the restore (tq: the ROB's tail after the last
@@ -514,7 +562,8 @@ module M4_CORE
             rf_use[p]      <= e.use_;
             rf_src[p]      <= e.src;
             rf_const[p][0] <= (e.a_sel == A_PC) ? {{(64-VA){e.pc[VA-1]}}, e.pc, 1'b0} : 64'd0;
-            rf_const[p][1] <= e.br ? 64'd0 : {{32{e.imm[31]}}, e.imm};   // (a branch's rs2 x0: 0)
+            rf_const[p][1] <= e.br ? 64'd0 : (p == 0 && e.xk != X_NONE) ? {58'd0, e.imm[5:0]}   // (x0: imm[5:0] only)
+                                           : {{32{e.imm[31]}}, e.imm};   // (a branch's rs2 x0: 0)
             rf_br[p]       <= e.br;
             rf_brop[p]     <= e.brop;
             rf_jmp[p]      <= e.jmp;

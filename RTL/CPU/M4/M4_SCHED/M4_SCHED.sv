@@ -63,8 +63,12 @@
 // enough not to be taken back: SHADOW cycles, a load KD + 1.
 //
 // Dispatch: up to W µops a cycle, at most 2 into one queue (the steering's
-// contract with q_ok: a queue with q_ok has at least 2 free entries). In a
-// queue the first µop takes the lowest free entry, the second the highest.
+// contract with q_ok: a queue with q_ok has at least 2 free entries). ALU
+// queue q (fixed roles, Vivado run 4 of M4_CORE): slot q's µop takes the
+// lowest free entry, one µop of another slot the highest (at most one: the
+// x0 port's, D1's rule); so d_idx is a 2:1 mux of indices from the state, not
+// on the other slots' queues. The memory queue: the first µop the lowest, the
+// second the highest.
 //
 // fl: entries flushed (a mispredicted branch's younger µops, from outside).
 //
@@ -229,6 +233,8 @@ module M4_SCHED #(
     // highest free entry of each queue as one-hot vectors, no encoder and
     // decoder on the way to the new rows
     logic [N-1:0] lo_oh, hi_oh;
+    logic [IDXW-1:0] lo_i [NQA+1], hi_i [NQA+1];
+    logic [NQA:0]    q_any;
     always_comb begin
         for (int q = 0; q <= NQA; q++) begin
             int b, n;
@@ -245,9 +251,12 @@ module M4_SCHED #(
         alloc = '0;
         for (int k = 0; k < W; k++) begin
             logic first;
-            first = 1'b1;
-            for (int m = 0; m < k; m++)
-                if (d_v[m] && d_q[m] == d_q[k]) first = 1'b0;
+            if (d_q[k] == QW'(NQA)) begin              // the memory queue: in slot order
+                first = 1'b1;
+                for (int m = 0; m < k; m++)
+                    if (d_v[m] && d_q[m] == d_q[k]) first = 1'b0;
+            end else
+                first = (k < NQA) && d_q[k] == QW'(k);  // ALU queues: home slot low, other high
             for (int i = 0; i < N; i++) begin
                 logic inq;
                 inq = (i >= MB) ? (d_q[k] == QW'(NQA)) : (d_q[k] == QW'(i / EA));
@@ -259,19 +268,26 @@ module M4_SCHED #(
             // payload write: its enable not on the dispatch decision, M4_CORE). A full ALU queue
             // gives MB (not an ALU entry: the core's write goes nowhere), not 0 (queue 0's entry
             // 0: since S1.3 queue 0 takes 2 a group and can be full while a group waits)
+            // (each queue's lowest / highest free index from the state, then the slot's mux)
             aidx[k] = '0;
-            begin
-                logic any;
-                any = 1'b0;
-                for (int i = 0; i < N; i++) begin
-                    logic inq;
-                    inq = (i >= MB) ? (d_q[k] == QW'(NQA)) : (d_q[k] == QW'(i / EA));
-                    if (inq & (first ? lo_oh[i] : hi_oh[i])) begin aidx[k] = aidx[k] | IDXW'(i); any = 1'b1; end
-                end
-                if (!any && d_q[k] != QW'(NQA)) aidx[k] = IDXW'(MB);
-            end
+            for (int q = 0; q <= NQA; q++)
+                if (d_q[k] == QW'(q)) aidx[k] = (q < NQA && !q_any[q]) ? IDXW'(MB) : first ? lo_i[q] : hi_i[q];
         end
     end
+    // each queue's lowest / highest free entry as an index, and whether it has one
+    always_comb
+        for (int q = 0; q <= NQA; q++) begin
+            int b, n;
+            b = (q < NQA) ? q*EA : MB;
+            n = (q < NQA) ? EA : EM;
+            lo_i[q] = '0; hi_i[q] = '0; q_any[q] = 1'b0;
+            for (int e = 0; e < EM; e++)
+                if (e < n) begin
+                    if (lo_oh[b + e]) lo_i[q] = lo_i[q] | IDXW'(b + e);
+                    if (hi_oh[b + e]) hi_i[q] = hi_i[q] | IDXW'(b + e);
+                    q_any[q] = q_any[q] | ~v[b + e];
+                end
+        end
     always_comb for (int k = 0; k < W; k++) d_idx[k] = aidx[k];
 
     // the new rows: CAM against the valid entries, then the older µops of the group

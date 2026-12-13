@@ -111,6 +111,7 @@ module tb_M4_SCHED;
         rst_n = 1;
         while (nd < NUOP || nfin < NUOP) begin
             int perq [NQA+1];
+            bit away [NQA+1];                  // an ALU queue took a µop of another slot
             int ud [W];
             @(negedge clk);
             cyc++;
@@ -128,7 +129,7 @@ module tb_M4_SCHED;
                 for (int u = 0; u < nd; u++) if (u_kill[u] == 1) begin u_kill[u] = 2; u_rcyc[u] = cyc; end
             end
             // dispatch
-            for (int q = 0; q <= NQA; q++) perq[q] = 0;
+            for (int q = 0; q <= NQA; q++) begin perq[q] = 0; away[q] = 0; end
             d_v = '0;
             for (int k = 0; k < W; k++) begin
                 int q, kind, s1, s2;
@@ -137,6 +138,8 @@ module tb_M4_SCHED;
                 kind = $urandom_range(0, 9);          // 0-4 ALU, 5 MUL, 6-7 load, 8-9 store
                 q = (kind <= 4) ? $urandom_range(0, NQA - 1) : (kind == 5) ? 0 : NQA;
                 if (!q_ok[q] || perq[q] >= 2) continue;
+                if (q < NQA && q != k && away[q]) continue;   // (an ALU queue: one µop of another slot, D1's rule)
+                if (q < NQA && q != k) away[q] = 1;
                 perq[q]++;
                 ud[k] = nd;
                 u_q[nd] = q; u_ld[nd] = (kind == 6 || kind == 7); u_fin[nd] = -1; u_try[nd] = 0; u_kill[nd] = 0; u_rcyc[nd] = -1;

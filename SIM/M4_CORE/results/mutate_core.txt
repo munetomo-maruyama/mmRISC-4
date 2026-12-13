@@ -50,7 +50,7 @@
 49 DETECTED      training: a new entry's tag in table 1 (restores 3256, the design 1951)
 50 DETECTED      training: table 2's index without the fold (restores 1991, the design 1951)
 51 DETECTED      training: the parcel after the branch's last (restores 7801, the design 1951)
-52 DETECTED      training: the FTQ read at another entry (restores 5354, the design 1951)
+52 DETECTED      training: the FTQ read at another entry (restores 5347, the design 1951)
 53 DETECTED      training: the BTB not written (restores 3499, the design 1951)
 54 DETECTED      training: a mispredicted jalr's target its prediction (restores 3451, the design 1951)
 55 DETECTED      x0: not steered to queue 0
@@ -88,5 +88,10 @@
 87 DETECTED      scheduler: a full queue's d_idx 0 (queue 0's entry 0 written)
 88 DETECTED      decode: slli.uw on the fast ALU
 89 DETECTED      decode: mulh / div on the pipelined multiplier
-90 DETECTED      decode: x0 µops in slots 1 and 2 (3 into queue 0)
-91 mutations, 91 detected
+90 DETECTED      payload: the x0 µop of slot 2 with slot 1's fields
+91 DETECTED      payload: an x0 µop of slot 1 / 2 without its immediate
+92 DETECTED      payload: an x0 µop of slot 1 / 2 keeps the entry's branch bit
+93 DETECTED      issue: an x0 µop's immediate read whole (its upper bits stale)
+94 DETECTED      scheduler: the x0 µop of slot 1 / 2 takes queue 0's lowest entry (slot 0's)
+95 DETECTED      decode: x0 µops in slots 1 and 2 (3 into queue 0)
+96 mutations, 96 detected

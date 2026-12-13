@@ -1740,3 +1740,51 @@ Next is S1.3 (the x0 port): the slow ALU, the multiplier and the divider, with r
 ```text
 Start S1.3
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+S1.3 (the x0 port) is in and pushed to dev (7c3480c). The simulation passes everywhere, but openXC7's LUTs went up, so please check with Vivado.
+
+**What went in**
+- **M4_X0** (behind ALU 0):
+  - the slow ALU: shifts, rotations, min/max, clz/ctz/cpop, bset and the like;
+  - mul/mulw on DSP;
+  - both with latency 4.
+- **M4_MDU** (new): mulh*, div*, rem*, clmul*.
+  - No carry over 64 bits in one cycle.
+  - Division skips the leading zeros: 68 cycles at most.
+  - When done, it wakes its dependents through the scheduler.
+- **Scheduler**: M4_MDU's µops pass one at a time; the cycle after an x0 result writes, ALU 0's write port is left to it.
+- **Decode**: x0 µops never in slots 1 and 2 together.
+- **Kill**: x0 µops made useless by a misprediction or a flush are dropped at each stage of the x0 port.
+- **Bug found**: with queue 0 full, the used entry 0 was overwritten. Fixed.
+- **Kill check added** (simulation): an x0 µop that announces its write is still in the ROB. A drop missed in F1/F2 changes no value, so without this check it was not found.
+
+**Verification**
+- Lock-step: 4 kinds × 50 programs × 3 seeds × 2 refill settings, **1,200 runs all PASS**. The new `x0` programs put 173,674 x0 µops and 4,369 kills through. `alu`, `chain` and `br` IPC unchanged.
+- Bug injection: **91 of 91 detected** (36 new). At first 7 got through: kills are rare and there were only 5 x0 programs, and the special operands were short. With 20 programs, more operands and the kill check, all are caught.
+- The unit benches of decode, scheduler and EXU pass.
+
+**openXC7** (XC7_CORE, 8.7 ns): 49.2 → **38.4 MHz**, LUTs 42.3k → **51.4k**, 26 DSP.
+- The worst path is the same dispatch path as before. Logic 1.3 ns against 24.7 ns of routing: not a deeper path, but longer routing in a larger design.
+- Of the added LUTs, 4.4k are M4_X0 (M4_MDU 2.9k). Most of the rest is likely M4_EXU's x0 write path, which was tied to 0 and pruned before.
+- Vivado (34.7k at run 3) will likely exceed the 36k budget. If it is over 40k too: mulh reusing the multiplier's DSPs (−16 DSP, about −1k LUTs).
+
+**Please run Vivado**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+What matters most: whether the LUTs stay under 36k or 40k, and the x0 paths (the multiplier's DSP stages, M4_MDU, the x0 write into ALU 0's result).
+
+P1 8.7 and chapter 9, the SIM/M4_CORE README and PROMPT 39 to 40 are updated in both languages.
+<!-- /answer -->
+
+## 41. 2026-12-13 23:52:30 JST
+
+```text
+Vivado run done.
+```
