@@ -1722,3 +1722,43 @@ Vivado実行完了した。
 
 The docs are ready except for the openXC7 figure. I'll commit when the background run finishes.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+予測器を入れた M4_CORE は、Vivado の **impl 2 で 8.7 ns を満たしました**（余裕ちょうど 0.000 ns、114.9 MHz、満たさない終点なし）。通常の実行では足りません。
+
+| | 通常 | impl 2 |
+|---|---|---|
+| 最悪の余裕 | −0.570 ns、107.9 MHz（満たさない終点 246、TNS −40.2 ns） | **0.000 ns、114.9 MHz** |
+| 最悪パス | restore_rob → `bi` の 64:1 読み出し → RAS ポインタ → fetch の `sec_q`（10 段） | 同じ |
+| 資源 | **37.0k LUT**、19.9k FF、BRAM 16.5 | ほぼ同じ |
+
+**読み取れること**
+- 予測器の BRAM（TAGE と BTB）が今回は入っています。P0 の fetch の最悪パス（uBTB のループ、F4 の override）は、最悪 50 本に入りませんでした。
+- 最悪 50 本の内訳は、EXU 26 本（S1.1 と同じ）、restore → RAS 22 本です。
+- LUT は 37.0k で、整数コアの予算 36k をもう超えています。
+
+**原因と対処（版 3）**
+- ROB 番号の表 `bi`（packed struct の配列）と `btg` を、Vivado は LUT RAM ではなく FF（約 5.6k）で作っていました。読み出しポートごとに 64:1 の mux もできています。M4_ROB の run 1 と同じ問題です。S1.1 から増えた 8.7k LUT の多くと、最悪パスがこれによるとみています。
+- 対処として、両方を平らなベクタの配列にし、`ram_style = "distributed"` を付けました。
+- ベンチの結果は変わりません。900 回すべて PASS、バグ注入 55 件中 55 件を検出、restore は同じ 1,951 回です。
+- openXC7 は 49.2 MHz のままです。yosys はすでに LUT RAM にしていたためです。
+
+レポートは `FPGA/VIVADO/M4_OOC/output/core2_20261213` に残しました。P1 の 8.6 節と 9 章、PROMPT の 37〜38 も和英で更新し、dev に push 済みです（94e379e）。
+
+版 3 で LUT と restore → RAS のパスがどれだけ戻るかを見るため、もう一度実行してください。
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+LUT の予算を超えている件は、run 3 の結果を見てから、S1.3 に進む前に判断します。
+<!-- /answer -->
+
+## 39. 2026-12-13 16:47:40 JST
+
+```text
+Vivado実行完了した。
+```

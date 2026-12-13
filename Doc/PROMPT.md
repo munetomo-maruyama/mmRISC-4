@@ -1672,3 +1672,43 @@ synth_m4.bat core
 ```text
 Vivado run done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+With the predictors in, M4_CORE **meets 8.7 ns with Vivado's impl 2** (slack exactly 0.000 ns, 114.9 MHz, no failing endpoint). The normal run falls short.
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.570 ns, 107.9 MHz (246 failing endpoints, TNS −40.2 ns) | **0.000 ns, 114.9 MHz** |
+| Worst path | restore_rob → `bi`'s 64:1 read → RAS pointer → fetch's `sec_q` (10 levels) | the same |
+| Resources | **37.0k LUTs**, 19.9k FFs, 16.5 BRAM | about the same |
+
+**What it shows**
+- The predictors' BRAMs (TAGE and the BTB) are in this time. P0's worst paths in fetch (the uBTB loop, F4's override) are not among the 50 worst.
+- The 50 worst: 26 in EXU (as in S1.1), 22 restore → RAS.
+- The LUTs, 37.0k, are already over the integer core's budget of 36k.
+
+**Cause and fix (version 3)**
+- Vivado built the ROB-index table `bi` (an array of a packed struct) and `btg` of FFs (about 5.6k), not LUT RAM, with a 64:1 mux for each read port: the same problem as M4_ROB's run 1. Most of the 8.7k LUTs more than S1.1, and the worst path, likely come from this.
+- Fix: both as arrays of flat vectors with `ram_style = "distributed"`.
+- The bench is unchanged: all 900 runs PASS, 55 of 55 injected bugs detected, the same 1,951 restores.
+- openXC7 stays at 49.2 MHz: yosys had made them LUT RAM already.
+
+The reports are kept in `FPGA/VIVADO/M4_OOC/output/core2_20261213`. P1 8.6 and chapter 9 and PROMPT 37 to 38 are updated in both languages and pushed to dev (94e379e).
+
+To see how much of the LUTs and the restore → RAS path version 3 wins back, please run it again:
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+The LUT budget is to be weighed after run 3, before going on to S1.3.
+<!-- /answer -->
+
+## 39. 2026-12-13 16:47:40 JST
+
+```text
+Vivado run done.
+```

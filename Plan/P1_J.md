@@ -310,9 +310,24 @@ S1.2 は 2 段階に分ける。**S1.2a** は分岐とジャンプを解決し�
 
   - **impl 2 ではまだ 8.7 ns を満たす**(余裕ちょうど 0)。予測器の BRAM も入っている。P0 の fetch の最悪パス(uBTB のループ、F4 の override)は最悪 50 本に入らない。
   - **ただし `bi` と `btg` が FF になった。** packed struct の配列(`M4_ROB` の run 1 のペイロードと同じ)と、読み出しポート 4 つのターゲットの表。約 5.6k FF と、読み出しポートごとの 64:1 の mux になった。S1.1 より増えた 8.7k LUT の多くはこれとみられ、最悪パスにもなった。FTQ の新しいフィールド(32 × 200 ビット)は LUT RAM になっている。
-- **版 3**: `bi` と `btg` を平らなベクタの配列にし、`ram_style = "distributed"` を付けた。ベンチの結果は変わらない(restore は同じ 1,951 回)。openXC7 は変わらない(49.2 MHz、42.3k LUT、16.8k FF。yosys は版 2 ですでに LUT RAM にしていた)。Vivado をもう一度: `synth_m4.bat core`。
+- **版 3**: `bi` と `btg` を平らなベクタの配列にし、`ram_style = "distributed"` を付けた。ベンチの結果は変わらない(restore は同じ 1,951 回)。openXC7 は変わらない(49.2 MHz、42.3k LUT、16.8k FF。yosys は版 2 ですでに LUT RAM にしていた)。
+- **Vivado run 3**(版 3、2026-12-13。レポートは `FPGA/VIVADO/M4_OOC/output/core3_20261213`):
+
+| | 通常 | impl 2 |
+|---|---|---|
+| 最悪の余裕(reg2reg) | −0.291 ns、**111.2 MHz**。満たさない終点 48、TNS −4.2 ns | **+0.038 ns、115.4 MHz** ✓ |
+| 最悪パス | `M4_EXU`: `r_dx`(バイパス)→ ALU のオペランド → キャリー(CARRY4 5 段)→ `r_dx`。12 段、論理 2.6 / 配線 6.3 ns | `M4_EXU` の `r_dx` → `r_dx`。7 段、配線 7.2 ns |
+| 満たさない終点(最悪 50 本) | `M4_EXU` の `r_dx` / `r_d` 46、fetch の `f5_tq` 3、decode の `r1_u` 1 | — |
+| 資源 | **34.7k LUT**(うち RAM 6.1k)、16.9k FF、BRAM 13.5 タイル(RAMB36 11、RAMB18 5) | 34.8k LUT、16.9k FF |
+
+  - **`bi` と `btg` は LUT RAM になった**(`RAM64M` 64 個と 39 個)。run 2 より LUT −2.3k、FF −3.0k、RAMB36 −3。残る 11 個は
+    I$ のデータ 8、TAGE の t1 / t2、BTB。run 2 のログは上書きされたので、run 2 で多かった 3 個が何かは分からない。
+  - **restore → RAS のパスは最悪 50 本から消えた。** 最悪は S1.1 や P0 と同じく `M4_EXU` のバイパス → ALU → バイパス
+    (`M4_EXU` 単体で 108.0 / 116.5 MHz)。impl 2 ではコアは +0.038 ns で 8.7 ns を満たす。
+  - **LUT は 34.7k。** 整数コアの予算は 36k、4.2 の S1 終了時の線は 40k。S1.3(遅い ALU、乗算器、除算器)と S2(`M4_LDP`)がまだ残る。
+    P0 の見積もりは全体で約 45k なので、段階ごとに余裕を見ていく。
 
 ## 9. 次の作業
 
-1. **Vivado run 3** `synth_m4.bat core`(版 3): `bi` / `btg` が LUT RAM になるか、LUT と restore → RAS のパス。
-2. 次に S1.3(x0 のポート)。LUT(run 2 で 37.0k。整数コアの予算 36k、4.2)は run 3 のあとで見直す。
+1. S1.3、x0 のポート: 遅い ALU(レジスタでのシフト、ローテート、min / max、clz / ctz / cpop、bset / bclr / binv)、乗算器、除算器。rv64um をロックステップで通す。
+2. S1.3 のあとに Vivado: LUT(いま 34.7k)と x0 のポートのパス。
