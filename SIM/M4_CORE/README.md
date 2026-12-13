@@ -139,3 +139,33 @@ They come back with S1.2 / S2.
 Left out because they are equivalent: the FTQ read at slot 0's block (a wrong jalr prediction costs restores, not values), and the tail copy at a restore (until the next dispatch, the entries it would add are flushed already).
 
 The bench found one bug: a branch's rs2 was not read (`M4_DECODE`'s `b_sel` for a branch is the immediate). The flush was at first not detected, because a mispredicted branch resolved after the µops behind it. The chains around branches fixed that: without the flush, 27 to 30 of 50 programs fail.
+
+## The predictors' training and recovery (S1.2b, 2026-12-13)
+
+`M4_CORE` now trains TAGE and the BTB from commit and recovers fetch's history and RAS at a restore (`Plan/P1.md` 8.6). TAGE's tables start at 0, as BRAM does. `M4_RANDTAB` (random tables to start from) is now an option: `VDEF=+define+M4_RANDTAB ./build_core.sh`.
+
+- **`br` programs**:
+  - functions now have data branches;
+  - f calls g directly or through a register (`la` + `jalr t0`): two levels on the RAS;
+  - f calls k, which returns 4 bytes on, over a 4-byte instruction: a return the RAS always mispredicts, so the recovery must pop;
+  - the loop-count branches use x8 .. x15 (`c.beqz` / `c.bnez`).
+- **`-v`** prints the restores, the trainings (TAGE or BTB writes) and the branches not trained (the training queue full).
+
+`./run_core.sh`: **900 runs pass**; with `M4_RANDTAB`, 450 more. `br`: 29,291 restores in 1,299,696 instructions (**22.5 per 1,000**), no branch left untrained.
+
+| Kind | Refills | Instructions | IPC | IPC from the first commit |
+|---|---|---|---|---|
+| `br` | `-rwait 8` | 649,848 | 0.815 | 0.822 |
+| `br` | `-preload` | 649,848 | 0.784 | 0.811 |
+| `chain` | `-preload` | 267,486 | 1.246 | 1.751 |
+
+`chain` with a warm I$ lost a little (1.755 before), because the FTQ's release is delayed 10 cycles for the training.
+
+`./mutate_core.py`: **55 of 55 detected**. The 18 new ones are on the predictors and change no value. Such a mutation (`PERF` in the list) counts as detected when the run fails or when the restores on 20 `br` programs (`-rwait 8`) exceed the design's (1,951). They cover:
+- the recovery: no history, the branch's bit its prediction, a jalr call not pushed, a return's top not popped, the RAS's top as before the block, the history of F1 (in the FTQ or in fetch);
+- the training: the outcome its prediction, TAGE not written, no new entry in table 1 or 2, the base's counter the wrong way, a new entry's tag, table 2's index without the fold, the parcel after the branch's last, the FTQ read at another entry, the BTB not written, a mispredicted jalr's target its prediction;
+- the RVC next pc mutation of S1.2a, which also moves the training's parcel.
+
+Left out: a return's pointer not popped at a restore when its top is popped. The restore writes that top into the slot, so the RAS answers the same, one deeper, until it wraps.
+
+A failed build of a mutation is tried once more: Verilator 5.020 sometimes fails when four builds run at once.

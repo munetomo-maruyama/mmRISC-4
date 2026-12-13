@@ -17,7 +17,10 @@
 #     br     (S1.2) a loop of n instructions run 8 to 24 times: forward
 #            branches on random registers (taken or not by the data) and on
 #            the loop counter, inner loops, calls (jal / jalr with ra or t0,
-#            returned by ret / jr t0), indirect jumps (la; jr), runs of ALU
+#            returned by ret / jr t0; f calls g, directly or through a
+#            register: two levels on the RAS; both with data branches; f calls
+#            k, which returns 4 bytes on, over an instruction: a return the RAS
+#            mispredicts), indirect jumps (la; jr), runs of ALU
 #            instructions; around some branches a chain of 8 to 24 µops on one
 #            register before and after it: the branch resolves early, and the
 #            chain behind it waits in the queues when it is mispredicted (their
@@ -117,7 +120,7 @@ def main():
                 body = chain(rnd.randint(8, 24), cr) if long else alus(rnd.randint(0, 6))
                 out += body; out.append(l + ':'); i += 1 + len(body)
             elif k < 0.40:                                 # forward branch on the loop count
-                l = new(); t = rnd.choice(free[1:])
+                l = new(); t = rnd.choice(['x8', 'x9', 'x10', 'x11', 'x12', 'x13', 'x14', 'x15'])   # (RVC: c.beqz / c.bnez)
                 out.append('    andi %s, x27, %d' % (t, rnd.choice([1, 2, 3, 4])))
                 out.append('    %s %s, %s' % (rnd.choice(['beqz', 'bnez']), t, l))
                 body = alus(rnd.randint(1, 4)); out += body; out.append(l + ':'); i += 2 + len(body)
@@ -146,9 +149,29 @@ def main():
         sys.exit('unknown kind ' + kind)
     out += ['pass:', '    j pass']
     if kind == 'br':
+        def fbody(fi, inner):                              # a function: ALU runs, data branches, a call of g
+            o = []
+            for _ in range(rnd.randint(1, 4)):
+                c = rnd.random()
+                if c < 0.4:
+                    l = new()
+                    o.append('    %s %s, %s, %s' % (rnd.choice(BR), rnd.choice(free), rnd.choice(free), l))
+                    o += alus(rnd.randint(0, 4)); o.append(l + ':')
+                elif c < 0.5 and inner:
+                    o.append('    jal t0, g%d' % rnd.randrange(nf))
+                elif c < 0.6 and inner:                    # through a register: a jalr call (the BTB)
+                    o += ['    la x6, g%d' % rnd.randrange(nf), '    jalr t0, x6']
+                elif c < 0.7 and inner:                    # k returns 4 bytes on: the RAS mispredicts
+                    r = rnd.choice(free)
+                    o += ['    jal t0, k%d' % rnd.randrange(nf), '    .option push', '    .option norvc',
+                          '    addi %s, %s, 1' % (r, r), '    .option pop']
+                else:
+                    o += alus(rnd.randint(1, 4))
+            return o
         for fi in range(nf):
-            out.append('f%d:' % fi); out += alus(rnd.randint(1, 8)); out.append('    ret')
-            out.append('g%d:' % fi); out += alus(rnd.randint(1, 8)); out.append('    jr t0')
+            out.append('f%d:' % fi); out += fbody(fi, True); out.append('    ret')
+            out.append('g%d:' % fi); out += fbody(fi, False); out.append('    jr t0')
+            out.append('k%d:' % fi); out += alus(rnd.randint(0, 3)); out += ['    addi t0, t0, 4', '    jr t0']
     out += ['',
             '    .section .tohost, "aw", @progbits', '    .align 6',
             '    .globl tohost', 'tohost: .dword 0', '    .align 6', '    .globl fromhost', 'fromhost: .dword 0']

@@ -119,7 +119,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     t->rst_n = 0; t->eval();            // the asynchronous resets' edge before any clock edge
     for (int i = 0; i < 4; i++) { t->clk = 1; t->eval(); t->clk = 0; t->eval(); }
     t->rst_n = 1; t->eval();
-    uint64_t by_n[4] = {0, 0, 0, 0}, cyc = 0, first = 0, insns = 0, restores = 0;
+    uint64_t by_n[4] = {0, 0, 0, 0}, cyc = 0, first = 0, insns = 0, restores = 0, trains = 0, tdrops = 0;
     while (!b.done()) {
         if (rf.st == 0 && t->miss_v && pend) rf.end = pend;     // (every miss: a page at a time)
         rf.drive(t, b.mem());
@@ -139,6 +139,8 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
         }
         by_n[n]++;
         restores += t->tr_restore;
+        trains   += t->tr_train;
+        tdrops   += t->tr_tdrop;
         cyc++;
         if (n && !insns) first = cyc;
         insns += n;
@@ -149,11 +151,11 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     printf("%s\n", b.summary(elf.substr(elf.find_last_of('/') + 1)).c_str());
     if (v)
         printf("    cycles with 0 / 1 / 2 / 3 commits: %llu / %llu / %llu / %llu; ITLB refills %llu, I$ refills %llu;"
-               " from the first commit: %llu cycles, IPC %.3f; restores %llu\n",
+               " from the first commit: %llu cycles, IPC %.3f; restores %llu, trainings %llu, not trained %llu\n",
                (unsigned long long)by_n[0], (unsigned long long)by_n[1], (unsigned long long)by_n[2],
                (unsigned long long)by_n[3], (unsigned long long)rf.n_tlb, (unsigned long long)rf.n_ic,
                (unsigned long long)(cyc - first + 1), (double)insns / (double)(cyc - first + 1),
-               (unsigned long long)restores);
+               (unsigned long long)restores, (unsigned long long)trains, (unsigned long long)tdrops);
     t->final();
     delete t;
     return b.passed() ? 0 : 1;

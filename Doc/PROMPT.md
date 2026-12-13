@@ -1576,3 +1576,43 @@ Next is S1.2: connect the branch results to the ROB's completion and restore, tr
 ```text
 On to S1.2.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The first half of S1.2 (S1.2a: resolving branches and the restore) is done. The whole regression (900 runs) passes, and bug injection detects all 37 changes. Pushed to dev (6ae2ff6).
+
+**What went in**
+- **A comparator on every ALU port**: a branch (or jump) can be in any slot, so all 3 ports compare (M4_EXU's `NBR` = 3).
+- **jal / jalr**: the EXU ORs the link (pc + length) into the result. A jalr's target is the adder's sum. M4_EXU's unit bench got jumps too and passes seeds 1 to 3.
+- **Dispatch**: the pc to compare with (`bx`) goes into the payload.
+  - a branch: the way not predicted
+  - a jalr: the predicted next pc from the FTQ
+- **Resolution**: at EX+1 it is decided whether the prediction was wrong; that is registered, then goes into the ROB's completion.
+- **The restore**: to fetch, decode and rename. At the same time, the queue entries younger than the branch are flushed, judged against a copy of the ROB's tail (`tq`).
+
+**Bugs found by the bench**
+- A branch's rs2 was not read (`b_sel` of a branch is the immediate). Fixed.
+- The queue flush was at first not caught by bug injection. With dependence chains before and after branches, the branch resolves first and the µops behind it wait in the queues; without the flush, 27 to 30 of 50 programs now fail.
+
+**Results**
+- A new program kind, `br` (loops, calls, c.jalr, indirect jumps).
+- In the simulation TAGE's tables start random, so branches are predicted both ways: 61 restores per 1,000 instructions.
+- `br`'s IPC from the first commit is 0.62: many restores, and I$ misses after each jump.
+- openXC7: version 1 gave 48.3 MHz (the link's adder after the payload read); version 2, with the adder after the RF stage's registers, **52.6 MHz** (S1.1: 56.2 MHz). 38.5k LUTs (S1.1: 33.7k). Routing is 95 % of the worst path, so Vivado decides.
+
+**Left to S1.2b**
+- Training the predictors (TAGE, BTB) from commit.
+- Recovering fetch's history and RAS at a restore.
+- The predictors' tables are still not written, so Vivado still removes them in synthesis; measuring with the predictors in comes after S1.2b.
+
+P1 8.5 and chapter 9, SIM/M4_CORE's README and PROMPT 35 to 36 are updated in both languages.
+
+Go on to S1.2b, or run Vivado's `synth_m4.bat core` first?
+<!-- /answer -->
+
+## 37. 2026-12-13 12:14:38 JST
+
+```text
+On to S1.2b
+```

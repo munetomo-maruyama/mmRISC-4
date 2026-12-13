@@ -41,6 +41,17 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     logic                rq_taken;
     logic [VA-1:1]       rq_next;
     logic [HL-1:0]       rq_hist;
+    // the training's and the restore's fields: derived from the block's history and next pc
+    logic [HL-1:0]       f_ghist, rs_ghist, tq_hist;
+    logic [15:0]         f_e0, tq_e0;
+    logic [31:0]         f_e1, f_e2, tq_e1, tq_e2;
+    logic [3:0]          f_rptr, rs_rptr;
+    logic [VA-1:1]       f_rtop, f_rsec, rs_rtop, rs_rsec;
+    logic [4:0]          tq_id;
+    assign f_ghist = ~f_hist;
+    assign f_e0 = f_hist[15:0]; assign f_e1 = f_hist[39:8]; assign f_e2 = ~f_hist[31:0];
+    assign f_rptr = f_hist[3:0]; assign f_rtop = f_next; assign f_rsec = ~f_next;
+    assign tq_id = rq_id;
     logic [2:0]          r1_v;
     uop_t [2:0]          r1_u;
 
@@ -277,7 +288,9 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             // the FTQ read set last cycle
             if (rq_seq >= 0 && bks.exists(rq_seq) && rq_seq >= m_head) begin
                 if (longint'(rq_base) != bks[rq_seq].base >> 4 || rq_taken !== bks[rq_seq].taken ||
-                    (longint'(rq_next) << 1) != bks[rq_seq].next || rq_hist !== bks[rq_seq].hist)
+                    (longint'(rq_next) << 1) != bks[rq_seq].next || rq_hist !== bks[rq_seq].hist ||
+                    tq_hist !== bks[rq_seq].hist || tq_e0 !== bks[rq_seq].hist[15:0] ||
+                    tq_e1 !== bks[rq_seq].hist[39:8] || tq_e2 !== ~bks[rq_seq].hist[31:0])
                     err($sformatf("FTQ read of block %0d", rq_seq));
                 n_rq++;
             end

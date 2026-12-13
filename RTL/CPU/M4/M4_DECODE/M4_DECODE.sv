@@ -10,8 +10,11 @@
 //        slot 0 only, OOO_RARE's rule), ck (a branch or a jalr: takes a
 //        checkpoint)). RVC instructions are expanded here (CORE_DECOMP a
 //        parcel, from M4_FETCH's registers: beside every loop). The block's
-//        pc, taken, next pc and history stay for the branch unit (rq_*) and,
-//        later, the predictors' training. A 32-bit instruction across two
+//        pc, taken, next pc and history stay for the branch unit (rq_*); what
+//        it was predicted from (TAGE's entries, the history) for the training
+//        (tq_*, read after commit: the core delays rel_n for it); the history
+//        and the RAS before it for a restore at one of its branches (rs_*, at
+//        rd_ftq). A 32-bit instruction across two
 //        blocks belongs to the second: its word is {parcel 0, the first
 //        block's parcel 7}, its pc the first block's parcel 7 (hbase). A
 //        block with no instruction of its own (only such a first half) is
@@ -54,6 +57,13 @@ module M4_DECODE
     input  logic                f_taken,
     input  logic [VA-1:1]       f_next,
     input  logic [HL-1:0]       f_hist,
+    input  logic [HL-1:0]       f_ghist,
+    input  logic [15:0]         f_e0,
+    input  logic [31:0]         f_e1,
+    input  logic [31:0]         f_e2,
+    input  logic [3:0]          f_rptr,
+    input  logic [VA-1:1]       f_rtop,
+    input  logic [VA-1:1]       f_rsec,
     output logic                fq_ok,
 
     // ---- recovery, release
@@ -68,6 +78,19 @@ module M4_DECODE
     output logic                rq_taken,
     output logic [VA-1:1]       rq_next,
     output logic [HL-1:0]       rq_hist,
+
+    // ---- FTQ read (the restore's block, rd_ftq): the history and the RAS before it
+    output logic [HL-1:0]       rs_ghist,
+    output logic [3:0]          rs_rptr,
+    output logic [VA-1:1]       rs_rtop,
+    output logic [VA-1:1]       rs_rsec,
+
+    // ---- FTQ read (the training): what the block was predicted from
+    input  logic [FW-1:0]       tq_id,
+    output logic [HL-1:0]       tq_hist,
+    output logic [15:0]         tq_e0,
+    output logic [31:0]         tq_e1,
+    output logic [31:0]         tq_e2,
 
     // ---- R1 (M4_RENAME's in_*)
     output logic [2:0]          r1_v,            // a prefix
@@ -115,6 +138,13 @@ module M4_DECODE
     logic [VA-1:4] q_hbase[NF];
     logic [VA-1:1] q_next [NF];
     logic [HL-1:0] q_hist [NF];
+    logic [HL-1:0] q_ghist[NF];
+    logic [15:0]   q_e0   [NF];
+    logic [31:0]   q_e1   [NF];
+    logic [31:0]   q_e2   [NF];
+    logic [3:0]    q_rptr [NF];
+    logic [VA-1:1] q_rtop [NF];
+    logic [VA-1:1] q_rsec [NF];
 
     // the block as written
     logic [15:0]  hpar;                          // the last block's parcel 7
@@ -182,6 +212,13 @@ module M4_DECODE
             q_hbase[tail[FW-1:0]] <= f_pc[VA-1:4] - (VA-4)'(1);
             q_next[tail[FW-1:0]]  <= f_next;
             q_hist[tail[FW-1:0]]  <= f_hist;
+            q_ghist[tail[FW-1:0]] <= f_ghist;
+            q_e0[tail[FW-1:0]]    <= f_e0;
+            q_e1[tail[FW-1:0]]    <= f_e1;
+            q_e2[tail[FW-1:0]]    <= f_e2;
+            q_rptr[tail[FW-1:0]]  <= f_rptr;
+            q_rtop[tail[FW-1:0]]  <= f_rtop;
+            q_rsec[tail[FW-1:0]]  <= f_rsec;
         end
         if (f_v && !rd_v && !flush) hpar <= f_data[127:112];
     end
@@ -189,6 +226,14 @@ module M4_DECODE
     assign rq_taken = q_tk[rq_id];
     assign rq_next  = q_next[rq_id];
     assign rq_hist  = q_hist[rq_id];
+    assign rs_ghist = q_ghist[rd_ftq];
+    assign rs_rptr  = q_rptr[rd_ftq];
+    assign rs_rtop  = q_rtop[rd_ftq];
+    assign rs_rsec  = q_rsec[rd_ftq];
+    assign tq_hist  = q_hist[tq_id];
+    assign tq_e0    = q_e0[tq_id];
+    assign tq_e1    = q_e1[tq_id];
+    assign tq_e2    = q_e2[tq_id];
 
     //-----------------------------------------------------------------------
     // D1: the next 3 instructions of the two oldest undecoded blocks

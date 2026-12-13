@@ -30,9 +30,15 @@
 // No stall inside: F1 starts a block only with fq_ok (the fetch queue has
 // room for the blocks in flight). The I$ is virtually indexed (bits 12:6;
 // bit 12 is above the page: an alias of an instruction line is harmless,
-// fence.i invalidates all of it). The tables are written by the bench (the
-// prototype has no training but the uBTB's): tw_* (TAGE), bw_* (BTB), rf_*
-// and rt_* (I$ refill), tl_* (ITLB).
+// fence.i invalidates all of it). The tables are written from outside: tw_*
+// (TAGE, a write port a table) and bw_* (BTB), the core's training from commit
+// (P1 S1.2b); rf_* and rt_* (I$ refill), tl_* (ITLB). The uBTB trains itself.
+//
+// For the training and the recovery each block goes out with what it was
+// predicted from and the state before it (out_*, into the FTQ):
+//   out_e0 .. out_e2   TAGE's entries read for it (F3), written back updated
+//   out_ghist          the history before its own bit (F4)
+//   out_rptr / rtop / rsec   the RAS before its own push or pop (F5)
 //
 // TAGE's index uses the global history (a bit a block: ended by a taken
 // transfer) as it is when the block is in F1, so 3 blocks late; out_hist is
@@ -65,6 +71,13 @@ module M4_FETCH #(
     output logic [VA-1:1]      out_next,
     output logic [HL-1:0]      out_hist,
     output logic               out_ovr,      // it overrode the uBTB
+    output logic [HL-1:0]      out_ghist,    // the history before this block's bit
+    output logic [15:0]        out_e0,       // TAGE's entries it was predicted from
+    output logic [31:0]        out_e1,
+    output logic [31:0]        out_e2,
+    output logic [3:0]         out_rptr,     // the RAS before its push / pop
+    output logic [VA-1:1]      out_rtop,
+    output logic [VA-1:1]      out_rsec,
 
     // misses
     output logic               miss_v,
@@ -73,10 +86,9 @@ module M4_FETCH #(
     input  logic               miss_done,
 
     // the tables' writes
-    input  logic               tw_v,
-    input  logic [1:0]         tw_t,         // 0 base, 1, 2 tagged
-    input  logic [9:0]         tw_idx,
-    input  logic [31:0]        tw_d,         // base: 8 x 2 bits; tagged: {tag 8, 8 x 3 bits}
+    input  logic [2:0]         tw_v,         // a table each: 0 base, 1, 2 tagged
+    input  logic [2:0][9:0]    tw_idx,
+    input  logic [2:0][31:0]   tw_d,         // base: 8 x 2 bits; tagged: {tag 8, 8 x 3 bits}
     input  logic               bw_v,
     input  logic [8:0]         bw_idx,
     input  logic [51:0]        bw_d,         // {v, tag 10, off 3, target 38}
@@ -255,9 +267,9 @@ module M4_FETCH #(
         for (int i = 0; i < 512; i++) bm[i] = '0;
         for (int i = 0; i < 1024; i++) begin t0m[i] = '0; t1m[i] = '0; t2m[i] = '0; end
 `ifdef M4_RANDTAB
-        // simulation only, until the core trains TAGE (P1 S1.2b): random counters, so that
-        // branches are predicted taken as well as not (the BTB stays empty: its targets would
-        // send fetch outside the program)
+        // simulation only: random counters and tags to start from, so that branches are
+        // predicted both ways before the training settles (the BTB stays empty: its
+        // targets would send fetch outside the program)
         for (int i = 0; i < 1024; i++) begin t0m[i] = 16'($urandom); t1m[i] = $urandom; t2m[i] = $urandom; end
 `endif
     end
@@ -269,15 +281,15 @@ module M4_FETCH #(
         b1 <= bm[a_btb]; b_q <= b1;
     end
     always_ff @(posedge clk) begin
-        if (tw_v && tw_t == 2'd0) t0m[tw_idx] <= tw_d[15:0];
+        if (tw_v[0]) t0m[tw_idx[0]] <= tw_d[0][15:0];
         e01 <= t0m[a_t0]; e0_q <= e01;
     end
     always_ff @(posedge clk) begin
-        if (tw_v && tw_t == 2'd1) t1m[tw_idx] <= tw_d;
+        if (tw_v[1]) t1m[tw_idx[1]] <= tw_d[1];
         e11 <= t1m[a_t1]; e1_q <= e11;
     end
     always_ff @(posedge clk) begin
-        if (tw_v && tw_t == 2'd2) t2m[tw_idx] <= tw_d;
+        if (tw_v[2]) t2m[tw_idx[2]] <= tw_d[2];
         e21 <= t2m[a_t2]; e2_q <= e21;
     end
 
@@ -353,6 +365,8 @@ module M4_FETCH #(
 
     // F3 -> F4
     logic          f4_v;
+    logic [15:0]   f4_e0;
+    logic [31:0]   f4_e1, f4_e2;
     logic [VA-1:1] f4_pc, f4_pn;
     logic [1:0]    f4_ps;
     logic [HL-1:0] f4_h;
@@ -373,6 +387,7 @@ module M4_FETCH #(
         f4_pc <= f3_pc; f4_pn <= f3_pn; f4_ps <= f3_ps; f4_h <= f3_h;
         f4_d <= dsel; f4_tk <= tk_n; f4_bh <= bhit_n; f4_boff <= b_q[40:38]; f4_btgt <= b_q[37:0];
         f4_pt <= f3_pt;
+        f4_e0 <= e0_q; f4_e1 <= e1_q; f4_e2 <= e2_q;
         f4_seq <= f3_pn == {f3_pc[VA-1:4] + BW'(1), 3'd0};
         f4_beq <= f3_pn == b_q[37:0];
         for (int q = 0; q < 8; q++) begin f4_lt[q] <= 3'(q) < f3_po; f4_oh[q] <= 3'(q) == f3_po; end
@@ -505,6 +520,7 @@ module M4_FETCH #(
     always_ff @(posedge clk) begin
         f5_pc <= f4_pc; f5_inc <= f4_pc[VA-1:4] + BW'(1); f5_first <= first; f5_tq <= tq; f5_ps <= f4_ps;
         out_pc <= f4_pc; out_data <= f4_d; out_st <= st; out_hin <= hin_e; out_hist <= f4_h;
+        out_ghist <= hist; out_e0 <= f4_e0; out_e1 <= f4_e1; out_e2 <= f4_e2;
         if (f4_ok) hpar <= f4_d[127:112];
     end
 
@@ -562,6 +578,10 @@ module M4_FETCH #(
     end
     initial begin top_q = '0; sec_q = '0; end
     assign ras_top  = top_q;
+    // the RAS as the block in F5 finds it (the older blocks' pushes and pops done)
+    assign out_rptr = ras_ptr;
+    assign out_rtop = top_q;
+    assign out_rsec = sec_q;
     assign ras_top4 = d_call ? d_ra : d_ret ? sec_q : top_q;
     // d_ra == pn without d_ra: the upper bits against the block's (or the next
     // block's), the parcel against q_end + 1

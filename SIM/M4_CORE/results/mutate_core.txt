@@ -21,7 +21,7 @@
 20 DETECTED      EXU: the register file's banks start random (the XOR copies disagree)
 21 DETECTED      decode: a branch's rs2 not read (its b_sel is the immediate)
 22 DETECTED      dispatch: a branch's other way always its target
-23 DETECTED      dispatch: the next pc of an RVC branch / jalr 4 bytes on
+23 DETECTED      dispatch: the next pc of an RVC branch / jalr 4 bytes on (also the training's parcel) (restores 3637, the design 1951)
 24 DETECTED      issue: the link of c.jal / c.jalr 4 bytes on
 25 DETECTED      issue: a branch against x0 compares with its offset
 26 DETECTED      issue: jal not a jump (its link from the ALU)
@@ -35,4 +35,22 @@
 34 DETECTED      restore: the branch flushed from its queue too (and the youngest kept)
 35 DETECTED      EXU: a jump's ALU units on (the link ORed with the sum)
 36 DETECTED      EXU: no link
-37 mutations, 37 detected
+37 DETECTED      recovery: no history (restores 2689, the design 1951)
+38 DETECTED      recovery: the branch's bit its prediction (restores 2451, the design 1951)
+39 DETECTED      recovery: a jalr call not pushed (restores 1959, the design 1951)
+40 DETECTED      recovery: a return's top not popped (restores 2212, the design 1951)
+41 DETECTED      recovery: the RAS's top as before the block (restores 2342, the design 1951)
+42 DETECTED      FTQ: the restore's history the F1 one (3 blocks late) (restores 2168, the design 1951)
+43 DETECTED      fetch: the block's history the F1 one (restores 2168, the design 1951)
+44 DETECTED      training: the outcome the prediction (restores 6312, the design 1951)
+45 DETECTED      training: TAGE not written (restores 6312, the design 1951)
+46 DETECTED      training: no new entry in table 1 (restores 3255, the design 1951)
+47 DETECTED      training: no new entry in table 2 (restores 1990, the design 1951)
+48 DETECTED      training: the base's counter the wrong way (restores 2869, the design 1951)
+49 DETECTED      training: a new entry's tag in table 1 (restores 3256, the design 1951)
+50 DETECTED      training: table 2's index without the fold (restores 1991, the design 1951)
+51 DETECTED      training: the parcel after the branch's last (restores 7801, the design 1951)
+52 DETECTED      training: the FTQ read at another entry (restores 5366, the design 1951)
+53 DETECTED      training: the BTB not written (restores 3499, the design 1951)
+54 DETECTED      training: a mispredicted jalr's target its prediction (restores 3451, the design 1951)
+55 mutations, 55 detected

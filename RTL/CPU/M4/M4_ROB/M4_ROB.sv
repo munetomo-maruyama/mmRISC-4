@@ -112,6 +112,8 @@ module M4_ROB #(
     output logic [W-1:0][TAGW-1:0]       cmt_new,
     output logic [W-1:0][TAGW-1:0]       cmt_old,
     output logic [W-1:0][VA-1:1]         cmt_pc,
+    output logic [W-1:0]                 cmt_ck,     // with its checkpoint (a branch or jalr predicted right)
+    output logic [W-1:0]                 cmt_mp,     // the restoring branch (mispredicted)
     output logic [1:0]                   cmt_ld_n,
     output logic [1:0]                   cmt_st_n,
     output logic [1:0]                   rel_n,      // FTQ blocks finished
@@ -316,7 +318,7 @@ module M4_ROB #(
             head <= '0; tail <= '0; ck_head <= '0; ck_open <= '0; used <= '0;
             for (int k = 0; k < NB; k++) begin hi[k] <= RW'(k); ti[k] <= RW'(k); hb[k] <= RW'(k) - RW'(1); end
             rob_ok <= 1'b0; ck_ok <= 1'b0; head_v <= 1'b0; head_ns <= 1'b0; head_rob <= '0;
-            cmt_v <= '0; rel_n <= '0; cmt_ld_n <= '0; cmt_st_n <= '0;
+            cmt_v <= '0; cmt_ck <= '0; cmt_mp <= '0; rel_n <= '0; cmt_ld_n <= '0; cmt_st_n <= '0;
             restore <= 1'b0; flush <= 1'b0; trap <= 1'b0;
         end else begin
             head    <= head_n;                   // (nothing commits in a trap or interrupt)
@@ -337,6 +339,8 @@ module M4_ROB #(
                      && (((RW+1)'(nc) == used) ? disp_ns[0] : hp[nc].ns);
             // commit
             cmt_v    <= c;
+            cmt_ck   <= cck;
+            for (int k = 0; k < W; k++) cmt_mp[k] <= c[k] && mp[hi[k]];
             rel_n    <= 2'(c[0] && (hp[0].blast || mp[hi[0]])) + 2'(c[1] && (hp[1].blast || mp[hi[1]]))
                       + 2'(c[2] && (hp[2].blast || mp[hi[2]]));
             cmt_ld_n <= 2'(c[0] && hp[0].ld) + 2'(c[1] && hp[1].ld) + 2'(c[2] && hp[2].ld);

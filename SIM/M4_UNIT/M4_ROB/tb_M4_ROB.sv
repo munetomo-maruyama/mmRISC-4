@@ -49,6 +49,7 @@ module tb_M4_ROB;
     logic [W-1:0][4:0]            cmt_arch;
     logic [W-1:0][TAGW-1:0]       cmt_new, cmt_old;
     logic [W-1:0][VA-1:1]         cmt_pc;
+    logic [W-1:0]                 cmt_ck, cmt_mp;
     logic [1:0]                   cmt_ld_n, cmt_st_n, rel_n;
     logic                         restore, flush, trap, ck_ok;
     logic [RW-1:0]                restore_rob;
@@ -125,6 +126,8 @@ module tb_M4_ROB;
             if (cmt_pc[k] !== e_c[k].pc) err($sformatf("cmt_pc[%0d] %h, expected %h", k, cmt_pc[k], e_c[k].pc));
             if (cmt_wr[k] !== e_c[k].wr || cmt_arch[k] !== e_c[k].arch || cmt_new[k] !== e_c[k].nw || cmt_old[k] !== e_c[k].od)
                 err($sformatf("cmt[%0d] wr / arch / new / old (seq %0d)", k, e_c[k].seq));
+            if (cmt_ck[k] !== e_c[k].ckv || cmt_mp[k] !== e_c[k].mp)
+                err($sformatf("cmt[%0d] ck %b mp %b, expected %b %b (seq %0d)", k, cmt_ck[k], cmt_mp[k], e_c[k].ckv, e_c[k].mp, e_c[k].seq));
         end
         if (rel_n !== 2'(e_rel)) err($sformatf("rel_n %0d, expected %0d", rel_n, e_rel));
         if (cmt_ld_n !== 2'(e_ld) || cmt_st_n !== 2'(e_st)) err("cmt_ld_n / cmt_st_n");

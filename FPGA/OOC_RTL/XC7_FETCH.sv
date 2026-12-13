@@ -11,8 +11,8 @@ module XC7_FETCH (
     output logic o
 );
     localparam int VA = 39, HL = 40;
-    localparam int IW = 1 + 38 + HL + 4 + 38 + 1 + 1 + (1+2+10+32) + (1+9+52) + (1+2+9+128) + (1+2+7+29) + (1+5+56);
-    localparam int OW = 1 + 38 + 128 + 8 + 1 + 3 + 1 + 38 + HL + 1 + 1 + 1 + 38;
+    localparam int IW = 1 + 38 + HL + 4 + 38 + 1 + 1 + (3+30+96) + (1+9+52) + (1+2+9+128) + (1+2+7+29) + (1+5+56);
+    localparam int OW = 1 + 38 + 128 + 8 + 1 + 3 + 1 + 38 + HL + 1 + 1 + 1 + 38 + HL + 16 + 32 + 32 + 4 + 38 + 38;
 
     logic [63:0]   lfsr;
     logic [IW-1:0] in, inq;
@@ -30,13 +30,13 @@ module XC7_FETCH (
     logic [VA-1:1]      be_pc, be_ras_top;
     logic [HL-1:0]      be_hist;
     logic [3:0]         be_ras_ptr;
-    logic               tw_v;  logic [1:0] tw_t;  logic [9:0] tw_idx;  logic [31:0] tw_d;
+    logic [2:0]         tw_v;  logic [2:0][9:0] tw_idx;  logic [2:0][31:0] tw_d;
     logic               bw_v;  logic [8:0] bw_idx; logic [51:0] bw_d;
     logic               rf_v;  logic [1:0] rf_way; logic [8:0] rf_addr; logic [127:0] rf_d;
     logic               rt_v;  logic [1:0] rt_way; logic [6:0] rt_idx;  logic [28:0] rt_d;
     logic               tl_v;  logic [4:0] tl_idx; logic [55:0] tl_d;
     assign {be_redirect, be_pc, be_hist, be_ras_ptr, be_ras_top, fq_ok, miss_done,
-            tw_v, tw_t, tw_idx, tw_d, bw_v, bw_idx, bw_d, rf_v, rf_way, rf_addr, rf_d,
+            tw_v, tw_idx, tw_d, bw_v, bw_idx, bw_d, rf_v, rf_way, rf_addr, rf_d,
             rt_v, rt_way, rt_idx, rt_d, tl_v, tl_idx, tl_d} = inq;
 
     logic               out_v, out_hin, out_taken, out_ovr, miss_v, miss_tlb;
@@ -44,9 +44,13 @@ module XC7_FETCH (
     logic [127:0]       out_data;
     logic [7:0]         out_st;
     logic [2:0]         out_end;
-    logic [HL-1:0]      out_hist;
+    logic [HL-1:0]      out_hist, out_ghist;
+    logic [15:0]        out_e0;
+    logic [31:0]        out_e1, out_e2;
+    logic [3:0]         out_rptr;
+    logic [VA-1:1]      out_rtop, out_rsec;
     assign out = {out_v, out_pc, out_data, out_st, out_hin, out_end, out_taken, out_next, out_hist,
-                  out_ovr, miss_v, miss_tlb, miss_pc};
+                  out_ovr, miss_v, miss_tlb, miss_pc, out_ghist, out_e0, out_e1, out_e2, out_rptr, out_rtop, out_rsec};
 
     M4_FETCH #(.VA(VA), .HL(HL)) u_fe (.*);
 

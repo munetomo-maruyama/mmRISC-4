@@ -1590,3 +1590,61 @@ The build and openXC7 rerun are going in the background; I'll pick it up when it
 
 Regression and bug injection are running again with the link change; when they finish, I'll commit and push.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+S1.2 の前半（S1.2a: 分岐の解決と restore）が完成しました。全回帰（900 回）が PASS し、バグ注入は 37 件すべてを検出しています。dev に push 済みです（6ae2ff6）。
+
+**入れたもの**
+- **ALU ポートすべてに比較器**: 分岐（ジャンプ命令を含む）はどのスロットにも来うるので、3 ポートとも比較します（M4_EXU の `NBR` = 3）。
+- **jal / jalr**: リンク（pc + 命令長）を EXU で結果に OR します。jalr のターゲットは加算器の和です。EXU の単体ベンチにもジャンプを足し、シード 1〜3 で通っています。
+- **ディスパッチ**: 比較する pc（`bx`）をペイロードに入れます。
+  - 分岐: 予測と逆の行き先
+  - jalr: FTQ にある予測した次の pc
+- **解決**: EX+1 で予測ミスかどうかを決め、レジスタに取ってから ROB の完了に入れます。
+- **restore**: fetch、デコード、リネームに送ります。同時に、分岐より若いキューのエントリを消します。若いかどうかは、ROB の末尾のコピー（`tq`）と比べて決めます。
+
+**ベンチが見つけたバグ**
+- 分岐の rs2 が読まれていませんでした（`rs2` 付き分岐の `b_sel` が即値のため）。修正済みです。
+- キューを消す処理は、初めはバグ注入で検出できませんでした。分岐の前後に依存の鎖を置き、分岐が先に解決して後ろの µop がキューで待つ形にしたところ、消さないと 50 本中 27〜30 本が失敗するようになりました。
+
+**結果**
+- 新しいプログラムの種類 `br` を足しました（ループ、呼び出し、c.jalr、間接ジャンプ）。
+- シミュレーションでは TAGE の表を乱数で始めるので、分岐は両方向に予測されます。restore は 1,000 命令あたり 61 回です。
+- `br` の IPC（最初のコミットから）は 0.62 です。restore が多く、ジャンプのたびに I$ ミスが出るためです。
+- openXC7 では、版 1 が 48.3 MHz でした（ペイロード読み出しの後ろにリンクの加算器があったため）。加算器を RF 段のレジスタの後ろへ移した版 2 で **52.6 MHz** です（S1.1 は 56.2 MHz）。LUT は 38.5k（S1.1 は 33.7k）です。最悪パスは配線が 95 % なので、判断は Vivado でします。
+
+**S1.2b に回したもの**
+- 予測器（TAGE、BTB）のコミットからの学習。
+- restore での fetch の履歴と RAS の復元。
+- 予測器の表はまだ書き込みがないので、Vivado は今も合成で削除します。予測器を入れての計測は、S1.2b のあとになります。
+
+P1 の 8.5 節と 9 章、SIM/M4_CORE の README、PROMPT の 35〜36 を和英で更新しました。
+
+S1.2b に進みますか、それとも先に Vivado の `synth_m4.bat core` を流しますか？
+<!-- /answer -->
+
+## 37. 2026-12-13 12:14:38 JST
+
+```text
+On to S1.2b
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+All 55 mutations are detected. openXC7 is running in the background (about 8 minutes); I'll wait for it before writing the docs.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+Rebuild, regression and openXC7 are running in the background; I'll continue when they finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+Bug injection is still running; I'll check its result, then commit.
+<!-- /answer -->

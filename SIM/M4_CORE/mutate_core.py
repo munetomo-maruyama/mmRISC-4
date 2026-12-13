@@ -17,6 +17,13 @@
 # jalr's prediction (a wrong one costs restores, not values); the tail copy at
 # a restore (until the next dispatch, the entries it would add are flushed
 # already).
+#
+# PERF (S1.2b): the predictors' training and recovery change no value, only
+# the predictions. Such a mutation is DETECTED when the run fails or when the
+# restores on 20 `br` programs (-rwait 8) are more than the design's (the
+# baseline, from obj/core: ./build_core.sh first). Not here: a return's
+# pointer not popped at a restore, its top popped (the restore writes the top
+# into the slot: the RAS answers the same, one deeper, until it wraps).
 #---------------------------------------------------------------------------
 import glob, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -25,7 +32,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RTL = os.path.normpath(os.path.join(HERE, '../../RTL/CPU/M4'))
 PROGS = [os.path.join(HERE, 's1/work/%s-%d.elf' % (k, i)) for k in ('alu', 'chain', 'br') for i in range(1, 6)]
 
-C, E = 'M4_CORE/M4_CORE.sv', 'M4_EXU/M4_EXU.sv'
+C, E, D, F = 'M4_CORE/M4_CORE.sv', 'M4_EXU/M4_EXU.sv', 'M4_DECODE/M4_DECODE.sv', 'M4_FETCH/M4_FETCH.sv'
+PERF = 'perf'
+BRP = [os.path.join(HERE, 's1/work/br-%d.elf' % i) for i in range(1, 21)]
 MUT = [
     (C, "p.s1v = u.use_rs1 && u.rs1 != 5'd0 && u.a_sel == A_RS1;", "p.s1v = u.rs1 != 5'd0;",
      'decode: rs1 read whenever its field is not 0 (lui / auipc)'),
@@ -75,7 +84,7 @@ MUT = [
     (C, "else               d_bx[k] = dp[k].pt ? pcl : pci;", "else               d_bx[k] = pci;",
      'dispatch: a branch\'s other way always its target'),
     (C, "pcl = dp[k].pc + (dp[k].rvc ? (VA-1)'(1) : (VA-1)'(2));", "pcl = dp[k].pc + (VA-1)'(2);",
-     'dispatch: the next pc of an RVC branch / jalr 4 bytes on'),
+     'dispatch: the next pc of an RVC branch / jalr 4 bytes on (also the training\'s parcel)', PERF),
     (C, "l = rf_lpc[p] + (rf_lrvc[p] ? (VA-1)'(1) : (VA-1)'(2));", "l = rf_lpc[p] + (VA-1)'(2);",
      'issue: the link of c.jal / c.jalr 4 bytes on'),
     (C, "rf_const[p][1] <= e.br ? 64'd0 : {{32{e.imm[31]}}, e.imm};", "rf_const[p][1] <= {{32{e.imm[31]}}, e.imm};",
@@ -103,11 +112,60 @@ MUT = [
      'EXU: a jump\'s ALU units on (the link ORed with the sum)'),
     (E, "c_x     <= (rf_v[p] & rf_wr[p] & rf_jmp[p]) ? rf_link[p] : 64'd0;", "c_x     <= 64'd0;",
      'EXU: no link'),
+    # S1.2b: the predictors' recovery and training (PERF: more restores)
+    (C, "be_hist    = {rs_ghist[HL-2:0], r.jr | ~r.pt};", "be_hist    = '0;",
+     'recovery: no history', PERF),
+    (C, "be_hist    = {rs_ghist[HL-2:0], r.jr | ~r.pt};", "be_hist    = {rs_ghist[HL-2:0], r.pt};",
+     'recovery: the branch\'s bit its prediction', PERF),
+    (C, "be_ras_ptr = r.call ? rs_rptr + 4'd1 : r.ret ? rs_rptr - 4'd1 : rs_rptr;", "be_ras_ptr = r.call ? rs_rptr : r.ret ? rs_rptr - 4'd1 : rs_rptr;",
+     'recovery: a jalr call not pushed', PERF),
+    (C, "be_ras_top = r.call ? r.link : r.ret ? rs_rsec : rs_rtop;", "be_ras_top = r.call ? r.link : rs_rtop;",
+     'recovery: a return\'s top not popped', PERF),
+    (C, "be_ras_top = r.call ? r.link : r.ret ? rs_rsec : rs_rtop;", "be_ras_top = rs_rtop;",
+     'recovery: the RAS\'s top as before the block', PERF),
+    (D, "assign rs_ghist = q_ghist[rd_ftq];", "assign rs_ghist = q_hist[rd_ftq];",
+     'FTQ: the restore\'s history the F1 one (3 blocks late)', PERF),
+    (F, "out_ghist <= hist;", "out_ghist <= f4_h;",
+     'fetch: the block\'s history the F1 one', PERF),
+    (C, "tk: b.jr | (b.pt ^ cmt_mp[k]),", "tk: b.jr | b.pt,",
+     'training: the outcome the prediction', PERF),
+    (C, "tw_v  <= {3{t1_v && t1_br}} & we;", "tw_v  <= '0;",
+     'training: TAGE not written', PERF),
+    (C, "else         we = (c0[1] != t1_tk) ? 3'b011 : 3'b001;", "else         we = 3'b001;",
+     'training: no new entry in table 1', PERF),
+    (C, "else if (h1) we = (c1[2] != t1_tk) ? 3'b110 : 3'b010;", "else if (h1) we = 3'b010;",
+     'training: no new entry in table 2', PERF),
+    (C, "n0[2*q +: 2] = t1_tk ? (c0 == 2'd3 ? c0 : c0 + 2'd1) : (c0 == 2'd0 ? c0 : c0 - 2'd1);",
+     "n0[2*q +: 2] = t1_tk ? (c0 == 2'd0 ? c0 : c0 - 2'd1) : (c0 == 2'd3 ? c0 : c0 + 2'd1);",
+     'training: the base\'s counter the wrong way', PERF),
+    (C, "n1[31:24] = g1;", "n1[31:24] = ~g1;",
+     'training: a new entry\'s tag in table 1', PERF),
+    (C, "tw_idx[2] <= b0 ^ fold10(t1_h);", "tw_idx[2] <= b0 ^ t1_h[9:0];",
+     'training: table 2\'s index without the fold', PERF),
+    (C, "t1_end <= e.link - (VA-1)'(1);", "t1_end <= e.link;",
+     'training: the parcel after the branch\'s last', PERF),
+    (C, "assign tq_id = tqe[tq_rp].ftq;", "assign tq_id = tqe[tq_rp + 3'd1].ftq;",
+     'training: the FTQ read at another entry', PERF),
+    (C, "bw_v  <= t1_v && t1_btb;", "bw_v  <= 1'b0;",
+     'training: the BTB not written', PERF),
+    (C, "bd    = restore ? restore_pc  : bw_t;", "bd    = bw_t;",
+     'training: a mispredicted jalr\'s target its prediction', PERF),
+
 ]
 
 
+BASE = None                                     # the design's restores on BRP
+
+
+def restores(exe):
+    r = subprocess.run([exe, '-exit', 'pass', '-rwait', '8', '-v'] + BRP, capture_output=True, text=True, timeout=900)
+    n = sum(int(l.split('restores ')[1].split(',')[0]) for l in r.stdout.splitlines() if 'restores ' in l)
+    return r.returncode, n
+
+
 def run(i, m):
-    f, old, new, desc = m
+    f, old, new, desc = m[:4]
+    perf = len(m) > 4 and m[4] == PERF
     src = open(os.path.join(RTL, f)).read()
     if src.count(old) != 1:
         return i, 'NOT APPLIED', desc
@@ -116,13 +174,19 @@ def run(i, m):
     shutil.copytree(RTL, os.path.join(d, 'M4'))
     open(os.path.join(d, 'M4', f), 'w').write(src.replace(old, new))
     env = dict(os.environ, M4_RTL=os.path.join(d, 'M4'), OBJ=os.path.join(d, 'obj'))
-    if subprocess.run([os.path.join(HERE, 'build_core.sh')], env=env, capture_output=True).returncode:
+    # (a second try: Verilator 5.020 sometimes fails beside other builds)
+    if subprocess.run([os.path.join(HERE, 'build_core.sh')], env=env, capture_output=True).returncode and \
+       subprocess.run([os.path.join(HERE, 'build_core.sh')], env=env, capture_output=True).returncode:
         return i, 'BUILD FAILED', desc
     try:
         rc = 0
         for o in (['-rwait', '8'], ['-rwait', '0', '-preload']):   # misses served late; a warm I$ (the queues full)
             rc |= subprocess.run([os.path.join(d, 'obj/VM4_CORE'), '-exit', 'pass'] + o + PROGS,
                                  capture_output=True, timeout=900).returncode
+        if perf and not rc:
+            rc, n = restores(os.path.join(d, 'obj/VM4_CORE'))
+            desc += ' (restores %d, the design %d)' % (n, BASE)
+            rc |= n > BASE
     except subprocess.TimeoutExpired:
         return i, 'NOT DETECTED', desc + ' (the run did not end)'
     shutil.rmtree(d, ignore_errors=True)
@@ -131,6 +195,9 @@ def run(i, m):
 
 if __name__ == '__main__':
     os.makedirs(os.path.join(HERE, 'results'), exist_ok=True)
+    rc, BASE = restores(os.path.join(HERE, 'obj/core/VM4_CORE'))
+    if rc:
+        sys.exit('the design fails on the br programs')
     with ThreadPoolExecutor(max_workers=4) as ex:
         res = sorted(ex.map(lambda a: run(*a), enumerate(MUT)))
     lines = ['%2d %-13s %s' % r for r in res]

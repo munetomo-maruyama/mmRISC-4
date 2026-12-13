@@ -44,9 +44,16 @@ module tb_M4_FETCH;
     logic [7:0]         out_st;
     logic [2:0]         out_end;
     logic [HL-1:0]      out_hist;
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic [HL-1:0]      out_ghist;               // (the core's training and recovery: SIM/M4_CORE)
+    logic [15:0]        out_e0;
+    logic [31:0]        out_e1, out_e2;
+    logic [3:0]         out_rptr;
+    logic [VA-1:1]      out_rtop, out_rsec;
+    /* verilator lint_on UNUSEDSIGNAL */
     logic               miss_v, miss_tlb, miss_done;
     logic [VA-1:1]      miss_pc;
-    logic               tw_v;  logic [1:0] tw_t;  logic [9:0] tw_idx;  logic [31:0] tw_d;
+    logic [2:0]         tw_v;  logic [2:0][9:0] tw_idx;  logic [2:0][31:0] tw_d;   // (whole vectors written)
     logic               bw_v;  logic [8:0] bw_idx; logic [51:0] bw_d;
     logic               rf_v;  logic [1:0] rf_way; logic [8:0] rf_addr; logic [127:0] rf_d;
     logic               rt_v;  logic [1:0] rt_way; logic [6:0] rt_idx;  logic [28:0] rt_d;
@@ -391,7 +398,7 @@ module tb_M4_FETCH;
             end
             log_w(tb, idx, 52'(T[tb][idx]));
             T[tb][idx] = d;
-            tw_v = 1; tw_t = 2'(tb); tw_idx = 10'(idx); tw_d = d;
+            tw_v = 3'b001 << tb; tw_idx = {3{10'(idx)}}; tw_d = {3{d}};
         end
         if ($urandom_range(0, 7) == 0) begin
             int idx;
@@ -423,7 +430,7 @@ module tb_M4_FETCH;
         make_program();
         be_redirect = 0; be_pc = '0; be_hist = '0; be_ras_ptr = '0; be_ras_top = '0; fq_ok = 0;
         miss_done = 0; tw_v = 0; bw_v = 0; rf_v = 0; rt_v = 0; tl_v = 0;
-        tw_t = 0; tw_idx = 0; tw_d = 0; bw_idx = 0; bw_d = 0; rf_way = 0; rf_addr = 0; rf_d = 0;
+        tw_idx = 0; tw_d = 0; bw_idx = 0; bw_d = 0; rf_way = 0; rf_addr = 0; rf_d = 0;
         rt_way = 0; rt_idx = 0; rt_d = 0; tl_idx = 0; tl_d = 0;
         #22 rst_n = 1;
         for (cyc = 0; cyc < NCYC; cyc++) begin

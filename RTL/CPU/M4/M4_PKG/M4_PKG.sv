@@ -106,6 +106,8 @@ package M4_PKG;
         logic          is_jal;
         logic          is_jalr;
         logic [2:0]    br_op;
+        logic          call;       // a jalr linking (rd x1 / x5): the RAS pushes
+        logic          ret;        // a jalr returning (rs1 x1 / x5, not linking): the RAS pops
     } dsp_t;
 
 endpackage : M4_PKG

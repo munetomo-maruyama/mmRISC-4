@@ -33,8 +33,22 @@
 //   - the ROB's restore (a register) goes to fetch (be_redirect), decode (rd_v)
 //     and renaming, and flushes the queues' entries younger than the branch
 //     (against the tail before the restore: the head may have passed it)
-//   - fetch's history and RAS are not recovered yet (be_hist, be_ras_* at 0:
-//     only predictions suffer); TAGE and the BTB are not trained
+//
+// S1.2b, the predictors' training and recovery:
+//   - a table by ROB index (one write: at most one branch / jalr a group) keeps
+//     a branch's link (pc + length), FTQ block, kind and prediction; its
+//     target table takes the predicted target at dispatch, the right one at
+//     a restore (a restoring jalr)
+//   - at a restore, fetch gets the history before the branch's block (the
+//     FTQ's rs_ghist) and the branch's outcome, and the RAS before the block
+//     (rs_rptr / rtop / rsec) with the jalr's push (a call) or pop (a return)
+//   - at commit (the ROB's cmt_ck / cmt_mp), the branches and the indirect
+//     jumps (not returns) go into a queue of 8 (3 a cycle; dropped when it is
+//     full; read at commit, registered), one a cycle out to the training: TAGE's entries the block was
+//     predicted from (the FTQ's tq_*) updated and written back (the provider's
+//     counter; on a misprediction a new entry in the next table: base -> 1,
+//     1 -> 2), the BTB written for an indirect jump. The FTQ's release (rel_n)
+//     is delayed 10 cycles, so that a block's entry outlives its training
 // The ALU ops are M4_ALU's (add / sub / slt(u) / logic / Zba / shifts by an
 // immediate / bexti / sext / zext.h / czero); the others (register shifts,
 // rotations, min / max, clz / ctz / cpop, rev8, orc.b, bset / bclr / binv)
@@ -87,7 +101,9 @@ module M4_CORE
     output logic [2:0]         tr_wr,
     output logic [2:0][4:0]    tr_rd,
     output logic [2:0][63:0]   tr_val,
-    output logic               tr_restore     // a misprediction's restore (counted by the bench)
+    output logic               tr_restore,    // a misprediction's restore (counted by the bench)
+    output logic               tr_train,      // a training (TAGE or the BTB)
+    output logic [1:0]         tr_tdrop       // branches not trained (the queue full)
 `endif
 );
     localparam int W = 3, HL = 40, NF = 32, FW = 5, NREG = 96, TAGW = 7, NCK = 8, CW = 3;
@@ -103,7 +119,21 @@ module M4_CORE
     logic [127:0]       f_data;
     logic [7:0]         f_st;
     logic [2:0]         f_end;
-    logic [HL-1:0]      f_hist;
+    logic [HL-1:0]      f_hist, f_ghist;
+    logic [15:0]        f_e0;
+    logic [31:0]        f_e1, f_e2;
+    logic [3:0]         f_rptr;
+    logic [VA-1:1]      f_rtop, f_rsec;
+    // the recovery (from the restore's registers) and the training's writes (registers)
+    logic [HL-1:0]      be_hist;
+    logic [3:0]         be_ras_ptr;
+    logic [VA-1:1]      be_ras_top;
+    logic [2:0]         tw_v;
+    logic [2:0][9:0]    tw_idx;
+    logic [2:0][31:0]   tw_d;
+    logic               bw_v;
+    logic [8:0]         bw_idx;
+    logic [51:0]        bw_d;
 
     // the back end's redirect (registers): a restore or a flush
     logic               restore, flush, trap;
@@ -117,11 +147,12 @@ module M4_CORE
     M4_FETCH #(.VA(VA), .HL(HL), .RESET_PC(RESET_PC)) u_fetch (
         .clk(clk), .rst_n(rst_n),
         .be_redirect(restore || flush), .be_pc(restore ? restore_pc : RESET_PC),   // (the trap vector: S3)
-        .be_hist('0), .be_ras_ptr('0), .be_ras_top('0), .fq_ok(fq_ok),
+        .be_hist(be_hist), .be_ras_ptr(be_ras_ptr), .be_ras_top(be_ras_top), .fq_ok(fq_ok),
         .out_v(f_v), .out_pc(f_pc), .out_data(f_data), .out_st(f_st), .out_hin(f_hin), .out_end(f_end),
         .out_taken(f_taken), .out_next(f_next), .out_hist(f_hist), .out_ovr(f_ovr),
+        .out_ghist(f_ghist), .out_e0(f_e0), .out_e1(f_e1), .out_e2(f_e2), .out_rptr(f_rptr), .out_rtop(f_rtop), .out_rsec(f_rsec),
         .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_done(miss_done),
-        .tw_v(1'b0), .tw_t('0), .tw_idx('0), .tw_d('0), .bw_v(1'b0), .bw_idx('0), .bw_d('0),
+        .tw_v(tw_v), .tw_idx(tw_idx), .tw_d(tw_d), .bw_v(bw_v), .bw_idx(bw_idx), .bw_d(bw_d),
         .rf_v(icf_v), .rf_way(icf_way), .rf_addr(icf_addr), .rf_d(icf_d),
         .rt_v(rt_v), .rt_way(rt_way), .rt_idx(rt_idx), .rt_d(rt_d),
         .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d)
@@ -133,7 +164,13 @@ module M4_CORE
     logic [W-1:0]       r1_v;
     uop_t [W-1:0]       r1_u;
     logic [1:0]         in_take;
-    logic [1:0]         rel_n;
+    logic [1:0]         rel_n, rel_d;             // the ROB's, and delayed for the training
+    logic [HL-1:0]      rs_ghist, tq_hist;
+    logic [3:0]         rs_rptr;
+    logic [VA-1:1]      rs_rtop, rs_rsec;
+    logic [FW-1:0]      tq_id;
+    logic [15:0]        tq_e0;
+    logic [31:0]        tq_e1, tq_e2;
     /* verilator lint_off UNUSEDSIGNAL */
     logic [VA-1:4]      rq_base;
     logic               rq_taken;
@@ -146,7 +183,10 @@ module M4_CORE
         .clk(clk), .rst_n(rst_n),
         .f_v(f_v), .f_pc(f_pc), .f_data(f_data), .f_st(f_st), .f_hin(f_hin), .f_end(f_end),
         .f_taken(f_taken), .f_next(f_next), .f_hist(f_hist), .fq_ok(fq_ok),
-        .rd_v(restore), .rd_ftq(restore_ftq), .flush(flush), .rel_n(rel_n),
+        .f_ghist(f_ghist), .f_e0(f_e0), .f_e1(f_e1), .f_e2(f_e2), .f_rptr(f_rptr), .f_rtop(f_rtop), .f_rsec(f_rsec),
+        .rd_v(restore), .rd_ftq(restore_ftq), .flush(flush), .rel_n(rel_d),
+        .rs_ghist(rs_ghist), .rs_rptr(rs_rptr), .rs_rtop(rs_rtop), .rs_rsec(rs_rsec),
+        .tq_id(tq_id), .tq_hist(tq_hist), .tq_e0(tq_e0), .tq_e1(tq_e1), .tq_e2(tq_e2),
         .rq_id(rq_id), .rq_base(rq_base), .rq_taken(rq_taken), .rq_next(rq_next), .rq_hist(rq_hist),
         .r1_v(r1_v), .r1_u(r1_u), .in_take(in_take)
     );
@@ -176,6 +216,8 @@ module M4_CORE
             p.a_sel = u.a_sel; p.imm = u.imm; p.alu_op = u.alu_op; p.a_uw = u.a_uw; p.a_shift = u.a_shift;
             p.word_op = u.word_op; p.is_branch = u.is_branch; p.is_jal = u.is_jal; p.is_jalr = u.is_jalr;
             p.br_op = u.br_op;
+            p.call = u.is_jalr && (u.rd == 5'd1 || u.rd == 5'd5);
+            p.ret  = u.is_jalr && !p.call && (u.rs1 == 5'd1 || u.rs1 == 5'd5);
             in_pay[k] = p;
         end
 
@@ -189,6 +231,7 @@ module M4_CORE
     logic [W-1:0][4:0]           cmt_arch;
     logic [W-1:0][TAGW-1:0]      cmt_new, cmt_old;
     logic [W-1:0][VA-1:1]        cmt_pc;
+    logic [W-1:0]                cmt_ck, cmt_mp;
     /* verilator lint_off UNUSEDSIGNAL */
     logic                        ren_ready;
     /* verilator lint_on UNUSEDSIGNAL */
@@ -227,13 +270,14 @@ module M4_CORE
     end
 
     // the checkpoint's block (at most one in a group): its predicted next pc
-    logic [W-1:0][VA-1:1] d_bx;
+    logic [W-1:0][VA-1:1] d_bx, d_pcl;
     always_comb begin
         rq_id = ds_ck[0] ? dp[0].ftq : ds_ck[1] ? dp[1].ftq : dp[2].ftq;
         for (int k = 0; k < W; k++) begin
             logic [VA-1:1] pcl, pci;
             pcl = dp[k].pc + (dp[k].rvc ? (VA-1)'(1) : (VA-1)'(2));
             pci = dp[k].pc + (VA-1)'({{32{dp[k].imm[31]}}, dp[k].imm[31:1]});
+            d_pcl[k] = pcl;
             if (dp[k].is_jalr) d_bx[k] = dp[k].pt ? rq_next : pcl;
             else               d_bx[k] = dp[k].pt ? pcl : pci;
         end
@@ -287,7 +331,7 @@ module M4_CORE
         .irq(1'b0), .one(1'b0),
         .head_v(head_v), .head_rob(head_rob), .head_ns(head_ns),
         .cmt_v(cmt_v), .cmt_wr(cmt_wr), .cmt_arch(cmt_arch), .cmt_new(cmt_new), .cmt_old(cmt_old),
-        .cmt_pc(cmt_pc), .cmt_ld_n(cmt_ld_n), .cmt_st_n(cmt_st_n), .rel_n(rel_n),
+        .cmt_pc(cmt_pc), .cmt_ck(cmt_ck), .cmt_mp(cmt_mp), .cmt_ld_n(cmt_ld_n), .cmt_st_n(cmt_st_n), .rel_n(rel_n),
         .restore(restore), .restore_rob(restore_rob), .restore_ck(restore_ck), .restore_ftq(restore_ftq),
         .restore_pc(restore_pc), .flush(flush), .trap(trap), .trap_cause(trap_cause), .trap_pc(trap_pc),
         .ck_ok(ck_ok)
@@ -513,6 +557,221 @@ module M4_CORE
         cmp_mp = c_mp; cmp_ck = c_ck; cmp_ftq = c_ftq; cmp_tgt = c_tgt;
     end
 
+    //-----------------------------------------------------------------------
+    // the predictors: recovery at a restore, training from commit
+    //-----------------------------------------------------------------------
+    typedef struct packed {
+        logic [VA-1:1] link;                      // pc + length (its last parcel + 1)
+        logic [FW-1:0] ftq;
+        logic          br, jr, call, ret, pt;
+    } bi_t;
+    // one write port each (LUT RAM): the group's checkpoint slot chosen first
+    bi_t           bi  [NROB];                    // by ROB index: a branch / jalr's (one a group)
+    logic [VA-1:1] btg [NROB];                    // its target: predicted, the right one at a restore
+    logic          bw_ck;
+    logic [RW-1:0] bw_a, ba;
+    bi_t           bw_e;
+    logic [VA-1:1] bw_t, bd;
+    always_comb begin
+        int k;
+        k = ds_ck[0] ? 0 : ds_ck[1] ? 1 : 2;
+        bw_ck = ds_take && |(ds_v & ds_ck);
+        bw_a  = disp_rob[k];
+        bw_e  = '{link: d_pcl[k], ftq: dp[k].ftq, br: dp[k].is_branch, jr: dp[k].is_jalr,
+                  call: dp[k].call, ret: dp[k].ret, pt: dp[k].pt};
+        bw_t  = d_bx[k];
+        ba    = restore ? restore_rob : bw_a;     // (no dispatch in a restore's cycle)
+        bd    = restore ? restore_pc  : bw_t;
+    end
+    always_ff @(posedge clk) begin
+        if (bw_ck) bi[bw_a] <= bw_e;
+        if (bw_ck || restore) btg[ba] <= bd;
+    end
+
+    // the recovery: the history before the branch's block and its outcome; the RAS
+    // before the block with the jalr's push or pop
+    always_comb begin
+        bi_t r;
+        r = bi[restore_rob];
+        be_hist = '0; be_ras_ptr = '0; be_ras_top = '0;          // (a flush: S3)
+        if (restore) begin
+            be_hist    = {rs_ghist[HL-2:0], r.jr | ~r.pt};       // (a mispredicted branch: not pt)
+            be_ras_ptr = r.call ? rs_rptr + 4'd1 : r.ret ? rs_rptr - 4'd1 : rs_rptr;
+            be_ras_top = r.call ? r.link : r.ret ? rs_rsec : rs_rtop;
+        end
+    end
+
+    // the FTQ's release delayed DREL cycles: a block's entry outlives its training
+    // (the commit's register, the queue's 8, the read). A flush empties the FTQ: what is pending goes
+    localparam int DREL = 10;
+    logic [DREL-1:0][1:0] rel_q;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n)     rel_q <= '0;
+        else if (flush) rel_q <= '0;
+        else            rel_q <= {rel_q[DREL-2:0], rel_n};
+    assign rel_d = flush ? rel_n : rel_q[DREL-1];
+
+    // commit: the head as a pointer (it moves by commits only); the branches and the
+    // indirect jumps (not returns) into the training queue
+    typedef struct packed {
+        logic [VA-1:1] link;
+        logic [FW-1:0] ftq;
+        logic          br, btb, tk;
+        logic [VA-1:1] tgt;
+    } te_t;
+    localparam int NTQ = 8;
+    // (read at commit, registered: ce / cpush, then into the queue)
+    logic [RW-1:0]  cq;
+    te_t  [W-1:0]   ce;
+    logic [W-1:0]   cpush;
+    always_ff @(posedge clk)
+        for (int k = 0; k < W; k++) begin
+            bi_t b;
+            b = bi[cq + RW'(k)];
+            ce[k] <= '{link: b.link, ftq: b.ftq, br: b.br, btb: b.jr & ~b.ret, tk: b.jr | (b.pt ^ cmt_mp[k]),
+                       tgt: btg[cq + RW'(k)]};
+        end
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) cpush <= '0;
+        else
+            for (int k = 0; k < W; k++) begin
+                bi_t b;
+                b = bi[cq + RW'(k)];
+                cpush[k] <= cmt_v[k] && (cmt_ck[k] || cmt_mp[k]) && (b.br || (b.jr && !b.ret)) && !flush;
+            end
+    te_t           tqe [NTQ];
+    logic [2:0]    tq_rp, tq_wp;
+    logic [3:0]    tq_n;
+    logic [1:0]    tq_drop;                       // (counted by the bench)
+    logic          t0_v;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            cq <= '0; tq_rp <= '0; tq_wp <= '0; tq_n <= '0; tq_drop <= '0;
+        end else begin
+            logic [3:0] n;
+            logic [2:0] w;
+            cq <= cq + RW'(32'(cmt_v[0]) + 32'(cmt_v[1]) + 32'(cmt_v[2]));
+            n = tq_n; w = tq_wp; tq_drop <= '0;
+            for (int k = 0; k < W; k++)
+                if (cpush[k]) begin
+                    if (n < 4'(NTQ)) begin n = n + 4'd1; w = w + 3'd1; end
+                    else tq_drop <= tq_drop + 2'd1;
+                end
+            if (flush) begin tq_rp <= '0; tq_wp <= '0; tq_n <= '0; end
+            else begin
+                tq_wp <= w;
+                tq_rp <= tq_rp + 3'(t0_v);
+                tq_n  <= n - 4'(t0_v);
+            end
+        end
+    always_ff @(posedge clk) begin
+        logic [3:0] n;
+        logic [2:0] w;
+        n = tq_n; w = tq_wp;
+        for (int k = 0; k < W; k++)
+            if (cpush[k] && n < 4'(NTQ)) begin tqe[w] <= ce[k]; n = n + 4'd1; w = w + 3'd1; end
+    end
+
+    // T0: the queue's head, with what its block was predicted from (the FTQ)
+    function automatic logic [9:0] fold10(input logic [HL-1:0] h);
+        logic [9:0] f; f = '0;
+        for (int i = 0; i < HL; i += 10) f ^= h[i +: 10];
+        return f;
+    endfunction
+    function automatic logic [7:0] fold8(input logic [HL-1:0] h);
+        logic [7:0] f; f = '0;
+        for (int i = 0; i < HL; i += 8) f ^= h[i +: 8];
+        return f;
+    endfunction
+    assign t0_v  = tq_n != '0 && !flush;
+    assign tq_id = tqe[tq_rp].ftq;
+    logic          t1_v, t1_br, t1_btb, t1_tk;
+    logic [VA-1:1] t1_end, t1_tgt;
+    logic [HL-1:0] t1_h;
+    logic [15:0]   t1_e0;
+    logic [31:0]   t1_e1, t1_e2;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) t1_v <= 1'b0;
+        else        t1_v <= t0_v;
+    always_ff @(posedge clk) begin
+        te_t e;
+        e = tqe[tq_rp];
+        t1_end <= e.link - (VA-1)'(1);            // the last parcel: its block and parcel predicted it
+        t1_br <= e.br; t1_btb <= e.btb; t1_tk <= e.tk; t1_tgt <= e.tgt;
+        t1_h <= tq_hist; t1_e0 <= tq_e0; t1_e1 <= tq_e1; t1_e2 <= tq_e2;
+    end
+
+    // T1: TAGE's update (the provider's counter; a new entry in the next table on a
+    // misprediction), the BTB's write; registered into fetch's write ports
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin tw_v <= '0; bw_v <= 1'b0; end
+        else begin
+            logic [2:0]  p;
+            logic [7:0]  g1, g2;
+            logic        h1, h2;
+            logic [1:0]  c0;
+            logic [2:0]  c1;
+            logic [2:0]  we;
+            p  = t1_end[3:1];
+            g1 = t1_end[21:14] ^ t1_h[7:0];
+            g2 = t1_end[21:14] ^ fold8(t1_h);
+            h1 = t1_e1[31:24] == g1;
+            h2 = t1_e2[31:24] == g2;
+            c0 = 2'(t1_e0 >> (2*p));
+            c1 = 3'(t1_e1 >> (3*p));
+            // the provider's table; the next one too on a misprediction (none after 2)
+            if (h2)      we = 3'b100;
+            else if (h1) we = (c1[2] != t1_tk) ? 3'b110 : 3'b010;
+            else         we = (c0[1] != t1_tk) ? 3'b011 : 3'b001;
+            tw_v  <= {3{t1_v && t1_br}} & we;
+            bw_v  <= t1_v && t1_btb;
+        end
+    always_ff @(posedge clk) begin
+        logic [9:0] b0;
+        b0 = t1_end[13:4];
+        tw_idx[0] <= b0;
+        tw_idx[1] <= b0 ^ t1_h[9:0];
+        tw_idx[2] <= b0 ^ fold10(t1_h);
+        bw_idx    <= t1_end[12:4];
+        bw_d      <= {1'b1, t1_end[22:13], t1_end[3:1], t1_tgt};
+    end
+    // (the entries' data: the same update as above, without the enables)
+    always_ff @(posedge clk) begin
+        logic [2:0]  p;
+        logic [7:0]  g1, g2;
+        logic        h1, h2;
+        logic [1:0]  c0;
+        logic [2:0]  c1, c2, wk;
+        logic [15:0] n0;
+        logic [31:0] n1, n2;
+        p  = t1_end[3:1];
+        g1 = t1_end[21:14] ^ t1_h[7:0];
+        g2 = t1_end[21:14] ^ fold8(t1_h);
+        h1 = t1_e1[31:24] == g1;
+        h2 = t1_e2[31:24] == g2;
+        c0 = 2'(t1_e0 >> (2*p));
+        c1 = 3'(t1_e1 >> (3*p));
+        c2 = 3'(t1_e2 >> (3*p));
+        wk = t1_tk ? 3'd4 : 3'd3;
+        n0 = t1_e0; n1 = t1_e1; n2 = t1_e2;
+        for (int q = 0; q < 8; q++) if (3'(q) == p) begin
+            n0[2*q +: 2] = t1_tk ? (c0 == 2'd3 ? c0 : c0 + 2'd1) : (c0 == 2'd0 ? c0 : c0 - 2'd1);
+            n1[3*q +: 3] = t1_tk ? (c1 == 3'd7 ? c1 : c1 + 3'd1) : (c1 == 3'd0 ? c1 : c1 - 3'd1);
+            n2[3*q +: 3] = t1_tk ? (c2 == 3'd7 ? c2 : c2 + 3'd1) : (c2 == 3'd0 ? c2 : c2 - 3'd1);
+        end
+        if (!h2 && h1 && c1[2] != t1_tk) begin
+            n2 = {g2, t1_e1[23:0]};
+            for (int q = 0; q < 8; q++) if (3'(q) == p) n2[3*q +: 3] = wk;
+        end
+        if (!h2 && !h1 && c0[1] != t1_tk) begin
+            n1[31:24] = g1;
+            for (int q = 0; q < 8; q++) n1[3*q +: 3] = (3'(q) == p) ? wk : (t1_e0[2*q + 1] ? 3'd4 : 3'd3);
+        end
+        tw_d[0] <= {16'd0, n0};
+        tw_d[1] <= n1;
+        tw_d[2] <= n2;
+    end
+
 `ifdef M4_DEBUG
     int cyc = 0;
     always_ff @(posedge clk) begin
@@ -548,6 +807,8 @@ module M4_CORE
         if (!rst_n) cptr <= '0;
         else        cptr <= cptr + RW'(32'(cmt_v[0]) + 32'(cmt_v[1]) + 32'(cmt_v[2]));
     assign tr_restore = restore;
+    assign tr_train   = |tw_v || bw_v;
+    assign tr_tdrop   = tq_drop;
     always_comb
         for (int k = 0; k < W; k++) begin
             tr_v[k]     = cmt_v[k] || (k == 0 && trap);
