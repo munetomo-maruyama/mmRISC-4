@@ -1493,3 +1493,56 @@ Next is the skeleton: ALU only first, with the commit-trace port and `tb_core`. 
 ```text
 On to the skeleton
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The ALU-only skeleton `M4_CORE` (S1.1) is ready, and all 600 runs pass in lock-step with Spike. Whether it fits 8.7 ns is not yet checked in Vivado. It is pushed to dev (ce8c673).
+
+**What was built**
+- `M4_CORE.sv` joins fetch → decode → rename → dispatch → ROB / scheduler → issue → EXU → commit.
+  - The decoded fields ride in M4_RENAME's payload through DS.
+  - The group in DS is dispatched whole, slot k into ALU queue k.
+  - The queue payload is a table in the core, read at the grant and handed to the EXU.
+- The commit-trace port (`M4_TRACE`) and observation ports for OOC synthesis.
+- `tb_core.cpp` has a model of the I$ / ITLB miss handling. `-rwait n` delays the answers to misses, and `-preload` starts from a warm I$.
+- The program generator `gen_s1.py` has two kinds: `alu`, random ALU instructions, and `chain`, long dependence chains that fill the queues.
+
+**Results**
+- All 600 runs PASS (50 programs of each kind × 3 seeds × 2 refill settings).
+- With a warm I$, the IPC from the first commit is 2.72 for `alu` and 1.77 for `chain`.
+- Bug injection into the glue: 21 of 21 detected.
+  - The mutation of the ROB's room check cannot be detected in S1.1: with ALU µops only, the queues (24 entries) fill first and the ROB holds about 30. It comes back with S1.2 / S2.
+  - The equivalent mutations of a µop's length and of writing x0 are left out too.
+- One bug was found, in the bench: `rst_n` was 0 from the start, so the asynchronous resets did not act, and on the first clock one copy of the EXU's register file was written. The reset now has a falling edge.
+
+**openXC7 (8.7 ns)**
+
+| Version | Worst path | fmax |
+|---|---|---|
+| 1 | ROB → ds_take → the payload table's write enable (about 3,600 FFs) | 46.8 MHz |
+| 2 | ds_take → rename's go → decode's R1 enable | 55.2 MHz |
+| 3 | inside M4_DECODE (the FTQ pointers, 75 MHz alone) | **56.2 MHz**, 33.7k LUTs, 13.2k FFs |
+
+- Version 2 makes the payload table's write independent of ds_take; M4_SCHED's `d_idx` is no longer gated by `d_v`.
+- Version 3 decides ds_take from register outputs only.
+- The worst path now is 16.5 ns of routing and 1.3 ns of logic. The main cause looks like openXC7's placement spreading the whole core.
+- Vivado's result decides whether it fits 8.7 ns. If it falls short, the back-pressure path dispatch → rename → decode gets a register or a skid.
+
+Vivado's `core` target was added; please run:
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+P1 8.4 and chapter 9, SIM/M4_CORE's README and PROMPT 33 to 34 are updated in both languages.
+
+Shall I run Vivado's `synth_m4.bat core`, or go on to S1.2 (branches and the redirect) first?
+<!-- /answer -->
+
+## 35. 2026-12-13 10:50:16 JST
+
+```text
+Vivado run done.
+```
