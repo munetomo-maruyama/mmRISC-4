@@ -1762,3 +1762,49 @@ LUT の予算を超えている件は、run 3 の結果を見てから、S1.3 �
 ```text
 Vivado実行完了した。
 ```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+Vivado run 3 では、impl 2 で **8.7 ns を余裕 +0.038 ns（115.4 MHz）で満たしました**。`bi` と `btg` は LUT RAM（`RAM64M`）になっています。
+
+| | run 2 | run 3（通常） | run 3（impl 2） |
+|---|---|---|---|
+| 最悪の余裕 | −0.570 / 0.000 ns | −0.291 ns、111.2 MHz（満たさない終点 48） | **+0.038 ns、115.4 MHz** |
+| 最悪パス | restore → `bi` → RAS | `M4_EXU` のバイパス → ALU → バイパス | 同じ |
+| LUT | 37.0k | **34.7k**（−2.3k） | 34.8k |
+| FF | 19.9k | **16.9k**（−3.0k） | 16.9k |
+| BRAM | 16.5 | 13.5 | 13.5 |
+
+- **restore → RAS のパスは、最悪 50 本から消えました。** 最悪の 46 本は `M4_EXU` の中で、S1.1 や P0 と同じです。M4_EXU は単体でも、通常の実行では 8.7 ns に届いていませんでした。
+- **RAMB36 が 3 個減りました。** 残る 11 個は I$ のデータ 8 個、TAGE の t1 / t2、BTB です。run 2 で多かった 3 個の中身は分かりません。run 2 のログが上書きされていたためです。
+- **LUT は 34.7k で、整数コアの予算 36k に収まっています。** P1 の 4.2 の決まりでは、S1 の終わりで 40k までなら先に進めます。ただし、S1.3（遅い ALU、乗算器、除算器）と S2（`M4_LDP`）の分がまだ入っていません。残りは 1.3k しかないので、段階ごとに LUT を確認していきます。
+
+レポートは `FPGA/VIVADO/M4_OOC/output/core3_20261213` に残しました。P1 の 8.6 節と 9 章、PROMPT の 38〜39 を和英で更新し、dev に push 済みです（8b18db4）。
+
+次は S1.3（x0 のポート）です。遅い ALU、乗算器、除算器を入れ、rv64um をロックステップで通します。S1.3 を今から始めますか、それともまだ待ちますか？
+<!-- /answer -->
+
+## 40. 2026-12-13 16:49:53 JST
+
+```text
+Start S1.3
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+The mutation run (91 mutations) and openXC7 are both still running. I'll pick the results up when they finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+Waiting for the regression to finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The full mutation run is going. I'll finish the docs once it ends.
+<!-- /answer -->

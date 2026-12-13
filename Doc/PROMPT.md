@@ -1712,3 +1712,31 @@ The LUT budget is to be weighed after run 3, before going on to S1.3.
 ```text
 Vivado run done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Vivado run 3 **meets 8.7 ns with impl 2, with +0.038 ns to spare (115.4 MHz)**. `bi` and `btg` are LUT RAM now (`RAM64M`).
+
+| | run 2 | run 3 (normal) | run 3 (impl 2) |
+|---|---|---|---|
+| Worst slack | −0.570 / 0.000 ns | −0.291 ns, 111.2 MHz (48 endpoints fail) | **+0.038 ns, 115.4 MHz** |
+| Worst path | restore → `bi` → RAS | `M4_EXU`'s bypass → ALU → bypass | the same |
+| LUTs | 37.0k | **34.7k** (−2.3k) | 34.8k |
+| FFs | 19.9k | **16.9k** (−3.0k) | 16.9k |
+| BRAM | 16.5 | 13.5 | 13.5 |
+
+- **The restore → RAS path has left the worst 50.** The worst 46 are inside `M4_EXU`, as in S1.1 and P0. M4_EXU on its own did not reach 8.7 ns in a normal run either.
+- **3 RAMB36 fewer.** The 11 left are the I$'s data (8), TAGE's t1 / t2 and the BTB. What the 3 more of run 2 held is not known: run 2's log was overwritten.
+- **The LUTs, 34.7k, are within the integer core's budget of 36k.** P1 4.2 lets S1 go on up to 40k at its end. But S1.3 (the slow ALU, the multiplier, the divider) and S2 (`M4_LDP`) are not in yet. Only 1.3k are left, so the LUTs are checked at every step.
+
+The reports are kept in `FPGA/VIVADO/M4_OOC/output/core3_20261213`. P1 8.6 and chapter 9 and PROMPT 38 to 39 are updated in both languages and pushed to dev (8b18db4).
+
+Next is S1.3 (the x0 port): the slow ALU, the multiplier and the divider, with rv64um in lock-step. Start S1.3 now, or wait?
+<!-- /answer -->
+
+## 40. 2026-12-13 16:49:53 JST
+
+```text
+Start S1.3
+```

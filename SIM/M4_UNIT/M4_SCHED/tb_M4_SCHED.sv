@@ -33,6 +33,10 @@ module tb_M4_SCHED;
     logic [N-1:0]    g_oh, fl;
     logic            k_v, refill;
     logic [IDXW-1:0] k_idx;
+    // the x0 port's (P1 S1.3): not used here (SIM/M4_CORE's lock-step covers them)
+    logic [W-1:0]    d_ser = '0, d_ew = '0;
+    logic            b0 = 1'b0, xw_v = 1'b0;
+    logic [IDXW-1:0] xw_idx = '0;
 
     M4_SCHED #(.NQA(NQA), .EA(EA), .EM(EM), .W(W), .TAGW(TAGW), .LATW(LATW),
                .KD(KD), .LLAT(LLAT), .SHADOW(SHADOW)) dut (.*);

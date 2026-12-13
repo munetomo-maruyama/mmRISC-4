@@ -10,8 +10,16 @@
 //   cls     where the µop goes (Doc/TARGET_SPEC_J.md 4.2: integer issue 5)
 //     C_ALU   any of the 3 ALU queues
 //     C_BR    a branch, jal or jalr: ALU ports 0 or 1 (they compare)
-//     C_X0    behind ALU 0: multiply, divide, mulh / clmul, CSR, system
-//             (fence, fence.i, sfence.vma, mret, sret, wfi: at the ROB head)
+//     C_X0    behind ALU 0: the slow ALU, multiply, divide, mulh / clmul, CSR,
+//             system (fence, fence.i, sfence.vma, mret, sret, wfi: at the ROB
+//             head)
+//
+//   x0k     which unit of the x0 port (P1 S1.3; 0 for a system µop or not x0)
+//     X_ALUR  the slow ALU (M4_ALU's others: register shifts, slli.uw,
+//             rotations, min / max, clz / ctz / cpop, orc.b, rev8, bset /
+//             bclr / binv, bext), pipelined
+//     X_MUL   mul, mulw: the pipelined multiplier
+//     X_MDU   mulh*, div*, rem*, clmul*: M4_MDU, one at a time
 //     C_LD    an integer or FP load (memory queue)
 //     C_ST    an integer or FP store (memory queue)
 //     C_AMO   AMO / LR / SC, cbo.zero: the memory queue, at the ROB head
@@ -27,6 +35,7 @@ package M4_PKG;
 
     localparam logic [2:0] C_ALU = 3'd0, C_BR = 3'd1, C_X0 = 3'd2, C_LD = 3'd3,
                            C_ST  = 3'd4, C_AMO = 3'd5, C_FP = 3'd6, C_NONE = 3'd7;
+    localparam logic [1:0] X_NONE = 2'd0, X_ALUR = 2'd1, X_MUL = 2'd2, X_MDU = 2'd3;
 
     typedef struct packed {
         // where it is
@@ -39,6 +48,7 @@ package M4_PKG;
         // what it is
         logic          ill;
         logic [2:0]    cls;
+        logic [1:0]    x0k;        // C_X0: the unit (X_NONE: a system µop)
         logic          ck;         // takes a checkpoint (a branch or jalr)
         logic          nonspec;    // only at the ROB head
         logic [4:0]    rd;         // 0: no integer register written
@@ -92,6 +102,8 @@ package M4_PKG;
         logic [31:0]   inst;
         logic          ill;
         logic [2:0]    cls;
+        logic [1:0]    x0k;
+        logic [3:0]    mdu_op;
         logic          nonspec;
         logic [4:0]    rd;
         logic          s1v;        // rs1 read from a register (not x0, not pc / 0)

@@ -15,8 +15,9 @@
 //   back end a redirect to a taken µop's block, and a flush, now and then
 // Each µop taken is checked against the program in fetch order: pc, the
 // instruction, its FTQ id, last-of-block, predicted taken, rvc, ck, class,
-// rd, rs1 / rs2 (when used), nonspec. Also: a rare µop only in slot 0, at
-// most one ck in R1, and the FTQ's read port against the blocks written.
+// rd, rs1 / rs2 (when used), nonspec, the x0 port's unit (x0k). Also: a rare
+// µop only in slot 0, at most one ck in R1, not x0 µops in both slots 1 and 2
+// (P1 S1.3), and the FTQ's read port against the blocks written.
 //---------------------------------------------------------------------------
 module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     import M4_PKG::*;
@@ -102,7 +103,13 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
                 int j = $urandom_range(0, 99);
                 if (j < 18)      put32(p, {7'b0000000, s2, s1, 3'b000, d, 7'b0110011}, C_ALU, d, s1, s2, 1, 1);      // add
                 else if (j < 22) put32(p, {7'b0100000, s2, s1, 3'b000, d, 7'b0110011}, C_ALU, d, s1, s2, 1, 1);      // sub
-                else if (j < 36) put32(p, {12'($urandom), s1, 3'b000, d, 7'b0010011}, C_ALU, d, s1, 0, 1, 0);        // addi
+                else if (j < 28) put32(p, {12'($urandom), s1, 3'b000, d, 7'b0010011}, C_ALU, d, s1, 0, 1, 0);        // addi
+                else if (j < 31) put32(p, {7'b0000000, s2, s1, 3'b001, d, 7'b0110011}, C_X0, d, s1, s2, 1, 1);       // sll (the slow ALU)
+                else if (j < 32) put32(p, {12'h600, s1, 3'b001, d, 7'b0010011}, C_X0, d, s1, 0, 1, 0);               // clz
+                else if (j < 33) put32(p, {6'b011000, 6'($urandom), s1, 3'b101, d, 7'b0010011}, C_X0, d, s1, 0, 1, 0); // rori
+                else if (j < 34) put32(p, {6'b000000, 6'($urandom), s1, 3'b101, d, 7'b0010011}, C_ALU, d, s1, 0, 1, 0); // srli
+                else if (j < 35) put32(p, {12'h604, s1, 3'b001, d, 7'b0010011}, C_ALU, d, s1, 0, 1, 0);              // sext.b (predecoded x0)
+                else if (j < 36) put32(p, {7'b0000111, s2, s1, 3'b101, d, 7'b0110011}, C_ALU, d, s1, s2, 1, 1);      // czero.eqz
                 else if (j < 40) put32(p, {20'($urandom), d, 7'b0110111}, C_ALU, d, 0, 0, 0, 0);                     // lui
                 else if (j < 42) put32(p, {20'($urandom), d, 7'b0010111}, C_ALU, d, 0, 0, 0, 0);                     // auipc
                 else if (j < 52) put32(p, {12'($urandom), s1, 3'b011, d, 7'b0000011}, C_LD, d, s1, 0, 1, 0);         // ld
@@ -178,7 +185,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     int     inflight [$];                         // blocks of taken µops (for redirects)
     int     last_uop = 0;                       // the watchdog: µops expected, none taken
     int     cyc = 0, n_err = 0, n_uop = 0, n_blk = 0, n_red = 0, n_fl = 0, n_hin = 0, n_part = 0, n_g3 = 0;
-    int     n_rare = 0, n_ck = 0, n_rq = 0, n_rel = 0;
+    int     n_rare = 0, n_ck = 0, n_rq = 0, n_rel = 0, n_x0 = 0, n_x0p = 0;
     int     rq_seq = -1, n_drop = 0;
 
     task automatic err(string s);
@@ -256,6 +263,15 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
         if (i.u1 && (u.use_rs1 !== 1'b1 || u.rs1 !== i.rs1)) err($sformatf("rs1 (inst %h)", i.inst));
         if (i.u2 && (u.use_rs2 !== 1'b1 || u.rs2 !== i.rs2)) err($sformatf("rs2 (inst %h)", i.inst));
         if (u.nonspec !== i.nonspec)     err($sformatf("nonspec (inst %h)", i.inst));
+        begin
+            logic [1:0] xk;                       // the x0 port's unit expected
+            if (i.cls != C_X0 || i.rare)                              xk = X_NONE;
+            else if (i.inst[6:0] == 7'b0110011 && i.inst[31:25] == 7'b0000001)
+                xk = (i.inst[14:12] == 3'b000) ? X_MUL : X_MDU;
+            else                                                      xk = X_ALUR;
+            if (u.x0k !== xk) err($sformatf("x0k %0d, expected %0d (inst %h)", u.x0k, xk, i.inst));
+            if (xk != X_NONE) n_x0++;
+        end
         if (i.rare) n_rare++;
         if (i.ck) n_ck++;
         n_uop++; last_uop = cyc;
@@ -283,6 +299,8 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             nck = 0;
             for (int k = 0; k < 3; k++) if (r1_v[k] && r1_u[k].ck) nck++;
             if (nck > 1) err("two checkpoints in R1");
+            if (r1_v[1] && r1_v[2] && r1_u[1].x0k != X_NONE && r1_u[2].x0k != X_NONE) err("x0 µops in slots 1 and 2");
+            if (r1_v[0] && r1_v[1] && r1_u[0].x0k != X_NONE && r1_u[1].x0k != X_NONE) n_x0p++;
             if ((r1_v & ~(r1_v >> 1)) != 3'b0 && r1_v != 3'b001 && r1_v != 3'b011 && r1_v != 3'b111 && r1_v != 0)
                 err($sformatf("r1_v not a prefix: %b", r1_v));
             // the FTQ read set last cycle
@@ -363,8 +381,8 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             rq_seq = -1;
             if (m_tail > m_head) begin rq_seq = $urandom_range(m_head, m_tail - 1); rq_id = 5'(rq_seq % 32); end
         end
-        $display("%0d µops, %0d blocks, %0d redirects, %0d flushes, %0d hin, %0d partial takes, %0d groups of 3, %0d rare, %0d ck, %0d FTQ reads, %0d released, %0d blocks dropped at a redirect",
-                 n_uop, n_blk, n_red, n_fl, n_hin, n_part, n_g3, n_rare, n_ck, n_rq, n_rel, n_drop);
+        $display("%0d µops, %0d blocks, %0d redirects, %0d flushes, %0d hin, %0d partial takes, %0d groups of 3, %0d rare, %0d ck, %0d FTQ reads, %0d released, %0d blocks dropped at a redirect, %0d x0 (%0d in slots 0 and 1)",
+                 n_uop, n_blk, n_red, n_fl, n_hin, n_part, n_g3, n_rare, n_ck, n_rq, n_rel, n_drop, n_x0, n_x0p);
         if (n_err == 0) $display("PASS"); else $display("FAIL (%0d errors)", n_err);
         $finish;
     end

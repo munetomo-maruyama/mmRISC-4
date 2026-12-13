@@ -169,3 +169,27 @@ The bench found one bug: a branch's rs2 was not read (`M4_DECODE`'s `b_sel` for 
 Left out: a return's pointer not popped at a restore when its top is popped. The restore writes that top into the slot, so the RAS answers the same, one deeper, until it wraps.
 
 A failed build of a mutation is tried once more: Verilator 5.020 sometimes fails when four builds run at once.
+
+## The x0 port: `x0` (S1.3, 2026-12-13)
+
+`M4_CORE` now runs the slow ALU, the multiplier and `M4_MDU` behind ALU 0 (`M4_X0`, `Plan/P1.md` 8.7).
+
+- **`x0` programs** (`s1/build.sh`, 120 a seed; `-march` now with Zbc and Zicond):
+  - a loop of 4 to 12 iterations (x27 counts);
+  - mixes of x0 µops and ALU µops, chains through both;
+  - runs of x0 µops (queue 0 full, `M4_MDU` busy), special operands (0, −1, the most negative, 1, word boundaries), division by zero and the overflow;
+  - data branches with x0 µops behind them, so that restores kill them on the way.
+- **`-v`** also prints the x0 µops captured (and how many went to `M4_MDU`), the ones killed (a restore or flush in RF, at the capture, in the two stages, in `M4_MDU`) and the cycles `M4_MDU`'s write waited for a fixed-latency µop.
+
+- **A check** (simulation, in `M4_CORE`): an x0 µop that announces its write (X − 1) is in the ROB. A kill missed in F1 / F2 changes no value (the register is given out again only after the refill from fetch), so only this check finds it.
+
+`./run_core.sh`: **1,200 runs pass** (4 kinds). `x0`, over its 6 runs: 173,674 x0 µops (49,350 to `M4_MDU`), 4,369 killed, 6,866 cycles of `M4_MDU`'s write held.
+
+| Kind | Refills | Instructions | IPC | IPC from the first commit |
+|---|---|---|---|---|
+| `x0` | `-rwait 8` | 200,202 | 0.347 | 0.351 |
+| `x0` | `-preload` | 200,202 | 0.349 | 0.365 |
+
+`./mutate_core.py` now also runs 20 `x0` programs (kills are rare on 5): **91 of 91 detected**. The 36 new ones cover the steering, the latencies, `ser` / `b0` / the outside wake, ALU 0's write and completion for an x0 µop, the kill in each stage, `M4_MDU`'s write timing, the slow ALU, mulw and the cross products, mulh / rem / div, clmulr, the full queue's `d_idx`, decode's classes and D1's rule. Left out: `M4_MDU`'s µops woken later, its completion a cycle early, mul / mulw on `M4_MDU`, a divide by 0 through the steps (cycles, not values).
+
+The bench found one bug: with 2 x0 µops a group, queue 0 can be full while a group waits, and the payload was written at `d_idx` 0, an entry in use (`M4_SCHED` now gives `MB`, and the core writes nothing there).

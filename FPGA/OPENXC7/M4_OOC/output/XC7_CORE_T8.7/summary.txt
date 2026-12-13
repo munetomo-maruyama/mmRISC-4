@@ -1,31 +1,33 @@
 top XC7_CORE   frontend slang  period 8.7 ns (target 114.9425287356322 MHz)  seed 1  openXC7 (yosys + nextpnr-xilinx), xc7a200tsbg484-1
-time: synthesis 70 s, place and route 468 s
-Info: Max frequency for clock 'u_core.clk': 48.76 MHz (FAIL at 114.94 MHz)
-Info: Max frequency for clock 'u_core.clk': 49.18 MHz (FAIL at 114.94 MHz)
+time: synthesis 195 s, place and route 884 s
+Info: Max frequency for clock 'u_core.clk': 38.93 MHz (FAIL at 114.94 MHz)
+Info: Max frequency for clock 'u_core.clk': 38.41 MHz (FAIL at 114.94 MHz)
 --- yosys cells
-10   FDSE
+11   FDSE
 11   RAMB36E1
-11279   LUT5
-14624   FDRE
-1972   FDCE
-206   FDPE
-22   MUXF8
-3165   LUT3
-4304   LUT2
-49   MUXF7
+12913   LUT5
+17027   FDRE
+18   MUXF7
+2077   FDCE
+208   FDPE
+26   DSP48E1
+3   LUT1
+4199   LUT3
 5   RAMB18E1
-5519   LUT6
-573   RAM32M
-5828   LUT4
+5226   LUT2
+585   RAM32M
 602   RAM64M
-750   CARRY4
+6459   LUT4
+7   MUXF8
+8930   LUT6
+982   CARRY4
 --- nextpnr utilization
-	          SLICE_LUTX: 42284/269200    15%
-	           SLICE_FFX: 16812/269200     6%
-	              CARRY4:   799/33650     2%
+	          SLICE_LUTX: 51405/269200    19%
+	           SLICE_FFX: 19323/269200     7%
+	              CARRY4:  1033/33650     3%
 	            RAMB18E1:     5/  730     0%
 	        RAMBFIFO36E1:     0/  365     0%
 	            RAMB36E1:    11/  365     3%
-	             DSP48E1:     0/  740     0%
+	             DSP48E1:    26/  740     3%
 	            BUFGCTRL:     1/   32     3%
 	                BUFG:     0/   32     0%

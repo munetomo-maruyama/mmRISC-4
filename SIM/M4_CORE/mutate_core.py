@@ -24,15 +24,25 @@
 # baseline, from obj/core: ./build_core.sh first). Not here: a return's
 # pointer not popped at a restore, its top popped (the restore writes the top
 # into the slot: the RAS answers the same, one deeper, until it wraps).
+#
+# S1.3 (the x0 port: M4_X0, M4_MDU, the scheduler's xw / ser / b0, D1's rule)
+# runs the `x0` programs too. Not here: the wake of M4_MDU's µops later, its
+# completion a cycle early, mul / mulw on M4_MDU, a divide of 0 through the
+# steps (each costs cycles, not values). A kill missed in F1 / F2 changes no
+# value (the µop writes by restore + 3, before the refill from fetch gives its
+# register out again): M4_CORE's check (an x0 µop that announces its write is
+# in the ROB) finds it.
 #---------------------------------------------------------------------------
 import glob, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RTL = os.path.normpath(os.path.join(HERE, '../../RTL/CPU/M4'))
-PROGS = [os.path.join(HERE, 's1/work/%s-%d.elf' % (k, i)) for k in ('alu', 'chain', 'br') for i in range(1, 6)]
+PROGS = [os.path.join(HERE, 's1/work/%s-%d.elf' % (k, i)) for k in ('alu', 'chain', 'br') for i in range(1, 6)] + \
+        [os.path.join(HERE, 's1/work/x0-%d.elf' % i) for i in range(1, 21)]      # (kills are rarer)
 
 C, E, D, F = 'M4_CORE/M4_CORE.sv', 'M4_EXU/M4_EXU.sv', 'M4_DECODE/M4_DECODE.sv', 'M4_FETCH/M4_FETCH.sv'
+X, M, S = 'M4_X0/M4_X0.sv', 'M4_MDU/M4_MDU.sv', 'M4_SCHED/M4_SCHED.sv'
 PERF = 'perf'
 BRP = [os.path.join(HERE, 's1/work/br-%d.elf' % i) for i in range(1, 21)]
 MUT = [
@@ -42,13 +52,13 @@ MUT = [
      'decode: rs2 read whenever its field is not 0 (an immediate\'s bits)'),
     (C, "ok = rob_ok && !restore && !flush && (&q_ok[NQA-1:0]);", "ok = rob_ok && !restore && !flush;",
      'dispatch: the queues\' room not checked'),
-    (C, "d_lat[k] = 3'd1;", "d_lat[k] = 3'd0;",
+    (C, "d_lat[k] = !d_x0[k] ? 3'd1 :", "d_lat[k] = !d_x0[k] ? 3'd0 :",
      'scheduler: ALU latency 0'),
     (C, "d_s1[k]  = ds_src[k][0];", "d_s1[k]  = ds_src[k][1];",
      'scheduler: the wakeup of source 1 on source 2\'s tag'),
     (C, "d_dv[k]  = ds_wr[k];", "d_dv[k]  = 1'b0;",
      'scheduler: no destination: nothing woken'),
-    (C, "d_q[k]   = QW'(k);", "d_q[k]   = QW'(0);",
+    (C, "d_q[k]   = d_x0[k] ? QW'(0) : QW'(k);", "d_q[k]   = QW'(0);",
      'dispatch: every slot to queue 0'),
     (C, "disp_v[k]     = ds_v[k] && ds_take;", "disp_v[k]     = ds_v[k];",
      'dispatch: the ROB written when the group is not taken'),
@@ -70,7 +80,7 @@ MUT = [
      'issue: the immediate not sign-extended'),
     (C, "else        rf_v <= g_v[NA-1:0];", "else        rf_v <= g_v[NA-1:0] & 3'b011;",
      'issue: port 2\'s grants lost'),
-    (C, "else        begin ex_v <= rf_v; rx_v <= ex_v; end", "else        begin ex_v <= rf_v; rx_v <= rf_v; end",
+    (C, "rx_v <= ex_v; end", "rx_v <= rf_v; end",
      'completion: a cycle before the result'),
     (C, "c_rob[p] <= rx_rob[p];", "c_rob[p] <= ex_rob[p];",
      'completion: the ROB index a stage early'),
@@ -103,10 +113,10 @@ MUT = [
      'resolution: the FTQ block 0'),
     (C, "iq[d_idx[k]].ck    <= ds_ckid;", "iq[d_idx[k]].ck    <= ds_ckid + 3'd1;",
      'payload: the next checkpoint id'),
-    (C, "for (int i = 0; i < NIA; i++) fl[i] = restore && ((iq[i].rob - restore_rob - RW'(1)) < nb);",
+    (C, "for (int i = 0; i < NIA; i++) fl[i] = restore && ((iq[i].rob - restore_rob - RW'(1)) < knb);",
      "for (int i = 0; i < NIA; i++) fl[i] = 1'b0;",
      'restore: the queues not flushed'),
-    (C, "((iq[i].rob - restore_rob - RW'(1)) < nb);", "((iq[i].rob - restore_rob) < nb);",
+    (C, "((iq[i].rob - restore_rob - RW'(1)) < knb);", "((iq[i].rob - restore_rob) < knb);",
      'restore: the branch flushed from its queue too (and the youngest kept)'),
     (E, "wn  = rf_v[p] & rf_wr[p] & ~rf_jmp[p];", "wn  = rf_v[p] & rf_wr[p];",
      'EXU: a jump\'s ALU units on (the link ORed with the sum)'),
@@ -150,7 +160,80 @@ MUT = [
      'training: the BTB not written', PERF),
     (C, "bd    = restore ? restore_pc  : bw_t;", "bd    = bw_t;",
      'training: a mispredicted jalr\'s target its prediction', PERF),
-
+    # ---- S1.3: the x0 port
+    (C, "d_q[k]   = d_x0[k] ? QW'(0) : QW'(k);", "d_q[k]   = QW'(k);",
+     'x0: not steered to queue 0'),
+    (C, "(dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX);", "(dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX - 1);",
+     'x0: the fixed latency a cycle short'),
+    (C, "(dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX);", "3'(LX);",
+     'x0: M4_MDU\'s µops woken at the fixed latency'),
+    (C, "d_ser[k] = d_x0[k] && dp[k].x0k == X_MDU;", "d_ser[k] = 1'b0;",
+     'x0: M4_MDU\'s µops not one after the other'),
+    (C, "d_ew[k]  = ds_wr[k] && !d_x0[k];", "d_ew[k]  = 1'b0;",
+     'x0: queue 0\'s writers not held back (b0)'),
+    (C, "rf_wr[p]       <= e.wr && e.xk == X_NONE;", "rf_wr[p]       <= e.wr;",
+     'x0: ALU 0 writes for an x0 µop too'),
+    (C, "else        begin ex_v <= rf_v & ~{{(NA-1){1'b0}}, rf0_xk != X_NONE};", "else        begin ex_v <= rf_v;",
+     'x0: completed by ALU 0 as well (before its result)'),
+    (C, "&& !(rp_v    && (rf_rob[0] - rp_rob      - RW'(1)) < rp_nb);", ";",
+     'x0 kill: not in RF for a restore in the grant\'s cycle'),
+    (C, "assign rf0_ok = !flush && !rp_f && !(restore && (rf_rob[0] - restore_rob - RW'(1)) < knb)",
+     "assign rf0_ok = !flush && !rp_f",
+     'x0 kill: not in RF for a restore now'),
+    (C, "cmp_v[NA] = xc2_v; cmp_rob[NA] = xc2_rob;", "cmp_v[NA] = xc2_v; cmp_rob[NA] = xc1_rob;",
+     'x0: the completion\'s ROB index of the cycle before'),
+    (X, "assign cap    = ex_v && !killed(ex_rob, kv, kr, knb, kf);", "assign cap    = ex_v;",
+     'x0 kill: not at the capture'),
+    (X, "assign hk  = h_v && killed(h_rob, kv, kr, knb, kf);", "assign hk  = 1'b0;",
+     'x0 kill: not in M4_MDU'),
+    (X, "assign f2_n = f1_v && !killed(f1_rob, kv, kr, knb, kf);", "assign f2_n = f1_v;",
+     'x0 kill: not in F1'),
+    (X, "assign f2_ok = f2_v && !killed(f2_rob, kv, kr, knb, kf);", "assign f2_ok = f2_v;",
+     'x0 kill: not in F2'),
+    (X, "return f_ || (v_ && (rob - r_ - RW'(1)) < n_);", "return f_ || (v_ && (rob - r_) < n_);",
+     'x0 kill: the restoring branch\'s own index taken as younger'),
+    (X, "assign go  = h_v && h_ph == 2'd0 && md && !hk && !fix_ex;", "assign go  = h_v && h_ph == 2'd0 && md && !hk;",
+     'x0: M4_MDU\'s write in the X of a fixed-latency µop'),
+    (X, "assign b0     = fix_ex || go;", "assign b0     = fix_ex;",
+     'x0: b0 not for M4_MDU\'s write'),
+    (X, "assign b0     = fix_ex || go;", "assign b0     = go;",
+     'x0: b0 not for the fixed-latency writes'),
+    (X, "assign ack = h_v && h_ph == 2'd2 && !hk;", "assign ack = h_v && h_ph == 2'd1 && !hk;",
+     'x0: M4_MDU\'s write a cycle early'),
+    (X, "d_neg   <= ex_op == ALU_SLL || ex_op == ALU_ROL;", "d_neg   <= ex_op == ALU_SLL;",
+     'slow ALU: rol rotates right'),
+    (X, "if (d_clz) tz = ctz64(rev64(d_word ? {a32, 32'hFFFF_FFFF} : xa));", "if (d_clz) tz = ctz64(rev64(d_word ? {a32, 32'd0} : xa));",
+     'slow ALU: clzw counts past the word'),
+    (X, "xr     <= f2_ok ? sres : mres;", "xr     <= mres;",
+     'slow ALU: its result lost'),
+    (X, "msum = m2_w ? {{32{m2_ll[31]}}, m2_ll[31:0]} : {hi, m2_ll[31:0]};", "msum = m2_w ? {32'd0, m2_ll[31:0]} : {hi, m2_ll[31:0]};",
+     'mul: mulw not sign-extended'),
+    (X, "hi   = m2_ll[63:32] + m2_lh + m2_hl;", "hi   = m2_ll[63:32] + m2_lh;",
+     'mul: a cross product left out'),
+    (M, "S_M5: result <= neg ? ~prod[127:64] + 64'(prod[63:0] == 64'd0) : prod[127:64];", "S_M5: result <= neg ? ~prod[127:64] : prod[127:64];",
+     'MDU: mulh\'s negative high half without its carry'),
+    (M, "r = rneg ? 64'd0 - r : r;", "r = r;",
+     'MDU: the remainder\'s sign'),
+    (M, "qa  <= ma << lz[5:0];", "qa  <= ma;",
+     'MDU: the dividend not shifted past its leading zeros'),
+    (M, "result <= op[1] ? {{32{ap[31]}}, ap[31:0]} : ~64'd0;", "result <= op[1] ? {32'd0, ap[31:0]} : ~64'd0;",
+     'MDU: remuw by zero not sign-extended'),
+    (M, "default: result <= cstep[126:63];      // clmulr", "default: result <= cstep[127:64];      // clmulr",
+     'MDU: clmulr as clmulh'),
+    (S, "if (d_ser[k]) cam[k] = cam[k] | (v & ser);", "",
+     'scheduler: ser not waited for'),
+    (S, "| (b0 & ew[i] & (i < EA));", ";",
+     'scheduler: b0 ignored'),
+    (S, "wq_n[j] = 1'b1; ta_n[j] = 1'b0;     // (d_lat 0", "wq_n[j] = 1'b0; ta_n[j] = 1'b0;     // (d_lat 0",
+     'scheduler: the wake from outside lost'),
+    (S, "if (!any && d_q[k] != QW'(NQA)) aidx[k] = IDXW'(MB);", "",
+     'scheduler: a full queue\'s d_idx 0 (queue 0\'s entry 0 written)'),
+    (D, "6'd2, 6'd6, 6'd7, 6'd32: slow = !b_sel || (alu_op == 6'd2 && a_uw);", "6'd2, 6'd6, 6'd7, 6'd32: slow = !b_sel;",
+     'decode: slli.uw on the fast ALU'),
+    (D, "(mdu_op == 4'd0) ? X_MUL : X_MDU;", "X_MUL;",
+     'decode: mulh / div on the pipelined multiplier'),
+    (D, " & ~(sxx[1] & sxx[2]);", ";",
+     'decode: x0 µops in slots 1 and 2 (3 into queue 0)'),
 ]
 
 

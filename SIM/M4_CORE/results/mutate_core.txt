@@ -50,7 +50,43 @@
 49 DETECTED      training: a new entry's tag in table 1 (restores 3256, the design 1951)
 50 DETECTED      training: table 2's index without the fold (restores 1991, the design 1951)
 51 DETECTED      training: the parcel after the branch's last (restores 7801, the design 1951)
-52 DETECTED      training: the FTQ read at another entry (restores 5366, the design 1951)
+52 DETECTED      training: the FTQ read at another entry (restores 5354, the design 1951)
 53 DETECTED      training: the BTB not written (restores 3499, the design 1951)
 54 DETECTED      training: a mispredicted jalr's target its prediction (restores 3451, the design 1951)
-55 mutations, 55 detected
+55 DETECTED      x0: not steered to queue 0
+56 DETECTED      x0: the fixed latency a cycle short
+57 DETECTED      x0: M4_MDU's µops woken at the fixed latency
+58 DETECTED      x0: M4_MDU's µops not one after the other
+59 DETECTED      x0: queue 0's writers not held back (b0)
+60 DETECTED      x0: ALU 0 writes for an x0 µop too
+61 DETECTED      x0: completed by ALU 0 as well (before its result)
+62 DETECTED      x0 kill: not in RF for a restore in the grant's cycle
+63 DETECTED      x0 kill: not in RF for a restore now
+64 DETECTED      x0: the completion's ROB index of the cycle before
+65 DETECTED      x0 kill: not at the capture
+66 DETECTED      x0 kill: not in M4_MDU
+67 DETECTED      x0 kill: not in F1
+68 DETECTED      x0 kill: not in F2
+69 DETECTED      x0 kill: the restoring branch's own index taken as younger
+70 DETECTED      x0: M4_MDU's write in the X of a fixed-latency µop
+71 DETECTED      x0: b0 not for M4_MDU's write
+72 DETECTED      x0: b0 not for the fixed-latency writes
+73 DETECTED      x0: M4_MDU's write a cycle early
+74 DETECTED      slow ALU: rol rotates right
+75 DETECTED      slow ALU: clzw counts past the word
+76 DETECTED      slow ALU: its result lost
+77 DETECTED      mul: mulw not sign-extended
+78 DETECTED      mul: a cross product left out
+79 DETECTED      MDU: mulh's negative high half without its carry
+80 DETECTED      MDU: the remainder's sign
+81 DETECTED      MDU: the dividend not shifted past its leading zeros
+82 DETECTED      MDU: remuw by zero not sign-extended
+83 DETECTED      MDU: clmulr as clmulh
+84 DETECTED      scheduler: ser not waited for
+85 DETECTED      scheduler: b0 ignored
+86 DETECTED      scheduler: the wake from outside lost
+87 DETECTED      scheduler: a full queue's d_idx 0 (queue 0's entry 0 written)
+88 DETECTED      decode: slli.uw on the fast ALU
+89 DETECTED      decode: mulh / div on the pipelined multiplier
+90 DETECTED      decode: x0 µops in slots 1 and 2 (3 into queue 0)
+91 mutations, 91 detected

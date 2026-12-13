@@ -35,6 +35,7 @@ module tb_M4_EXU;
     logic [TAGW-1:0] ld_nt, ld_t, x0_nt;
     logic [63:0]     ld_d, x0_d;
     logic [NM-1:0][63:0]     mop;
+    logic [1:0][63:0]        x0_op;              // (ALU 0's operands, as its results check them)
     logic [NA-1:0]   r_v, br_v, br_take, rf_jmp;
     logic [NA-1:0][63:0]     rf_link, br_s;
     logic [NA-1:0][TAGW-1:0] r_t;

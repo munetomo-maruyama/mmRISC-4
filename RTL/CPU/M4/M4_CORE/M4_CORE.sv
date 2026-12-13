@@ -50,9 +50,21 @@
 //     1 -> 2), the BTB written for an indirect jump. The FTQ's release (rel_n)
 //     is delayed 10 cycles, so that a block's entry outlives its training
 // The ALU ops are M4_ALU's (add / sub / slt(u) / logic / Zba / shifts by an
-// immediate / bexti / sext / zext.h / czero); the others (register shifts,
-// rotations, min / max, clz / ctz / cpop, rev8, orc.b, bset / bclr / binv)
-// go to the slow ALU on port 0 later (S1.3, with x0).
+// immediate / bexti / sext / zext.h / czero).
+//
+// S1.3, the x0 port (M4_X0 behind ALU 0): the slow ALU (register shifts,
+// slli.uw, rotations, min / max, clz / ctz / cpop, rev8, orc.b, bset / bclr /
+// binv, bext), mul / mulw (pipelined), and M4_MDU (mulh*, div*, rem*, clmul*)
+//   - dispatch: an x0 µop goes to queue 0 (D1 never puts x0 µops in both slots
+//     1 and 2: at most 2 a queue); the slow ALU and mul wake at latency 4,
+//     M4_MDU's µops from outside (d_lat 0, xw_*), one after the other (d_ser)
+//   - issue: through ALU 0's RF and EX writing nothing there (rf_wr 0, no
+//     completion of its own); M4_X0 takes its operands after EX's mux
+//   - the result on ALU 0's write port (x0_*), queue 0's µops that write in
+//     EX held back from that grant (b0); the completion on the ROB's port 3,
+//     two cycles after the data as ALU 0's
+//   - the kill: an x0 µop younger than a restoring branch (or any at a
+//     flush) is dropped in RF / EX here, then in M4_X0, up to its write
 //
 // The commit-trace port (`ifdef M4_TRACE, simulation only: SIM/M4_CORE's
 // TraceSlot): the ROB's commits a cycle after its cmt_* (the value written
@@ -103,13 +115,18 @@ module M4_CORE
     output logic [2:0][63:0]   tr_val,
     output logic               tr_restore,    // a misprediction's restore (counted by the bench)
     output logic               tr_train,      // a training (TAGE or the BTB)
-    output logic [1:0]         tr_tdrop       // branches not trained (the queue full)
+    output logic [1:0]         tr_tdrop,      // branches not trained (the queue full)
+    output logic               tr_xcap,       // an x0 µop into M4_X0
+    output logic               tr_xmdu,       // ... into M4_MDU
+    output logic [2:0]         tr_xkill,      // x0 µops dropped (a restore or flush)
+    output logic               tr_xwait       // M4_MDU's write held back by a fixed-latency µop
 `endif
 );
     localparam int W = 3, HL = 40, NF = 32, FW = 5, NREG = 96, TAGW = 7, NCK = 8, CW = 3;
     localparam int NROB = 64, RW = 6, NCMP = 5, NBR = 3;
     localparam int NQA = 3, EA = 8, EM = 8, NS = NQA*EA + EM, IDXW = $clog2(NS), NP = NQA + 2, QW = $clog2(NQA + 1);
     localparam int NA = 3;
+    localparam int LX = 4;                          // the x0 port's fixed latency (M4_X0)
 
     //-----------------------------------------------------------------------
     // fetch
@@ -210,7 +227,7 @@ module M4_CORE
             in_dst[k]    = u.rd;
             in_ck[k]     = u.ck;
             p.pc = u.pc; p.ftq = u.ftq; p.blast = u.blast; p.pt = u.pt; p.rvc = u.rvc; p.inst = u.inst;
-            p.ill = u.ill; p.cls = u.cls; p.nonspec = u.nonspec; p.rd = u.rd;
+            p.ill = u.ill; p.cls = u.cls; p.x0k = u.x0k; p.mdu_op = u.mdu_op; p.nonspec = u.nonspec; p.rd = u.rd;
             p.s1v = u.use_rs1 && u.rs1 != 5'd0 && u.a_sel == A_RS1;
             p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch);   // (a branch's b_sel is the immediate: its target)
             p.a_sel = u.a_sel; p.imm = u.imm; p.alu_op = u.alu_op; p.a_uw = u.a_uw; p.a_shift = u.a_shift;
@@ -259,7 +276,8 @@ module M4_CORE
         logic ok;
         for (int k = 0; k < W; k++) begin
             dp[k]   = dsp_t'(ds_pay[k]);
-            d_iq[k] = ds_v[k] && (dp[k].cls == C_ALU || dp[k].cls == C_BR);
+            d_iq[k] = ds_v[k] && (dp[k].cls == C_ALU || dp[k].cls == C_BR ||
+                                  (dp[k].cls == C_X0 && dp[k].x0k != X_NONE));   // (system: S3)
         end
         // registers only (the ROB's, the scheduler's, the redirect): ds_take goes on through
         // M4_RENAME's go / adv1 / in_take to M4_DECODE's R1, so it waits for no slot's class;
@@ -340,7 +358,7 @@ module M4_CORE
     //-----------------------------------------------------------------------
     // the scheduler and the payload of its entries
     //-----------------------------------------------------------------------
-    logic [W-1:0]        d_v, d_ld, d_s1v, d_s2v, d_dv;
+    logic [W-1:0]        d_v, d_ld, d_s1v, d_s2v, d_dv, d_ser, d_ew, d_x0;
     logic [QW-1:0]       d_q   [W];
     logic [2:0]          d_lat [W];
     logic [TAGW-1:0]     d_s1  [W], d_s2 [W], d_d [W];
@@ -351,12 +369,17 @@ module M4_CORE
     logic [NS-1:0]       g_oh;
     /* verilator lint_on UNUSEDSIGNAL */
     logic [NS-1:0]       fl;
+    logic                x_b0, x_wv;                 // M4_X0's: the write slot, M4_MDU's wake
+    logic [IDXW-1:0]     x_widx;
     always_comb
         for (int k = 0; k < W; k++) begin
+            d_x0[k]  = dp[k].cls == C_X0;
             d_v[k]   = d_iq[k] && ds_take;
-            d_q[k]   = QW'(k);
+            d_q[k]   = d_x0[k] ? QW'(0) : QW'(k);           // (x0: queue 0)
             d_ld[k]  = 1'b0;
-            d_lat[k] = 3'd1;
+            d_lat[k] = !d_x0[k] ? 3'd1 : (dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX);
+            d_ser[k] = d_x0[k] && dp[k].x0k == X_MDU;
+            d_ew[k]  = ds_wr[k] && !d_x0[k];
             d_s1v[k] = dp[k].s1v;
             d_s1[k]  = ds_src[k][0];
             d_s2v[k] = dp[k].s2v;
@@ -368,9 +391,10 @@ module M4_CORE
     M4_SCHED #(.NQA(NQA), .EA(EA), .EM(EM), .W(W), .TAGW(TAGW)) u_sch (
         .clk(clk), .rst_n(rst_n),
         .d_v(d_v), .d_q(d_q), .d_ld(d_ld), .d_lat(d_lat), .d_s1v(d_s1v), .d_s1(d_s1), .d_s2v(d_s2v), .d_s2(d_s2),
-        .d_dv(d_dv), .d_d(d_d), .d_idx(d_idx), .q_ok(q_ok),
+        .d_dv(d_dv), .d_d(d_d), .d_ser(d_ser), .d_ew(d_ew), .d_idx(d_idx), .q_ok(q_ok),
         .g_v(g_v), .g_idx(g_idx), .g_oh(g_oh),
-        .k_v(1'b0), .k_idx('0), .refill(1'b0), .fl(fl)
+        .k_v(1'b0), .k_idx('0), .refill(1'b0), .fl(fl),
+        .b0(x_b0), .xw_v(x_wv), .xw_idx(x_widx)
     );
 
     // the payload of an ALU queue's entry: what the RF stage needs; written
@@ -394,12 +418,14 @@ module M4_CORE
         logic [VA-1:1]       bx;
         logic [CW-1:0]       ck;
         logic [FW-1:0]       ftq;
+        logic [1:0]          xk;                  // the x0 port's unit (X_NONE: not x0)
+        logic [3:0]          mop;                 // M4_MDU's op
     } iqp_t;
     localparam int NIA = NQA*EA;
     iqp_t iq [NIA];
     always_ff @(posedge clk)
         for (int k = 0; k < W; k++)
-            if (d_iq[k]) begin
+            if (d_iq[k] && d_idx[k] < IDXW'(NIA)) begin    // (a full queue: no entry, M4_SCHED gives MB)
                 iq[d_idx[k]].op    <= dp[k].alu_op;
                 iq[d_idx[k]].word  <= dp[k].word_op;
                 iq[d_idx[k]].uw    <= dp[k].a_uw;
@@ -421,6 +447,8 @@ module M4_CORE
                 iq[d_idx[k]].bx    <= d_bx[k];
                 iq[d_idx[k]].ck    <= ds_ckid;
                 iq[d_idx[k]].ftq   <= dp[k].ftq;
+                iq[d_idx[k]].xk    <= dp[k].cls == C_X0 ? dp[k].x0k : X_NONE;
+                iq[d_idx[k]].mop   <= dp[k].mdu_op;
             end
 
     // the flush of the queues on a restore: the entries younger than the branch,
@@ -432,11 +460,11 @@ module M4_CORE
         else if (restore)              tq <= restore_rob + RW'(1);
         else if (flush)                tq <= '0;               // (traps: S3)
         else if (ds_take && (|ds_v))   tq <= disp_rob[0] + RW'(32'(ds_v[0]) + 32'(ds_v[1]) + 32'(ds_v[2]));
+    logic [RW-1:0] knb;
     always_comb begin
-        logic [RW-1:0] nb;
-        nb = tq - restore_rob - RW'(1);                        // how many are younger
+        knb = tq - restore_rob - RW'(1);                       // how many are younger
         fl = '0;
-        for (int i = 0; i < NIA; i++) fl[i] = restore && ((iq[i].rob - restore_rob - RW'(1)) < nb);
+        for (int i = 0; i < NIA; i++) fl[i] = restore && ((iq[i].rob - restore_rob - RW'(1)) < knb);
     end
 
     //-----------------------------------------------------------------------
@@ -481,7 +509,7 @@ module M4_CORE
             rf_word[p]     <= e.word;
             rf_uw[p]       <= e.uw;
             rf_shift[p]    <= e.shift;
-            rf_wr[p]       <= e.wr;
+            rf_wr[p]       <= e.wr && e.xk == X_NONE;   // (x0: written by M4_X0)
             rf_dst[p]      <= e.dst;
             rf_use[p]      <= e.use_;
             rf_src[p]      <= e.src;
@@ -495,6 +523,36 @@ module M4_CORE
             rf_rob[p]      <= e.rob;
             rf_bi[p]       <= '{br: e.br, jr: e.jr, pt: e.pt, bx: e.bx, ck: e.ck, ftq: e.ftq};
         end
+    // port 0: an x0 µop's own fields (RF, then EX)
+    logic [1:0]        rf0_xk, ex0_xk;
+    logic [3:0]        rf0_mop, ex0_mop;
+    logic              rf0_xwr, ex0_xwr, ex0_xv, ex0_word, ex0_uw;
+    logic [IDXW-1:0]   rf0_idx, ex0_idx;
+    logic [5:0]        ex0_op;
+    logic [TAGW-1:0]   ex0_dst;
+    always_ff @(posedge clk) begin
+        iqp_t e;
+        e = iq[g_idx[0]];
+        rf0_xk  <= e.xk;
+        rf0_mop <= e.mop;
+        rf0_xwr <= e.wr;
+        rf0_idx <= g_idx[0];
+        ex0_xk  <= rf0_xk;  ex0_mop <= rf0_mop; ex0_xwr <= rf0_xwr; ex0_idx <= rf0_idx;
+        ex0_op  <= rf_op[0]; ex0_word <= rf_word[0]; ex0_uw <= rf_uw[0]; ex0_dst <= rf_dst[0];
+    end
+    // the kill in RF: a restore now, or in the cycle of the grant (rp_*), or a flush
+    logic          rp_v, rp_f;
+    logic [RW-1:0] rp_rob, rp_nb;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin rp_v <= 1'b0; rp_f <= 1'b0; end
+        else        begin rp_v <= restore; rp_f <= flush; end
+    always_ff @(posedge clk) begin rp_rob <= restore_rob; rp_nb <= knb; end
+    logic          rf0_ok;
+    assign rf0_ok = !flush && !rp_f && !(restore && (rf_rob[0] - restore_rob - RW'(1)) < knb)
+                                    && !(rp_v    && (rf_rob[0] - rp_rob      - RW'(1)) < rp_nb);
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) ex0_xv <= 1'b0;
+        else        ex0_xv <= rf_v[0] && rf0_xk != X_NONE && rf0_ok;
 
     //-----------------------------------------------------------------------
     // execute
@@ -508,6 +566,11 @@ module M4_CORE
     logic [NA-1:0]             r_v;
     logic [NA-1:0][TAGW-1:0]   r_t;
     logic [NA-1:0][63:0]       r_d;
+    logic [1:0][63:0]          x0_op;
+    logic                      x0_nv, x_cv;
+    logic [TAGW-1:0]           x0_nt;
+    logic [63:0]               x0_d;
+    logic [RW-1:0]             x_crob;
 
     M4_EXU #(.NREG(NREG), .TAGW(TAGW), .NA(NA), .NBR(NA)) u_exu (
         .clk(clk), .rst_n(rst_n),
@@ -515,8 +578,17 @@ module M4_CORE
         .rf_dst(rf_dst), .rf_br(rf_br), .rf_brop(rf_brop), .rf_jmp(rf_jmp), .rf_link(rf_link), .rf_use(rf_use), .rf_src(rf_src), .rf_const(rf_const),
         .rf_muse('0), .rf_msrc('0), .rf_mconst('0),
         .ld_nv(1'b0), .ld_nt('0), .ld_v(1'b0), .ld_t('0), .ld_d('0),
-        .x0_nv(1'b0), .x0_nt('0), .x0_d('0),
-        .mop(mop), .r_v(r_v), .r_t(r_t), .r_d(r_d), .br_v(br_v), .br_take(br_take), .br_s(br_s)
+        .x0_nv(x0_nv), .x0_nt(x0_nt), .x0_d(x0_d),
+        .mop(mop), .x0_op(x0_op), .r_v(r_v), .r_t(r_t), .r_d(r_d), .br_v(br_v), .br_take(br_take), .br_s(br_s)
+    );
+
+    M4_X0 #(.TAGW(TAGW), .RW(RW), .IDXW(IDXW)) u_x0 (
+        .clk(clk), .rst_n(rst_n),
+        .ex_v(ex0_xv), .ex_k(ex0_xk), .ex_op(ex0_op), .ex_word(ex0_word), .ex_uw(ex0_uw), .ex_mop(ex0_mop),
+        .ex_wr(ex0_xwr), .ex_dst(ex0_dst), .ex_rob(ex_rob[0]), .ex_idx(ex0_idx), .ex_ab(x0_op),
+        .kv(restore), .kr(restore_rob), .knb(knb), .kf(flush),
+        .b0(x_b0), .xw_v(x_wv), .xw_idx(x_widx),
+        .x0_nv(x0_nv), .x0_nt(x0_nt), .x0_d(x0_d), .c_v(x_cv), .c_rob(x_crob)
     );
 
     assign obs_cmt_v = cmt_v;
@@ -525,9 +597,10 @@ module M4_CORE
     assign obs_wb_d = r_d;
 
     // a µop's own valid and ROB index beside it: RF -> EX -> r_ex
+    // (an x0 µop completes from M4_X0, not here)
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin ex_v <= '0; rx_v <= '0; end
-        else        begin ex_v <= rf_v; rx_v <= ex_v; end
+        else        begin ex_v <= rf_v & ~{{(NA-1){1'b0}}, rf0_xk != X_NONE}; rx_v <= ex_v; end
     always_ff @(posedge clk) begin ex_rob <= rf_rob; rx_rob <= ex_rob; ex_bi <= rf_bi; rx_bi <= ex_bi; end
 
     // the resolution at r_ex (EX + 1), registered: the completion a cycle later
@@ -551,9 +624,28 @@ module M4_CORE
             c_ftq[p] <= rx_bi[p].ftq;
             c_tgt[p] <= rx_bi[p].jr ? br_s[p][VA-1:1] : rx_bi[p].bx;
         end
+    // the x0 port's completion: two cycles after its data (X), as ALU 0's
+    logic          xc1_v, xc2_v;
+    logic [RW-1:0] xc1_rob, xc2_rob;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin xc1_v <= 1'b0; xc2_v <= 1'b0; end
+        else        begin xc1_v <= x_cv; xc2_v <= xc1_v; end
+    always_ff @(posedge clk) begin xc1_rob <= x_crob; xc2_rob <= xc1_rob; end
+`ifndef SYNTHESIS
+    // the kill's check: an x0 µop that announces its write (X - 1, the kill's
+    // last stage) is still in the ROB (the ROB's state of this cycle: a
+    // restore or flush now is the kill's own)
+    always_ff @(posedge clk) begin
+        logic [RW-1:0] r;
+        r = u_x0.f2_ok ? u_x0.f2_rob : u_x0.h_rob;
+        if (rst_n && (u_x0.f2_ok || u_x0.ack) && (RW+1)'(RW'(r - u_rob.head[RW-1:0])) >= u_rob.used)
+            $error("M4_CORE: the x0 µop of ROB entry %0d writes, not in the ROB", r);
+    end
+`endif
     always_comb begin
         cmp_v = '0; cmp_rob = '0; cmp_exc = '0; cmp_cause = '0;
         for (int p = 0; p < NA; p++) begin cmp_v[p] = c_v[p]; cmp_rob[p] = c_rob[p]; end
+        cmp_v[NA] = xc2_v; cmp_rob[NA] = xc2_rob;
         cmp_mp = c_mp; cmp_ck = c_ck; cmp_ftq = c_ftq; cmp_tgt = c_tgt;
     end
 
@@ -791,6 +883,7 @@ module M4_CORE
                                   u_exu.opv[2*p], u_exu.opv[2*p+1]);
         for (int p = 0; p < NA; p++)
             if (ex_v[p]) $display("%0d EX%0d a %h b %h", cyc, p, u_exu.xv[2*p], u_exu.xv[2*p+1]);
+        $display("%0d SCH v %b iss %b avl %b nr %b fl %b rst %b b0 %b xw %b/%0d", cyc, u_sch.v[7:0], u_sch.iss[7:0], u_sch.avl[7:0], u_sch.nr[7:0], fl[7:0], restore, x_b0, x_wv, x_widx);
     end
 `endif
 
@@ -812,6 +905,11 @@ module M4_CORE
     assign tr_restore = restore;
     assign tr_train   = |tw_v || bw_v;
     assign tr_tdrop   = tq_drop;
+    assign tr_xcap    = u_x0.cap;
+    assign tr_xmdu    = u_x0.h_st;
+    assign tr_xkill   = 3'(rf_v[0] && rf0_xk != X_NONE && !rf0_ok) + 3'(u_x0.ex_v && !u_x0.cap) + 3'(u_x0.f1_v && !u_x0.f2_n)
+                      + 3'(u_x0.f2_v && !u_x0.f2_ok) + 3'(u_x0.hk);
+    assign tr_xwait   = u_x0.h_v && u_x0.h_ph == 2'd0 && u_x0.md && !u_x0.hk && u_x0.fix_ex;
     always_comb
         for (int k = 0; k < W; k++) begin
             tr_v[k]     = cmt_v[k] || (k == 0 && trap);

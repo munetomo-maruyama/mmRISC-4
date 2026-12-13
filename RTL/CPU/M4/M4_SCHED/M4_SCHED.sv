@@ -67,6 +67,17 @@
 // queue the first µop takes the lowest free entry, the second the highest.
 //
 // fl: entries flushed (a mispredicted branch's younger µops, from outside).
+//
+// The x0 port (P1 S1.3), queue 0:
+//   - d_lat = 0: a µop woken from outside (M4_MDU's, of no fixed latency):
+//     xw_v / xw_idx in cycle C - 1 make its dependents selectable in C + 1,
+//     as a latency-2 grant in C - 1 does (its wq set). Its entry stays until
+//     then (it leaves when awake)
+//   - d_ser: the µop waits for every valid entry with ser, as for a producer
+//     (M4_MDU does one at a time: the next starts after the last's wake)
+//   - b0 (from registers): no entry of queue 0 with ew (it writes in EX: the
+//     ALU's own result) is selected in the next cycle: ALU 0's write port is
+//     an x0 result's then
 //---------------------------------------------------------------------------
 module M4_SCHED #(
     parameter int NQA    = 3,      // ALU queues
@@ -98,6 +109,8 @@ module M4_SCHED #(
     input  logic [TAGW-1:0]      d_s2  [W],
     input  logic [W-1:0]         d_dv,
     input  logic [TAGW-1:0]      d_d   [W],
+    input  logic [W-1:0]         d_ser,       // waits for every valid entry with ser (x0: M4_MDU's)
+    input  logic [W-1:0]         d_ew,        // writes its own result in EX (b0 holds it back)
     output logic [IDXW-1:0]      d_idx [W],   // the entry each µop takes (if dispatched: not gated by d_v)
     output logic [NQA:0]         q_ok,        // registered: at least 2 free entries
     // grants
@@ -109,7 +122,11 @@ module M4_SCHED #(
     input  logic [IDXW-1:0]      k_idx,
     input  logic                 refill,
     // flush
-    input  logic [N-1:0]         fl
+    input  logic [N-1:0]         fl,
+    // the x0 port (queue 0)
+    input  logic                 b0,          // no ew entry of queue 0 selected next cycle
+    input  logic                 xw_v,        // an entry of d_lat 0 woken: its dependents in 2 cycles
+    input  logic [IDXW-1:0]      xw_idx
 );
 
     localparam int MB = NQA*EA;    // first entry of the memory queue
@@ -123,7 +140,7 @@ module M4_SCHED #(
     //-----------------------------------------------------------------------
     // state
     //-----------------------------------------------------------------------
-    logic [N-1:0]      v, iss, avl, blk, isld, dvld, lat1, wq, ta;
+    logic [N-1:0]      v, iss, avl, blk, isld, dvld, lat1, wq, ta, ser, ew;
     logic [N-1:0]      Dm [N];          // dependency matrix, row = consumer
     logic [LATW-1:0]   cnt [N];         // wake count for latency >= 3
     logic [LATW-1:0]   latr [N];
@@ -239,12 +256,19 @@ module M4_SCHED #(
             a_v[k] = d_v[k];
             alloc  = alloc | sel[k];
             // d_idx: the entry slot k takes if it is dispatched, without d_v[k] itself (the core's
-            // payload write: its enable not on the dispatch decision, M4_CORE)
+            // payload write: its enable not on the dispatch decision, M4_CORE). A full ALU queue
+            // gives MB (not an ALU entry: the core's write goes nowhere), not 0 (queue 0's entry
+            // 0: since S1.3 queue 0 takes 2 a group and can be full while a group waits)
             aidx[k] = '0;
-            for (int i = 0; i < N; i++) begin
-                logic inq;
-                inq = (i >= MB) ? (d_q[k] == QW'(NQA)) : (d_q[k] == QW'(i / EA));
-                if (inq & (first ? lo_oh[i] : hi_oh[i])) aidx[k] = aidx[k] | IDXW'(i);
+            begin
+                logic any;
+                any = 1'b0;
+                for (int i = 0; i < N; i++) begin
+                    logic inq;
+                    inq = (i >= MB) ? (d_q[k] == QW'(NQA)) : (d_q[k] == QW'(i / EA));
+                    if (inq & (first ? lo_oh[i] : hi_oh[i])) begin aidx[k] = aidx[k] | IDXW'(i); any = 1'b1; end
+                end
+                if (!any && d_q[k] != QW'(NQA)) aidx[k] = IDXW'(MB);
             end
         end
     end
@@ -262,11 +286,13 @@ module M4_SCHED #(
             for (int j = 0; j < N; j++)
                 cam[k][j] = v[j] & dvld[j] &
                             ((d_s1v[k] && dtag[j] == d_s1[k]) || (d_s2v[k] && dtag[j] == d_s2[k]));
+            if (d_ser[k]) cam[k] = cam[k] | (v & ser);
             nrow[k]  = cam[k];
             intra[k] = 1'b0;
             for (int m = 0; m < k; m++)
-                if (d_v[m] && d_dv[m] &&
-                    ((d_s1v[k] && d_d[m] == d_s1[k]) || (d_s2v[k] && d_d[m] == d_s2[k]))) begin
+                if ((d_v[m] && d_dv[m] &&
+                     ((d_s1v[k] && d_d[m] == d_s1[k]) || (d_s2v[k] && d_d[m] == d_s2[k]))) ||
+                    (d_v[m] && d_ser[m] && d_ser[k])) begin
                     nrow[k]  = nrow[k] | sel[m];
                     intra[k] = 1'b1;
                 end
@@ -277,7 +303,7 @@ module M4_SCHED #(
     //-----------------------------------------------------------------------
     // next state (computed here, registered below as whole arrays)
     //-----------------------------------------------------------------------
-    logic [N-1:0]    v_n, iss_n, blk_n, isld_n, dvld_n, lat1_n, wq_n, ta_n;
+    logic [N-1:0]    v_n, iss_n, blk_n, isld_n, dvld_n, lat1_n, wq_n, ta_n, ser_n, ew_n;
     logic [N-1:0]    Dm_n [N];
     logic [N-1:0]    nr_n, nst, nlg;    // j not available next cycle: nst | (nlg & ~gnt)
     logic [LATW-1:0] cnt_n [N], latr_n [N];
@@ -306,6 +332,8 @@ module M4_SCHED #(
             cnt_n[j] = cnt[j];
             if (rearm[j]) begin
                 wq_n[j] = 1'b0; ta_n[j] = 1'b0;
+            end else if (xw_v && xw_idx == IDXW'(j)) begin
+                wq_n[j] = 1'b1; ta_n[j] = 1'b0;     // (d_lat 0: woken from outside, after its grant)
             end else if (gnt[j]) begin
                 wq_n[j]  = (latr[j] == LATW'(2));
                 ta_n[j]  = (latr[j] >  LATW'(2));
@@ -322,7 +350,7 @@ module M4_SCHED #(
             else if (iss[j] && age[j] != 3'd7)  age_n[j] = age[j] + 3'd1;
             else                                age_n[j] = age[j];
             blk_n[j]  = kmask[j] ? 1'b1 : (refill ? 1'b0 : blk[j]);
-            isld_n[j] = isld[j]; dvld_n[j] = dvld[j]; dtag_n[j] = dtag[j];
+            isld_n[j] = isld[j]; dvld_n[j] = dvld[j]; dtag_n[j] = dtag[j]; ser_n[j] = ser[j]; ew_n[j] = ew[j];
             latr_n[j] = latr[j]; lat1_n[j] = lat1[j];
         end
         // new entries
@@ -337,6 +365,8 @@ module M4_SCHED #(
                     isld_n[i] = (d_q[k] == QW'(NQA)) & d_ld[k];
                     dvld_n[i] = d_dv[k];
                     dtag_n[i] = d_d[k];
+                    ser_n[i]  = d_ser[k];
+                    ew_n[i]   = d_ew[k];
                     latr_n[i] = d_lat[k];
                     lat1_n[i] = (d_lat[k] == LATW'(1));
                 end
@@ -387,7 +417,8 @@ module M4_SCHED #(
                     | (~unis[i] & (iss[i] | gnt[i]))
                     | kmask[i] | (~refill & blk[i])
                     | (|(Dm[i] & nst))
-                    | (|(Dm[i] & nlg & ~gnt));
+                    | (|(Dm[i] & nlg & ~gnt))
+                    | (b0 & ew[i] & (i < EA));          // (queue 0: an x0 result on ALU 0's write)
             if (alloc[i]) begin
                 // DRDY = 0 (v6): a new entry waits one cycle, its D row
                 // registered, so that no dispatch path (CAM) reaches nr
@@ -415,7 +446,7 @@ module M4_SCHED #(
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             nr <= '1;
-            v <= '0; iss <= '0; avl <= '0; blk <= '0; isld <= '0; dvld <= '0;
+            v <= '0; iss <= '0; avl <= '0; blk <= '0; isld <= '0; dvld <= '0; ser <= '0; ew <= '0;
             lat1 <= '0; wq <= '0; ta <= '0;
             Dm <= '{default: '0};
             cnt <= '{default: '0}; latr <= '{default: '0}; age <= '{default: '0}; dtag <= '{default: '0};
@@ -424,7 +455,7 @@ module M4_SCHED #(
             kr <= 1'b0; kr_idx <= '0;
         end else begin
             kr <= k_v; kr_idx <= k_idx;
-            v <= v_n; iss <= iss_n; avl <= avl_n; blk <= blk_n; isld <= isld_n; dvld <= dvld_n;
+            v <= v_n; iss <= iss_n; avl <= avl_n; blk <= blk_n; isld <= isld_n; dvld <= dvld_n; ser <= ser_n; ew <= ew_n;
             lat1 <= lat1_n; wq <= wq_n; ta <= ta_n;
             Dm <= Dm_n; nr <= nr_n;
             cnt <= cnt_n; latr <= latr_n; age <= age_n; dtag <= dtag_n;

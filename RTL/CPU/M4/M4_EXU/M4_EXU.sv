@@ -29,7 +29,9 @@
 // write also carries the results from outside (x0_*: multiply, divide,
 // system, the slow ALU), in a cycle in which ALU 0's own µop writes nothing
 // (the scheduler's business). The load result and x0 are announced a cycle
-// ahead (ld_nv / ld_nt, x0_nv / x0_nt), as the scheduler knows them.
+// ahead (ld_nv / ld_nt, x0_nv / x0_nt), as the scheduler knows them. An x0
+// µop goes through ALU 0's RF and EX writing nothing; its operands leave
+// after EX's mux (x0_op, P1 S1.3).
 //
 // Read ports (9): r = 2p + k for ALU p's source k, then 6 the load's base,
 // 7 the store's base, 8 the store's data. The memory ports' operands leave
@@ -100,6 +102,9 @@ module M4_EXU #(
 
     // ---- EX: the memory ports' operands after the bypass
     output logic [NM-1:0][63:0]     mop,
+    // ---- EX: ALU 0's operands after the bypass (the x0 port's: a µop that
+    //      writes nothing here, its unit takes them)
+    output logic [1:0][63:0]        x0_op,
     // ---- r_ex: the ALU ports' results
     output logic [NA-1:0]           r_v,
     output logic [NA-1:0][TAGW-1:0] r_t,
@@ -301,6 +306,8 @@ module M4_EXU #(
     for (genvar m = 0; m < NM; m++) begin : g_mop
         assign mop[m] = xv[2*NA + m];
     end
+    assign x0_op[0] = xv[0];
+    assign x0_op[1] = xv[1];
 
     //-----------------------------------------------------------------------
     // the ALU ports

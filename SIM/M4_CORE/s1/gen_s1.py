@@ -26,6 +26,16 @@
 #            chain behind it waits in the queues when it is mispredicted (their
 #            flush). x1 (ra), x5 (t0), x6 (t1), x26 (inner count) and
 #            x27 (the loop count) are kept for these
+#     x0     (S1.3) a loop of n instructions run 4 to 12 times: the x0 port's
+#            operations (the slow ALU: shifts by a register, slli.uw,
+#            rotations, clz / ctz / cpop, orc.b, rev8, min / max, Zbs;
+#            mul*, div*, rem*, clmul*) among ALU ones: chains through them
+#            (an x0 result used by the next µop, x0 after x0), runs of x0
+#            µops (queue 0 full, M4_MDU one at a time, its write against the
+#            pipelined ones'), special operands (0, -1, the minimum, small:
+#            division by zero, the overflow, short and long divides), and
+#            forward branches on the data with divides and multiplies behind
+#            them (killed when mispredicted). x27 is the loop count
 #---------------------------------------------------------------------------
 import random, sys
 
@@ -35,6 +45,31 @@ R3 = ['add', 'sub', 'slt', 'sltu', 'xor', 'or', 'and', 'addw', 'subw',
 RI = [('addi', 12), ('slti', 12), ('sltiu', 12), ('xori', 12), ('ori', 12), ('andi', 12), ('addiw', 12)]
 SH = [('slli', 6), ('srli', 6), ('srai', 6), ('slliw', 5), ('srliw', 5), ('sraiw', 5), ('bexti', 6)]
 R2 = ['sext.b', 'sext.h', 'zext.h', 'mv', 'neg', 'not']
+# the x0 port's (S1.3)
+XS3 = ['sll', 'srl', 'sra', 'sllw', 'srlw', 'sraw', 'rol', 'ror', 'rolw', 'rorw',
+       'min', 'max', 'minu', 'maxu', 'bset', 'bclr', 'binv', 'bext']
+XSI = [('slli.uw', 6), ('rori', 6), ('roriw', 5), ('bseti', 6), ('bclri', 6), ('binvi', 6)]
+XS2 = ['clz', 'ctz', 'cpop', 'clzw', 'ctzw', 'cpopw', 'orc.b', 'rev8']
+XM  = ['mul', 'mulw']
+XD  = ['mulh', 'mulhsu', 'mulhu', 'div', 'divu', 'rem', 'remu', 'divw', 'divuw', 'remw', 'remuw',
+       'clmul', 'clmulh', 'clmulr']
+SPECIAL = [0, -1, 1, -(1 << 63), (1 << 63) - 1, -(1 << 31), (1 << 31) - 1, 0xFFFFFFFF, 7, -7, 3,
+           1 << 32, -(1 << 32)]          # (the last two: a word of 0)
+
+
+def x0op(rnd, d, a, b, w=(0.45, 0.25, 0.30)):
+    k = rnd.random()
+    if k < w[0]:                                       # the slow ALU
+        c = rnd.random()
+        if c < 0.55:
+            return '%s %s, %s, %s' % (rnd.choice(XS3), d, a, b)
+        if c < 0.8:
+            op, n = rnd.choice(XSI)
+            return '%s %s, %s, %d' % (op, d, a, rnd.randint(0, (1 << n) - 1))
+        return '%s %s, %s' % (rnd.choice(XS2), d, a)
+    if k < w[0] + w[1]:
+        return '%s %s, %s, %s' % (rnd.choice(XM), d, a, b)
+    return '%s %s, %s, %s' % (rnd.choice(XD), d, a, b)
 
 
 def alu(rnd, regs, few=None):
@@ -144,6 +179,61 @@ def main():
                 out += alus(rnd.randint(0, 3)); out.append(l + ':'); i += 3
             else:
                 body = alus(rnd.randint(2, 8)); out += body; i += len(body)
+        out += ['    addi x27, x27, -1', '    bnez x27, loop']
+    elif kind == 'x0':
+        keep = {'x27'}
+        free = [r for r in regs if r not in keep]
+        few8 = ['x8', 'x9', 'x10', 'x11', 'x12', 'x13', 'x14', 'x15']
+        lab = [0]
+        def new():
+            lab[0] += 1
+            return 'L%d' % lab[0]
+        out.append('    li x27, %d' % rnd.randint(4, 12))
+        out.append('loop:')
+        BR = ['beq', 'bne', 'blt', 'bge', 'bltu', 'bgeu']
+        i = 0
+        while i < n:
+            k = rnd.random()
+            if k < 0.25:                                   # a mix, x0 one in three
+                for _ in range(rnd.randint(4, 20)):
+                    if rnd.random() < 0.35:
+                        out.append('    ' + x0op(rnd, rnd.choice(free), rnd.choice(regs), rnd.choice(regs)))
+                    else:
+                        out.append('    ' + alu(rnd, free))
+                    i += 1
+            elif k < 0.45:                                 # a chain through x0 and ALU µops
+                r = rnd.choice(few8)
+                for _ in range(rnd.randint(4, 16)):
+                    if rnd.random() < 0.6:
+                        out.append('    ' + x0op(rnd, r, r, rnd.choice(regs)))
+                    else:
+                        out.append('    %s %s, %s, %s' % (rnd.choice(['add', 'xor', 'sub', 'or']), r, r, rnd.choice(regs)))
+                    i += 1
+            elif k < 0.60:                                 # a run of x0 µops (independent or not)
+                for _ in range(rnd.randint(3, 12)):
+                    out.append('    ' + x0op(rnd, rnd.choice(few8), rnd.choice(few8 + free), rnd.choice(few8 + free),
+                                             rnd.choice([(0.45, 0.25, 0.30), (0.0, 0.5, 0.5), (0.5, 0.5, 0.0)])))
+                    i += 1
+            elif k < 0.72:                                 # special operands
+                a, b = rnd.sample(few8, 2)
+                out.append('    li %s, %d' % (a, rnd.choice(SPECIAL)))
+                out.append('    li %s, %d' % (b, rnd.choice(SPECIAL)))
+                for _ in range(rnd.randint(1, 4)):
+                    out.append('    ' + x0op(rnd, rnd.choice(free), a, b, (0.4, 0.2, 0.4)))
+                i += 4
+            else:                                          # a branch on the data, x0 µops behind it
+                l = new(); a, b = rnd.choice(free), rnd.choice(free)
+                if rnd.random() < 0.5:                     # resolved late: a chain before it
+                    r = rnd.choice(few8)
+                    for _ in range(rnd.randint(2, 10)):
+                        out.append('    %s %s, %s, %s' % (rnd.choice(['add', 'xor', 'mul']), r, r, rnd.choice(free)))
+                    a = r
+                out.append('    %s %s, %s, %s' % (rnd.choice(BR), a, b, l))
+                for _ in range(rnd.randint(1, 8)):
+                    out.append('    ' + (x0op(rnd, rnd.choice(free), rnd.choice(regs), rnd.choice(regs), (0.3, 0.3, 0.4))
+                                         if rnd.random() < 0.6 else alu(rnd, free)))
+                    i += 1
+                out.append(l + ':'); i += 1
         out += ['    addi x27, x27, -1', '    bnez x27, loop']
     else:
         sys.exit('unknown kind ' + kind)
