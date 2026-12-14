@@ -1876,3 +1876,37 @@ Fix czero's zero test and run Vivado again, or go on to S2 (loads and stores) fi
 ```text
 Fix czero.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Version 3, with czero's zero test shortened, is pushed to dev (600b35a). The simulations all pass, but whether it fits 8.7 ns is not known until Vivado run 6.
+
+**What changed (`RTL/CPU/M4/M4_ALU/M4_ALU.sv`)**
+- The result of the test of whether b is zero has 4 copies, one for each 16 bits. Its fan-out falls from 51 to 16.
+- The AND with a is done in the LUT (3 inputs) that makes `e`, the net before the result. The rest of `e` is a separate net that does not wait for b.
+- After the carry chain, the path goes from 3 LUTs + the last level to 2 LUTs + the last level.
+
+**Verification**
+- The lock-step regression: 1,200 runs all PASS. czero occurs about 4,000 times in the generated programs. IPC unchanged.
+- Bug injection: **99 of 99** detected. 3 added for czero (eqz and nez swapped, the upper 16 bits' test lost, no test).
+- The EXU's unit bench also passes.
+- openXC7: 43.4 MHz, 49.5k LUTs, hardly changed. Its worst path is the same dispatch path as before.
+
+P1 8.7 and chapter 9, the SIM/M4_CORE README and PROMPT 42 to 43 are updated in both languages.
+
+**Please run Vivado run 6**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+What to look at: whether the ALU violations (`r_dx` / `r_d`) go away. For the fetch's ITLB path seen in impl 2, also whether the placement's spread comes back.
+<!-- /answer -->
+
+## 44. 2026-12-14 23:46:00 JST
+
+```text
+Vivado run done.
+```

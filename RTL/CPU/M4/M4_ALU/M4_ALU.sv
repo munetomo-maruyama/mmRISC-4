@@ -42,9 +42,12 @@
 //
 // czero (Vivado run 5 of M4_CORE, 108 MHz: the worst path was its zero test
 // of b after the bypass, a 64-bit carry chain, then 3 LUTs with a fan-out of
-// 51 before the last level): the test's result cz_p is ANDed with a in e's
-// own LUT (e = e_n | a & cz_p, 3 inputs), and cz_p has 4 copies, one per 16
-// bits; everything else in e is in e_n, which does not wait for b.
+// 51 before the last level): the test's result cz_p has 4 copies, one per 16
+// bits, and is ANDed with a in e's LUT. e is one LUT a bit after the
+// rotation: m & rot | o | a & cz_p, and in the upper half slliw's bit (sw),
+// 6 inputs; o (what does not wait for the rotation or b's test) and sw are
+// kept as nets of their own. (Run 6 had e in 2 LUTs, e_n then e: the
+// rotation became the worst path, 107.6 MHz.)
 //---------------------------------------------------------------------------
 
 `timescale 1ns/1ps
@@ -153,7 +156,8 @@ module M4_ALU
     end
 
     // the rest
-    logic [63:0] x, o;
+    logic [63:0] x;
+    (* keep = "true" *) logic [63:0] o;
     logic        fill, gs, flip, ga1, ga2;
     logic [1:0]  hs;
     always @(*) begin
@@ -174,15 +178,14 @@ module M4_ALU
     // what does not wait for a carry, kept as nets of their own so that the
     // last level is one LUT after the adders (without them Vivado spread the
     // OR over 3 levels with the sum at the bottom: v3, 112 MHz)
-    // e_n: all of e but czero's; e: czero's added by one LUT of 3 inputs
-    (* keep = "true" *) logic [63:0] e_n;
+    // e: one LUT a bit (m, rot, o, a, cz_p, and sw in the upper half)
+    (* keep = "true" *) logic        sw;
     (* keep = "true" *) logic [63:0] e;
     (* keep = "true" *) logic        e0;
     always @(*) begin
-        e_n[31:0]  = (m[31:0] & rot[31:0]) | o[31:0];
-        e_n[63:32] = (m[63:32] & rot[63:32]) | o[63:32] | {32{g_slw && rot[31]}};
+        sw = g_slw && rot[31];
         for (int i = 0; i < 64; i++)
-            e[i] = e_n[i] | (a[i] && cz_p[i / 16]);
+            e[i] = (m[i] && rot[i]) || o[i] || (a[i] && cz_p[i / 16]) || (i >= 32 && sw);
         e0       = e[0] | (ga1 && sum[0]) | (ga2 && sum2[0]);
     end
 

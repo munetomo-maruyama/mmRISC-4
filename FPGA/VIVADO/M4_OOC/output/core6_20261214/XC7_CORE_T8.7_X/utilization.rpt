@@ -1,0 +1,229 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.1 (win64) Build 6140274 Thu May 22 00:12:29 MDT 2025
+| Date         : Mon Dec 14 23:38:38 2026
+| Host         : ARM-Windows running 64-bit major release  (build 9200)
+| Command      : report_utilization -file ./output/XC7_CORE_T8.7_X/utilization.rpt
+| Design       : XC7_CORE
+| Device       : xc7a200tsbg484-1
+| Speed File   : -1
+| Design State : Physopt postRoute
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Slice Logic
+1.1 Summary of Registers by Type
+2. Slice Logic Distribution
+3. Memory
+4. DSP
+5. IO and GT Specific
+6. Clocking
+7. Specific Feature
+8. Primitives
+9. Black Boxes
+10. Instantiated Netlists
+
+1. Slice Logic
+--------------
+
++----------------------------+-------+-------+------------+-----------+-------+
+|          Site Type         |  Used | Fixed | Prohibited | Available | Util% |
++----------------------------+-------+-------+------------+-----------+-------+
+| Slice LUTs                 | 37130 |     0 |        800 |    133800 | 27.75 |
+|   LUT as Logic             | 30967 |     0 |        800 |    133800 | 23.14 |
+|   LUT as Memory            |  6163 |     0 |          0 |     46200 | 13.34 |
+|     LUT as Distributed RAM |  6119 |     0 |            |           |       |
+|     LUT as Shift Register  |    44 |     0 |            |           |       |
+| Slice Registers            | 19403 |     0 |       1600 |    267600 |  7.25 |
+|   Register as Flip Flop    | 19403 |     0 |       1600 |    267600 |  7.25 |
+|   Register as Latch        |     0 |     0 |       1600 |    267600 |  0.00 |
+| F7 Muxes                   |  1247 |     0 |        400 |     66900 |  1.86 |
+| F8 Muxes                   |   337 |     0 |        200 |     33450 |  1.01 |
++----------------------------+-------+-------+------------+-----------+-------+
+* Warning! LUT value is adjusted to account for LUT combining.
+
+
+1.1 Summary of Registers by Type
+--------------------------------
+
++-------+--------------+-------------+--------------+
+| Total | Clock Enable | Synchronous | Asynchronous |
++-------+--------------+-------------+--------------+
+| 0     |            _ |           - |            - |
+| 0     |            _ |           - |          Set |
+| 0     |            _ |           - |        Reset |
+| 0     |            _ |         Set |            - |
+| 0     |            _ |       Reset |            - |
+| 0     |          Yes |           - |            - |
+| 206   |          Yes |           - |          Set |
+| 2059  |          Yes |           - |        Reset |
+| 58    |          Yes |         Set |            - |
+| 17080 |          Yes |       Reset |            - |
++-------+--------------+-------------+--------------+
+
+
+2. Slice Logic Distribution
+---------------------------
+
++--------------------------------------------+-------+-------+------------+-----------+-------+
+|                  Site Type                 |  Used | Fixed | Prohibited | Available | Util% |
++--------------------------------------------+-------+-------+------------+-----------+-------+
+| Slice                                      | 13271 |     0 |        200 |     33450 | 39.67 |
+|   SLICEL                                   |  8091 |     0 |            |           |       |
+|   SLICEM                                   |  5180 |     0 |            |           |       |
+| LUT as Logic                               | 30967 |     0 |        800 |    133800 | 23.14 |
+|   using O5 output only                     |    11 |       |            |           |       |
+|   using O6 output only                     | 28501 |       |            |           |       |
+|   using O5 and O6                          |  2455 |       |            |           |       |
+| LUT as Memory                              |  6163 |     0 |          0 |     46200 | 13.34 |
+|   LUT as Distributed RAM                   |  6119 |     0 |            |           |       |
+|     using O5 output only                   |     2 |       |            |           |       |
+|     using O6 output only                   |  3493 |       |            |           |       |
+|     using O5 and O6                        |  2624 |       |            |           |       |
+|   LUT as Shift Register                    |    44 |     0 |            |           |       |
+|     using O5 output only                   |     3 |       |            |           |       |
+|     using O6 output only                   |    34 |       |            |           |       |
+|     using O5 and O6                        |     7 |       |            |           |       |
+| Slice Registers                            | 19403 |     0 |       1600 |    267600 |  7.25 |
+|   Register driven from within the Slice    |  9219 |       |            |           |       |
+|   Register driven from outside the Slice   | 10184 |       |            |           |       |
+|     LUT in front of the register is unused |  6455 |       |            |           |       |
+|     LUT in front of the register is used   |  3729 |       |            |           |       |
+| Unique Control Sets                        |   359 |       |        200 |     33450 |  1.07 |
++--------------------------------------------+-------+-------+------------+-----------+-------+
+* * Note: Available Control Sets calculated as Slice * 1, Review the Control Sets Report for more information regarding control sets.
+
+
+3. Memory
+---------
+
++-------------------+------+-------+------------+-----------+-------+
+|     Site Type     | Used | Fixed | Prohibited | Available | Util% |
++-------------------+------+-------+------------+-----------+-------+
+| Block RAM Tile    | 13.5 |     0 |          0 |       365 |  3.70 |
+|   RAMB36/FIFO*    |   11 |     0 |          0 |       365 |  3.01 |
+|     RAMB36E1 only |   11 |       |            |           |       |
+|   RAMB18          |    5 |     0 |          0 |       730 |  0.68 |
+|     RAMB18E1 only |    5 |       |            |           |       |
++-------------------+------+-------+------------+-----------+-------+
+* Note: Each Block RAM Tile only has one FIFO logic available and therefore can accommodate only one FIFO36E1 or one FIFO18E1. However, if a FIFO18E1 occupies a Block RAM Tile, that tile can still accommodate a RAMB18E1
+
+
+4. DSP
+------
+
++----------------+------+-------+------------+-----------+-------+
+|    Site Type   | Used | Fixed | Prohibited | Available | Util% |
++----------------+------+-------+------------+-----------+-------+
+| DSPs           |   26 |     0 |          0 |       740 |  3.51 |
+|   DSP48E1 only |   26 |       |            |           |       |
++----------------+------+-------+------------+-----------+-------+
+
+
+5. IO and GT Specific
+---------------------
+
++-----------------------------+------+-------+------------+-----------+-------+
+|          Site Type          | Used | Fixed | Prohibited | Available | Util% |
++-----------------------------+------+-------+------------+-----------+-------+
+| Bonded IOB                  |    0 |     0 |          0 |       285 |  0.00 |
+| Bonded IPADs                |    0 |     0 |          0 |        14 |  0.00 |
+| Bonded OPADs                |    0 |     0 |          0 |         8 |  0.00 |
+| PHY_CONTROL                 |    0 |     0 |          0 |        10 |  0.00 |
+| PHASER_REF                  |    0 |     0 |          0 |        10 |  0.00 |
+| OUT_FIFO                    |    0 |     0 |          0 |        40 |  0.00 |
+| IN_FIFO                     |    0 |     0 |          0 |        40 |  0.00 |
+| IDELAYCTRL                  |    0 |     0 |          0 |        10 |  0.00 |
+| IBUFDS                      |    0 |     0 |          0 |       274 |  0.00 |
+| GTPE2_CHANNEL               |    0 |     0 |          0 |         4 |  0.00 |
+| PHASER_OUT/PHASER_OUT_PHY   |    0 |     0 |          0 |        40 |  0.00 |
+| PHASER_IN/PHASER_IN_PHY     |    0 |     0 |          0 |        40 |  0.00 |
+| IDELAYE2/IDELAYE2_FINEDELAY |    0 |     0 |          0 |       500 |  0.00 |
+| IBUFDS_GTE2                 |    0 |     0 |          0 |         2 |  0.00 |
+| ILOGIC                      |    0 |     0 |          0 |       285 |  0.00 |
+| OLOGIC                      |    0 |     0 |          0 |       285 |  0.00 |
++-----------------------------+------+-------+------------+-----------+-------+
+
+
+6. Clocking
+-----------
+
++------------+------+-------+------------+-----------+-------+
+|  Site Type | Used | Fixed | Prohibited | Available | Util% |
++------------+------+-------+------------+-----------+-------+
+| BUFGCTRL   |    0 |     0 |          0 |        32 |  0.00 |
+| BUFIO      |    0 |     0 |          0 |        40 |  0.00 |
+| MMCME2_ADV |    0 |     0 |          0 |        10 |  0.00 |
+| PLLE2_ADV  |    0 |     0 |          0 |        10 |  0.00 |
+| BUFMRCE    |    0 |     0 |          0 |        20 |  0.00 |
+| BUFHCE     |    0 |     0 |          0 |       120 |  0.00 |
+| BUFR       |    0 |     0 |          0 |        40 |  0.00 |
++------------+------+-------+------------+-----------+-------+
+
+
+7. Specific Feature
+-------------------
+
++-------------+------+-------+------------+-----------+-------+
+|  Site Type  | Used | Fixed | Prohibited | Available | Util% |
++-------------+------+-------+------------+-----------+-------+
+| BSCANE2     |    0 |     0 |          0 |         4 |  0.00 |
+| CAPTUREE2   |    0 |     0 |          0 |         1 |  0.00 |
+| DNA_PORT    |    0 |     0 |          0 |         1 |  0.00 |
+| EFUSE_USR   |    0 |     0 |          0 |         1 |  0.00 |
+| FRAME_ECCE2 |    0 |     0 |          0 |         1 |  0.00 |
+| ICAPE2      |    0 |     0 |          0 |         2 |  0.00 |
+| PCIE_2_1    |    0 |     0 |          0 |         1 |  0.00 |
+| STARTUPE2   |    0 |     0 |          0 |         1 |  0.00 |
+| XADC        |    0 |     0 |          0 |         1 |  0.00 |
++-------------+------+-------+------------+-----------+-------+
+
+
+8. Primitives
+-------------
+
++----------+-------+---------------------+
+| Ref Name |  Used | Functional Category |
++----------+-------+---------------------+
+| FDRE     | 17080 |        Flop & Latch |
+| LUT6     | 16774 |                 LUT |
+| LUT5     |  6997 |                 LUT |
+| RAMD32   |  3962 |  Distributed Memory |
+| LUT4     |  3594 |                 LUT |
+| RAMD64E  |  3444 |  Distributed Memory |
+| LUT2     |  3029 |                 LUT |
+| LUT3     |  2809 |                 LUT |
+| FDCE     |  2059 |        Flop & Latch |
+| RAMS32   |  1337 |  Distributed Memory |
+| MUXF7    |  1247 |               MuxFx |
+| CARRY4   |   977 |          CarryLogic |
+| MUXF8    |   337 |               MuxFx |
+| LUT1     |   219 |                 LUT |
+| FDPE     |   206 |        Flop & Latch |
+| FDSE     |    58 |        Flop & Latch |
+| SRL16E   |    51 |  Distributed Memory |
+| DSP48E1  |    26 |    Block Arithmetic |
+| RAMB36E1 |    11 |        Block Memory |
+| RAMB18E1 |     5 |        Block Memory |
++----------+-------+---------------------+
+
+
+9. Black Boxes
+--------------
+
++----------+------+
+| Ref Name | Used |
++----------+------+
+
+
+10. Instantiated Netlists
+-------------------------
+
++----------+------+
+| Ref Name | Used |
++----------+------+
+
+

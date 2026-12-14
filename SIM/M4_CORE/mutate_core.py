@@ -247,10 +247,12 @@ MUT = [
      'decode: x0 µops in slots 1 and 2 (3 into queue 0)'),
     (A, "cz_p = {4{g_cz && (cz_n ? b_z : !b_z)}};", "cz_p = {4{g_cz && (cz_n ? !b_z : b_z)}};",
      'ALU: czero.eqz and czero.nez swapped'),
-    (A, "e[i] = e_n[i] | (a[i] && cz_p[i / 16]);", "e[i] = e_n[i] | (a[i] && (i >= 48 || cz_p[i / 16]));",
+    (A, "|| (a[i] && cz_p[i / 16]) ||", "|| (a[i] && (i >= 48 || cz_p[i / 16])) ||",
      'ALU: czero\'s upper 16 bits not cleared (one copy of the test lost)'),
-    (A, "e[i] = e_n[i] | (a[i] && cz_p[i / 16]);", "e[i] = e_n[i] | (a[i] && g_cz);",
+    (A, "|| (a[i] && cz_p[i / 16]) ||", "|| (a[i] && g_cz) ||",
      'ALU: czero without its zero test'),
+    (A, "|| (i >= 32 && sw);", "|| (i >= 33 && sw);",
+     'ALU: slliw\'s bit 32 lost'),
 ]
 
 
