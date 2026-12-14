@@ -1788,3 +1788,50 @@ P1 8.7 and chapter 9, the SIM/M4_CORE README and PROMPT 39 to 40 are updated in 
 ```text
 Vivado run done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+S1.3 missed 8.7 ns in Vivado run 4, and the LUTs went past the 40k line. The cause is the write of queue 0's payload. Version 2 fixes it and is pushed to dev (f1b9f07). Please run Vivado again.
+
+**Run 4's results**
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −1.667 ns, 96.5 MHz | −0.903 ns, 104.1 MHz |
+| LUTs | **42.0k** (+7.3k on run 3) | 42.5k |
+| DSP | 26 | 26 |
+
+**Cause**
+- The core's queue payload is flip-flops. Since S1.3 any slot can write queue 0, so each of its 24 entries had become a 3-input mux of about 200 bits.
+- The write enables were slow too: they waited on the x0 steering and the scheduler's allocation (9 levels).
+- 15 to 18 of the 20 worst paths are this payload.
+
+**Version 2's fix**
+- **Scheduler**: fixed roles for the entries of an ALU queue. A µop of the queue's own slot takes the lowest free entry, one from another slot the highest (at most one, by D1's rule). The index written is then a choice of two candidates made from the state.
+- **Core**: queues 1 and 2 are written from their own slot only. Queue 0 is also written from the x0 µop of slot 1 or 2, chosen from two beforehand, with only the 57 bits an x0 µop uses. Its immediate is the low 6 bits only.
+- The bench found a bug, now fixed: `minu` with rs2 = x0 read an older µop's value left in the upper bits of the immediate. The RF stage now reads only the low 6 bits of an x0 µop's immediate.
+
+**Verification**
+- Lock-step: 1,200 runs all PASS.
+- Bug injection: **96 of 96 detected** (5 new).
+- The scheduler's unit bench passes.
+- openXC7: 38.4 → **43.5 MHz**, LUTs 51.4k → 49.6k (−1.8k).
+
+In impl 2 the ALU 0 path (operand select → compare carry → result) was also −0.90 ns. That operand select now drives M4_X0's capture too. Run 5, without the payload's congestion, will tell. If the LUTs are still over 40k, mulh can reuse the multiplier's DSPs (DSP −16, LUTs about −1k).
+
+Run 4's reports are kept in `FPGA/VIVADO/M4_OOC/output/core4_20261213`. P1 8.7 and chapter 9, the SIM/M4_CORE README and PROMPT 40 to 41 are updated in both languages.
+
+**Please run Vivado run 5**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+<!-- /answer -->
+
+## 42. 2026-12-14 22:12:41 JST
+
+```text
+Vivado run done.
+```
