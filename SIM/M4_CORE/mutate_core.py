@@ -43,6 +43,7 @@ PROGS = [os.path.join(HERE, 's1/work/%s-%d.elf' % (k, i)) for k in ('alu', 'chai
 
 C, E, D, F = 'M4_CORE/M4_CORE.sv', 'M4_EXU/M4_EXU.sv', 'M4_DECODE/M4_DECODE.sv', 'M4_FETCH/M4_FETCH.sv'
 X, M, S = 'M4_X0/M4_X0.sv', 'M4_MDU/M4_MDU.sv', 'M4_SCHED/M4_SCHED.sv'
+A = 'M4_ALU/M4_ALU.sv'
 PERF = 'perf'
 BRP = [os.path.join(HERE, 's1/work/br-%d.elf' % i) for i in range(1, 21)]
 MUT = [
@@ -244,6 +245,12 @@ MUT = [
      'scheduler: the x0 µop of slot 1 / 2 takes queue 0\'s lowest entry (slot 0\'s)'),
     (D, " & ~(sxx[1] & sxx[2]);", ";",
      'decode: x0 µops in slots 1 and 2 (3 into queue 0)'),
+    (A, "cz_p = {4{g_cz && (cz_n ? b_z : !b_z)}};", "cz_p = {4{g_cz && (cz_n ? !b_z : b_z)}};",
+     'ALU: czero.eqz and czero.nez swapped'),
+    (A, "e[i] = e_n[i] | (a[i] && cz_p[i / 16]);", "e[i] = e_n[i] | (a[i] && (i >= 48 || cz_p[i / 16]));",
+     'ALU: czero\'s upper 16 bits not cleared (one copy of the test lost)'),
+    (A, "e[i] = e_n[i] | (a[i] && cz_p[i / 16]);", "e[i] = e_n[i] | (a[i] && g_cz);",
+     'ALU: czero without its zero test'),
 ]
 
 

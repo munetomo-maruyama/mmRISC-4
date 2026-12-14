@@ -39,6 +39,12 @@
 // result, and extra (port 0's other results), comes in by o. So a word's sign
 // extension is 2 levels after the sum: the upper half has its own g_addh, and
 // takes bit 31 from sgn.
+//
+// czero (Vivado run 5 of M4_CORE, 108 MHz: the worst path was its zero test
+// of b after the bypass, a 64-bit carry chain, then 3 LUTs with a fan-out of
+// 51 before the last level): the test's result cz_p is ANDed with a in e's
+// own LUT (e = e_n | a & cz_p, 3 inputs), and cz_p has 4 copies, one per 16
+// bits; everything else in e is in e_n, which does not wait for b.
 //---------------------------------------------------------------------------
 
 `timescale 1ns/1ps
@@ -137,17 +143,25 @@ module M4_ALU
         endcase
     end
 
-    // the rest; czero's zero test is the one late selection of many bits
+    // czero's zero test, the one late selection of many bits: 4 copies of
+    // its result, each for 16 bits of a (kept, or Vivado merges them)
+    logic                    b_z;
+    (* keep = "true" *) logic [3:0] cz_p;
+    always @(*) begin
+        b_z  = b == 64'd0;
+        cz_p = {4{g_cz && (cz_n ? b_z : !b_z)}};
+    end
+
+    // the rest
     logic [63:0] x, o;
-    logic        cz_pass, fill, gs, flip, ga1, ga2;
+    logic        fill, gs, flip, ga1, ga2;
     logic [1:0]  hs;
     always @(*) begin
-        cz_pass = cz_n ? (b == 64'd0) : (b != 64'd0);
         fill     = (fill63 && a[63]) || (fill31 && a[31]);
         x[7:0]   = (g_zh || g_sb || g_sxh) ? a[7:0] : 8'd0;
         x[15:8]  = (g_zh || g_sxh) ? a[15:8] : g_sb ? {8{a[7]}} : 8'd0;
         x[63:16] = g_sb ? {48{a[7]}} : g_sxh ? {48{a[15]}} : 48'd0;
-        o   = ({64{g_log}} & l) | x | ({64{g_cz && cz_pass}} & a) | ({64{fill}} & ~m) | extra;
+        o   = ({64{g_log}} & l) | x | ({64{fill}} & ~m) | extra;
         ga1  = g_add && !zba;
         ga2  = g_add && zba;
         // the upper half's adder: 0 none, 1 the sum, 2 Zba's, 3 bit 31 of the sum (addw)
@@ -160,11 +174,15 @@ module M4_ALU
     // what does not wait for a carry, kept as nets of their own so that the
     // last level is one LUT after the adders (without them Vivado spread the
     // OR over 3 levels with the sum at the bottom: v3, 112 MHz)
+    // e_n: all of e but czero's; e: czero's added by one LUT of 3 inputs
+    (* keep = "true" *) logic [63:0] e_n;
     (* keep = "true" *) logic [63:0] e;
     (* keep = "true" *) logic        e0;
     always @(*) begin
-        e[31:0]  = (m[31:0] & rot[31:0]) | o[31:0];
-        e[63:32] = (m[63:32] & rot[63:32]) | o[63:32] | {32{g_slw && rot[31]}};
+        e_n[31:0]  = (m[31:0] & rot[31:0]) | o[31:0];
+        e_n[63:32] = (m[63:32] & rot[63:32]) | o[63:32] | {32{g_slw && rot[31]}};
+        for (int i = 0; i < 64; i++)
+            e[i] = e_n[i] | (a[i] && cz_p[i / 16]);
         e0       = e[0] | (ga1 && sum[0]) | (ga2 && sum2[0]);
     end
 

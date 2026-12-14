@@ -1835,3 +1835,44 @@ synth_m4.bat core
 ```text
 Vivado run done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In run 5 version 2 did what it was meant to: the queue payload is gone from the worst paths and the LUTs are under 40k. 8.7 ns is still short by about 0.5 ns.
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.533 ns, **108.3 MHz** (76 endpoints) | −0.565 ns, **107.9 MHz** (414 endpoints) |
+| LUTs | **36.7k** (−5.3k on run 4, +2.0k on run 3) | 37.2k |
+| FF / BRAM / DSP | 19.3k / 13.5 / 26 | 19.4k / 13.5 / 26 |
+
+**The payload**
+- Gone from the violating paths (in run 4 it was 15 to 18 of the 20 worst).
+- The LUT budget of 36k is exceeded by 0.7k.
+
+**The normal run's worst path**
+- The normal run's violations are only the path of czero's test of whether b is zero, in the ALU (`M4_ALU`).
+- It is: ALU 1's result through the bypass → a 64-bit carry chain → the test's result (fan-out 51) selecting 64 bits of a → the last level → `r_dx[2]`.
+- It has been the ALUs' longest path since S1.1; it was −0.291 ns in run 3. Its slack moves with the placement.
+
+**impl 2's worst path**
+- Most violations are the fetch's ITLB (`f2_pc` → `f3_ppn`).
+- The compare and its selection were placed 90 slices apart: one net alone takes 3.3 ns. The cause is the placement's spread, not the logic's depth.
+- The normal run has only 2 violations on this path.
+
+**Candidate fixes for czero**
+- Replicate the zero test in 4 groups of 16 bits, to cut the fan-out.
+- Take czero's selection off the levels before the last.
+- Either costs a few LUTs, as there are 3 ALUs.
+
+Run 5's reports are in `FPGA/VIVADO/M4_OOC/output/core5_20261214`. P1 8.7 and chapter 9 and PROMPT 41 to 42 record it in both languages, pushed to dev as 6108f32. czero's zero test is not fixed yet.
+
+Fix czero's zero test and run Vivado again, or go on to S2 (loads and stores) first?
+<!-- /answer -->
+
+## 43. 2026-12-14 22:24:31 JST
+
+```text
+Fix czero.
+```
