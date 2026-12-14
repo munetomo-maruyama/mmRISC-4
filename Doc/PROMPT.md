@@ -1910,3 +1910,46 @@ What to look at: whether the ALU violations (`r_dx` / `r_d`) go away. For the fe
 ```text
 Vivado run done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In Vivado run 6, **S1.3 meets 8.7 ns in impl 2** (+0.004 ns, 115.0 MHz). The normal run is still short by −0.594 ns. Version 4 fixes the cause, and the simulations all pass.
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.594 ns, 107.6 MHz (232 endpoints) | **+0.004 ns, 115.0 MHz** |
+| LUTs | **36.8k** | 37.1k |
+| FF / BRAM / DSP | 19.3k / 13.5 / 26 | 19.4k / 13.5 / 26 |
+
+- czero is gone from the worst paths. The ITLB path seen in run 5's impl 2 does not appear this time (I take it to have been the placement's spread).
+- The normal run's worst path moved to the ALU's rotation (shifter). The cause is version 3: keeping the non-czero part `e_n` as a net of its own made the rotation's tail 2 LUTs, `e_n` → `e`, one more than before.
+- Other violations: the fetch's `f4_d` → `f5_tq` (16 levels), 7 paths, and the decode's `wx0`, 1.
+
+**Version 4 (`M4_ALU`)**
+- `e` is back to one LUT a bit: `m & rot | o | a & cz_p`, 6 inputs in the upper half with slliw's bit.
+- `o`, the part that waits for neither the rotation nor b's test, and slliw's `sw` are kept as nets of their own; `e_n` is gone. After the rotation and after czero's test, one LUT then the last level.
+
+**Verification**
+- Lock-step regression: 1,200 runs all PASS, IPC unchanged.
+- Bug injection: **100 of 100** detected (one more on slliw's upper half).
+- The EXU's unit bench also passes.
+- openXC7: 42.1 MHz, 49.7k LUTs. Its worst path is dispatch, as before.
+
+Run 6's reports are in `FPGA/VIVADO/M4_OOC/output/core6_20261214`. P1 8.7 and chapter 9, the SIM/M4_CORE README and PROMPT 43 to 44 are updated in both languages, pushed to dev as 40302d3.
+
+**Please run Vivado run 7**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+What to look at: whether the ALU violations go away in the normal run. impl 2's +0.004 ns has almost no margin, so whether it holds too.
+<!-- /answer -->
+
+## 45. 2026-12-15 01:14:10 JST
+
+```text
+Vivado run done.
+```

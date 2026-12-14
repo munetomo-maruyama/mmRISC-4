@@ -45,9 +45,17 @@
 // 51 before the last level): the test's result cz_p has 4 copies, one per 16
 // bits, and is ANDed with a in e's LUT. e is one LUT a bit after the
 // rotation: m & rot | o | a & cz_p, and in the upper half slliw's bit (sw),
-// 6 inputs; o (what does not wait for the rotation or b's test) and sw are
-// kept as nets of their own. (Run 6 had e in 2 LUTs, e_n then e: the
-// rotation became the worst path, 107.6 MHz.)
+// 6 inputs. rot, o (what does not wait for the rotation or b's test) and sw
+// are kept as nets of their own, and cz_p's copies are dont_touch:
+//   - run 6 had e in 2 LUTs, e_n then e: the rotation became the worst
+//     path (107.6 MHz)
+//   - run 7 (e in one, rot and cz_p only keep): Vivado merged cz_p's copies
+//     (fan-out 64), took the rotation's last stage into e and so split e in
+//     2 LUTs after czero's test, and sw (from rot[31]) was a LUT after the
+//     rotation (106.5 MHz)
+// sw is rot[31] of slliw, taken from r1 beside the rotation's last stage
+// (r1[31], r1[47], r1[63] or r1[15] by amt[5:4], and g_slw: 7 inputs, 2
+// LUTs and a MUXF7).
 //---------------------------------------------------------------------------
 
 `timescale 1ns/1ps
@@ -124,7 +132,8 @@ module M4_ALU
     end
 
     // the rotation
-    logic [63:0] r0, r1, rot;
+    logic [63:0] r0, r1;
+    (* keep = "true" *) logic [63:0] rot;
     always @(*) begin
         case (amt[1:0])
             2'd1:    r0 = {a[0],    a[63:1]};
@@ -146,10 +155,21 @@ module M4_ALU
         endcase
     end
 
+    // slliw's upper half: rot[31] from r1
+    (* keep = "true" *) logic sw;
+    always @(*) begin
+        case (amt[5:4])
+            2'd1:    sw = g_slw && r1[47];
+            2'd2:    sw = g_slw && r1[63];
+            2'd3:    sw = g_slw && r1[15];
+            default: sw = g_slw && r1[31];
+        endcase
+    end
+
     // czero's zero test, the one late selection of many bits: 4 copies of
-    // its result, each for 16 bits of a (kept, or Vivado merges them)
+    // its result, each for 16 bits of a (dont_touch, or Vivado merges them)
     logic                    b_z;
-    (* keep = "true" *) logic [3:0] cz_p;
+    (* dont_touch = "true" *) logic [3:0] cz_p;
     always @(*) begin
         b_z  = b == 64'd0;
         cz_p = {4{g_cz && (cz_n ? b_z : !b_z)}};
@@ -179,11 +199,9 @@ module M4_ALU
     // last level is one LUT after the adders (without them Vivado spread the
     // OR over 3 levels with the sum at the bottom: v3, 112 MHz)
     // e: one LUT a bit (m, rot, o, a, cz_p, and sw in the upper half)
-    (* keep = "true" *) logic        sw;
     (* keep = "true" *) logic [63:0] e;
     (* keep = "true" *) logic        e0;
     always @(*) begin
-        sw = g_slw && rot[31];
         for (int i = 0; i < 64; i++)
             e[i] = (m[i] && rot[i]) || o[i] || (a[i] && cz_p[i / 16]) || (i >= 32 && sw);
         e0       = e[0] | (ga1 && sum[0]) | (ga2 && sum2[0]);

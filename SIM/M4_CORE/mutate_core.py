@@ -253,6 +253,8 @@ MUT = [
      'ALU: czero without its zero test'),
     (A, "|| (i >= 32 && sw);", "|| (i >= 33 && sw);",
      'ALU: slliw\'s bit 32 lost'),
+    (A, "2'd2:    sw = g_slw && r1[63];", "2'd2:    sw = g_slw && r1[31];",
+     'ALU: slliw\'s upper half from the wrong bit of r1 (a shift by 17 to 31)'),
 ]
 
 
