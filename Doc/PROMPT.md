@@ -1999,3 +1999,46 @@ synth_m4.bat core
 ```text
 Vivado run done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In Vivado run 8, version 5 worked and the result is better than runs 6 and 7. impl 2 is 0.044 ns short of 8.7 ns. Version 6 fixes the czero path that remained. The simulations all pass, but its effect has not yet been checked in Vivado.
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.403 ns, 109.9 MHz (90 endpoints) | **−0.044 ns, 114.4 MHz (6 endpoints, TNS −0.19 ns)** |
+| LUTs | **36.5k** | 37.2k |
+
+**What run 8 showed**
+- `e` is one LUT after the rotation and after czero's test.
+- The worst path is still czero's test. Synthesis kept the 4 dont_touch `cz_p` nets, but computed only one and made the other 3 from it with LUT1 buffers: one LUT more.
+- The remaining violations are near the limit of a 1-cycle ALU: ALU 0's adder (17 levels) −0.043 ns, the rotation and slliw's `sw` −0.02 to −0.34 ns.
+
+**Version 6 (`M4_ALU`)**
+- czero's test result is back to one net, `cz`, with MAX_FANOUT 16; synthesis does the copying. `sw` (fan-out 32) has the same attribute.
+- KEEP removed from both: with KEEP, MAX_FANOUT's copies can be prevented.
+
+**Verification**
+- Lock-step regression: 1,200 runs all PASS, IPC unchanged.
+- Bug injection: **101 of 101** detected.
+- The EXU's unit bench passes with seeds 1 to 4.
+- openXC7: 43.5 MHz, 49.3k LUTs.
+
+Run 8's reports are in `FPGA/VIVADO/M4_OOC/output/core8_20261215`. P1 8.7 and chapter 9 and PROMPT 45 to 46 are updated in both languages, pushed to dev as 298b039.
+
+If run 9 still fails, as written in P1 chapter 9, I will consider moving czero to M4_X0's slow ALU.
+
+**Please run Vivado run 9**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+<!-- /answer -->
+
+## 47. 2026-12-15 22:20:11 JST
+
+```text
+Vivado run done.
+```
