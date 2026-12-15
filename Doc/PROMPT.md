@@ -1953,3 +1953,49 @@ What to look at: whether the ALU violations go away in the normal run. impl 2's 
 ```text
 Vivado run done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In Vivado run 7, version 4 backfired: both the normal run and impl 2 are worse than run 6, and impl 2 no longer meets 8.7 ns. The cause is known and version 5 fixes it. The simulations all pass, but its effect has not yet been checked in Vivado.
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.688 ns, 106.5 MHz (412 endpoints) | −0.270 ns, 111.5 MHz (164 endpoints) |
+| LUTs | 38.1k (+1.3k on run 6) | 38.7k |
+
+**Why it got worse (`M4_ALU`)**
+- **The copies were merged**: Vivado merged the 4 copies of czero's test result `cz_p` into one. keep alone does not prevent that, and the fan-out was back at 64.
+- **`e` became 2 levels**: Vivado took the rotation's last stage into `e`, so after czero's test `e` split into 2 LUTs.
+- **`sw` added a level**: slliw's upper bit `sw` was made from `rot[31]`, which added a LUT after the rotation.
+- The only other violations: 9 on the decode's `g_u` in the normal run.
+
+**Version 5**
+- dont_touch on `cz_p`'s copies, so that they are not merged.
+- `rot` kept as a net of its own. `e` is then one LUT of m, rot, o, a, cz_p (and `sw` in the upper half).
+- `sw` is made beside the rotation's last stage, directly from its intermediate `r1`. 7 inputs: 2 LUTs and a MUXF7.
+  - The unit bench found the first `sw` wrong (which bit of `r1` to take); fixed.
+
+**Verification**
+- Lock-step regression: 1,200 runs all PASS, IPC unchanged.
+- Bug injection: **101 of 101** detected (one more on `sw`).
+- The EXU's unit bench passes with seeds 1 to 4.
+- openXC7: 40.6 MHz, 49.7k LUTs. Its worst path is dispatch, as before; this figure moves between 40 and 45 MHz from run to run.
+
+Run 7's reports are in `FPGA/VIVADO/M4_OOC/output/core7_20261215`. P1 8.7 and chapter 9, the SIM/M4_CORE README and PROMPT 44 to 45 are updated in both languages, pushed to dev as 95b0c75.
+
+Three versions of LUT-level tuning have not given a stable result. If version 5 fails too, I will consider moving czero off the fast ALUs to M4_X0's slow ALU. czero would then take a few cycles and run on port 0 only, but the ALU's last level could go back to run 3's simple form. This plan is also written in P1 chapter 9.
+
+**Please run Vivado run 8**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+<!-- /answer -->
+
+## 46. 2026-12-15 21:07:45 JST
+
+```text
+Vivado run done.
+```

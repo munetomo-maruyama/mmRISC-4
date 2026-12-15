@@ -42,17 +42,20 @@
 //
 // czero (Vivado run 5 of M4_CORE, 108 MHz: the worst path was its zero test
 // of b after the bypass, a 64-bit carry chain, then 3 LUTs with a fan-out of
-// 51 before the last level): the test's result cz_p has 4 copies, one per 16
-// bits, and is ANDed with a in e's LUT. e is one LUT a bit after the
-// rotation: m & rot | o | a & cz_p, and in the upper half slliw's bit (sw),
-// 6 inputs. rot, o (what does not wait for the rotation or b's test) and sw
-// are kept as nets of their own, and cz_p's copies are dont_touch:
+// 51 before the last level): the test's result cz has a MAX_FANOUT of 16
+// (synthesis copies its LUT), and is ANDed with a in e's LUT. e is one LUT a
+// bit after the rotation: m & rot | o | a & cz, and in the upper half
+// slliw's bit (sw, MAX_FANOUT 16 too), 6 inputs. rot and o (what does not
+// wait for the rotation or b's test) are kept as nets of their own; cz and
+// sw are not (KEEP can stop MAX_FANOUT's copies):
 //   - run 6 had e in 2 LUTs, e_n then e: the rotation became the worst
 //     path (107.6 MHz)
 //   - run 7 (e in one, rot and cz_p only keep): Vivado merged cz_p's copies
 //     (fan-out 64), took the rotation's last stage into e and so split e in
 //     2 LUTs after czero's test, and sw (from rot[31]) was a LUT after the
 //     rotation (106.5 MHz)
+//   - run 8 (cz_p, 4 copies, dont_touch): synthesis kept the 4 nets but
+//     drove 3 of them by LUT1s from the first, a LUT more (109.9 MHz)
 // sw is rot[31] of slliw, taken from r1 beside the rotation's last stage
 // (r1[31], r1[47], r1[63] or r1[15] by amt[5:4], and g_slw: 7 inputs, 2
 // LUTs and a MUXF7).
@@ -156,7 +159,7 @@ module M4_ALU
     end
 
     // slliw's upper half: rot[31] from r1
-    (* keep = "true" *) logic sw;
+    (* max_fanout = 16 *) logic sw;
     always @(*) begin
         case (amt[5:4])
             2'd1:    sw = g_slw && r1[47];
@@ -166,13 +169,13 @@ module M4_ALU
         endcase
     end
 
-    // czero's zero test, the one late selection of many bits: 4 copies of
-    // its result, each for 16 bits of a (dont_touch, or Vivado merges them)
+    // czero's zero test, the one late selection of many bits: its result,
+    // copied by synthesis for each 16 bits of a
     logic                    b_z;
-    (* dont_touch = "true" *) logic [3:0] cz_p;
+    (* max_fanout = 16 *) logic cz;
     always @(*) begin
-        b_z  = b == 64'd0;
-        cz_p = {4{g_cz && (cz_n ? b_z : !b_z)}};
+        b_z = b == 64'd0;
+        cz  = g_cz && (cz_n ? b_z : !b_z);
     end
 
     // the rest
@@ -198,12 +201,12 @@ module M4_ALU
     // what does not wait for a carry, kept as nets of their own so that the
     // last level is one LUT after the adders (without them Vivado spread the
     // OR over 3 levels with the sum at the bottom: v3, 112 MHz)
-    // e: one LUT a bit (m, rot, o, a, cz_p, and sw in the upper half)
+    // e: one LUT a bit (m, rot, o, a, cz, and sw in the upper half)
     (* keep = "true" *) logic [63:0] e;
     (* keep = "true" *) logic        e0;
     always @(*) begin
         for (int i = 0; i < 64; i++)
-            e[i] = (m[i] && rot[i]) || o[i] || (a[i] && cz_p[i / 16]) || (i >= 32 && sw);
+            e[i] = (m[i] && rot[i]) || o[i] || (a[i] && cz) || (i >= 32 && sw);
         e0       = e[0] | (ga1 && sum[0]) | (ga2 && sum2[0]);
     end
 
