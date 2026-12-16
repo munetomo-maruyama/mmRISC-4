@@ -32,6 +32,10 @@ module tb_M4_LDP;
     logic tlbw_v, tlbw_valid; logic [4:0] tlbw_idx; logic [VPNW-1:0] tlbw_vpn; logic [PPNW-1:0] tlbw_ppn;
     logic sqa_v, sqw_v, sqc_v; logic [3:0] sqa_idx, sqw_idx, sqc_idx; logic [PAW-1:3] sqw_pa;
     logic [7:0] sqw_be; logic [63:0] sqw_data;
+    // the core's ports (P1 S2.1), unused here
+    logic [63:0] i_bex = '0; logic bare = 1'b0; logic k_ex = 1'b0, k_m1 = 1'b0, k_m2 = 1'b0;
+    logic [2:0] st_v; logic [2:0][TAGW-1:0] st_tag; logic n_v; logic [TAGW-1:0] n_tag;
+    logic sqa2_v = 1'b0; logic [3:0] sqa2_idx = '0; logic [SQN-1:0] sqf = '0;
 
     M4_LDP #(.LU(LU)) dut (.*);
 

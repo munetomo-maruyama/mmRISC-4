@@ -11,10 +11,10 @@ P1 step S1 (`Plan/P1.md`). This is the C++ side of the test bench of the mmRISC-
 | `standin.cc` | The bench's test: a second Spike as a stand-in core on the bench's memory |
 | `build.sh` / `run_standin.sh` | Build `obj/standin`, then run it on riscv-tests and CoreMark → `results/standin.txt` |
 | `mutate.py` | Bug injection into the bench and the checker's `tohost` rule → `results/mutate.txt` |
-| `tb_core.cpp` / `build_core.sh` | The core (`RTL/CPU/M4/M4_CORE`) under Verilator on the bench, with a model of the I$ / ITLB miss handler → `obj/core/VM4_CORE` |
+| `tb_core.cpp` / `build_core.sh` | The core (`RTL/CPU/M4/M4_CORE`) under Verilator on the bench, with models of the I$ / ITLB miss handler and of the D$ (S2.1) → `obj/core/VM4_CORE` |
 | `run_core.sh` | S1's programs on the core in lock-step, 3 seeds, two refill settings → `results/core.txt` |
 | `mutate_core.py` | Bug injection into the core's glue → `results/mutate_core.txt` |
-| `s1/` | S1's random programs: `gen_s1.py` (kinds `alu`, `chain`), `build.sh`, `link.ld`; the programs in `s1/work` |
+| `s1/` | S1's random programs: `gen_s1.py` (kinds `alu`, `chain`, `br`, `x0`, `mem`), `build.sh`, `link.ld`; the programs in `s1/work` |
 
 The programs come from the other repositories: riscv-tests from mmRISC-2's `SIM/SIM_CORE/rvtests`, and CoreMark from mmRISC-3's `Plan/trace/work` (g14 -O2 and sf + -flto). Spike is `~/RISCV/toolchain/spike-install` (`SPIKE=` for another).
 
@@ -193,3 +193,34 @@ A failed build of a mutation is tried once more: Verilator 5.020 sometimes fails
 `./mutate_core.py` now also runs 20 `x0` programs (kills are rare on 5): **91 of 91 detected** (version 2 of the payload's write, after Vivado run 4: **96 of 96**, 5 more on the x0 µop's payload and `M4_SCHED`'s fixed roles; the bench found an x0 µop with rs2 = x0 reading an older µop's upper immediate bits; after Vivado run 5, czero's zero test in 4 copies: **99 of 99**, 3 more on czero in `M4_ALU`; after Vivado run 6, `M4_ALU`'s e in one LUT: **100 of 100**, one more on slliw's upper half; version 5: **101 of 101**, one more on `sw`'s bit of `r1`). The 36 new ones cover the steering, the latencies, `ser` / `b0` / the outside wake, ALU 0's write and completion for an x0 µop, the kill in each stage, `M4_MDU`'s write timing, the slow ALU, mulw and the cross products, mulh / rem / div, clmulr, the full queue's `d_idx`, decode's classes and D1's rule. Left out: `M4_MDU`'s µops woken later, its completion a cycle early, mul / mulw on `M4_MDU`, a divide by 0 through the steps (cycles, not values).
 
 The bench found one bug: with 2 x0 µops a group, queue 0 can be full while a group waits, and the payload was written at `d_idx` 0, an entry in use (`M4_SCHED` now gives `MB`, and the core writes nothing there).
+
+## Loads and stores: `mem` (S2.1, 2026-12-16)
+
+`M4_CORE` now runs loads and stores through `M4_LDP` (the D$, load-use 3) with a store queue of 16 (`Plan/P1.md` 8.8). The D$ is refilled by the bench, as the I$ is.
+
+- **The D$'s model** (`Dcache` in `tb_core.cpp`, with the core's tags):
+  - A miss (`dm_v`, one line at a time) is served 0 to n cycles later (`-rwait`). A line already there (refilled for an earlier miss) only gets `dm_done`. Otherwise a random way: its tag invalid, 2 cycles, its 8 words, its tag valid, `dm_done`.
+  - The committed stores drain (`dr_v`) when no refill is under way, acked 0 to n cycles later (`-dwait n`, 2 by default). The bench's memory is written, and the D$'s word in the same cycle if the line is there.
+- **`mem` programs** (`s1/build.sh`, 200 a seed):
+  - a loop of 4 to 12 iterations over a buffer of 80 KB of random data (more than the D$'s 32 KB);
+  - loads and stores of every size off 4 bases (x20 .. x23, 16 KB apart: the same sets; moved on at each pass), from a small range of offsets, so that the same words come again: a load behind a store to some, all or more of its bytes, a store over a load's line;
+  - runs of memory µops (D1: 2 a group), chains through loads (a loaded index masked and added to a base, then loaded from), ALU and x0 µops on loaded values;
+  - pointers loaded from a table (x24) and used at once as a load's or a store's base: granted in the loaded one's shadow, squashed when it misses;
+  - branches on loaded data with memory µops behind them, killed when mispredicted.
+- **The trace port** now has the store of each slot (`tr_st*`), from the core's copy of the store queue, and the loads' values in its register shadow.
+- **`-v`** also prints the take-backs, the misses requested, the D$ refills (and the misses whose line was there already) and the stores drained (and how many were written into the D$).
+
+`./run_core.sh`: **1,500 runs pass** (5 kinds, 50 programs each, seeds 1 to 3, both refill settings). `mem`, over its 6 runs: 189,232 take-backs, 46,980 misses requested, 45,778 D$ refills (1,202 more misses found their line there already), 104,684 stores drained (73,967 also into the D$). `alu`, `chain`, `br` and `x0` are as in S1.3.
+
+| Kind | Refills | Instructions | IPC | IPC from the first commit |
+|---|---|---|---|---|
+| `mem` | `-rwait 8` | 272,415 | 0.332 | 0.335 |
+| `mem` | `-preload` | 272,415 | 0.375 | 0.390 |
+
+`mem`'s IPC is low by design in S2.1: every miss waits for the bench's refill, and a load behind an overlapping store waits until the store has committed and drained (no forwarding yet).
+
+`./mutate_core.py` now also runs 10 `mem` programs: **126 of 126 detected**. The 25 new ones: a store's data as a source, the store queue's and the memory queue's room, D1's rule, `MCONS` (off, the queue's stores, the group's), a load's latency, the full queue's payload index, the take-back's squash (the ALU grants, the ALU µops in EX, an x0 µop in RF and at the capture, a load in RF and in EX), a load's older stores, a restore's younger stores, a store's mask and alignment, `ld_nv`, the miss request, the ROB's store count, the release's delay, the shadow (`rk`), the drain's free a cycle late. 9 earlier ones were re-pointed at the new lines. The load in EX was found only once the programs had pointer chains. Left out: a store taken back but not squashed in RF or EX (equivalent in S2.1: it runs again, and writes its entry again, before it can commit, since it waits for the older missed load; a load that could see the first entry is taken back with it or waits for its grant again under `MCONS`).
+
+The bench found two bugs:
+- A full memory queue gives `d_idx` 0 (as a full ALU queue did before S1.3), and the core wrote the payload at the index's low 3 bits: memory entry 0, in use. The core now writes only at an index inside the memory queue.
+- With the core's shadow (SHADOW 3, against 2 in S1), every entry stayed a cycle longer and the IPC of `alu` with a warm I$ fell from 2.72 to 2.47. `M4_SCHED` now keeps only the entries granted in a load's shadow (`rk`); the others leave at 2, and the IPC is back.

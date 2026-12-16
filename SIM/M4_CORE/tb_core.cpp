@@ -3,7 +3,7 @@
 // (bench.h), its commit trace in lock-step with Spike at every instruction
 // (Plan/P1.md S1)
 //
-//   tb_core [-seed <n>] [-exit <symbol>] [-max <cycles>] [-hang <cycles>] [-rwait <n>] [-preload] [-v] <elf> ...
+//   tb_core [-seed <n>] [-exit <symbol>] [-max <cycles>] [-hang <cycles>] [-rwait <n>] [-dwait <n>] [-preload] [-v] <elf> ...
 //
 // The I$ and the ITLB are refilled by a model of a miss handler here, on
 // the bench's Memory (as M4_FETCH's unit bench): a miss is served 0 to n
@@ -17,6 +17,13 @@
 // runs ahead: -preload writes, at an I$ miss, every line after it in its page
 // up to the program's end (the symbol `pass`), so that the straight-line
 // programs of S1.1 (no loops before S1.2) are fetched from a warm I$.
+// S2.1 (loads and stores): the D$ is refilled here too (Dcache): a miss (dm_v)
+// is served 0 to n cycles later (-rwait); a line already there (refilled for
+// an earlier miss) only gets dm_done; else a random way: its tag invalid, 2
+// cycles, its 8 words, its tag valid, dm_done. The committed stores drain
+// (dr_v) when no refill is under way, acked at random (-dwait n: up to n
+// cycles, 2 by default): the bench's memory written, and the D$'s word in the
+// same cycle if the line is there (the model's tags).
 // -v: the cycles with 0 .. 3 commits, the refills, the cycles and IPC from
 // the first commit (without the start's misses: -preload's page takes ~250).
 //---------------------------------------------------------------------------
@@ -98,7 +105,77 @@ struct Refill {
     }
 };
 
-static int run(const std::string& elf, const std::string& exit_sym, uint64_t seed, uint64_t max, uint64_t hang, int rwait, bool preload, bool v)
+// the D$'s model: its tags (the core's M4_LDP has the same), refill and drain
+struct Dcache {
+    std::mt19937_64 rng;
+    int st = 0, wait = 0, way = 0, k = 0, maxw = 8, maxd = 2, dw = 0;
+    uint64_t line = 0;
+    bool tv[64][8] = {};
+    uint64_t tp[64][8] = {};
+    uint64_t n_ref = 0, n_hit = 0, n_dr = 0, n_drh = 0;
+    explicit Dcache(uint64_t seed, int w, int d) : rng(seed * 7 + 3), maxw(w), maxd(d) {}
+    int find(uint64_t a) const          // the way of a's line (-1: not there)
+    {
+        int s = (a >> 6) & 63;
+        for (int w = 0; w < 8; w++) if (tv[s][w] && tp[s][w] == (a >> 12)) return w;
+        return -1;
+    }
+    void drive(VM4_CORE* t, Memory& m)
+    {
+        t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_ack = 0;
+        int set = (line >> 6) & 63;
+        switch (st) {
+        case 0:
+            if (t->dm_v) { line = (uint64_t)t->dm_pa << 6; wait = rng() % (maxw + 1); st = 1; }
+            break;
+        case 1:
+            if (wait > 0) { wait--; break; }
+            if (find(line) >= 0) { t->dm_done = 1; n_hit++; st = 0; break; }
+            way = rng() % 8;
+            tv[set][way] = false;
+            t->dtw_v = 1; t->dtw_valid = 0; t->dtw_way = way; t->dtw_set = set; t->dtw_ppn = line >> 12;
+            n_ref++;
+            st = 2; k = 0;
+            break;
+        case 2: case 3:
+            st++;
+            break;
+        case 4:
+            t->dcw_v = 1; t->dcw_way = way; t->dcw_addr = ((line >> 3) & 511) + k; t->dcw_be = 0xff;
+            t->dcw_data = m.read64(line + 8 * k);
+            if (++k == 8) st = 5;
+            break;
+        case 5:
+            tv[set][way] = true; tp[set][way] = line >> 12;
+            t->dtw_v = 1; t->dtw_valid = 1; t->dtw_way = way; t->dtw_set = set; t->dtw_ppn = line >> 12;
+            st = 6;
+            break;
+        case 6:
+            t->dm_done = 1;
+            st = 0;
+            break;
+        }
+        // a drain: not while a refill is under way
+        if (t->dr_v && st <= 1) {
+            if (dw > 0) dw--;
+            else {
+                uint64_t a = (uint64_t)t->dr_pa << 3;
+                uint8_t be = t->dr_be;
+                m.write64(a, t->dr_data, be);
+                int w = find(a);
+                if (w >= 0) {
+                    t->dcw_v = 1; t->dcw_way = w; t->dcw_addr = (a >> 3) & 511; t->dcw_be = be; t->dcw_data = t->dr_data;
+                    n_drh++;
+                }
+                t->dr_ack = 1;
+                n_dr++;
+                dw = rng() % (maxd + 1);
+            }
+        }
+    }
+};
+
+static int run(const std::string& elf, const std::string& exit_sym, uint64_t seed, uint64_t max, uint64_t hang, int rwait, int dwait, bool preload, bool v)
 {
     BenchCfg bc;
     bc.elf = elf;
@@ -112,17 +189,20 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     ctx.randSeed((int)seed);
     VM4_CORE* t = new VM4_CORE(&ctx);
     Refill rf(seed, rwait);
+    Dcache dc(seed, rwait, dwait);
     uint64_t pend = preload ? b.symbol("pass") + 64 : 0;
     t->clk = 0; t->rst_n = 1;
     t->miss_done = 0; t->icf_v = 0; t->rt_v = 0; t->tl_v = 0;
+    t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_ack = 0;
     t->eval();
     t->rst_n = 0; t->eval();            // the asynchronous resets' edge before any clock edge
     for (int i = 0; i < 4; i++) { t->clk = 1; t->eval(); t->clk = 0; t->eval(); }
     t->rst_n = 1; t->eval();
-    uint64_t by_n[4] = {0, 0, 0, 0}, cyc = 0, first = 0, insns = 0, restores = 0, trains = 0, tdrops = 0, xcap = 0, xmdu = 0, xkill = 0, xwait = 0;
+    uint64_t by_n[4] = {0, 0, 0, 0}, cyc = 0, first = 0, insns = 0, restores = 0, trains = 0, tdrops = 0, xcap = 0, xmdu = 0, xkill = 0, xwait = 0, kvs = 0, dmiss = 0;
     while (!b.done()) {
         if (rf.st == 0 && t->miss_v && pend) rf.end = pend;     // (every miss: a page at a time)
         rf.drive(t, b.mem());
+        dc.drive(t, b.mem());
         t->clk = 1; t->eval();
         // the trace after the edge
         TraceSlot s[TRACE_W];
@@ -136,6 +216,12 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
             x.cause = w64(t->tr_cause, k);
             x.rd = ((t->tr_wr >> k) & 1) ? (int)((t->tr_rd >> (5 * k)) & 31) : -1;
             x.rd_val = w64(t->tr_val, k);
+            if ((t->tr_st >> k) & 1) {
+                x.st.v = true;
+                x.st.addr = w64(t->tr_st_addr, k);
+                x.st.data = w64(t->tr_st_data, k);
+                x.st.size = 1 << ((t->tr_st_size >> (2 * k)) & 3);
+            }
         }
         by_n[n]++;
         restores += t->tr_restore;
@@ -145,6 +231,8 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
         xmdu     += t->tr_xmdu;
         xkill    += t->tr_xkill;
         xwait    += t->tr_xwait;
+        kvs      += t->tr_kv;
+        dmiss    += t->tr_dmiss;
         cyc++;
         if (n && !insns) first = cyc;
         insns += n;
@@ -156,12 +244,15 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     if (v)
         printf("    cycles with 0 / 1 / 2 / 3 commits: %llu / %llu / %llu / %llu; ITLB refills %llu, I$ refills %llu;"
                " from the first commit: %llu cycles, IPC %.3f; restores %llu, trainings %llu, not trained %llu;"
-               " x0 %llu (M4_MDU %llu), x0 killed %llu, M4_MDU's write held %llu\n",
+               " x0 %llu (M4_MDU %llu), x0 killed %llu, M4_MDU's write held %llu;"
+               " take-backs %llu, misses %llu, D$ refills %llu (%llu there already), stores drained %llu (%llu into the D$)\n",
                (unsigned long long)by_n[0], (unsigned long long)by_n[1], (unsigned long long)by_n[2],
                (unsigned long long)by_n[3], (unsigned long long)rf.n_tlb, (unsigned long long)rf.n_ic,
                (unsigned long long)(cyc - first + 1), (double)insns / (double)(cyc - first + 1),
                (unsigned long long)restores, (unsigned long long)trains, (unsigned long long)tdrops,
-               (unsigned long long)xcap, (unsigned long long)xmdu, (unsigned long long)xkill, (unsigned long long)xwait);
+               (unsigned long long)xcap, (unsigned long long)xmdu, (unsigned long long)xkill, (unsigned long long)xwait,
+               (unsigned long long)kvs, (unsigned long long)dmiss, (unsigned long long)dc.n_ref, (unsigned long long)dc.n_hit,
+               (unsigned long long)dc.n_dr, (unsigned long long)dc.n_drh);
     t->final();
     delete t;
     return b.passed() ? 0 : 1;
@@ -171,7 +262,7 @@ int main(int argc, char** argv)
 {
     uint64_t seed = 1, max = 2000000, hang = 2000;
     std::string exit_sym;
-    int rwait = 8;
+    int rwait = 8, dwait = 2;
     bool preload = false;
     bool v = false;
     std::vector<std::string> elfs;
@@ -182,6 +273,7 @@ int main(int argc, char** argv)
         else if (a == "-max" && i + 1 < argc) max = strtoull(argv[++i], nullptr, 0);
         else if (a == "-hang" && i + 1 < argc) hang = strtoull(argv[++i], nullptr, 0);
         else if (a == "-rwait" && i + 1 < argc) rwait = atoi(argv[++i]);
+        else if (a == "-dwait" && i + 1 < argc) dwait = atoi(argv[++i]);
         else if (a == "-preload") preload = true;
         else if (a == "-v") v = true;
         else if (a.size() && a[0] == '+') continue;       // (Verilator's)
@@ -189,7 +281,7 @@ int main(int argc, char** argv)
     }
     int fails = 0;
     for (auto& e : elfs) {
-        try { fails += run(e, exit_sym, seed, max, hang, rwait, preload, v); }
+        try { fails += run(e, exit_sym, seed, max, hang, rwait, dwait, preload, v); }
         catch (std::exception& ex) { printf("%s: ERROR %s\n", e.c_str(), ex.what()); fails++; }
     }
     printf("tb_core: %zu programs, %d failures: %s\n", elfs.size(), fails, fails ? "FAIL" : "PASS");

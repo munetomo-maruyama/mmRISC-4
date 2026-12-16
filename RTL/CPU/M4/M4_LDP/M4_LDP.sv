@@ -44,6 +44,19 @@
 // an entry of the DTLB; the store queue: sqa_* allocates an entry (it is
 // younger than every valid one), sqw_* gives its address, mask and data,
 // sqc_* frees it.
+//
+// For the core (P1 S2.1; the defaults keep the unit bench's behaviour):
+//   EXB = 1   the base comes in EX (i_bex: M4_EXU's memory operand after
+//             EX's bypass mux), the rest of the load from RF as before
+//   bare      no translation (M mode): the page number is the address's,
+//             never a DTLB miss
+//   k_ex / k_m1 / k_m2   the load in EX / M1 / M2 does not go on (a restore,
+//             a flush, the take-back after a miss: the core's decision on
+//             st_tag, the tag of each stage)
+//   n_v / n_tag  M2's load, announced a cycle before its result (o_*):
+//             M4_EXU's ld_nv / ld_nt (whatever its outcome)
+//   sqa2_*    a second allocation in the same cycle, younger than sqa_*
+//   sqf       entries freed at once (a restore's younger stores)
 //---------------------------------------------------------------------------
 module M4_LDP #(
     parameter int LU    = 3,       // 3 or 4
@@ -54,6 +67,7 @@ module M4_LDP #(
     parameter int TLBN  = 32,
     parameter int SQN   = 16,
     parameter int TAGW  = 8,       // a tag carried along (destination register etc.)
+    parameter bit EXB   = 1'b0,    // 1: the base comes in EX (i_bex)
     // derived
     parameter int PPNW  = PAW - 12,
     parameter int VPNW  = VAW - 12,
@@ -72,6 +86,16 @@ module M4_LDP #(
     input  logic             i_sgn,      // sign-extend
     input  logic [SQN-1:0]   i_sqold,    // the store queue entries older than the load
     input  logic [TAGW-1:0]  i_tag,
+    input  logic [63:0]      i_bex,      // EXB: the base, in EX
+    input  logic             bare,       // no translation
+    // the loads of each stage, and their kill
+    output logic [2:0]       st_v,       // EX, M1, M2
+    output logic [2:0][TAGW-1:0] st_tag,
+    input  logic             k_ex,
+    input  logic             k_m1,
+    input  logic             k_m2,
+    output logic             n_v,
+    output logic [TAGW-1:0]  n_tag,
     // result
     output logic             o_v,
     output logic             o_ok,
@@ -108,6 +132,9 @@ module M4_LDP #(
     // store queue
     input  logic             sqa_v,
     input  logic [QI-1:0]    sqa_idx,
+    input  logic             sqa2_v,
+    input  logic [QI-1:0]    sqa2_idx,
+    input  logic [SQN-1:0]   sqf,
     input  logic             sqw_v,
     input  logic [QI-1:0]    sqw_idx,
     input  logic [PAW-1:3]   sqw_pa,
@@ -174,7 +201,7 @@ module M4_LDP #(
         ex_base <= i_base; ex_imm <= i_imm; ex_size <= i_size; ex_sgn <= i_sgn;
         ex_sqold <= i_sqold; ex_tag <= i_tag;
     end
-    assign ex_va = ex_base + {{52{ex_imm[11]}}, ex_imm};
+    assign ex_va = (EXB ? i_bex : ex_base) + {{52{ex_imm[11]}}, ex_imm};
 
     //-----------------------------------------------------------------------
     // data blocks: read at the end of EX with the AGU's low bits;
@@ -209,7 +236,7 @@ module M4_LDP #(
     logic [TAGW-1:0]  a_tag;
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) a_v <= 1'b0;
-        else        a_v <= ex_v;
+        else        a_v <= ex_v & ~k_ex;
     end
     always_ff @(posedge clk) begin
         a_va <= ex_va[VAW-1:0]; a_size <= ex_size; a_sgn <= ex_sgn; a_sqold <= ex_sqold; a_tag <= ex_tag;
@@ -224,6 +251,7 @@ module M4_LDP #(
             th[i] = t_v[i] & (t_vpn[i] == a_va[VAW-1:12]);
             if (th[i]) tppn = tppn | t_ppn[i];
         end
+        if (bare) tppn = PPNW'(a_va[VAW-1:12]);
     end
 
     // tags of the set: one LUT RAM a way (a 2-D array became 14k flip-flops in
@@ -265,14 +293,22 @@ module M4_LDP #(
     logic [SQN-1:0]   b_sm, b_cov;
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) b_v <= 1'b0;
-        else        b_v <= a_v;
+        else        b_v <= a_v & ~k_m1;
     end
     always_ff @(posedge clk) begin
         b_va <= a_va; b_size <= a_size; b_sgn <= a_sgn; b_tag <= a_tag;
         b_tg <= tg; b_tgv <= tgv;
-        b_tlbh <= |th; b_ppn <= tppn;
+        b_tlbh <= bare | (|th); b_ppn <= tppn;
         b_sm <= sm; b_cov <= cov; b_fany <= |sm;
     end
+
+    // the stages' loads; M2's announced (n_*) and killed (bk_v: what goes on)
+    logic bk_v;
+    assign bk_v = b_v & ~k_m2;
+    assign st_v = {b_v, a_v, ex_v};
+    assign st_tag = {b_tag, a_tag, ex_tag};
+    assign n_v = bk_v;
+    assign n_tag = b_tag;
 
     // S2: the youngest older match, its word and page, whether it covers
     logic [SQN-1:0]  ss;
@@ -307,7 +343,7 @@ module M4_LDP #(
     logic [63:0]      c_fw;
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) c_v <= 1'b0;
-        else        c_v <= b_v;
+        else        c_v <= bk_v;
     end
     always_ff @(posedge clk) begin
         c_va <= b_va; c_size <= b_size; c_sgn <= b_sgn; c_tag <= b_tag;
@@ -339,11 +375,11 @@ module M4_LDP #(
             if (!rst_n) begin
                 o_v <= 1'b0; o_ok <= 1'b0; o_miss <= 1'b0; o_rp <= 1'b0; o_tlbm <= 1'b0; o_late <= 1'b0;
             end else begin
-                o_v    <= b_v;
-                o_tlbm <= b_v & ~b_tlbh;
-                o_late <= b_v &  b_tlbh &  b_fany;
-                o_ok   <= b_v &  b_tlbh & ~b_fany &  hit;
-                o_miss <= b_v &  b_tlbh & ~b_fany & ~hit;
+                o_v    <= bk_v;
+                o_tlbm <= bk_v & ~b_tlbh;
+                o_late <= bk_v &  b_tlbh &  b_fany;
+                o_ok   <= bk_v &  b_tlbh & ~b_fany &  hit;
+                o_miss <= bk_v &  b_tlbh & ~b_fany & ~hit;
                 o_rp   <= 1'b0;
             end
         end
@@ -421,11 +457,22 @@ module M4_LDP #(
                 q_y[sqa_idx]  <= '0;
                 for (int i = 0; i < SQN; i++) if (q_v[i]) q_y[i][sqa_idx] <= 1'b1;
             end
+            if (sqa2_v) begin
+                q_v[sqa2_idx]  <= 1'b1;
+                q_av[sqa2_idx] <= 1'b0;
+                q_y[sqa2_idx]  <= '0;
+                for (int i = 0; i < SQN; i++) if (q_v[i] || (sqa_v && sqa_idx == QI'(i))) q_y[i][sqa2_idx] <= 1'b1;
+            end
             if (sqw_v) q_av[sqw_idx] <= 1'b1;
             if (sqc_v) begin
                 q_v[sqc_idx]  <= 1'b0;
                 for (int i = 0; i < SQN; i++) q_y[i][sqc_idx] <= 1'b0;
             end
+            for (int j = 0; j < SQN; j++)
+                if (sqf[j]) begin
+                    q_v[j] <= 1'b0;
+                    for (int i = 0; i < SQN; i++) q_y[i][j] <= 1'b0;
+                end
         end
     end
     always_ff @(posedge clk) begin

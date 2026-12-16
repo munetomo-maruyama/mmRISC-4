@@ -36,9 +36,24 @@
 #            division by zero, the overflow, short and long divides), and
 #            forward branches on the data with divides and multiplies behind
 #            them (killed when mispredicted). x27 is the loop count
+#     mem    (S2.1) a loop of n instructions run 4 to 12 times over a buffer
+#            of 80 KB of random data (more than the D$: lines evicted and
+#            refilled): loads and stores of every size off 4 bases (x20 ..
+#            x23, 16 KB apart: the same sets; moved on at each pass), offsets
+#            from a small range (the same words again: a load behind a store
+#            to it, partly or wholly; a store over a load's line), runs of
+#            memory µops (D1: 2 a group), chains through loads (a loaded
+#            index masked and added to a base, then loaded from: a load
+#            behind a load), pointers loaded from a table (x24) and used at
+#            once as a load's or a store's base (granted in the loaded one's
+#            shadow: squashed when it misses), ALU and x0 µops on loaded
+#            values, and branches on loaded data with memory µops behind them
+#            (killed when mispredicted). x20 .. x24 and x27 (the loop count)
+#            are kept
 #---------------------------------------------------------------------------
 import random, sys
 
+NPTR = 64                                # the mem kind's pointer table
 R3 = ['add', 'sub', 'slt', 'sltu', 'xor', 'or', 'and', 'addw', 'subw',
       'sh1add', 'sh2add', 'sh3add', 'add.uw', 'sh1add.uw', 'sh2add.uw', 'sh3add.uw',
       'andn', 'orn', 'xnor', 'czero.eqz', 'czero.nez']
@@ -235,9 +250,101 @@ def main():
                     i += 1
                 out.append(l + ':'); i += 1
         out += ['    addi x27, x27, -1', '    bnez x27, loop']
+    elif kind == 'mem':
+        keep = {'x20', 'x21', 'x22', 'x23', 'x24', 'x27'}
+        free = [r for r in regs if r not in keep and r != 'x0']
+        bases = ['x20', 'x21', 'x22', 'x23']
+        lab = [0]
+        def new():
+            lab[0] += 1
+            return 'L%d' % lab[0]
+        LD = [('lb', 1), ('lbu', 1), ('lh', 2), ('lhu', 2), ('lw', 4), ('lwu', 4), ('ld', 8)]
+        ST = [('sb', 1), ('sh', 2), ('sw', 4), ('sd', 8)]
+        BR = ['beq', 'bne', 'blt', 'bge', 'bltu', 'bgeu']
+        def off(z, wide=False):
+            r = 2040 if wide else 96
+            return rnd.randint(-r // z, r // z - 1) * z
+        def ld(d=None, b=None, o=None):
+            op, z = rnd.choice(LD)
+            b = b or rnd.choice(bases)
+            return '    %s %s, %d(%s)' % (op, d or rnd.choice(free), off(z, rnd.random() < 0.2) if o is None else o // z * z, b)
+        def st(b=None, o=None):
+            op, z = rnd.choice(ST)
+            b = b or rnd.choice(bases)
+            return '    %s %s, %d(%s)' % (op, rnd.choice(regs), off(z, rnd.random() < 0.2) if o is None else o // z * z, b)
+        for k, b in enumerate(bases):
+            out.append('    la %s, buf + %d' % (b, 0x800 + 0x4000 * k + 8 * rnd.randrange(64)))
+        out.append('    la x24, ptr')
+        out.append('    li x27, %d' % rnd.randint(4, 12))
+        out.append('loop:')
+        i = 0
+        while i < n:
+            k = rnd.random()
+            if k < 0.08:                                   # a pointer, used at once (no µop between)
+                r = rnd.choice(free)
+                out.append('    ld %s, %d(x24)' % (r, 8 * rnd.randrange(NPTR)))
+                for _ in range(rnd.randint(1, 3)):
+                    out.append(ld(None, r, rnd.randrange(-256, 256)) if rnd.random() < 0.5 else st(r, rnd.randrange(-256, 256)))
+                i += 3
+            elif k < 0.25:                                 # a mix of loads, stores and ALU µops
+                for _ in range(rnd.randint(4, 20)):
+                    c = rnd.random()
+                    out.append(ld() if c < 0.35 else st() if c < 0.6 else '    ' + alu(rnd, free))
+                    i += 1
+            elif k < 0.40:                                 # a run of memory µops
+                for _ in range(rnd.randint(3, 12)):
+                    out.append(ld() if rnd.random() < 0.55 else st())
+                    i += 1
+            elif k < 0.55:                                 # a store, then loads of its bytes (some, all, more)
+                b = rnd.choice(bases); o = off(8)
+                out.append(st(b, o + rnd.randrange(8)))
+                for _ in range(rnd.randint(0, 3)):
+                    out.append('    ' + alu(rnd, free))
+                for _ in range(rnd.randint(1, 3)):
+                    out.append(ld(None, b, o + rnd.randrange(8)))
+                i += 5
+            elif k < 0.70:                                 # a chain through loads: index, mask, add, load
+                r = rnd.choice(free); b = rnd.choice(bases)
+                for _ in range(rnd.randint(1, 4)):
+                    out.append(ld(r, b))
+                    out.append('    andi %s, %s, %d' % (r, r, rnd.choice([0x7f8, 0x3f8, 0xf8])))
+                    out.append('    add %s, %s, %s' % (r, r, b))
+                    out.append(ld(rnd.choice(free), r, rnd.randrange(-256, 256)) if rnd.random() < 0.5
+                               else st(r, rnd.randrange(-256, 256)))
+                    i += 4
+            elif k < 0.82:                                 # ALU and x0 µops on loaded values
+                r = rnd.choice(free)
+                out.append(ld(r))
+                for _ in range(rnd.randint(1, 6)):
+                    out.append('    ' + (x0op(rnd, r, r, rnd.choice(regs)) if rnd.random() < 0.4 else
+                                         '%s %s, %s, %s' % (rnd.choice(['add', 'xor', 'sub', 'or']), r, r, rnd.choice(regs))))
+                    i += 1
+                if rnd.random() < 0.5:                     # and stored
+                    op, z = rnd.choice(ST)
+                    out.append('    %s %s, %d(%s)' % (op, r, off(z), rnd.choice(bases)))
+                i += 1
+            else:                                          # a branch on loaded data, memory µops behind it
+                l = new(); a = rnd.choice(free)
+                out.append(ld(a))
+                out.append('    %s %s, %s, %s' % (rnd.choice(BR), a, rnd.choice(free), l))
+                for _ in range(rnd.randint(1, 8)):
+                    c = rnd.random()
+                    out.append(ld() if c < 0.4 else st() if c < 0.7 else '    ' + alu(rnd, free))
+                    i += 1
+                out.append(l + ':'); i += 2
+        for b in bases:
+            out.append('    addi %s, %s, %d' % (b, b, rnd.choice([8, 64, 520, 1032])))
+        out += ['    addi x27, x27, -1', '    bnez x27, loop']
     else:
         sys.exit('unknown kind ' + kind)
     out += ['pass:', '    j pass']
+    if kind == 'mem':
+        out += ['', '    .section .data', '    .align 6', 'buf:']
+        for _ in range(80 * 1024 // 32):
+            out.append('    .dword ' + ', '.join('0x%016x' % rnd.getrandbits(64) for _ in range(4)))
+        out.append('ptr:')                                 # (out of the bases' reach: never stored to)
+        for _ in range(NPTR):
+            out.append('    .dword buf + %d' % (0x800 + 8 * rnd.randrange((80 * 1024 - 0x1000) // 8)))
     if kind == 'br':
         def fbody(fi, inner):                              # a function: ALU runs, data branches, a call of g
             o = []

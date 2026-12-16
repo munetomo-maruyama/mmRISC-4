@@ -2042,3 +2042,40 @@ synth_m4.bat core
 ```text
 Vivado run done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In Vivado run 9, **S1.3 meets 8.7 ns in impl 2** (+0.017 ns, 115.2 MHz, no violation). Synthesis copied czero's test (fan-out 16), and it is gone from the worst paths.
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.705 ns, 106.3 MHz (378 endpoints) | **+0.017 ns, 115.2 MHz (no violation)** |
+| LUTs | **36.6k** (0.6k over the 36k budget) | 36.9k |
+| FF / BRAM / DSP | 19.4k / 13.5 / 26 | 19.4k / 13.5 / 26 |
+
+**The violations left in the normal run**
+- Mostly paths older than S1.3:
+  - the fetch's `f4_sb` → `f5_tq` (15 levels, in run 6 too);
+  - decode's `g_u` / `wx` / `wra` (mostly routing delay).
+- `M4_EXU`'s worst is the path from M4_X0's multiplier's last add, combinational into ALU 0's `extra` → the result. Registering the multiplier's output `x0_d` would cut it, but mul's latency would grow by a cycle. It is written in P1 as a point to watch in S2.
+
+**The 4 fixes of czero**
+
+| Version | What | Result |
+|---|---|---|
+| 3 | the test copied 4 times | one level more after the rotation |
+| 4 | `e` back to one level | the copies merged, `e` split |
+| 5 | dont_touch, `rot` kept | the copies made by LUT1 buffers |
+| 6 | MAX_FANOUT 16 | met |
+
+Run 9's reports are in `FPGA/VIVADO/M4_OOC/output/core9_20261215`. P1 8.7 and chapter 9 and PROMPT 46 to 47 are updated in both languages, pushed to dev as 8970b2c.
+
+Shall I go on to S2 (loads and stores, `M4_LDP`), or first work on the rest of the normal run (fetch and decode)?
+<!-- /answer -->
+
+## 48. 2026-12-16 23:10:41 JST
+
+```text
+Proceed to S2.
+```

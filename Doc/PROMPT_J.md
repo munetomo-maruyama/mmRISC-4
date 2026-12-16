@@ -2195,3 +2195,123 @@ synth_m4.bat core
 ```text
 Vivado実行完了した。
 ```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+Vivado run 9 で、**S1.3 は impl 2 で 8.7 ns を満たしました**（+0.017 ns、115.2 MHz、違反なし）。czero の判定は合成が複製してファンアウト 16 になり、最悪パスから消えました。
+
+| | 通常 | impl 2 |
+|---|---|---|
+| 最悪の余裕 | −0.705 ns、106.3 MHz（378 端点） | **+0.017 ns、115.2 MHz（違反なし）** |
+| LUT | **36.6k**（予算 36k を 0.6k 超過） | 36.9k |
+| FF / BRAM / DSP | 19.4k / 13.5 / 26 | 19.4k / 13.5 / 26 |
+
+**通常の実行で残っている違反**
+- 主なものは、S1.3 より前からあるパスです。
+  - フェッチの `f4_sb` → `f5_tq`（15 段、run 6 にもありました）。
+  - デコードの `g_u` / `wx` / `wra`（ほとんど配線の遅れ）。
+- `M4_EXU` で一番悪いのは、M4_X0 の乗算器の最後の加算から ALU 0 の `extra` → 結果へ組み合わせ回路で入るパスです。乗算器の出力 `x0_d` をレジスタで受ければ切れますが、mul のレイテンシが 1 サイクル増えます。S2 で注意しておく点として P1 に書きました。
+
+**czero で行った 4 回の直し**
+
+| 版 | 内容 | 結果 |
+|---|---|---|
+| 版 3 | 判定を 4 つに複製 | 回転の後ろに 1 段増えた |
+| 版 4 | `e` を 1 段に戻した | 複製がまとめられ、`e` も割れた |
+| 版 5 | dont_touch と `rot` の保持 | 複製が LUT1 のバッファで作られた |
+| 版 6 | MAX_FANOUT 16 | 満たした |
+
+run 9 のレポートは `FPGA/VIVADO/M4_OOC/output/core9_20261215` に置きました。P1 の 8.7 節と 9 章、PROMPT の 46〜47 を日英で更新し、8970b2c として dev に push しました。
+
+S2（ロードとストア、`M4_LDP`）に進みますか、それとも先に通常の実行の残り（フェッチとデコード）を詰めますか？
+<!-- /answer -->
+
+## 48. 2026-12-16 23:10:41 JST
+
+```text
+S2 に進む
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+S2.1（ロードとストア）をコアに組み込み、ロックステップの回帰を 1 回終えました。1,500 回すべて PASS です。今は修正後の再回帰と openXC7 の結果を待っています。まだコミットしていません。
+
+**入れたもの**
+- **M4_LDP**（ロードユース 3）をコアにつなぎました。
+  - ロードのベースは EX で `M4_EXU` のポート 6 から受けます。
+  - M モードなのでアドレス変換はしません（`bare`）。
+  - EX / M1 / M2 の各段でロードを捨てられるようにし、グループの 2 つ目のストアの割り当て（`sqa2`）、restore での一括解放（`sqf`）を加えました。
+- **ストアキュー**: 16 段のリングをコアに置きました。
+  - ストアは 1 つの µop で、ポート 7 と 8 からアドレスとデータを受けます。
+  - コミットしたストアはライトスルーでベンチへ書き出します。
+  - restore では、分岐より若いエントリを ROB の番号で解放します。
+- **順序**: 保守的にしました（M4_SCHED の新しい `MCONS`）。ロードは、古いストアがすべて発行してから発行します。
+- **ヒットしなかったロード**（ミス、または古いストアと重なった場合）: その前後 3 サイクルの発行を取り消し、全ポートで捨てます。ロードは、D$ の再供給かストアの書き出しのあと、6 サイクル遅れの解放を待ちます。
+- **D1 の規則**: 1 グループにメモリの µop は 2 つまでです。
+- **ベンチ**: D$ のモデル（再供給、書き出し、タグ）と、トレースのストアを足しました。新しいプログラム `mem` は、80 KB のバッファの上で全サイズのロードとストアを流し、同じアドレスへの読み書き、ロードからロードへの依存、分岐の影でのメモリアクセスを含みます。
+
+**ベンチが見つけた問題（2 つとも修正済み）**
+- **満杯のメモリキュー**は `d_idx` 0 を返します。コアがその下位 3 ビットの位置、つまり使用中のエントリに書いていました。P1 の 9 章に残していた点です。
+- **SHADOW 3 の損失**: どのエントリも 1 サイクル長くキューに残り、I$ が温まった状態の `alu` の IPC が 2.72 から 2.47 に落ちていました（`chain` は 5 % 減）。M4_SCHED を直し、ロードのシャドウの中で発行したエントリだけを残すようにしました。IPC は元の値に戻っています。
+  - 単体ベンチは、コアと同じタイミング（KD 5、LLAT 3、SHADOW 3）でも PASS します。この直しを外すと FAIL します。
+
+**確認済み**
+- 単体ベンチ: M4_LDP（LU 3 と 4）、M4_SCHED、M4_DECODE はすべて PASS です。D1 の規則を外すと、M4_DECODE のベンチが検出します。
+- 修正前の回帰: 1,500 回すべて PASS でした（5 種類 × 50 本、3 シード、再供給の設定 2 通り）。`mem` の IPC は 0.34〜0.39 です。
+- FPGA のハーネス `XC7_CORE` に D$ のポートを足し、lint は通っています。
+
+再回帰と openXC7 が終わったら、バグ注入（`mutate_core.py`、S2.1 の分を 27 件足して 128 件）を走らせます。そのあと P1 の 8.8 節、README、PROMPT の数値を日英で埋め、dev に push してから、Vivado run 10 をお願いする予定です。
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The rerun after the M4_SCHED fix passed all 1,500 runs, and the S1 IPCs are back. With a warm I$ (counted from the first commit), `alu` is 2.719 again and `chain` 1.751.
+
+Over its 6 runs, `mem` did the following:
+
+| Item | Count |
+|---|---|
+| Take-backs | 193,822 |
+| Misses requested | 47,528 |
+| D$ refills | 46,223 (another 1,305 misses found their line already there) |
+| Stores drained | 103,958 (75,577 of them also written into the D$) |
+
+`mem`'s IPC is 0.34 to 0.40. That is expected for S2.1: every miss waits for the bench's refill. A load behind an overlapping store waits until that store has committed and drained, because there is no forwarding yet.
+
+I've written these results into the READMEs in both languages. The bug injection (128 mutations) and openXC7 are still running. When they finish, I'll write their numbers into P1 8.8 and the READMEs, commit, and push to dev.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The first bug injection found 12 of 128 mutations not detected. I've fixed all 12; the full bug injection is running again, and openXC7 is running on the final RTL.
+
+- **9 old mutations no longer applied**, because the lines they edit changed in S2.1. I pointed them at the new text, and all 126 now apply.
+- **The load not squashed in EX** was missed because no program had a load whose base was loaded just before it. I added a table of pointers to `mem`, and loads and stores now use a loaded pointer as their base right away. Run on its own, that mutation is now detected. The 50 new `mem` programs pass.
+- **The store not squashed in RF or EX**: I dropped these 2 as equivalent in S2.1. A taken-back store runs again before it can commit, because it waits behind the older missed load. Any load that could see its first SQ entry is either taken back with it or waits for its new grant (MCONS). I wrote this in the header of `mutate_core.py`; it will matter once a load can pass an older store in S2.4.
+
+The `mem` programs changed, so I'll rerun the regression after the bug injection and update the numbers in P1 8.8 and both READMEs. I stopped a regression run I had started too early, because it rewrites the programs the bug injection reads. The rewritten files have the same contents, but to be safe I'll run the first 4 mutations again on their own.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The bug injection now detects **126 of 126** mutations, 25 of them new for S2.1. I ran the first 8 again on their own, since they might have overlapped the program rewrite, and all 8 are still detected. The results are in P1 8.8 and both READMEs.
+
+The final regression on the new `mem` programs and the openXC7 run on the final RTL are still going. When they finish, I'll fill in those numbers and commit and push to dev.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The final regression passes all 1,500 runs (5 kinds × 50 programs, 3 seeds, both refill settings).
+
+- **`mem`**: IPC 0.332 with refills served up to 8 cycles late, and 0.375 with a warm I$. That is low by design in S2.1: every miss waits for the bench's refill, and a load behind an overlapping store waits until that store has drained.
+- **S1 kinds** (`alu`, `chain`, `br`, `x0`): unchanged from S1.3.
+- **Bug injection**: 126 of 126 mutations detected.
+
+Both sets of numbers are now in P1 8.8 and the READMEs, in both languages. The only result still missing is the openXC7 run on the final RTL; when it finishes I'll add its numbers, then commit and push to dev.
+<!-- /answer -->

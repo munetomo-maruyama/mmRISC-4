@@ -32,6 +32,13 @@
 # value (the µop writes by restore + 3, before the refill from fetch gives its
 # register out again): M4_CORE's check (an x0 µop that announces its write is
 # in the ROB) finds it.
+#
+# S2.1 (loads and stores: M4_LDP, the memory queue, the store queue, the
+# take-back) runs the `mem` programs too. Not here: a store taken back but not
+# squashed in RF or EX (equivalent in S2.1: it runs again, and writes its entry
+# again, before it can commit, since it waits for the older missed load; a load
+# that could see the first entry is taken back with it or waits for its grant
+# again under MCONS). They matter once a load may pass an older store (S2.4).
 #---------------------------------------------------------------------------
 import glob, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -39,7 +46,8 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 RTL = os.path.normpath(os.path.join(HERE, '../../RTL/CPU/M4'))
 PROGS = [os.path.join(HERE, 's1/work/%s-%d.elf' % (k, i)) for k in ('alu', 'chain', 'br') for i in range(1, 6)] + \
-        [os.path.join(HERE, 's1/work/x0-%d.elf' % i) for i in range(1, 21)]      # (kills are rarer)
+        [os.path.join(HERE, 's1/work/x0-%d.elf' % i) for i in range(1, 21)] + \
+        [os.path.join(HERE, 's1/work/mem-%d.elf' % i) for i in range(1, 11)]     # (kills are rarer)
 
 C, E, D, F = 'M4_CORE/M4_CORE.sv', 'M4_EXU/M4_EXU.sv', 'M4_DECODE/M4_DECODE.sv', 'M4_FETCH/M4_FETCH.sv'
 X, M, S = 'M4_X0/M4_X0.sv', 'M4_MDU/M4_MDU.sv', 'M4_SCHED/M4_SCHED.sv'
@@ -49,17 +57,17 @@ BRP = [os.path.join(HERE, 's1/work/br-%d.elf' % i) for i in range(1, 21)]
 MUT = [
     (C, "p.s1v = u.use_rs1 && u.rs1 != 5'd0 && u.a_sel == A_RS1;", "p.s1v = u.rs1 != 5'd0;",
      'decode: rs1 read whenever its field is not 0 (lui / auipc)'),
-    (C, "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch);", "p.s2v = u.rs2 != 5'd0;",
+    (C, "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST);", "p.s2v = u.rs2 != 5'd0;",
      'decode: rs2 read whenever its field is not 0 (an immediate\'s bits)'),
-    (C, "ok = rob_ok && !restore && !flush && (&q_ok[NQA-1:0]);", "ok = rob_ok && !restore && !flush;",
+    (C, "ok = rob_ok && !restore && !flush && (&q_ok) && sq_ok;", "ok = rob_ok && !restore && !flush && sq_ok;",
      'dispatch: the queues\' room not checked'),
-    (C, "d_lat[k] = !d_x0[k] ? 3'd1 :", "d_lat[k] = !d_x0[k] ? 3'd0 :",
+    (C, "d_lat[k] = d_isld[k] ? 3'(LLAT) : !d_x0[k] ? 3'd1 :", "d_lat[k] = d_isld[k] ? 3'(LLAT) : !d_x0[k] ? 3'd0 :",
      'scheduler: ALU latency 0'),
     (C, "d_s1[k]  = ds_src[k][0];", "d_s1[k]  = ds_src[k][1];",
      'scheduler: the wakeup of source 1 on source 2\'s tag'),
     (C, "d_dv[k]  = ds_wr[k];", "d_dv[k]  = 1'b0;",
      'scheduler: no destination: nothing woken'),
-    (C, "d_q[k]   = d_x0[k] ? QW'(0) : QW'(k);", "d_q[k]   = QW'(0);",
+    (C, "d_q[k]   = d_mq[k] ? QW'(NQA) : d_x0[k] ? QW'(0) : QW'(k);", "d_q[k]   = d_mq[k] ? QW'(NQA) : QW'(0);",
      'dispatch: every slot to queue 0'),
     (C, "disp_v[k]     = ds_v[k] && ds_take;", "disp_v[k]     = ds_v[k];",
      'dispatch: the ROB written when the group is not taken'),
@@ -79,9 +87,9 @@ MUT = [
      'issue: auipc without the pc'),
     (C, ": {{32{e.imm[31]}}, e.imm};   // (a branch's rs2 x0: 0)", ": {32'd0, e.imm};",
      'issue: the immediate not sign-extended'),
-    (C, "else        rf_v <= g_v[NA-1:0];", "else        rf_v <= g_v[NA-1:0] & 3'b011;",
+    (C, "else        rf_v <= g_v[NA-1:0] & ~{NA{k_v}};", "else        rf_v <= g_v[NA-1:0] & ~{NA{k_v}} & 3'b011;",
      'issue: port 2\'s grants lost'),
-    (C, "rx_v <= ex_v; end", "rx_v <= rf_v; end",
+    (C, "rx_v <= ex_v & ~{NA{k_v}}; end", "rx_v <= rf_v & ~{NA{k_v}}; end",
      'completion: a cycle before the result'),
     (C, "c_rob[p] <= rx_rob[p];", "c_rob[p] <= ex_rob[p];",
      'completion: the ROB index a stage early'),
@@ -90,7 +98,7 @@ MUT = [
     (E, "                for (int i = 0; i < 64; i++) mem_l[i] = '0;\n", "",
      'EXU: the register file\'s banks start random (the XOR copies disagree)'),
     # S1.2: branches and the redirect
-    (C, "(!u.b_sel || u.is_branch);", "!u.b_sel;",
+    (C, "(!u.b_sel || u.is_branch || u.cls == C_ST);", "(!u.b_sel || u.cls == C_ST);",
      'decode: a branch\'s rs2 not read (its b_sel is the immediate)'),
     (C, "else               d_bx[k] = dp[k].pt ? pcl : pci;", "else               d_bx[k] = pci;",
      'dispatch: a branch\'s other way always its target'),
@@ -162,7 +170,7 @@ MUT = [
     (C, "bd    = restore ? restore_pc  : bw_t;", "bd    = bw_t;",
      'training: a mispredicted jalr\'s target its prediction', PERF),
     # ---- S1.3: the x0 port
-    (C, "d_q[k]   = d_x0[k] ? QW'(0) : QW'(k);", "d_q[k]   = QW'(k);",
+    (C, "d_q[k]   = d_mq[k] ? QW'(NQA) : d_x0[k] ? QW'(0) : QW'(k);", "d_q[k]   = d_mq[k] ? QW'(NQA) : QW'(k);",
      'x0: not steered to queue 0'),
     (C, "(dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX);", "(dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX - 1);",
      'x0: the fixed latency a cycle short'),
@@ -170,11 +178,11 @@ MUT = [
      'x0: M4_MDU\'s µops woken at the fixed latency'),
     (C, "d_ser[k] = d_x0[k] && dp[k].x0k == X_MDU;", "d_ser[k] = 1'b0;",
      'x0: M4_MDU\'s µops not one after the other'),
-    (C, "d_ew[k]  = ds_wr[k] && !d_x0[k];", "d_ew[k]  = 1'b0;",
+    (C, "d_ew[k]  = ds_wr[k] && !d_x0[k] && !d_mq[k];", "d_ew[k]  = 1'b0;",
      'x0: queue 0\'s writers not held back (b0)'),
     (C, "rf_wr[p]       <= e.wr && e.xk == X_NONE;", "rf_wr[p]       <= e.wr;",
      'x0: ALU 0 writes for an x0 µop too'),
-    (C, "else        begin ex_v <= rf_v & ~{{(NA-1){1'b0}}, rf0_xk != X_NONE};", "else        begin ex_v <= rf_v;",
+    (C, "else        begin ex_v <= rf_v & ~{{(NA-1){1'b0}}, rf0_xk != X_NONE} & ~{NA{k_v}};", "else        begin ex_v <= rf_v & ~{NA{k_v}};",
      'x0: completed by ALU 0 as well (before its result)'),
     (C, "&& !(rp_v    && (rf_rob[0] - rp_rob      - RW'(1)) < rp_nb);", ";",
      'x0 kill: not in RF for a restore in the grant\'s cycle'),
@@ -243,7 +251,7 @@ MUT = [
      'issue: an x0 µop\'s immediate read whole (its upper bits stale)'),
     (S, "first = (k < NQA) && d_q[k] == QW'(k);", "first = 1'b1;",
      'scheduler: the x0 µop of slot 1 / 2 takes queue 0\'s lowest entry (slot 0\'s)'),
-    (D, " & ~(sxx[1] & sxx[2]);", ";",
+    (D, " & ~(sxx[1] & sxx[2]) &", " &",
      'decode: x0 µops in slots 1 and 2 (3 into queue 0)'),
     (A, "cz  = g_cz && (cz_n ? b_z : !b_z);", "cz  = g_cz && (cz_n ? !b_z : b_z);",
      'ALU: czero.eqz and czero.nez swapped'),
@@ -255,6 +263,59 @@ MUT = [
      'ALU: slliw\'s bit 32 lost'),
     (A, "2'd2:    sw = g_slw && r1[63];", "2'd2:    sw = g_slw && r1[31];",
      'ALU: slliw\'s upper half from the wrong bit of r1 (a shift by 17 to 31)'),
+    # S2.1
+    (C, "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST);",
+     "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch);",
+     'decode: a store\'s data not a source (not woken by its producer)'),
+    (C, "ok = rob_ok && !restore && !flush && (&q_ok) && sq_ok;", "ok = rob_ok && !restore && !flush && (&q_ok);",
+     'dispatch: the store queue\'s room not checked'),
+    (C, "ok = rob_ok && !restore && !flush && (&q_ok) && sq_ok;", "ok = rob_ok && !restore && !flush && (&q_ok[NQA-1:0]) && sq_ok;",
+     'dispatch: the memory queue\'s room not checked'),
+    (D, " & ~(smm[0] & smm[1] & smm[2]);", ";",
+     'D1: 3 memory µops a group (the memory queue takes 2)'),
+    (C, ".MCONS(1'b1)", ".MCONS(1'b0)",
+     'scheduler: a load does not wait for the older stores'),
+    (S, "cam[k][j] = cam[k][j] | (v[j] & ~isld[j]);", "cam[k][j] = cam[k][j];",
+     'scheduler (MCONS): a load does not wait for the stores in the queue'),
+    (S, " ||\n                    (MCONS && d_v[m] && d_q[m] == QW'(NQA) && !d_ld[m] && d_q[k] == QW'(NQA) && d_ld[k])) begin",
+     ") begin",
+     'scheduler (MCONS): a load does not wait for an older store of its group'),
+    (C, "d_lat[k] = d_isld[k] ? 3'(LLAT) :", "d_lat[k] = d_isld[k] ? 3'(LLAT - 1) :",
+     'scheduler: a load\'s dependents a cycle early'),
+    (C, "if (d_mq[k] && d_idx[k] == IDXW'(NIA + e))", "if (d_mq[k] && d_idx[k][2:0] == 3'(e))",
+     'memory payload: written at a full queue\'s index 0 (its entry 0)'),
+    (C, "else        rf_v <= g_v[NA-1:0] & ~{NA{k_v}};", "else        rf_v <= g_v[NA-1:0];",
+     'take-back: the ALU grants of its cycle not squashed'),
+    (C, "rx_v <= ex_v & ~{NA{k_v}}; end", "rx_v <= ex_v; end",
+     'take-back: the ALU µops in EX not squashed (their completion, a branch\'s resolution)'),
+    (C, "rf0_ok && !k_v;", "rf0_ok;",
+     'take-back: an x0 µop in RF not squashed'),
+    (C, ".ex_v(ex0_xv && !k_v)", ".ex_v(ex0_xv)",
+     'take-back: an x0 µop in EX captured by M4_X0'),
+    (C, ".i_v(lr_v && !k_v && !yk(lr.rob))", ".i_v(lr_v && !yk(lr.rob))",
+     'take-back: a load in RF not squashed'),
+    (C, ".k_ex(k_v || yk(l_stt[0].rob))", ".k_ex(yk(l_stt[0].rob))",
+     'take-back: a load in EX not squashed'),
+    (C, "for (int i = 0; i < SQN; i++) lr_old[i] = {1'b0,", "for (int i = 0; i < SQN; i++) lr_old[i] = 1'b0 && {1'b0,",
+     'load: the older stores not checked (no o_late)'),
+    (C, "sqf[i] = u && (flush || (restore && (sq_rob[i] - restore_rob - RW'(1)) < knb));", "sqf[i] = u && flush;",
+     'store queue: a restore\'s younger stores kept'),
+    (C, "2'd1:    sw_be <= 8'h03 << se_va[2:0];", "2'd1:    sw_be <= 8'h01 << se_va[2:0];",
+     'store: a halfword\'s upper byte lost'),
+    (C, "sw_data <= mop[2] << {se_va[2:0], 3'b000};", "sw_data <= mop[2];",
+     'store: its data not aligned to its bytes'),
+    (C, ".ld_nv(l_nv && l_nt.wr)", ".ld_nv(1'b0)",
+     'load: its result not announced (EX\'s bypass not set for it)'),
+    (C, "else if (k_v && o_miss && !dm_v)  dm_v <= 1'b1;", "else if (k_v && o_late && !dm_v)  dm_v <= 1'b1;",
+     'miss: not requested'),
+    (C, "disp_st[k]    = dp[k].cls == C_ST;", "disp_st[k]    = 1'b0;",
+     'ROB: a store not counted at commit (never drained)'),
+    (C, "localparam int RLD = 6;", "localparam int RLD = 1;",
+     'release: a cycle late only (a load that looked before the change is not blocked yet)'),
+    (S, "assign lrisk = |lgq[KD:KD-SHADOW+1];", "assign lrisk = 1'b0;",
+     'scheduler: an entry granted in a load\'s shadow leaves before its take-back'),
+    (C, "assign sqc_v   = dr_p;", "assign sqc_v   = dr_v && dr_ack;",
+     'drain: the entry freed with its D$ write (a load reads the old word)'),
 ]
 
 

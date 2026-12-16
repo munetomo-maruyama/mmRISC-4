@@ -50,7 +50,7 @@
 49 DETECTED      training: a new entry's tag in table 1 (restores 3256, the design 1951)
 50 DETECTED      training: table 2's index without the fold (restores 1991, the design 1951)
 51 DETECTED      training: the parcel after the branch's last (restores 7801, the design 1951)
-52 DETECTED      training: the FTQ read at another entry (restores 5347, the design 1951)
+52 DETECTED      training: the FTQ read at another entry (restores 5353, the design 1951)
 53 DETECTED      training: the BTB not written (restores 3499, the design 1951)
 54 DETECTED      training: a mispredicted jalr's target its prediction (restores 3451, the design 1951)
 55 DETECTED      x0: not steered to queue 0
@@ -94,4 +94,34 @@
 93 DETECTED      issue: an x0 µop's immediate read whole (its upper bits stale)
 94 DETECTED      scheduler: the x0 µop of slot 1 / 2 takes queue 0's lowest entry (slot 0's)
 95 DETECTED      decode: x0 µops in slots 1 and 2 (3 into queue 0)
-96 mutations, 96 detected
+96 DETECTED      ALU: czero.eqz and czero.nez swapped
+97 DETECTED      ALU: czero's upper 16 bits not cleared
+98 DETECTED      ALU: czero without its zero test
+99 DETECTED      ALU: slliw's bit 32 lost
+100 DETECTED      ALU: slliw's upper half from the wrong bit of r1 (a shift by 17 to 31)
+101 DETECTED      decode: a store's data not a source (not woken by its producer)
+102 DETECTED      dispatch: the store queue's room not checked
+103 DETECTED      dispatch: the memory queue's room not checked
+104 DETECTED      D1: 3 memory µops a group (the memory queue takes 2)
+105 DETECTED      scheduler: a load does not wait for the older stores
+106 DETECTED      scheduler (MCONS): a load does not wait for the stores in the queue
+107 DETECTED      scheduler (MCONS): a load does not wait for an older store of its group
+108 DETECTED      scheduler: a load's dependents a cycle early
+109 DETECTED      memory payload: written at a full queue's index 0 (its entry 0)
+110 DETECTED      take-back: the ALU grants of its cycle not squashed
+111 DETECTED      take-back: the ALU µops in EX not squashed (their completion, a branch's resolution)
+112 DETECTED      take-back: an x0 µop in RF not squashed
+113 DETECTED      take-back: an x0 µop in EX captured by M4_X0
+114 DETECTED      take-back: a load in RF not squashed
+115 DETECTED      take-back: a load in EX not squashed
+116 DETECTED      load: the older stores not checked (no o_late)
+117 DETECTED      store queue: a restore's younger stores kept
+118 DETECTED      store: a halfword's upper byte lost
+119 DETECTED      store: its data not aligned to its bytes
+120 DETECTED      load: its result not announced (EX's bypass not set for it)
+121 DETECTED      miss: not requested
+122 DETECTED      ROB: a store not counted at commit (never drained)
+123 DETECTED      release: a cycle late only (a load that looked before the change is not blocked yet)
+124 DETECTED      scheduler: an entry granted in a load's shadow leaves before its take-back
+125 DETECTED      drain: the entry freed with its D$ write (a load reads the old word)
+126 mutations, 126 detected

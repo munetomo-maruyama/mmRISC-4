@@ -1,7 +1,7 @@
 #!/bin/bash
 #---------------------------------------------------------------------------
 # run_core.sh : the skeleton core (M4_CORE) in lock-step with Spike on S1's
-# programs -> results/core.txt
+# programs (S2.1: and the memory kind) -> results/core.txt
 #
 #   ./run_core.sh [n]   n programs of each kind (default 50), seeds 1 to 3,
 #                       misses served 0 to 8 cycles late, then a warm I$
@@ -22,7 +22,7 @@ F=0
     done
 } > results/core.txt
 grep "^tb_core:\|^==" results/core.txt
-for k in alu chain br x0; do
+for k in alu chain br x0 mem; do
     for o in "rwait 8" "preload"; do
         awk -v k=$k -v o="$o" '/^==/ {m = index($0, o) > 0} m && $1 ~ "^"k"-" {i += $5; c += $9; p = 1}
             m && p && /from the first commit/ {sub(/.*from the first commit: /, ""); f += $1; p = 0}

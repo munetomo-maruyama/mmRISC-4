@@ -22,7 +22,7 @@ verilator --cc --exe --build -O2 -j 8 -Wno-fatal -Wno-WIDTH -Wno-UNOPTFLAT --x-a
     --top-module M4_CORE +define+M4_TRACE ${VDEF} \
     $R/M4_PKG/M4_PKG.sv $C/CORE_DECOMP/CORE_DECOMP.sv $C/CORE_DEC/CORE_DEC.sv \
     $R/M4_FETCH/M4_FETCH.sv $R/M4_DECODE/M4_DECODE.sv $R/M4_RENAME/M4_RENAME.sv $R/M4_ROB/M4_ROB.sv \
-    $R/M4_SCHED/M4_SCHED.sv $R/M4_ALU/M4_ALU.sv $R/M4_EXU/M4_EXU.sv $R/M4_MDU/M4_MDU.sv $R/M4_X0/M4_X0.sv $R/M4_CORE/M4_CORE.sv \
+    $R/M4_SCHED/M4_SCHED.sv $R/M4_ALU/M4_ALU.sv $R/M4_EXU/M4_EXU.sv $R/M4_MDU/M4_MDU.sv $R/M4_X0/M4_X0.sv $R/M4_LDP/M4_LDP.sv $R/M4_CORE/M4_CORE.sv \
     $HERE/tb_core.cpp $HERE/bench.cc $HERE/lockstep.cc \
     -CFLAGS "-O2 -std=c++17 -I$HERE -I$S/include -I$S/include/riscv -I$S/include/softfloat -I$S/include/fesvr -Wno-c++20-extensions" \
     -LDFLAGS "-L$S/lib -lriscv -lsoftfloat -ldisasm -lfesvr -Wl,-rpath,$S/lib -lpthread -ldl" > $O/build.log 2>&1

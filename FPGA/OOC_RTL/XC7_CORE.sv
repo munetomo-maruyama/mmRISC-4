@@ -1,10 +1,11 @@
 //---------------------------------------------------------------------------
-// XC7_CORE : M4_CORE (P1 S1.1: the skeleton, ALU µops only: M4_FETCH,
-//            M4_DECODE, M4_RENAME, M4_ROB, M4_SCHED, M4_EXU and the glue)
-//            with three pins, for Vivado and openXC7 alike (as XC7_ROB):
-//            the refill inputs (I$, its tags, the ITLB, miss_done) from a
-//            64-bit LFSR through a register, the outputs (the misses, the
-//            observation ports) registered and XORed into one pin.
+// XC7_CORE : M4_CORE (P1 S1: M4_FETCH, M4_DECODE, M4_RENAME, M4_ROB,
+//            M4_SCHED, M4_EXU, M4_X0 and the glue; S2.1: M4_LDP, the store
+//            queue) with three pins, for Vivado and openXC7 alike (as
+//            XC7_ROB): the refill inputs (I$, its tags, the ITLB, miss_done;
+//            the D$'s words and tags, dm_done, dr_ack) from a 64-bit LFSR
+//            through a register, the outputs (the misses, the observation
+//            ports, the drain) registered and XORed into one pin.
 //---------------------------------------------------------------------------
 module XC7_CORE (
     input  logic clk,
@@ -14,9 +15,12 @@ module XC7_CORE (
     localparam int VA = 39;
     localparam int I0 = 0,       I1 = I0 + 1,   I2 = I1 + 1,   I3 = I2 + 2,   I4 = I3 + 9,   I5 = I4 + 128,
                    I6 = I5 + 1,  I7 = I6 + 2,   I8 = I7 + 7,   I9 = I8 + 29,  IA = I9 + 1,   IB = IA + 5,
-                   IW = IB + 56;
+                   IC = IB + 56, ID = IC + 1,   IE = ID + 1,   IF = IE + 3,   IG = IF + 9,   IH = IG + 8,
+                   II = IH + 64, IJ = II + 1,   IK = IJ + 1,   IL = IK + 3,   IM = IL + 6,   IN = IM + 28,
+                   IW = IN + 1;
     localparam int O0 = 0,       O1 = O0 + 1,   O2 = O1 + 1,   O3 = O2 + (VA-1), O4 = O3 + 3, O5 = O4 + 3*(VA-1),
-                   O6 = O5 + 3,  OW = O6 + 3*64;
+                   O6 = O5 + 3,  O7 = O6 + 3*64, O8 = O7 + 1,   O9 = O8 + 34,  OA = O9 + 1,   OB = OA + 37,
+                   OC = OB + 8,  OW = OC + 64;
 
     logic [63:0]   lfsr;
     logic [IW-1:0] in, inq;
@@ -36,6 +40,10 @@ module XC7_CORE (
         .icf_v(inq[I1]), .icf_way(inq[I2 +: 2]), .icf_addr(inq[I3 +: 9]), .icf_d(inq[I4 +: 128]),
         .rt_v(inq[I5]), .rt_way(inq[I6 +: 2]), .rt_idx(inq[I7 +: 7]), .rt_d(inq[I8 +: 29]),
         .tl_v(inq[I9]), .tl_idx(inq[IA +: 5]), .tl_d(inq[IB +: 56]),
+        .dm_v(out[O7]), .dm_pa(out[O8 +: 34]), .dm_done(inq[IC]),
+        .dcw_v(inq[ID]), .dcw_way(inq[IE +: 3]), .dcw_addr(inq[IF +: 9]), .dcw_be(inq[IG +: 8]), .dcw_data(inq[IH +: 64]),
+        .dtw_v(inq[II]), .dtw_valid(inq[IJ]), .dtw_way(inq[IK +: 3]), .dtw_set(inq[IL +: 6]), .dtw_ppn(inq[IM +: 28]),
+        .dr_v(out[O9]), .dr_pa(out[OA +: 37]), .dr_be(out[OB +: 8]), .dr_data(out[OC +: 64]), .dr_ack(inq[IN]),
         .obs_cmt_v(out[O3 +: 3]), .obs_cmt_pc(out[O4 +: 3*(VA-1)]), .obs_wb_v(out[O5 +: 3]), .obs_wb_d(out[O6 +: 3*64])
     );
 

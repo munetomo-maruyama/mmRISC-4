@@ -8,9 +8,9 @@ cd "$(dirname "$0")"
 N=${1:-10}
 CC=${CC:-/opt/riscv/bin/riscv64-unknown-elf-gcc}
 mkdir -p work
-for kind in alu chain br x0; do
+for kind in ${KINDS:-alu chain br x0 mem}; do
     for s in $(seq 1 $N); do
-        ./gen_s1.py $kind $s $([ $kind = chain ] && echo 1500 || ([ $kind = br ] && echo 150 || ([ $kind = x0 ] && echo 120 || echo 400))) > work/$kind-$s.S || exit 1
+        ./gen_s1.py $kind $s $([ $kind = chain ] && echo 1500 || ([ $kind = br ] && echo 150 || ([ $kind = x0 ] && echo 120 || ([ $kind = mem ] && echo 200 || echo 400)))) > work/$kind-$s.S || exit 1
         $CC -nostdlib -nostartfiles -march=rv64gc_zba_zbb_zbc_zbs_zicond -mabi=lp64 -T link.ld work/$kind-$s.S -o work/$kind-$s.elf || exit 1
     done
 done

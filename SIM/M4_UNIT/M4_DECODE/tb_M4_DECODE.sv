@@ -185,7 +185,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     int     inflight [$];                         // blocks of taken µops (for redirects)
     int     last_uop = 0;                       // the watchdog: µops expected, none taken
     int     cyc = 0, n_err = 0, n_uop = 0, n_blk = 0, n_red = 0, n_fl = 0, n_hin = 0, n_part = 0, n_g3 = 0;
-    int     n_rare = 0, n_ck = 0, n_rq = 0, n_rel = 0, n_x0 = 0, n_x0p = 0;
+    int     n_rare = 0, n_ck = 0, n_rq = 0, n_rel = 0, n_x0 = 0, n_x0p = 0, n_m2 = 0;
     int     rq_seq = -1, n_drop = 0;
 
     task automatic err(string s);
@@ -301,6 +301,9 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             if (nck > 1) err("two checkpoints in R1");
             if (r1_v[1] && r1_v[2] && r1_u[1].x0k != X_NONE && r1_u[2].x0k != X_NONE) err("x0 µops in slots 1 and 2");
             if (r1_v[0] && r1_v[1] && r1_u[0].x0k != X_NONE && r1_u[1].x0k != X_NONE) n_x0p++;
+            if (r1_v == 3'b111 && (r1_u[0].cls == C_LD || r1_u[0].cls == C_ST) && (r1_u[1].cls == C_LD || r1_u[1].cls == C_ST)
+                               && (r1_u[2].cls == C_LD || r1_u[2].cls == C_ST)) err("memory µops in all 3 slots");
+            if (r1_v[1] && (r1_u[0].cls == C_LD || r1_u[0].cls == C_ST) && (r1_u[1].cls == C_LD || r1_u[1].cls == C_ST)) n_m2++;
             if ((r1_v & ~(r1_v >> 1)) != 3'b0 && r1_v != 3'b001 && r1_v != 3'b011 && r1_v != 3'b111 && r1_v != 0)
                 err($sformatf("r1_v not a prefix: %b", r1_v));
             // the FTQ read set last cycle
@@ -381,8 +384,8 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             rq_seq = -1;
             if (m_tail > m_head) begin rq_seq = $urandom_range(m_head, m_tail - 1); rq_id = 5'(rq_seq % 32); end
         end
-        $display("%0d µops, %0d blocks, %0d redirects, %0d flushes, %0d hin, %0d partial takes, %0d groups of 3, %0d rare, %0d ck, %0d FTQ reads, %0d released, %0d blocks dropped at a redirect, %0d x0 (%0d in slots 0 and 1)",
-                 n_uop, n_blk, n_red, n_fl, n_hin, n_part, n_g3, n_rare, n_ck, n_rq, n_rel, n_drop, n_x0, n_x0p);
+        $display("%0d µops, %0d blocks, %0d redirects, %0d flushes, %0d hin, %0d partial takes, %0d groups of 3, %0d rare, %0d ck, %0d FTQ reads, %0d released, %0d blocks dropped at a redirect, %0d x0 (%0d in slots 0 and 1), %0d groups with memory µops in slots 0 and 1",
+                 n_uop, n_blk, n_red, n_fl, n_hin, n_part, n_g3, n_rare, n_ck, n_rq, n_rel, n_drop, n_x0, n_x0p, n_m2);
         if (n_err == 0) $display("PASS"); else $display("FAIL (%0d errors)", n_err);
         $finish;
     end

@@ -120,6 +120,8 @@ package M4_PKG;
         logic [2:0]    br_op;
         logic          call;       // a jalr linking (rd x1 / x5): the RAS pushes
         logic          ret;        // a jalr returning (rs1 x1 / x5, not linking): the RAS pops
+        logic [1:0]    mem_size;   // a load / store (P1 S2.1): 0 byte .. 3 double
+        logic          mem_signed; // a load: sign-extended
     } dsp_t;
 
 endpackage : M4_PKG

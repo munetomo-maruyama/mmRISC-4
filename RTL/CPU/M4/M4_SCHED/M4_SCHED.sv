@@ -60,7 +60,10 @@
 // datapath squashes the same µops), no grant is made in T+1, their columns
 // and the load's are armed again from D, and the load waits for a refill
 // (blk, any refill releases all). An entry leaves when it is granted, awake and old
-// enough not to be taken back: SHADOW cycles, a load KD + 1.
+// enough not to be taken back: SHADOW cycles, a load KD + 1. Only a grant that
+// follows a load's by KD - SHADOW + 1 .. KD cycles can be taken back (rk, set at
+// the grant): the others leave at 2 (P1 S2.1: with SHADOW 3, every entry a cycle
+// longer cost the core 9 % of its IPC on independent ALU µops).
 //
 // Dispatch: up to W µops a cycle, at most 2 into one queue (the steering's
 // contract with q_ok: a queue with q_ok has at least 2 free entries). ALU
@@ -71,6 +74,12 @@
 // second the highest.
 //
 // fl: entries flushed (a mispredicted branch's younger µops, from outside).
+//
+// MCONS (P1 S2.1, the core's conservative memory order): a load waits for
+// every store in the memory queue (all older: an entry is younger than the
+// valid ones) and the older stores of its group, as for producers: a store's
+// column wakes at its latency (d_lat 1: the load's grant a cycle after the
+// store's at the earliest), and is armed again when the store is taken back.
 //
 // The x0 port (P1 S1.3), queue 0:
 //   - d_lat = 0: a µop woken from outside (M4_MDU's, of no fixed latency):
@@ -94,6 +103,7 @@ module M4_SCHED #(
     parameter int LLAT   = 4,      // load-use latency (a load's wake latency)
     parameter int SHADOW = 2,      // grants taken back on a miss: those of fewer cycles before
     parameter bit DRDY   = 1'b0,   // 1: a new entry may be selected in the cycle after dispatch (snr)
+    parameter bit MCONS  = 1'b0,   // 1: a load waits for the older stores' grants
     // derived
     parameter int N      = NQA*EA + EM,
     parameter int IDXW   = $clog2(N),
@@ -149,6 +159,11 @@ module M4_SCHED #(
     logic [LATW-1:0]   cnt [N];         // wake count for latency >= 3
     logic [LATW-1:0]   latr [N];
     logic [2:0]        age [N];         // cycles since the grant (saturating)
+    logic [N-1:0]      rk;              // granted where a load's miss can take it back
+    logic [KD:1]       lgq;             // lgq[d]: a load granted d cycles ago
+    logic              lrisk;
+    localparam int     SAFE = (SHADOW < 2) ? SHADOW : 2;
+    assign lrisk = |lgq[KD:KD-SHADOW+1];
     logic [TAGW-1:0]   dtag [N];
     logic [EA-1:0]     Oa [NQA][EA];    // Oa[q][i][j]: j older than i
     logic [EM-1:0]     Om [EM];         // Om[i][j]: j older than i and of the same kind
@@ -216,7 +231,7 @@ module M4_SCHED #(
             unis[j]  = kr & ((iss[j] & (age[j] <= 3'(SHADOW))) | kmask[j]);
             rearm[j] = unis[j];
             freee[j] = v[j] & iss[j] & avl[j] & ~unis[j]
-                     & (age[j] >= (isld[j] ? 3'(KD + 1) : 3'(SHADOW)));
+                     & (age[j] >= (isld[j] ? 3'(KD + 1) : rk[j] ? 3'(SHADOW) : 3'(SAFE)));
         end
     end
 
@@ -303,12 +318,15 @@ module M4_SCHED #(
                 cam[k][j] = v[j] & dvld[j] &
                             ((d_s1v[k] && dtag[j] == d_s1[k]) || (d_s2v[k] && dtag[j] == d_s2[k]));
             if (d_ser[k]) cam[k] = cam[k] | (v & ser);
+            if (MCONS && d_q[k] == QW'(NQA) && d_ld[k])
+                for (int j = MB; j < N; j++) cam[k][j] = cam[k][j] | (v[j] & ~isld[j]);
             nrow[k]  = cam[k];
             intra[k] = 1'b0;
             for (int m = 0; m < k; m++)
                 if ((d_v[m] && d_dv[m] &&
                      ((d_s1v[k] && d_d[m] == d_s1[k]) || (d_s2v[k] && d_d[m] == d_s2[k]))) ||
-                    (d_v[m] && d_ser[m] && d_ser[k])) begin
+                    (d_v[m] && d_ser[m] && d_ser[k]) ||
+                    (MCONS && d_v[m] && d_q[m] == QW'(NQA) && !d_ld[m] && d_q[k] == QW'(NQA) && d_ld[k])) begin
                     nrow[k]  = nrow[k] | sel[m];
                     intra[k] = 1'b1;
                 end
@@ -324,6 +342,7 @@ module M4_SCHED #(
     logic [N-1:0]    nr_n, nst, nlg;    // j not available next cycle: nst | (nlg & ~gnt)
     logic [LATW-1:0] cnt_n [N], latr_n [N];
     logic [2:0]      age_n [N];
+    logic [N-1:0]    rk_n;
     logic [TAGW-1:0] dtag_n [N];
     logic [EA-1:0]   Oa_n [NQA][EA];
     logic [EM-1:0]   Om_n [EM];
@@ -362,6 +381,7 @@ module M4_SCHED #(
                 wq_n[j] = 1'b0; ta_n[j] = 1'b0;
             end
             iss_n[j] = unis[j] ? 1'b0 : (iss[j] | gnt[j]);
+            rk_n[j] = gnt[j] ? lrisk : rk[j];
             if (gnt[j])                         age_n[j] = 3'd1;
             else if (iss[j] && age[j] != 3'd7)  age_n[j] = age[j] + 3'd1;
             else                                age_n[j] = age[j];
@@ -469,8 +489,10 @@ module M4_SCHED #(
             Oa <= '{default: '{default: '0}}; Om <= '{default: '0};
             q_ok <= '1;
             kr <= 1'b0; kr_idx <= '0;
+            rk <= '0; lgq <= '0;
         end else begin
             kr <= k_v; kr_idx <= k_idx;
+            rk <= rk_n; lgq <= {lgq[KD-1:1], g_v[NQA]};
             v <= v_n; iss <= iss_n; avl <= avl_n; blk <= blk_n; isld <= isld_n; dvld <= dvld_n; ser <= ser_n; ew <= ew_n;
             lat1 <= lat1_n; wq <= wq_n; ta <= ta_n;
             Dm <= Dm_n; nr <= nr_n;
