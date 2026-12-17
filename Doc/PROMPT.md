@@ -2207,3 +2207,72 @@ Run Vivado run 10, or cut LUTs first?
 ```text
 Run done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Version 7 is in. The regression and openXC7 are running in the background, and the bug injection follows the regression. I'll fill in the numbers and commit when they finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+The regression on version 7 passes all 1,500 runs, with cycle counts identical to before the fix. The bug injection and openXC7 are still running.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+126 of 126 detected. Waiting for openXC7 to finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+Vivado run 10 (S2.1) misses 8.7 ns: −0.490 ns (108.8 MHz) in impl 2. The 2 worst paths are new in S2.1, and version 7 removes both. Pushed to dev as f37587c.
+
+**Run 10**
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.866 ns, 104.5 MHz (2,037 endpoints) | −0.490 ns, 108.8 MHz (433 endpoints) |
+| LUTs | **47.6k** (+11.0k on run 9) | 48.3k |
+| FF / BRAM / DSP | 23.6k / 21.5 / 26 | 23.7k / 21.5 / 26 |
+
+**The bad paths S2.1 added**
+- **`sq_ok`** (worst in both runs): on a restore, the store queue's freed entries are counted, and `sq_ok` comes from that count, 12 levels.
+- **The payload's write enables** (39 of impl 2's 50): the dispatch decision `ds_take` went through the scheduler's memory-queue slot order into `d_idx[2]`, and from there to every queue's write enable.
+- The rest are older paths (the ALUs' rotation, decode's enables, the fetch), longer with the larger design's routing.
+
+**Version 7**
+- **`sq_ok`**: on a restore or flush cycle, from the tail before it. The room is under-counted for a cycle at most, with no effect on correctness.
+- **`M4_SCHED`**: the memory queue's slot order from `d_q` alone, so `d_idx` no longer depends on the dispatch decision.
+  - Its unit bench left an old `d_q` on slots it did not dispatch; it now clears them, as the core does.
+- **LUTs by block**: `synth_m4.tcl` also writes `utilization_hier.rpt`.
+
+**Checked**
+- The regression passes all 1,500 runs, with the same cycle counts.
+- Bug injection: 126 of 126 detected.
+- `M4_SCHED`'s unit bench passes at both the default and the core's timing.
+- openXC7: 47.6 MHz (36.7 before), 65.0k LUTs.
+
+**LUTs**
+7.6k over decision P1-4's 40k. Of the 11.0k added, about 1.7k is the LUT RAM of the register file's memory read ports. Run 11 gives the split by block, and I'd like to decide the cuts with it.
+
+Run 10's reports are kept in `core10_20261217`. P1 8.8 and chapter 9 and PROMPT 48 to 49 are updated in both languages.
+
+**Please run Vivado run 11**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+Could you run Vivado run 11 on version 7? Send "Run done" when it finishes.
+<!-- /answer -->
+
+## 50. 2026-12-17 18:45:00 JST
+
+```text
+Run done
+```

@@ -2378,3 +2378,66 @@ The regression on version 7 passes all 1,500 runs, with cycle counts identical t
 
 126 of 126 detected. Waiting for openXC7 to finish.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+Vivado run 10（S2.1）は 8.7 ns に届きませんでした。impl 2 で −0.490 ns（108.8 MHz）です。いちばん悪い 2 つのパスは S2.1 で増えたもので、版 7 で両方とも外しました。dev に f37587c として push 済みです。
+
+**run 10 の結果**
+
+| | 通常 | impl 2 |
+|---|---|---|
+| 最悪の余裕 | −0.866 ns、104.5 MHz（違反 2,037 端点） | −0.490 ns、108.8 MHz（違反 433 端点） |
+| LUT | **47.6k**（run 9 より +11.0k） | 48.3k |
+| FF / BRAM / DSP | 23.6k / 21.5 / 26 | 23.7k / 21.5 / 26 |
+
+**S2.1 で増えた悪いパス**
+- **`sq_ok`**（両方の実行で最悪）: リストアのとき、解放するストアキューのエントリを数え、その個数から `sq_ok` を出すパスで 12 段あります。
+- **ペイロードの書き込みイネーブル**（impl 2 の 50 本のうち 39 本）: ディスパッチの判断 `ds_take` が、スケジューラのメモリキューのスロット順を通って `d_idx[2]` に入っていました。そこからすべてのキューの書き込みイネーブルに届いています。
+- 残りは前からあるパスです（ALU のローテート、デコードのイネーブル、フェッチ）。設計が大きくなったぶん配線が延びて悪くなりました。
+
+**版 7 で直したこと**
+- **`sq_ok`**: リストアやフラッシュのサイクルは、巻き戻す前の末尾から求めます。空きを少なめに見るのは高々 1 サイクルで、正しさには影響しません。
+- **`M4_SCHED`**: メモリキューのスロット順を `d_q` だけから求めます。これで `d_idx` はディスパッチの判断によらなくなりました。
+  - 単体ベンチは、発行しないスロットに前の `d_q` を残していたので、コアと同じく 0 にするよう直しました。
+- **ブロックごとの LUT**: `synth_m4.tcl` が `utilization_hier.rpt` も書くようにしました。
+
+**確認済み**
+- 回帰は 1,500 回すべて PASS で、サイクル数も前と同じです。
+- バグ注入は 126 件中 126 件を検出しました。
+- `M4_SCHED` の単体ベンチは、既定とコアのタイミングの両方で PASS です。
+- openXC7 は 47.6 MHz（前は 36.7）、LUT は 65.0k でした。
+
+**LUT について**
+決定 P1-4 の 40k を 7.6k 超えています。増えた 11.0k のうち、約 1.7k はレジスタファイルのメモリ読み出しポートの LUT RAM です。ブロックごとの内訳が run 11 で出るので、それを見て削り方を決めたいと考えています。
+
+run 10 のレポートは `core10_20261217` に残しました。P1 の 8.8 節と 9 章、PROMPT の 48〜49 は日英で更新済みです。
+
+**Vivado run 11 をお願いします**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+版 7 で Vivado run 11 を実行していただけますか？終わったら「Run done」と送ってください。
+<!-- /answer -->
+
+## 50. 2026-12-17 18:45:00 JST
+
+```text
+Run done
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+I've analyzed run 11 and written it into P1 and PROMPT. Version 8, which fixes `sq_ok` again, is now being checked: the regression, then the bug injection, plus openXC7, all in the background. I'll commit when they finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+Regression: 1,500 PASS with the same cycles; bug injection 126/126. Waiting for openXC7.
+<!-- /answer -->

@@ -658,17 +658,19 @@ module M4_CORE
         if (!rst_n) begin
             sq_head <= '0; sq_cmt <= '0; sq_tail <= '0; sq_ok <= 1'b1; dr_p <= 1'b0;
         end else begin
-            logic [SQW-1:0] h, c, t;
-            h = sq_head + SQW'(sqc_v);
-            c = sq_cmt + SQW'(cst_n);
+            logic [SQW-1:0] h, c, t, tn;
+            h  = sq_head + SQW'(sqc_v);
+            c  = sq_cmt + SQW'(cst_n);
+            tn = sq_tail + SQW'(sqa_v) + SQW'(sqa2_v);  // (no restore, no flush)
             if (flush)        t = c;
             else if (restore) t = sq_tail - SQW'($countones(sqf));
-            else              t = sq_tail + SQW'(sqa_v) + SQW'(sqa2_v);
+            else              t = tn;
             sq_head <= h; sq_cmt <= c; sq_tail <= t;
             // (on a restore or flush from the tail before it: never more than after, so the
-            // room is at most under-counted for a cycle; Vivado run 10: restore_rob -> knb ->
-            // sqf -> popcount -> t -> sq_ok was the worst path)
-            sq_ok   <= ((restore || flush) ? sq_tail - h : t - h) <= SQW'(SQN - 2);
+            // room is at most under-counted for a cycle. Vivado run 10: restore_rob -> knb ->
+            // sqf -> popcount -> t -> sq_ok was the worst path; run 11: still, with t's mux
+            // written after the choice, so the choice is made between tn and sq_tail alone)
+            sq_ok   <= ((restore || flush) ? sq_tail : tn) - h <= SQW'(SQN - 2);
             dr_p    <= dr_v && dr_ack;
         end
     assign cst_n   = cmt_st_n;
