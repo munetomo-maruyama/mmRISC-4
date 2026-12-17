@@ -565,11 +565,21 @@ module M4_FETCH #(
     end
     // the top and the one below it, in registers, so that F4 sees them with
     // one mux: F5's push (d_ra), pop (sec_q) or neither (top_q)
+    // A redirect sets sec_q a cycle later, from the registers (ras and ras_ptr are
+    // then ras_n and be_ras_ptr): Vivado run 13's worst path was restore_rob -> the
+    // ROB's branch info (call / ret) -> be_ras_ptr -> ras_n[be_ras_ptr - 1] -> sec_q.
+    // Nothing reads sec_q in that cycle: F4 and F5 are empty after a redirect (no
+    // d_call / d_ret, no F4 prediction); a second redirect then wins.
     logic [VA-1:1] top_q, sec_q;
+    logic          rd_q;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) rd_q <= 1'b0;
+        else        rd_q <= be_redirect;
     always_ff @(posedge clk) begin
         if (be_redirect) begin
             top_q <= be_ras_top;
-            sec_q <= ras_n[be_ras_ptr - 4'd1];
+        end else if (rd_q) begin
+            sec_q <= ras[ras_ptr - 4'd1];
         end else if (d_call) begin
             top_q <= d_ra;  sec_q <= top_q;
         end else if (d_ret) begin

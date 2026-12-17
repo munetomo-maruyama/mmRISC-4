@@ -2356,3 +2356,66 @@ Could you run Vivado run 12 on version 8? Send "Run done" when it finishes, and 
 ```text
 Run done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Waiting for the regression and the bug injection to finish before adding it.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+Waiting for openXC7 on version 9; then I'll commit.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+In Vivado run 12 (version 8) `sq_ok` is gone from the worst paths. impl 2 is at −0.250 ns (111.7 MHz), back close to run 9, which met 8.7 ns.
+
+**Run 12's results**
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.708 ns, 106.3 MHz (1,265 endpoints) | −0.250 ns, 111.7 MHz (153 endpoints, TNS −12.8 ns) |
+| Worst path | `restore_rob` → `knb` → the load's `ok_v` → `M4_EXU`'s `ld_v` → the operand mux | `M4_EXU`'s ALU rotation (an S1 path) |
+| LUTs | 47.0k | 47.7k |
+
+impl 2's fetch placement is back to normal too.
+
+**What version 9 fixes** (the normal run's new worst path)
+- **The change**: a load dropped by this cycle's restore may still write its register and be bypassed in that cycle. The new condition `yk_r` comes from registers only. M2's kill uses the same condition.
+- **Why it is safe**: completion and the take-back still use the full `yk`. The register written was just freed by the restore and not given to anyone yet. Whoever reads it is younger than the load, so dropped with it.
+- **The bench**: its copy of the register file takes the same writes, so the lock-step compare checks this change.
+
+**Checked**
+- All 1,500 regression runs PASS, with the same cycle counts.
+- Bug injection detected 126 of 126.
+  - A mutation removing `yk_r`'s `rp_*` term as well was not detected. The term guards a case that does not occur in S2.1, so I judged it equivalent and wrote why in `mutate_core.py`. The term is kept as a guard.
+- openXC7: 50.9 MHz (44.2 before), 65.0k LUTs.
+
+Run 12's reports are kept in `core12_20261217`. P1 8.8 and chapter 9 and PROMPT 50 to 51 are updated in both languages. Pushed to dev as 95ec847.
+
+**Paths left**
+- impl 2's `M4_EXU` S1 paths (−0.25 ns), within placement's variation.
+- The restore's `sq_tail` (−0.64 ns in the normal run).
+
+**Please choose how to go on**
+- **Vivado run 13**: checks 8.7 ns on version 9, the same steps.
+  ```bat
+  cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+  synth_m4.bat core
+  ```
+- **Go on to S2.2** (the miss handler, the L2, the arbiter): the next Vivado run would be at S2.2's end.
+
+I have no answer yet on the LUT options either (no cuts now and measure again at S2's end, or cut within the core now). I recommend measuring again.
+
+Run Vivado run 13, or go on to S2.2? Please tell me the LUT option as well.
+<!-- /answer -->
+
+## 52. 2026-12-17 22:23:48 JST
+
+```text
+I'll measure the LUTs again at S2's end. The Vivado run is done.
+```

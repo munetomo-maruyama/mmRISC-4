@@ -305,8 +305,11 @@ module M4_X0
             h_dst <= ex_dst; h_rob <= ex_rob; h_idx <= ex_idx; h_wr <= ex_wr; h_op <= ex_mop; h_w <= ex_word;
         end
 
+    // start without !hk: M4_MDU's kill wins over start (its state stays idle), and
+    // the operands it loads then are loaded again at the next start. Vivado run 13:
+    // restore_rob -> knb -> hk -> start -> the load enable of ca / cacc (20 endpoints)
     M4_MDU u_mdu (
-        .clk(clk), .rst_n(rst_n), .start(h_st && !hk), .kill(hk), .op(h_op), .word(h_w),
+        .clk(clk), .rst_n(rst_n), .start(h_st), .kill(hk), .op(h_op), .word(h_w),
         .a(xa), .b(xb), .done(md), .ack(ack), .result(mres)
     );
 

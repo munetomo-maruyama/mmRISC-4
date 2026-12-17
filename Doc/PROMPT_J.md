@@ -2521,3 +2521,72 @@ Waiting for the regression and the bug injection to finish before adding it.
 
 Waiting for openXC7 on version 9; then I'll commit.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+Vivado run 12（版 8）で `sq_ok` は最悪パスから消えました。impl 2 は −0.250 ns（111.7 MHz）で、8.7 ns を満たした run 9 に近いところまで戻りました。
+
+**run 12 の結果**
+
+| | 通常 | impl 2 |
+|---|---|---|
+| 最悪の余裕 | −0.708 ns、106.3 MHz（1,265 端点） | −0.250 ns、111.7 MHz（153 端点、TNS −12.8 ns） |
+| 最悪のパス | `restore_rob` → `knb` → ロードの `ok_v` → `M4_EXU` の `ld_v` → オペランドのマルチプレクサ | `M4_EXU` の ALU のローテート（S1 からのパス） |
+| LUT | 47.0k | 47.7k |
+
+impl 2 のフェッチの配置も元に戻りました。
+
+**版 9 で直したこと**（通常の実行の新しい最悪パス）
+- **何を変えたか**: このサイクルのリストアで捨てるロードも、そのサイクルだけはレジスタへの書き込みとバイパスをしてよいことにしました。新しい条件 `yk_r` はレジスタだけから求めます。M2 での捨ても同じ条件にしました。
+- **なぜ安全か**: 完了と取り消しには、これまでどおり完全な条件 `yk` を使います。書き込む先のレジスタはリストアで解放されたばかりで、まだ誰にも渡されていません。読む µop はロードより若いので、一緒に捨てられます。
+- **ベンチ**: ベンチが持つレジスタファイルの写しも同じ書き込みを受けるようにしたので、ロックステップの比較でこの変更を確かめています。
+
+**確認済み**
+- 回帰は 1,500 回すべて PASS で、サイクル数も前と同じです。
+- バグ注入は 126 件中 126 件を検出しました。
+  - `yk_r` からさらに `rp_*` の項を外す変異も試しましたが、検出されませんでした。S2.1 では起こらない場合を守っている項なので等価と判断し、理由を `mutate_core.py` に書きました。項は保険として残しています。
+- openXC7 は 50.9 MHz（前は 44.2）、LUT は 65.0k でした。
+
+run 12 のレポートは `core12_20261217` に残しました。P1 の 8.8 節と 9 章、PROMPT の 50〜51 は日英で更新済みです。dev に 95ec847 として push 済みです。
+
+**残っているパス**
+- impl 2 の `M4_EXU` の S1 からのパス（−0.25 ns）。配置で揺れる範囲です。
+- リストアでの `sq_tail`（通常の実行で −0.64 ns）。
+
+**次の進め方を選んでください**
+- **Vivado run 13**: 版 9 で 8.7 ns を確かめます。手順は同じです。
+  ```bat
+  cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+  synth_m4.bat core
+  ```
+- **S2.2 に進む**（ミス処理、L2、調停）: 次の Vivado の実行は S2.2 の終わりにします。
+
+LUT の案（今は削らず S2 の終わりに測り直すか、今コアの中で削るか）も、まだお返事をいただいていません。私は測り直すほうを勧めます。
+
+Vivado run 13 を実行しますか、それとも S2.2 に進みますか？LUT の案もあわせて教えてください。
+<!-- /answer -->
+
+## 52. 2026-12-17 22:23:48 JST
+
+```text
+LUTはS2の終わりに測り直すことにする。Vivado実行完了した。
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+I'm waiting for the background regression to finish before running bug injection.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The P1 text is written. I'm waiting for bug injection and openXC7 to finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+Bug injection detected 127 of 127; only openXC7 is still running.
+<!-- /answer -->

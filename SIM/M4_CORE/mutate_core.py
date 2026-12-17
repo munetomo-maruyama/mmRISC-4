@@ -149,6 +149,8 @@ MUT = [
      'recovery: the RAS\'s top as before the block', PERF),
     (D, "assign rs_ghist = q_ghist[rd_ftq];", "assign rs_ghist = q_hist[rd_ftq];",
      'FTQ: the restore\'s history the F1 one (3 blocks late)', PERF),
+    (F, "sec_q <= ras[ras_ptr - 4'd1];", "sec_q <= ras[ras_ptr];",
+     'recovery (version 10): the RAS\'s second a cycle after a redirect off by one', PERF),
     (F, "out_ghist <= hist;", "out_ghist <= f4_h;",
      'fetch: the block\'s history the F1 one', PERF),
     (C, "tk: b.jr | (b.pt ^ cmt_mp[k]),", "tk: b.jr | b.pt,",
