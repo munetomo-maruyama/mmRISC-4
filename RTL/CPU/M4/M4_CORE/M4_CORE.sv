@@ -777,6 +777,15 @@ module M4_CORE
         return flush || rp_f || (restore && (r - restore_rob - RW'(1)) < knb)
                              || (rp_v    && (r - rp_rob      - RW'(1)) < rp_nb);
     endfunction
+    // the same without this cycle's restore (registers only): for what a dropped
+    // load may still do in the restore's cycle, as it is dropped a cycle later by
+    // rp_*: M2's kill (its announcement) and the register file's write / bypass. Its
+    // register is freed by the restore but not yet given again, and whoever reads it
+    // is younger, so dropped too. (Vivado run 12: restore_rob -> knb -> ok_v -> M4_EXU's
+    // ld_v -> the operand mux was the normal run's worst path)
+    function automatic logic yk_r(input logic [RW-1:0] r);
+        return flush || rp_f || (rp_v && (r - rp_rob - RW'(1)) < rp_nb);
+    endfunction
     // the load: RF (the grant's payload registered), then M4_LDP from EX on;
     // its tag through M4_LDP: the entry (k_idx), the ROB index, the write
     typedef struct packed {
@@ -847,7 +856,7 @@ module M4_CORE
         .clk(clk), .rst_n(rst_n),
         .i_v(lr_v && !k_v && !yk(lr.rob)), .i_base(64'd0), .i_imm(lr.imm), .i_size(lr.size), .i_sgn(lr.sgn),
         .i_sqold(lr_old), .i_tag({lr_idx, lr.rob, lr.wr, lr.dst}), .i_bex(mop[0]), .bare(1'b1),
-        .st_v(l_stv), .st_tag(l_stt), .k_ex(k_v || yk(l_stt[0].rob)), .k_m1(yk(l_stt[1].rob)), .k_m2(yk(l_stt[2].rob)),
+        .st_v(l_stv), .st_tag(l_stt), .k_ex(k_v || yk(l_stt[0].rob)), .k_m1(yk(l_stt[1].rob)), .k_m2(yk_r(l_stt[2].rob)),
         .n_v(l_nv), .n_tag(l_nt),
         .o_v(o_v), .o_ok(o_ok), .o_miss(o_miss), .o_rp(o_rp), .o_tlbm(o_tlbm), .o_late(o_late),
         .o_data(o_data), .o_pa(o_pa), .o_tag(o_tag),
@@ -910,7 +919,7 @@ module M4_CORE
         .rf_v(rf_v), .rf_op(rf_op), .rf_word(rf_word), .rf_uw(rf_uw), .rf_shift(rf_shift), .rf_wr(rf_wr),
         .rf_dst(rf_dst), .rf_br(rf_br), .rf_brop(rf_brop), .rf_jmp(rf_jmp), .rf_link(rf_link), .rf_use(rf_use), .rf_src(rf_src), .rf_const(rf_const),
         .rf_muse({sr.use_[1], sr.use_[0], lr.use_[0]}), .rf_msrc({sr.src[1], sr.src[0], lr.src[0]}), .rf_mconst('0),
-        .ld_nv(l_nv && l_nt.wr), .ld_nt(l_nt.dst), .ld_v(ok_v && o_tag.wr), .ld_t(o_tag.dst), .ld_d(o_data),
+        .ld_nv(l_nv && l_nt.wr), .ld_nt(l_nt.dst), .ld_v(o_v && o_ok && o_tag.wr && !yk_r(o_tag.rob)), .ld_t(o_tag.dst), .ld_d(o_data),
         .x0_nv(x0_nv), .x0_nt(x0_nt), .x0_d(x0_d),
         .mop(mop), .x0_op(x0_op), .r_v(r_v), .r_t(r_t), .r_d(r_d), .br_v(br_v), .br_take(br_take), .br_s(br_s)
     );
@@ -1253,7 +1262,7 @@ module M4_CORE
     logic [1:0]    sw_sz;
     always_ff @(posedge clk) begin
         for (int p = 0; p < NA; p++) if (r_v[p]) shadow[r_t[p]] <= r_d[p];
-        if (ok_v && o_tag.wr) shadow[o_tag.dst] <= o_data;
+        if (o_v && o_ok && o_tag.wr && !yk_r(o_tag.rob)) shadow[o_tag.dst] <= o_data;
         for (int k = 0; k < W; k++) if (disp_v[k]) begin t_insn[disp_rob[k]] <= dp[k].inst; t_isst[disp_rob[k]] <= disp_st[k]; end
         sw_va64 <= se_va; sw_d0 <= mop[2]; sw_sz <= se.size;
         if (swk) begin t_sva[sw_idx[SQW-2:0]] <= sw_va64; t_sd[sw_idx[SQW-2:0]] <= sw_d0; t_ssz[sw_idx[SQW-2:0]] <= sw_sz; end

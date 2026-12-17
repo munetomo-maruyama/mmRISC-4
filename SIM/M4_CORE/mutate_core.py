@@ -39,6 +39,11 @@
 # again, before it can commit, since it waits for the older missed load; a load
 # that could see the first entry is taken back with it or waits for its grant
 # again under MCONS). They matter once a load may pass an older store (S2.4).
+# Version 9 (Vivado run 12): yk_r without its rp_* term (a load dropped by a
+# restore still written and bypassed a cycle later) is equivalent too: a µop
+# dispatched in that cycle may take the freed register, but writes it later
+# and its readers wait for that write; and a load in M2 then was in M1 at the
+# restore, dropped there by yk. The term is kept as a guard.
 #---------------------------------------------------------------------------
 import glob, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor

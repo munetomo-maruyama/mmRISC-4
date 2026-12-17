@@ -2276,3 +2276,83 @@ Could you run Vivado run 11 on version 7? Send "Run done" when it finishes.
 ```text
 Run done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I've analyzed run 11 and written it into P1 and PROMPT. Version 8, which fixes `sq_ok` again, is now being checked: the regression, then the bug injection, plus openXC7, all in the background. I'll commit when they finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+Regression: 1,500 PASS with the same cycles; bug injection 126/126. Waiting for openXC7.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+Vivado run 11 (version 7) still misses 8.7 ns.
+
+**What improved**
+- The payload write-enable paths are gone.
+- The normal run's TNS fell from −453 ns to −116 ns.
+
+**What is left**
+- **`sq_ok`**: still the worst path (−0.933 ns). Synthesis kept the choice after the multiplexer, so the restore's count still came first.
+- **impl 2**: worse, 97.0 MHz. Nothing in `M4_FETCH` changed, so I think placement spread the fetch's logic over the chip (routing 9.1 ns). The same paths met in run 9.
+
+**Run 11**
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.933 ns, 103.8 MHz (730 endpoints) | −1.614 ns, 97.0 MHz (7,279 endpoints) |
+| Worst path | `sq_ok` (the next −0.629 ns) | `M4_FETCH`'s `f4_s0` → `hin` |
+| LUTs | 47.3k | 47.7k |
+
+**Version 8**: `sq_ok` is now chosen between only the tail before and `tn`, the tail with no restore or flush.
+- The regression passes all 1,500 runs, with the same cycle counts.
+- Bug injection: 126 of 126 detected.
+- openXC7: 44.2 MHz, 65.0k LUTs.
+- Pushed to dev as 7ab67ad.
+
+**LUTs by block** (the first time)
+
+| Block | LUTs | Note |
+|---|---|---|
+| `M4_EXU` | 13.5k | the register file's LUT RAM 5.9k, the read and bypass muxes 4.9k, the ALUs 2.8k |
+| `M4_FETCH` | 7.1k | |
+| `M4_SCHED` | 6.4k | |
+| `M4_RENAME` | 4.5k | |
+| `M4_X0` | 4.1k | `M4_MDU` 2.6k of it |
+| `M4_DECODE` | 3.9k | |
+| `M4_ROB` | 3.6k | |
+| `M4_LDP` | 2.6k | |
+| `M4_CORE` itself | 1.4k | |
+| Total | 47.0k | |
+
+**Your decision on the LUTs, please**
+- P0 estimated the integer core with its memory side at about 45k. It is now 2.3k above that, and 11.0k above the spec's budget of 36k.
+- Decision P1-4's 40k line was for S1's end (36.6k then).
+- Two options, written in P1 chapter 9:
+  - no cuts now; measure again at S2's end;
+  - cut within the core now; the largest is the register file's read ports.
+- I prefer the first: S2.2 to S2.4 add the miss handler, forwarding and the load queue, so measuring after them makes the choice easier.
+
+Run 11's reports are kept in `core11_20261217`. P1 8.8 and chapter 9 and PROMPT 49 to 50 are updated in both languages.
+
+**Please run Vivado run 12**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+Could you run Vivado run 12 on version 8? Send "Run done" when it finishes, and tell me which LUT option you prefer.
+<!-- /answer -->
+
+## 51. 2026-12-17 20:15:18 JST
+
+```text
+Run done
+```

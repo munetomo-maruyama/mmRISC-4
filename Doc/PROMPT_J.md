@@ -2441,3 +2441,83 @@ I've analyzed run 11 and written it into P1 and PROMPT. Version 8, which fixes `
 
 Regression: 1,500 PASS with the same cycles; bug injection 126/126. Waiting for openXC7.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+Vivado run 11（版 7）でも 8.7 ns には届きませんでした。
+
+**良くなった点**
+- ペイロードの書き込みイネーブルのパスは消えました。
+- 通常の実行の TNS は −453 ns から −116 ns に減りました。
+
+**残った問題**
+- **`sq_ok`**: まだ最悪パス（−0.933 ns）です。合成が選択をマルチプレクサの後ろに置いたままで、リストアでの個数の計算が先に来ていました。
+- **impl 2**: 97.0 MHz に悪化しました。`M4_FETCH` は何も変えていないので、配置でフェッチの論理がチップ上に散らばったためだと考えています（配線 9.1 ns）。run 9 では同じパスが満たしていました。
+
+**run 11 の結果**
+
+| | 通常 | impl 2 |
+|---|---|---|
+| 最悪の余裕 | −0.933 ns、103.8 MHz（730 端点） | −1.614 ns、97.0 MHz（7,279 端点） |
+| 最悪のパス | `sq_ok`（次は −0.629 ns） | `M4_FETCH` の `f4_s0` → `hin` |
+| LUT | 47.3k | 47.7k |
+
+**版 8**: `sq_ok` は「前の末尾」と「リストアもフラッシュもないときの末尾 `tn`」の 2 つだけから選ぶように書き直しました。
+- 回帰は 1,500 回すべて PASS で、サイクル数も前と同じです。
+- バグ注入は 126 件中 126 件を検出しました。
+- openXC7 は 44.2 MHz、LUT は 65.0k でした。
+- dev に 7ab67ad として push 済みです。
+
+**ブロックごとの LUT**（今回初めて出ました）
+
+| ブロック | LUT | 備考 |
+|---|---|---|
+| `M4_EXU` | 13.5k | レジスタファイルの LUT RAM 5.9k、読み出しとバイパスのマルチプレクサ 4.9k、ALU 2.8k |
+| `M4_FETCH` | 7.1k | |
+| `M4_SCHED` | 6.4k | |
+| `M4_RENAME` | 4.5k | |
+| `M4_X0` | 4.1k | うち `M4_MDU` 2.6k |
+| `M4_DECODE` | 3.9k | |
+| `M4_ROB` | 3.6k | |
+| `M4_LDP` | 2.6k | |
+| `M4_CORE` 自身 | 1.4k | |
+| 合計 | 47.0k | |
+
+**LUT についてご判断をお願いします**
+- P0 では、メモリ側を含む整数コアを約 45k と見積もっていました。今はそれより 2.3k 多く、仕様の予算 36k より 11.0k 多い状態です。
+- 決定 P1-4 の 40k の線は S1 の終わりの判断でした（そのときは 36.6k）。
+- 案は 2 つです。P1 の 9 章に書いてあります。
+  - 今は削らず、S2 の終わりに測り直す。
+  - 今のうちにコアの中で削る。いちばん大きいのはレジスタファイルの読み出しポートです。
+- 私は前者がよいと考えています。S2.2〜S2.4 でミス処理、フォワーディング、ロードキューが増えるので、そのあとで測るほうが判断しやすいからです。
+
+run 11 のレポートは `core11_20261217` に残しました。P1 の 8.8 節と 9 章、PROMPT の 49〜50 は日英で更新済みです。
+
+**Vivado run 12 をお願いします**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+版 8 で Vivado run 12 を実行していただけますか？終わったら「Run done」と送ってください。LUT の案も、どちらにするか教えてください。
+<!-- /answer -->
+
+## 51. 2026-12-17 20:15:18 JST
+
+```text
+Run done
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+Waiting for the regression and the bug injection to finish before adding it.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+Waiting for openXC7 on version 9; then I'll commit.
+<!-- /answer -->
