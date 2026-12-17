@@ -267,9 +267,13 @@ module M4_SCHED #(
         for (int k = 0; k < W; k++) begin
             logic first;
             if (d_q[k] == QW'(NQA)) begin              // the memory queue: in slot order
+                // (without d_v[m]: d_idx then not on the dispatch decision (Vivado run 10:
+                // ds_take -> d_idx -> the core's payload enable); a slot not dispatched
+                // must not name the memory queue: the core's d_q is NQA only for a load
+                // or a store in DS, and with d_v 0 no slot is taken)
                 first = 1'b1;
                 for (int m = 0; m < k; m++)
-                    if (d_v[m] && d_q[m] == d_q[k]) first = 1'b0;
+                    if (d_q[m] == d_q[k]) first = 1'b0;
             end else
                 first = (k < NQA) && d_q[k] == QW'(k);  // ALU queues: home slot low, other high
             for (int i = 0; i < N; i++) begin

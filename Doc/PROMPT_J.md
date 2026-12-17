@@ -2315,3 +2315,66 @@ The final regression passes all 1,500 runs (5 kinds × 50 programs, 3 seeds, bot
 
 Both sets of numbers are now in P1 8.8 and the READMEs, in both languages. The only result still missing is the openXC7 run on the final RTL; when it finishes I'll add its numbers, then commit and push to dev.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+S2.1（`M4_LDP` を使ったロードとストア）を実装しました。dev に 82c1659 として push 済みです。
+
+**入れたもの**
+- **ロードとストアの実行**: 整数のロードとストアをメモリキューから発行し、`M4_LDP`（ロードユース 3）で実行します。
+- **ストアキュー（16 段）**: コアの中に置きました。コミットしたストアはライトスルーでベンチへ書き出します。
+- **順序は保守的**: ロードは、古いストアがすべて発行してから発行します（M4_SCHED の新しい `MCONS`）。
+- **ヒットしなかったロード**（ミス、または古いストアと重なった場合）: その前後 3 サイクルの発行を取り消し、全パイプで捨てます。ロードは、D$ の再供給かストアの書き出しを待ってからやり直します。
+- **D1 の規則**: 1 グループに入れるメモリの µop は 2 つまでにしました。
+- **ベンチ**: D$ のモデル、トレースへのストアの記録、新しいプログラム `mem` を足しました。`mem` には、ロードで読んだポインタをすぐ次のロードやストアのベースに使う鎖も入れました。
+
+**ベンチが見つけたバグ（どちらも修正済み）**
+- **満杯のメモリキュー**: 満杯のときに返る番号 `d_idx` 0 の位置、つまり使用中のエントリにペイロードを書いていました。P1 の 9 章に残していた点です。
+- **SHADOW 3 の損失**: どのエントリも 1 サイクル長くキューに残り、`alu` の IPC が 2.72 から 2.47 に落ちていました。ロードのシャドウの中で発行したエントリだけを残すように直し、IPC は元に戻りました。
+
+**検証**
+- **ロックステップの回帰**: 1,500 回すべて PASS です。`mem` の IPC は 0.33〜0.38 です。ミスはどれもベンチの再供給を待ち、重なるストアのうしろのロードは書き出しまで待つので、S2.1 ではこの程度になります。
+- **バグ注入**: 126 件中 126 件を検出しました。S2.1 の分は 25 件です。ストアを RF / EX で捨てない 2 件は、S2.1 では等価なので外しました。理由は `mutate_core.py` の冒頭に書いてあります。
+- **単体ベンチ**: `M4_LDP`、`M4_SCHED`、`M4_DECODE` はすべて PASS です。`M4_SCHED` はコアと同じタイミングの設定でも走らせました。
+
+**openXC7**
+- 36.7 MHz（S1.3 は 43.5）で、LUT は 64.6k（+15.3k）です。
+- 増えた分のうち約 2.4k は、レジスタファイルのメモリ読み出しポート 3 つです。これまで 0 につないでいて、今回初めて使われました。残りは `M4_LDP`、ストアキュー、メモリのペイロード、取り消しの処理です。
+- 決定 P1-4 の 40k を大きく超えそうです。ブロックごとの内訳は Vivado で確かめたいと考えています。
+
+P1 の 3 章・8.8 節・9 章、SIM/M4_CORE の README、PROMPT の 47〜48 を日英で更新しました。
+
+**Vivado run 10 をお願いします**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+Vivado run 10 を実行しますか、それとも先に LUT を削りますか？
+<!-- /answer -->
+
+## 49. 2026-12-17 16:18:35 JST
+
+```text
+Run done
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+Version 7 is in. The regression and openXC7 are running in the background, and the bug injection follows the regression. I'll fill in the numbers and commit when they finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The regression on version 7 passes all 1,500 runs, with cycle counts identical to before the fix. The bug injection and openXC7 are still running.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+126 of 126 detected. Waiting for openXC7 to finish.
+<!-- /answer -->

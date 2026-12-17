@@ -13,7 +13,7 @@
 #     generics  NAME=value ... e.g. EA=12 EM=16
 #
 # Outputs in ./output/<top>_T<period>[_<generics>]/ :
-#   utilization_synth.rpt, utilization.rpt, timing_summary.rpt,
+#   utilization_synth.rpt, utilization.rpt, utilization_hier.rpt (by block), timing_summary.rpt,
 #   timing_reg2reg.rpt (the 50 worst register-to-register paths),
 #   levels.rpt (logic levels of the 1000 worst paths), summary.txt
 #
@@ -73,6 +73,8 @@ if {$impl} {
     }
     report_utilization -file $outdir/utilization.rpt
 }
+# the LUTs by block (run 11 on)
+report_utilization -hierarchical -hierarchical_depth 3 -file $outdir/utilization_hier.rpt
 report_timing_summary -max_paths 20 -file $outdir/timing_summary.rpt
 set r2r [get_timing_paths -from [all_registers] -to [all_registers] -max_paths 1000 -nworst 1 -setup]
 report_timing -of_objects [lrange $r2r 0 49] -file $outdir/timing_reg2reg.rpt

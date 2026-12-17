@@ -134,6 +134,7 @@ module tb_M4_SCHED;
             for (int k = 0; k < W; k++) begin
                 int q, kind, s1, s2;
                 ud[k] = -1;
+                d_q[k] = '0;                          // (a slot not dispatched names no memory queue, as the core's)
                 if (nd >= NUOP || $urandom_range(0, 3) == 0) continue;
                 kind = $urandom_range(0, 9);          // 0-4 ALU, 5 MUL, 6-7 load, 8-9 store
                 q = (kind <= 4) ? $urandom_range(0, NQA - 1) : (kind == 5) ? 0 : NQA;

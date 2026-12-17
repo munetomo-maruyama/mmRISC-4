@@ -665,7 +665,10 @@ module M4_CORE
             else if (restore) t = sq_tail - SQW'($countones(sqf));
             else              t = sq_tail + SQW'(sqa_v) + SQW'(sqa2_v);
             sq_head <= h; sq_cmt <= c; sq_tail <= t;
-            sq_ok   <= (t - h) <= SQW'(SQN - 2);
+            // (on a restore or flush from the tail before it: never more than after, so the
+            // room is at most under-counted for a cycle; Vivado run 10: restore_rob -> knb ->
+            // sqf -> popcount -> t -> sq_ok was the worst path)
+            sq_ok   <= ((restore || flush) ? sq_tail - h : t - h) <= SQW'(SQN - 2);
             dr_p    <= dr_v && dr_ack;
         end
     assign cst_n   = cmt_st_n;

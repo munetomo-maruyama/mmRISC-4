@@ -2079,3 +2079,131 @@ Shall I go on to S2 (loads and stores, `M4_LDP`), or first work on the rest of t
 ```text
 Proceed to S2.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I've built S2.1 (loads and stores) into the core and finished one lock-step regression: all 1,500 runs PASS. I'm now waiting for the rerun after a fix and for openXC7. Nothing is committed yet.
+
+**What went in**
+- **M4_LDP** (load-use 3) is wired into the core.
+  - A load's base comes from `M4_EXU`'s port 6 in EX.
+  - In M mode there is no translation (`bare`).
+  - A load can be dropped at each of EX / M1 / M2; a group's second store gets its entry (`sqa2`); a restore frees entries at once (`sqf`).
+- **Store queue**: a ring of 16 in the core.
+  - A store is one µop, taking its address and data from ports 7 and 8.
+  - Committed stores drain write-through to the bench.
+  - On a restore, the entries younger than the branch are freed by ROB index.
+- **Order**: conservative (M4_SCHED's new `MCONS`). A load issues only after every older store has issued.
+- **A load that is not a hit** (a miss, or an overlap with an older store): the grants of that cycle and the 2 before are taken back and dropped on every port. The load waits for a release 6 cycles after a D$ refill or a store's drain.
+- **D1's rule**: at most 2 memory µops a group.
+- **Bench**: a model of the D$ (refill, drain, tags) and the trace's stores. The new `mem` programs run loads and stores of every size over an 80 KB buffer, with reads and writes of the same address, load-to-load dependences, and memory accesses in a branch's shadow.
+
+**Problems the bench found (both fixed)**
+- **A full memory queue** gives `d_idx` 0. The core wrote at its low 3 bits, an entry in use. This was the point left in P1 chapter 9.
+- **SHADOW 3's cost**: every entry stayed a cycle longer in its queue, and `alu`'s IPC with a warm I$ fell from 2.72 to 2.47 (`chain` 5 % lower). I fixed M4_SCHED so that only the entries granted in a load's shadow stay. The IPC is back.
+  - Its unit bench also passes at the core's timing (KD 5, LLAT 3, SHADOW 3), and fails without the fix.
+
+**Checked**
+- Unit benches: M4_LDP (LU 3 and 4), M4_SCHED and M4_DECODE all PASS. Without D1's rule, M4_DECODE's bench catches it.
+- The regression before the fix: all 1,500 runs PASS (5 kinds × 50 programs, 3 seeds, both refill settings). `mem`'s IPC is 0.34 to 0.39.
+- The FPGA harness `XC7_CORE` has the D$ ports, and lint is clean.
+
+After the rerun and openXC7, I'll run the bug injection (`mutate_core.py`, 27 new for S2.1, 128 in all). Then I'll fill in the numbers in P1 8.8, the READMEs and PROMPT in both languages, push to dev, and ask for Vivado run 10.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The rerun after the M4_SCHED fix passed all 1,500 runs, and the S1 IPCs are back. With a warm I$ (counted from the first commit), `alu` is 2.719 again and `chain` 1.751.
+
+Over its 6 runs, `mem` did the following:
+
+| Item | Count |
+|---|---|
+| Take-backs | 193,822 |
+| Misses requested | 47,528 |
+| D$ refills | 46,223 (another 1,305 misses found their line already there) |
+| Stores drained | 103,958 (75,577 of them also written into the D$) |
+
+`mem`'s IPC is 0.34 to 0.40. That is expected for S2.1: every miss waits for the bench's refill. A load behind an overlapping store waits until that store has committed and drained, because there is no forwarding yet.
+
+I've written these results into the READMEs in both languages. The bug injection (128 mutations) and openXC7 are still running. When they finish, I'll write their numbers into P1 8.8 and the READMEs, commit, and push to dev.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The first bug injection found 12 of 128 mutations not detected. I've fixed all 12; the full bug injection is running again, and openXC7 is running on the final RTL.
+
+- **9 old mutations no longer applied**, because the lines they edit changed in S2.1. I pointed them at the new text, and all 126 now apply.
+- **The load not squashed in EX** was missed because no program had a load whose base was loaded just before it. I added a table of pointers to `mem`, and loads and stores now use a loaded pointer as their base right away. Run on its own, that mutation is now detected. The 50 new `mem` programs pass.
+- **The store not squashed in RF or EX**: I dropped these 2 as equivalent in S2.1. A taken-back store runs again before it can commit, because it waits behind the older missed load. Any load that could see its first SQ entry is either taken back with it or waits for its new grant (MCONS). I wrote this in the header of `mutate_core.py`; it will matter once a load can pass an older store in S2.4.
+
+The `mem` programs changed, so I'll rerun the regression after the bug injection and update the numbers in P1 8.8 and both READMEs. I stopped a regression run I had started too early, because it rewrites the programs the bug injection reads. The rewritten files have the same contents, but to be safe I'll run the first 4 mutations again on their own.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The bug injection now detects **126 of 126** mutations, 25 of them new for S2.1. I ran the first 8 again on their own, since they might have overlapped the program rewrite, and all 8 are still detected. The results are in P1 8.8 and both READMEs.
+
+The final regression on the new `mem` programs and the openXC7 run on the final RTL are still going. When they finish, I'll fill in those numbers and commit and push to dev.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The final regression passes all 1,500 runs (5 kinds × 50 programs, 3 seeds, both refill settings).
+
+- **`mem`**: IPC 0.332 with refills served up to 8 cycles late, and 0.375 with a warm I$. That is low by design in S2.1: every miss waits for the bench's refill, and a load behind an overlapping store waits until that store has drained.
+- **S1 kinds** (`alu`, `chain`, `br`, `x0`): unchanged from S1.3.
+- **Bug injection**: 126 of 126 mutations detected.
+
+Both sets of numbers are now in P1 8.8 and the READMEs, in both languages. The only result still missing is the openXC7 run on the final RTL; when it finishes I'll add its numbers, then commit and push to dev.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+S2.1 (loads and stores with `M4_LDP`) is implemented and pushed to dev as 82c1659.
+
+**What went in**
+- **Loads and stores run**: integer loads and stores issue from the memory queue and run in `M4_LDP` (load-use 3).
+- **Store queue (16)**: in the core. Committed stores drain write-through to the bench.
+- **Conservative order**: a load issues only after every older store has issued (M4_SCHED's new `MCONS`).
+- **A load that is not a hit** (a miss, or an overlap with an older store): the grants of that cycle and the 2 before are taken back and dropped in every pipe. The load runs again after the D$ refill or the store's drain.
+- **D1's rule**: at most 2 memory µops a group.
+- **Bench**: a model of the D$, stores in the trace, and the new `mem` programs, which include chains where a loaded pointer is at once the base of the next load or store.
+
+**Bugs the bench found (both fixed)**
+- **A full memory queue**: the payload was written at the index it gives when full, `d_idx` 0, an entry in use. This was the point left in P1 chapter 9.
+- **SHADOW 3's cost**: every entry stayed a cycle longer in its queue, and `alu`'s IPC fell from 2.72 to 2.47. Now only the entries granted in a load's shadow stay, and the IPC is back.
+
+**Verification**
+- **Lock-step regression**: all 1,500 runs PASS. `mem`'s IPC is 0.33 to 0.38: every miss waits for the bench's refill, and a load behind an overlapping store waits for its drain, so this is as expected for S2.1.
+- **Bug injection**: 126 of 126 detected, 25 of them for S2.1. The 2 that leave a store unsquashed in RF / EX were dropped as equivalent in S2.1; the reason is at the top of `mutate_core.py`.
+- **Unit benches**: `M4_LDP`, `M4_SCHED` and `M4_DECODE` all PASS; `M4_SCHED` also at the core's timing.
+
+**openXC7**
+- 36.7 MHz (S1.3 43.5), 64.6k LUTs (+15.3k).
+- About 2.4k of the increase is the register file's 3 memory read ports, tied to 0 until now and used for the first time. The rest is `M4_LDP`, the store queue, the memory payload and the take-back.
+- It looks well over decision P1-4's 40k. I'd like Vivado's split by block.
+
+P1 chapters 3, 8.8 and 9, SIM/M4_CORE's README and PROMPT 47 to 48 are updated in both languages.
+
+**Please run Vivado run 10**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+Run Vivado run 10, or cut LUTs first?
+<!-- /answer -->
+
+## 49. 2026-12-17 16:18:35 JST
+
+```text
+Run done
+```
