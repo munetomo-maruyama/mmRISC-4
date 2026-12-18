@@ -44,6 +44,12 @@
 # dispatched in that cycle may take the freed register, but writes it later
 # and its readers wait for that write; and a load in M2 then was in M1 at the
 # restore, dropped there by yk. The term is kept as a guard.
+# Version 11 (Vivado run 14): that term is now o_rk, a register; in o_wv it is
+# the same guard. sqf's !sqf_q matters only for restores in two cycles running,
+# which the programs never gave (a check on br, mem and x0): a guard too.
+# o_ld without o_rk changes cycles, not values (all 1,500 runs pass): the
+# dropped load completes a freed ROB entry (dispatch clears done again), or
+# takes grants back and asks for its line for nothing.
 #---------------------------------------------------------------------------
 import glob, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -307,6 +313,8 @@ MUT = [
      'load: the older stores not checked (no o_late)'),
     (C, "sqf[i] = u && (flush || (restore && (sq_rob[i] - restore_rob - RW'(1)) < knb));", "sqf[i] = u && flush;",
      'store queue: a restore\'s younger stores kept'),
+    (C, "else if (rp_v) t = sq_tail - SQW'($countones(sqf_q));", "else if (rp_v) t = sq_tail;",
+     'store queue (version 11): its tail not taken back a cycle after a restore'),
     (C, "2'd1:    sw_be <= 8'h03 << se_va[2:0];", "2'd1:    sw_be <= 8'h01 << se_va[2:0];",
      'store: a halfword\'s upper byte lost'),
     (C, "sw_data <= mop[2] << {se_va[2:0], 3'b000};", "sw_data <= mop[2];",

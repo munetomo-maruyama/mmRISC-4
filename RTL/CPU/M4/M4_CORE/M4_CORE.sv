@@ -630,7 +630,9 @@ module M4_CORE
     logic [63:0]          sq_data [SQN];
     logic [RW-1:0]        sq_rob  [SQN];
     logic                 sqa_v, sqa2_v;
-    logic [SQN-1:0]       sqf;
+    logic                 rp_v, rp_f;             // the last cycle's restore, flush (below)
+    logic [RW-1:0]        rp_rob, rp_nb;
+    logic [SQN-1:0]       sqf, sqf_q;             // freed by a restore / flush; by the last cycle's restore
     logic                 sw_v;                   // the store pipe's EX + 1 (below)
     logic [SQW-1:0]       sw_idx;
     logic [PAW-1:3]       sw_pa;
@@ -644,7 +646,8 @@ module M4_CORE
         sqf = '0;
         for (int i = 0; i < SQN; i++) begin
             logic u;                              // committed .. tail: not committed
-            u = (4'(i) - sq_cmt[SQW-2:0]) < 4'(sq_tail - sq_cmt) || (sq_tail - sq_cmt) == SQW'(SQN);
+            u = ((4'(i) - sq_cmt[SQW-2:0]) < 4'(sq_tail - sq_cmt) || (sq_tail - sq_cmt) == SQW'(SQN))
+                && !sqf_q[i];                     // (freed already, sq_tail not yet back)
             sqf[i] = u && (flush || (restore && (sq_rob[i] - restore_rob - RW'(1)) < knb));
         end
     end
@@ -656,15 +659,20 @@ module M4_CORE
     end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            sq_head <= '0; sq_cmt <= '0; sq_tail <= '0; sq_ok <= 1'b1; dr_p <= 1'b0;
+            sq_head <= '0; sq_cmt <= '0; sq_tail <= '0; sq_ok <= 1'b1; dr_p <= 1'b0; sqf_q <= '0;
         end else begin
             logic [SQW-1:0] h, c, t, tn;
             h  = sq_head + SQW'(sqc_v);
             c  = sq_cmt + SQW'(cst_n);
             tn = sq_tail + SQW'(sqa_v) + SQW'(sqa2_v);  // (no restore, no flush)
-            if (flush)        t = c;
-            else if (restore) t = sq_tail - SQW'($countones(sqf));
-            else              t = tn;
+            // a restore takes sq_tail back a cycle later, from sqf's register: nothing is
+            // dispatched in that cycle (the rename's output is empty after a restore), and
+            // sqf leaves out what is freed already, so a second restore then counts only its
+            // own (Vivado runs 12 to 14: restore_rob -> knb -> sqf -> popcount -> sq_tail)
+            if (flush)     t = c;
+            else if (rp_v) t = sq_tail - SQW'($countones(sqf_q));
+            else           t = tn;
+            sqf_q <= (restore && !flush) ? sqf : '0;
             sq_head <= h; sq_cmt <= c; sq_tail <= t;
             // (on a restore or flush from the tail before it: never more than after, so the
             // room is at most under-counted for a cycle. Vivado run 10: restore_rob -> knb ->
@@ -708,7 +716,9 @@ module M4_CORE
     logic [NA-1:0][TAGW-1:0]       rf_dst;
     logic [NA-1:0][2:0]            rf_brop;
     logic [NA-1:0][1:0][TAGW-1:0]  rf_src;
-    logic [NA-1:0][1:0][63:0]      rf_const;
+    // (no synchronous reset from its zeros: Vivado run 14: the grant's index -> a_sel's read
+    // -> 38 reset pins; as data it costs no more levels and a FF's D needs less set-up)
+    (* extract_reset = "no" *) logic [NA-1:0][1:0][63:0] rf_const;
     logic [NA-1:0][RW-1:0]         rf_rob, ex_rob, rx_rob;
     logic [NA-1:0]                 ex_v, rx_v;
     always_ff @(posedge clk or negedge rst_n)
@@ -755,8 +765,6 @@ module M4_CORE
         ex0_op  <= rf_op[0]; ex0_word <= rf_word[0]; ex0_uw <= rf_uw[0]; ex0_dst <= rf_dst[0];
     end
     // the kill in RF: a restore now, or in the cycle of the grant (rp_*), or a flush
-    logic          rp_v, rp_f;
-    logic [RW-1:0] rp_rob, rp_nb;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin rp_v <= 1'b0; rp_f <= 1'b0; end
         else        begin rp_v <= restore; rp_f <= flush; end
@@ -871,8 +879,13 @@ module M4_CORE
     // the outcome: a hit (or a covering store: never, S2.1's o_late replays) is
     // written and completes; anything else is the take-back (k_v) and the miss
     // register's request
-    logic o_ld;
-    assign o_ld  = o_v && !yk(o_tag.rob);
+    // the last cycle's restore against the load now at the output, compared while it
+    // was in M2 (o_tag is st_tag[2] a cycle later): yk's and yk_r's rp_* term, a
+    // register (Vivado run 14: o_tag -> that compare -> ld_v -> M4_EXU's operand mux)
+    logic o_rk, o_ld, o_wv;
+    always_ff @(posedge clk) o_rk <= restore && (l_stt[2].rob - restore_rob - RW'(1)) < knb;
+    assign o_ld  = o_v && !(flush || rp_f || o_rk || (restore && (o_tag.rob - restore_rob - RW'(1)) < knb));
+    assign o_wv  = o_v && o_ok && o_tag.wr && !(flush || rp_f || o_rk);      // (yk_r: its write, its bypass)
     assign ok_v  = o_ld && o_ok;
     assign k_v   = o_ld && !o_ok;
     assign k_idx = o_tag.idx;
@@ -919,7 +932,7 @@ module M4_CORE
         .rf_v(rf_v), .rf_op(rf_op), .rf_word(rf_word), .rf_uw(rf_uw), .rf_shift(rf_shift), .rf_wr(rf_wr),
         .rf_dst(rf_dst), .rf_br(rf_br), .rf_brop(rf_brop), .rf_jmp(rf_jmp), .rf_link(rf_link), .rf_use(rf_use), .rf_src(rf_src), .rf_const(rf_const),
         .rf_muse({sr.use_[1], sr.use_[0], lr.use_[0]}), .rf_msrc({sr.src[1], sr.src[0], lr.src[0]}), .rf_mconst('0),
-        .ld_nv(l_nv && l_nt.wr), .ld_nt(l_nt.dst), .ld_v(o_v && o_ok && o_tag.wr && !yk_r(o_tag.rob)), .ld_t(o_tag.dst), .ld_d(o_data),
+        .ld_nv(l_nv && l_nt.wr), .ld_nt(l_nt.dst), .ld_v(o_wv), .ld_t(o_tag.dst), .ld_d(o_data),
         .x0_nv(x0_nv), .x0_nt(x0_nt), .x0_d(x0_d),
         .mop(mop), .x0_op(x0_op), .r_v(r_v), .r_t(r_t), .r_d(r_d), .br_v(br_v), .br_take(br_take), .br_s(br_s)
     );
@@ -1262,7 +1275,7 @@ module M4_CORE
     logic [1:0]    sw_sz;
     always_ff @(posedge clk) begin
         for (int p = 0; p < NA; p++) if (r_v[p]) shadow[r_t[p]] <= r_d[p];
-        if (o_v && o_ok && o_tag.wr && !yk_r(o_tag.rob)) shadow[o_tag.dst] <= o_data;
+        if (o_wv) shadow[o_tag.dst] <= o_data;
         for (int k = 0; k < W; k++) if (disp_v[k]) begin t_insn[disp_rob[k]] <= dp[k].inst; t_isst[disp_rob[k]] <= disp_st[k]; end
         sw_va64 <= se_va; sw_d0 <= mop[2]; sw_sz <= se.size;
         if (swk) begin t_sva[sw_idx[SQW-2:0]] <= sw_va64; t_sd[sw_idx[SQW-2:0]] <= sw_d0; t_ssz[sw_idx[SQW-2:0]] <= sw_sz; end

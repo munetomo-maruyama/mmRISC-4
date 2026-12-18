@@ -51,7 +51,7 @@
 50 DETECTED      training: a new entry's tag in table 1 (restores 3256, the design 1951)
 51 DETECTED      training: table 2's index without the fold (restores 1991, the design 1951)
 52 DETECTED      training: the parcel after the branch's last (restores 7801, the design 1951)
-53 DETECTED      training: the FTQ read at another entry (restores 5353, the design 1951)
+53 DETECTED      training: the FTQ read at another entry (restores 5375, the design 1951)
 54 DETECTED      training: the BTB not written (restores 3499, the design 1951)
 55 DETECTED      training: a mispredicted jalr's target its prediction (restores 3451, the design 1951)
 56 DETECTED      x0: not steered to queue 0
@@ -117,12 +117,13 @@
 116 DETECTED      take-back: a load in EX not squashed
 117 DETECTED      load: the older stores not checked (no o_late)
 118 DETECTED      store queue: a restore's younger stores kept
-119 DETECTED      store: a halfword's upper byte lost
-120 DETECTED      store: its data not aligned to its bytes
-121 DETECTED      load: its result not announced (EX's bypass not set for it)
-122 DETECTED      miss: not requested
-123 DETECTED      ROB: a store not counted at commit (never drained)
-124 DETECTED      release: a cycle late only (a load that looked before the change is not blocked yet)
-125 DETECTED      scheduler: an entry granted in a load's shadow leaves before its take-back
-126 DETECTED      drain: the entry freed with its D$ write (a load reads the old word)
-127 mutations, 127 detected
+119 DETECTED      store queue (version 11): its tail not taken back a cycle after a restore
+120 DETECTED      store: a halfword's upper byte lost
+121 DETECTED      store: its data not aligned to its bytes
+122 DETECTED      load: its result not announced (EX's bypass not set for it)
+123 DETECTED      miss: not requested
+124 DETECTED      ROB: a store not counted at commit (never drained)
+125 DETECTED      release: a cycle late only (a load that looked before the change is not blocked yet)
+126 DETECTED      scheduler: an entry granted in a load's shadow leaves before its take-back
+127 DETECTED      drain: the entry freed with its D$ write (a load reads the old word)
+128 mutations, 128 detected

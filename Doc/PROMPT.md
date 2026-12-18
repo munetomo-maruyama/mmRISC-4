@@ -2419,3 +2419,74 @@ Run Vivado run 13, or go on to S2.2? Please tell me the LUT option as well.
 ```text
 I'll measure the LUTs again at S2's end. The Vivado run is done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I'm waiting for the background regression to finish before running bug injection.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+The P1 text is written. I'm waiting for bug injection and openXC7 to finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+Bug injection detected 127 of 127; only openXC7 is still running.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+The LUTs will be measured again at S2's end; this is recorded as decision P1-5 in P1 chapter 7.
+
+In Vivado run 13 (version 9) the normal run improved to −0.582 ns (107.7 MHz), but impl 2 fell to −0.446 ns (109.3 MHz). The path version 9 fixed is gone.
+
+**Run 13's results**
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.582 ns, 107.7 MHz (TNS −50.3 ns, 476 endpoints) | −0.446 ns, 109.3 MHz (TNS −121.8 ns, 959 endpoints) |
+| Worst path | `restore_rob` → the ROB's branch info (call / ret) → `be_ras_ptr` → the fetch's `sec_q` | `M4_EXU`'s ALU bypass (an S1 path) |
+| LUTs | 47.2k | 48.0k |
+
+- The normal run's TNS fell from −174 ns to −50 ns.
+- impl 2 is worse than in run 12 (−0.25 ns) because placement moved the same `M4_EXU` paths.
+- The second largest group in the normal run was `M4_MDU`'s 20 endpoints (−0.41 ns): a restore's kill reached the load enable of its operands.
+
+**What version 10 fixes** (both paths moved off the restore's cycle)
+- **`sec_q` (the RAS's second)**: set a cycle after a redirect, from registers. F4 and F5 are empty in that cycle, so nothing reads it.
+- **`M4_MDU`'s start**: the kill's condition `!hk` is removed. kill wins over start, so the state stays idle, and the operands loaded are loaded again at the next start.
+
+**Checked**
+- All 1,500 regression runs PASS, with the same cycle counts.
+- The `M4_FETCH` bench PASSes with seeds 1 to 3.
+- Bug injection detected 127 of 127. One mutation is new: `sec_q` read one place off.
+- openXC7: 50.0 MHz (50.9 for version 9; its placement varies), 64.9k LUTs.
+
+Run 13's reports are kept in `core13_20261217`. P1 chapter 7, 8.8 and chapter 9 and PROMPT 51 to 52 are updated in both languages. Pushed to dev as 76a553f.
+
+**Paths left**
+- `M4_EXU`'s S1 paths (−0.45 ns in impl 2, −0.50 ns in the normal run)
+- The restore's `sq_tail`
+- `rf_const`
+
+**Next, one of these two**
+- **Vivado run 14**: checks version 10, the same steps.
+  ```bat
+  cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+  synth_m4.bat core
+  ```
+- **Go on to S2.2** (the miss handler, the L2, the arbiter): the next Vivado run would be at S2.2's end.
+
+Run Vivado run 14 on version 10, or go on to S2.2?
+<!-- /answer -->
+
+## 53. 2026-12-18 23:36:25 JST
+
+```text
+Run done
+```
