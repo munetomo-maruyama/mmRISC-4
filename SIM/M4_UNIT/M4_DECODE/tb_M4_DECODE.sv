@@ -16,12 +16,12 @@
 // Each µop taken is checked against the program in fetch order: pc, the
 // instruction, its FTQ id, last-of-block, predicted taken, rvc, ck, class,
 // rd, rs1 / rs2 (when used), nonspec, the x0 port's unit (x0k). Also: a rare
-// µop only in slot 0, at most one ck in R1, not x0 µops in both slots 1 and 2
+// µop only in slot 0, at most one ck in R1, not x0 µops in all 3 slots
 // (P1 S1.3), and the FTQ's read port against the blocks written.
 //---------------------------------------------------------------------------
 module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     import M4_PKG::*;
-    localparam int HL = 40;
+    localparam int HL = 80;
     localparam int NCYC = 200000;
     localparam int PSZ = 32768;                  // parcels: 64 KB
 
@@ -41,22 +41,22 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     logic [VA-1:4]       rq_base;
     logic                rq_taken;
     logic [VA-1:1]       rq_next;
-    logic [HL-1:0]       rq_hist;
     // the training's and the restore's fields: derived from the block's history and next pc
-    logic [HL-1:0]       f_ghist, rs_ghist, tq_hist;
-    logic [15:0]         f_e0, tq_e0;
-    logic [31:0]         f_e1, f_e2, tq_e1, tq_e2;
+    logic [HL-1:0]       rs_hist, tq_hist;
+    logic [4:0]          q_head;
     logic [3:0]          f_rptr, rs_rptr;
     logic [VA-1:1]       f_rtop, f_rsec, rs_rtop, rs_rsec;
     logic [4:0]          tq_id;
-    assign f_ghist = ~f_hist;
-    assign f_e0 = f_hist[15:0]; assign f_e1 = f_hist[39:8]; assign f_e2 = ~f_hist[31:0];
     assign f_rptr = f_hist[3:0]; assign f_rtop = f_next; assign f_rsec = ~f_next;
     assign tq_id = rq_id;
     logic [2:0]          r1_v;
     uop_t [2:0]          r1_u;
 
     M4_DECODE #(.HL(HL), .BYP(BYP)) dut (.*);
+
+    function automatic logic [HL-1:0] hx(logic [63:0] h);   // a block's history from its 64 bits
+        return {~h[15:0], h};
+    endfunction
 
     //-----------------------------------------------------------------------
     // the program
@@ -162,7 +162,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     typedef struct {
         longint base, next;
         bit     taken, done;
-        logic [HL-1:0] hist;
+        logic [63:0] hist;                        // (64 of the HL bits: Verilator 5.020 and wide fields)
     } bk_t;
     typedef struct {
         int            t;                          // the cycle it comes out
@@ -171,7 +171,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
         logic [7:0]    st;
         bit            hin, taken;
         logic [2:0]    endp;
-        logic [HL-1:0] hist;
+        logic [63:0] hist;                        // (64 of the HL bits: Verilator 5.020 and wide fields)
         int            ni;                         // its instructions in fins
     } fb_t;
     ex_t    exq [$];                              // µops to come, in order
@@ -185,6 +185,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     int     inflight [$];                         // blocks of taken µops (for redirects)
     int     last_uop = 0;                       // the watchdog: µops expected, none taken
     int     cyc = 0, n_err = 0, n_uop = 0, n_blk = 0, n_red = 0, n_fl = 0, n_hin = 0, n_part = 0, n_g3 = 0;
+    int     rs_seq = -1;
     int     n_rare = 0, n_ck = 0, n_rq = 0, n_rel = 0, n_x0 = 0, n_x0p = 0, n_m2 = 0;
     int     rq_seq = -1, n_drop = 0;
 
@@ -299,7 +300,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             nck = 0;
             for (int k = 0; k < 3; k++) if (r1_v[k] && r1_u[k].ck) nck++;
             if (nck > 1) err("two checkpoints in R1");
-            if (r1_v[1] && r1_v[2] && r1_u[1].x0k != X_NONE && r1_u[2].x0k != X_NONE) err("x0 µops in slots 1 and 2");
+            if (r1_v == 3'b111 && r1_u[0].x0k != X_NONE && r1_u[1].x0k != X_NONE && r1_u[2].x0k != X_NONE) err("x0 µops in all 3 slots");
             if (r1_v[0] && r1_v[1] && r1_u[0].x0k != X_NONE && r1_u[1].x0k != X_NONE) n_x0p++;
             if (r1_v == 3'b111 && (r1_u[0].cls == C_LD || r1_u[0].cls == C_ST) && (r1_u[1].cls == C_LD || r1_u[1].cls == C_ST)
                                && (r1_u[2].cls == C_LD || r1_u[2].cls == C_ST)) err("memory µops in all 3 slots");
@@ -309,13 +310,20 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             // the FTQ read set last cycle
             if (rq_seq >= 0 && bks.exists(rq_seq) && rq_seq >= m_head) begin
                 if (longint'(rq_base) != bks[rq_seq].base >> 4 || rq_taken !== bks[rq_seq].taken ||
-                    (longint'(rq_next) << 1) != bks[rq_seq].next || rq_hist !== bks[rq_seq].hist ||
-                    tq_hist !== bks[rq_seq].hist || tq_e0 !== bks[rq_seq].hist[15:0] ||
-                    tq_e1 !== bks[rq_seq].hist[39:8] || tq_e2 !== ~bks[rq_seq].hist[31:0])
+                    (longint'(rq_next) << 1) != bks[rq_seq].next || tq_hist !== hx(bks[rq_seq].hist))
                     err($sformatf("FTQ read of block %0d", rq_seq));
                 n_rq++;
             end
 
+            // the restore's read (of the block set in the last cycle's rd_ftq)
+            if (rs_seq >= m_head && bks.exists(rs_seq)) begin
+                logic [63:0] h;
+                h = bks[rs_seq].hist;
+                if (rs_hist !== hx(h) || rs_rptr !== h[3:0] || (longint'(rs_rtop) << 1) != bks[rs_seq].next || rs_rsec !== ~rs_rtop)
+                    err($sformatf("the restore's read of block %0d", rs_seq));
+            end
+            rs_seq = -1;
+            if (rst_n && int'(q_head) != m_head % 32) err($sformatf("q_head %0d, expected %0d", q_head, m_head % 32));
             // releases: done blocks at the head
             ndone = 0;
             while (ndone < 3 && m_head + ndone < m_tail && bks[m_head + ndone].done) ndone++;
@@ -337,6 +345,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
                     for (int x = b + 1; x < m_tail; x++) bks.delete(x);
                     m_tail = b + 1;
                     bks[b].done = 1;                   // its last µop is the branch now
+                    rs_seq = b;
                     n_red++;
                 end
             end
@@ -368,7 +377,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             f_v = 0;
             if (due) begin
                 f_v = 1; f_pc = cb.pc[VA-1:1]; f_data = cb.data; f_st = cb.st; f_hin = cb.hin; f_end = cb.endp;
-                f_taken = cb.taken; f_next = cb.next[VA-1:1]; f_hist = cb.hist;
+                f_taken = cb.taken; f_next = cb.next[VA-1:1]; f_hist = hx(cb.hist);
                 if (red || fl) n_drop++;
                 else if (cb.ni > 0) begin
                     bks[m_tail] = '{base: cb.pc & ~longint'(15), next: cb.next, taken: cb.taken, done: 0, hist: cb.hist};

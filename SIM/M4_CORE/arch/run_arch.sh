@@ -1,0 +1,39 @@
+#!/bin/bash
+#---------------------------------------------------------------------------
+# run_arch.sh : riscv-arch-test's unprivileged RV64 tests (I M A C B, Zicond, Zicboz,
+# Zifencei) on M4_CPU in lock-step with Spike (P1 S2.4) -> results/arch.txt
+#   ./arch/run_arch.sh [extension ...]     OBJ=<dir> another build
+#
+# The suite (ARCH, riscv/riscv-arch-test: the version with tests/rv64i) is built as for a
+# core with no M-mode CSRs (its RVI20U64 configuration: no trap handler). Its own
+# check is left out: tb_core compares every commit with Spike, the signature's stores
+# and the memory at the end with them. A newer assembler than /opt/riscv's is needed
+# (2.43 fills the suite's alignments with zeros, not nops). Not here: Zcb (in the specification, not decoded yet),
+# Zicclsm (misaligned accesses trap: S3), the privileged ones (S3), F and D (S4).
+#---------------------------------------------------------------------------
+cd "$(dirname "$0")"
+export OBJ=${OBJ:-$PWD/../obj/cpu}
+export ARCH=${ARCH:-$HOME/RISCV/riscv-arch-test}
+export CC=${CC:-$HOME/RISCV/toolchain/xpack-riscv-none-elf-gcc-15.2.0-1/bin/riscv-none-elf-gcc}
+E=${*:-I M Zmmul Zaamo Zalrsc Zca Zba Zbb Zbc Zbs Zicond Zicboz Zifencei}
+mkdir -p work ../results
+one() {
+    t=$1; n=$(basename $t .S)
+    m=$(sed -n 's/^# MARCH: //p' $t)
+    if $CC -nostdlib -nostartfiles -mcmodel=medany -mabi=lp64 -march=$m -D_SAIL_MACROS_H -DTEST_FLEN=64 "-DTEST_FILE=\"$n\"" \
+        -I. -I$ARCH/tests/env -T $ARCH/config/spike/spike-RVI20U64/link.ld $t -o work/$n.elf > work/$n.log 2>&1
+    then
+        r=$(for s in "1 0" "2 20"; do
+            set -- $s; $OBJ/VM4_CPU -seed $1 -mwait $2 -max 20000000 -v work/$n.elf > work/$n.$1.log 2>&1 && echo ok || echo FAIL; done)
+        case "$r" in *FAIL*) echo "FAIL $n";; *) echo "PASS $n $(sed -n 's/.*exit 0 *\([0-9]*\) insns.*/\1/p' work/$n.1.log)";; esac
+    else echo "BUILD $n"; fi
+}
+export -f one
+F=0
+for e in $E; do
+    ls $ARCH/tests/rv64i/$e/*.S | xargs -P 8 -I{} bash -c 'one {}' | sort > work/$e.txt
+    echo "$e: $(wc -l < work/$e.txt) tests, $(grep -c ^PASS work/$e.txt) pass, $(awk '{n += $3} END {print n + 0}' work/$e.txt) instructions"
+    grep -v ^PASS work/$e.txt && F=1
+done | tee ../results/arch.txt
+grep -q "FAIL\|BUILD" ../results/arch.txt && exit 1
+exit 0

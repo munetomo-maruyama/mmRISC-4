@@ -38,14 +38,15 @@
 // flush): they hit entries outside the ROB, cleared when given out again.
 //
 // Checkpoints: renaming gives ids in a ring; the ROB counts the open ones:
-// + one dispatched, - one committed (oldest first), and on a restore those
-// older than the branch's (its own id is given out again); a flush resets
-// (renaming starts at 0 again). ck_ok (to renaming): room for the one taken
-// now and the 2 that may be in R2 / DS.
+// + one dispatched, - those resolved as predicted, from the oldest on, up to 2
+// a cycle (ckd: a bit an id; P1 S2.4. Until then - one committed: 8 checkpoints
+// held the window to some 30 uops), and on a restore those older than the branch's
+// (its own id is given out again); a flush resets (renaming starts at 0 again).
+// ck_ok (to renaming): room for the one taken now and the 2 that may be in R2 / DS.
 //
 // Timing (8.7 ns): head + k, tail + k and head + n - 1 are registers; "in
 // the ROB" and "older" are compares of indices and laps, not subtractions;
-// what follows the late decisions (commits nc, checkpoints committed nck,
+// what follows the late decisions (commits nc, checkpoints freed nck,
 // the restore's port) is computed for each value beside them and chosen
 // last. The restoring branch's status is set without the trap / irq term
 // (the ROB empties then anyway).
@@ -93,6 +94,7 @@ module M4_ROB #(
     input  logic [NCMP-1:0][RW-1:0]      cmp_rob,
     input  logic [NCMP-1:0]              cmp_exc,
     input  logic [NCMP-1:0][4:0]         cmp_cause,
+    input  logic [NBR-1:0]               cmp_br,     // a µop with a checkpoint (with cmp_v)
     input  logic [NBR-1:0]               cmp_mp,     // a mispredicted branch (with cmp_v)
     input  logic [NBR-1:0][CW-1:0]       cmp_ck,
     input  logic [NBR-1:0][FW-1:0]       cmp_ftq,
@@ -233,10 +235,11 @@ module M4_ROB #(
     // pointers, checkpoints, registered outputs
     //-----------------------------------------------------------------------
     // The arithmetic is done beside the late decisions (the commit count nc,
-    // the checkpoints committed nck, the restore's port): a candidate for
+    // the checkpoints freed nck, the restore's port): a candidate for
     // each, chosen last
-    logic [W-1:0]  cck;                          // committed with a checkpoint
+    logic [W-1:0]  cck;                          // committed with a checkpoint (a branch, for the training)
     logic [1:0]    nck, nd;
+    logic [NCK-1:0] ckd, ckd_n;                  // resolved as predicted, by id
     logic [CW-1:0] ck_head;
     logic [CW:0]   ck_open;
     logic [RW:0]   rr_x;                         // the restoring branch as a pointer
@@ -261,7 +264,12 @@ module M4_ROB #(
         logic [3:0][CW-1:0] ch;                  // ck_head + nck, per nck
         nd  = 2'(dv[0]) + 2'(dv[1]) + 2'(dv[2]);
         for (int k = 0; k < W; k++) cck[k] = c[k] && ckv[hi[k]];
-        nck = 2'(cck[0]) + 2'(cck[1]) + 2'(cck[2]);
+        nck = (ck_open != '0 && ckd[ck_head]) ? ((ck_open >= (CW+1)'(2) && ckd[ck_head + CW'(1)]) ? 2'd2 : 2'd1) : 2'd0;
+        // set by its completion; cleared when the id is given out (a branch that was flushed may
+        // still complete: its id is not open, or not yet given out again)
+        ckd_n = ckd;
+        for (int p = 0; p < NBR; p++) if (cmp_v[p] && cmp_br[p] && !cmp_mp[p]) ckd_n[cmp_ck[p]] = 1'b1;
+        if (|(dv & disp_ck)) ckd_n[ck_head + ck_open[CW-1:0]] = 1'b0;
         for (int m = 0; m < 7; m++) hm[m] = head + (RW+1)'(m);
         for (int m = 0; m < 7; m++) hx[m] = head[RW-1:0] + RW'(m) - RW'(1);
         for (int m = 0; m < 6; m++) tm[m] = tail + (RW+1)'(m);
@@ -315,7 +323,7 @@ module M4_ROB #(
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            head <= '0; tail <= '0; ck_head <= '0; ck_open <= '0; used <= '0;
+            head <= '0; tail <= '0; ck_head <= '0; ck_open <= '0; ckd <= '0; used <= '0;
             for (int k = 0; k < NB; k++) begin hi[k] <= RW'(k); ti[k] <= RW'(k); hb[k] <= RW'(k) - RW'(1); end
             rob_ok <= 1'b0; ck_ok <= 1'b0; head_v <= 1'b0; head_ns <= 1'b0; head_rob <= '0;
             cmt_v <= '0; cmt_ck <= '0; cmt_mp <= '0; rel_n <= '0; cmt_ld_n <= '0; cmt_st_n <= '0;
@@ -329,6 +337,7 @@ module M4_ROB #(
             used    <= used_n;
             ck_head <= ck_head_n;
             ck_open <= ck_open_n;
+            ckd     <= ckd_n;
             rob_ok  <= ok_n;
             ck_ok   <= ckok_n;
             // the next head

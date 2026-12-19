@@ -67,19 +67,32 @@
 //
 // Dispatch: up to W µops a cycle, at most 2 into one queue (the steering's
 // contract with q_ok: a queue with q_ok has at least 2 free entries). ALU
-// queue q (fixed roles, Vivado run 4 of M4_CORE): slot q's µop takes the
-// lowest free entry, one µop of another slot the highest (at most one: the
-// x0 port's, D1's rule); so d_idx is a 2:1 mux of indices from the state, not
-// on the other slots' queues. The memory queue: the first µop the lowest, the
+// queue: a µop takes the lowest free entry, or with d_hi the highest (at most one
+// of each a queue: the core's steering, P1 S2.4; the second is the x0 port's);
+// so an entry is a 2:1 choice from the state, not on the other slots' queues. The memory queue: the first µop the lowest, the
 // second the highest.
 //
 // fl: entries flushed (a mispredicted branch's younger µops, from outside).
+//
+// k_f (P1 S2.4, a forwarded load: its result is late, not missing): in the cycle after
+// k_v the load itself is left alone, only the grants of the shadow are taken back; they
+// can go again in the cycle after that, and the core has the result by then.
+//
+// k_ln (P1 S2.4): in the cycle after k_v, the load missed and waits for line k_id: only
+// that line's release (rf_v / rf_id, two ports) lets it go; refill releases the others.
 //
 // MCONS (P1 S2.1, the core's conservative memory order): a load waits for
 // every store in the memory queue (all older: an entry is younger than the
 // valid ones) and the older stores of its group, as for producers: a store's
 // column wakes at its latency (d_lat 1: the load's grant a cycle after the
 // store's at the earliest), and is armed again when the store is taken back.
+//
+// SPLIT (P1 S2.4): a store's address does not wait for its data (d_s2). With d_sp, s2's
+// producers go into a row of their own (Dd), and the store is granted on its address; the
+// loads that wait for it go on. dok: its data is there as well (s2's producers available):
+// then that one grant is all (g_sd). Else the entry stays once the grant is final (conv):
+// Dd becomes its row, and it is granted again, address and data both (g_sd, g_s2); its
+// column stays awake, also when that grant is taken back.
 //
 // The x0 port (P1 S1.3), queue 0:
 //   - d_lat = 0: a µop woken from outside (M4_MDU's, of no fixed latency):
@@ -104,6 +117,7 @@ module M4_SCHED #(
     parameter int SHADOW = 2,      // grants taken back on a miss: those of fewer cycles before
     parameter bit DRDY   = 1'b0,   // 1: a new entry may be selected in the cycle after dispatch (snr)
     parameter bit MCONS  = 1'b0,   // 1: a load waits for the older stores' grants
+    parameter bit SPLIT  = 1'b0,   // 1: stores with d_sp are granted on the address alone
     // derived
     parameter int N      = NQA*EA + EM,
     parameter int IDXW   = $clog2(N),
@@ -115,6 +129,7 @@ module M4_SCHED #(
     // dispatch
     input  logic [W-1:0]         d_v,
     input  logic [QW-1:0]        d_q   [W],
+    input  logic [W-1:0]         d_hi,        // an ALU queue: takes its highest free entry, not its lowest
     input  logic [W-1:0]         d_ld,        // memory queue: 1 load port, 0 store port
     input  logic [LATW-1:0]      d_lat [W],   // wake latency (loads: LLAT)
     input  logic [W-1:0]         d_s1v,
@@ -125,16 +140,28 @@ module M4_SCHED #(
     input  logic [TAGW-1:0]      d_d   [W],
     input  logic [W-1:0]         d_ser,       // waits for every valid entry with ser (x0: M4_MDU's)
     input  logic [W-1:0]         d_ew,        // writes its own result in EX (b0 holds it back)
+    input  logic [W-1:0]         d_sp,        // a store whose data may come later (SPLIT)
     output logic [IDXW-1:0]      d_idx [W],   // the entry each µop takes (if dispatched: not gated by d_v)
+    output logic [N-1:0]         d_lo,        // each queue's lowest and highest free entry, one-hot, from the
+    output logic [N-1:0]         d_hi_,       // state alone (the enables of the core's payload write)
     output logic [NQA:0]         q_ok,        // registered: at least 2 free entries
+    output logic [NQA:0]         q_f1,        // registered: at least 1
+    output logic [2:0]           q_lt,        // registered: queue 1 has more room than 0, 2 than 0, 2 than 1
     // grants
     output logic [NP-1:0]        g_v,
     output logic [IDXW-1:0]      g_idx [NP],
     output logic [N-1:0]         g_oh,        // all grants, one-hot over the entries
+    output logic                 g_sd,        // the store granted has its data
+    output logic                 g_s2,        // ... and it is its second grant
     // load miss and refill
     input  logic                 k_v,
     input  logic [IDXW-1:0]      k_idx,
-    input  logic                 refill,
+    input  logic                 k_f,         // a cycle after k_v: the load has its result all the same
+    input  logic                 k_ln,        // a cycle after k_v: it waits for line k_id
+    input  logic [2:0]           k_id,
+    input  logic                 refill,      // releases the loads that wait for no line
+    input  logic [1:0]           rf_v,        // ... for line rf_id
+    input  logic [1:0][2:0]      rf_id,
     // flush
     input  logic [N-1:0]         fl,
     // the x0 port (queue 0)
@@ -159,6 +186,10 @@ module M4_SCHED #(
     logic [LATW-1:0]   cnt [N];         // wake count for latency >= 3
     logic [LATW-1:0]   latr [N];
     logic [2:0]        age [N];         // cycles since the grant (saturating)
+    logic [N-1:0]      Dd [EM];         // SPLIT: the rows of the stores' data
+    logic [EM-1:0]     sd, dok, gd;     // waits for (or was granted with) its data alone; the data is there; the last grant had it
+    logic [EM-1:0]     sd_n, dok_n, gd_n, conv;
+    logic [N-1:0]      Dd_n [EM];
     logic [N-1:0]      rk;              // granted where a load's miss can take it back
     logic [KD:1]       lgq;             // lgq[d]: a load granted d cycles ago
     logic              lrisk;
@@ -217,21 +248,31 @@ module M4_SCHED #(
                     g_idx[NQA+1] = g_idx[NQA+1] | IDXW'(MB + i);
                 end
             end
+        g_sd = |(gnt[MB +: EM] & ~isld[MB +: EM] & (dok | sd)) | ~SPLIT;
+        g_s2 = |(gnt[MB +: EM] & ~isld[MB +: EM] & sd) & SPLIT;
     end
 
     //-----------------------------------------------------------------------
     // wake, take back, leave
     //-----------------------------------------------------------------------
+    logic [N-1:0] bln, rls;             // waits for a line; released now
+    logic [2:0]   bid [N];
     logic [N-1:0] wake, unis, rearm, freee, kmask;
     always_comb begin
         kmask = '0;
-        if (kr) kmask[kr_idx] = 1'b1;
+        if (kr && !k_f) kmask[kr_idx] = 1'b1;
         for (int j = 0; j < N; j++) begin
             wake[j]  = (gnt[j] & lat1[j]) | wq[j];
             unis[j]  = kr & ((iss[j] & (age[j] <= 3'(SHADOW))) | kmask[j]);
-            rearm[j] = unis[j];
+            rls[j]   = bln[j] ? (rf_v[0] && rf_id[0] == bid[j]) || (rf_v[1] && rf_id[1] == bid[j]) : refill;
+            rearm[j] = unis[j] & ~(j >= MB && SPLIT && sd[(j - MB) & (2**$clog2(EM) - 1)]);
             freee[j] = v[j] & iss[j] & avl[j] & ~unis[j]
                      & (age[j] >= (isld[j] ? 3'(KD + 1) : rk[j] ? 3'(SHADOW) : 3'(SAFE)));
+        end
+        // (a store granted on its address alone stays, for its data)
+        for (int e = 0; e < EM; e++) begin
+            conv[e] = SPLIT & freee[MB + e] & ~isld[MB + e] & ~gd[e];
+            if (conv[e]) freee[MB + e] = 1'b0;
         end
     end
 
@@ -249,7 +290,6 @@ module M4_SCHED #(
     // decoder on the way to the new rows
     logic [N-1:0] lo_oh, hi_oh;
     logic [IDXW-1:0] lo_i [NQA+1], hi_i [NQA+1];
-    logic [NQA:0]    q_any;
     always_comb begin
         for (int q = 0; q <= NQA; q++) begin
             int b, n;
@@ -267,15 +307,14 @@ module M4_SCHED #(
         for (int k = 0; k < W; k++) begin
             logic first;
             if (d_q[k] == QW'(NQA)) begin              // the memory queue: in slot order
-                // (without d_v[m]: d_idx then not on the dispatch decision (Vivado run 10:
-                // ds_take -> d_idx -> the core's payload enable); a slot not dispatched
+                // (without d_v[m]: not on the dispatch decision; a slot not dispatched
                 // must not name the memory queue: the core's d_q is NQA only for a load
                 // or a store in DS, and with d_v 0 no slot is taken)
                 first = 1'b1;
                 for (int m = 0; m < k; m++)
                     if (d_q[m] == d_q[k]) first = 1'b0;
             end else
-                first = (k < NQA) && d_q[k] == QW'(k);  // ALU queues: home slot low, other high
+                first = ~d_hi[k];                       // ALU queues: one low, one high
             for (int i = 0; i < N; i++) begin
                 logic inq;
                 inq = (i >= MB) ? (d_q[k] == QW'(NQA)) : (d_q[k] == QW'(i / EA));
@@ -283,31 +322,30 @@ module M4_SCHED #(
             end
             a_v[k] = d_v[k];
             alloc  = alloc | sel[k];
-            // d_idx: the entry slot k takes if it is dispatched, without d_v[k] itself (the core's
-            // payload write: its enable not on the dispatch decision, M4_CORE). A full ALU queue
-            // gives MB (not an ALU entry: the core's write goes nowhere), not 0 (queue 0's entry
-            // 0: since S1.3 queue 0 takes 2 a group and can be full while a group waits)
-            // (each queue's lowest / highest free index from the state, then the slot's mux)
+            // d_idx: the entry slot k takes if it is dispatched, without d_v[k] itself (each queue's
+            // lowest / highest free index from the state, then the slot's mux). The core writes its
+            // payload by d_lo / d_hi_ (S2.4); d_idx is for the traces and the bench
             aidx[k] = '0;
             for (int q = 0; q <= NQA; q++)
-                if (d_q[k] == QW'(q)) aidx[k] = (q < NQA && !q_any[q]) ? IDXW'(MB) : first ? lo_i[q] : hi_i[q];
+                if (d_q[k] == QW'(q)) aidx[k] = first ? lo_i[q] : hi_i[q];
         end
     end
-    // each queue's lowest / highest free entry as an index, and whether it has one
+    // each queue's lowest / highest free entry as an index
     always_comb
         for (int q = 0; q <= NQA; q++) begin
             int b, n;
             b = (q < NQA) ? q*EA : MB;
             n = (q < NQA) ? EA : EM;
-            lo_i[q] = '0; hi_i[q] = '0; q_any[q] = 1'b0;
+            lo_i[q] = '0; hi_i[q] = '0;
             for (int e = 0; e < EM; e++)
                 if (e < n) begin
                     if (lo_oh[b + e]) lo_i[q] = lo_i[q] | IDXW'(b + e);
                     if (hi_oh[b + e]) hi_i[q] = hi_i[q] | IDXW'(b + e);
-                    q_any[q] = q_any[q] | ~v[b + e];
                 end
         end
     always_comb for (int k = 0; k < W; k++) d_idx[k] = aidx[k];
+    assign d_lo  = lo_oh;
+    assign d_hi_ = hi_oh;
 
     // the new rows: CAM against the valid entries, then the older µops of the group
     // snr[k]: slot k's µop is not ready in the next cycle (a producer not yet
@@ -315,12 +353,17 @@ module M4_SCHED #(
     // that the dispatch path to nr is CAM -> OR tree -> slot select
     logic [N-1:0] nrow [W];
     logic [N-1:0] cam  [W];
+    logic [N-1:0] crow [W];             // SPLIT: the data's row
     logic [W-1:0] intra, snr;
     always_comb begin
         for (int k = 0; k < W; k++) begin
             for (int j = 0; j < N; j++)
                 cam[k][j] = v[j] & dvld[j] &
-                            ((d_s1v[k] && dtag[j] == d_s1[k]) || (d_s2v[k] && dtag[j] == d_s2[k]));
+                            ((d_s1v[k] && dtag[j] == d_s1[k]) || (d_s2v[k] && !(SPLIT && d_sp[k]) && dtag[j] == d_s2[k]));
+            for (int j = 0; j < N; j++)
+                crow[k][j] = SPLIT & d_sp[k] & d_s2v[k] & v[j] & dvld[j] & (dtag[j] == d_s2[k]);
+            for (int m = 0; m < k; m++)
+                if (SPLIT && d_v[m] && d_dv[m] && d_sp[k] && d_s2v[k] && d_d[m] == d_s2[k]) crow[k] = crow[k] | sel[m];
             if (d_ser[k]) cam[k] = cam[k] | (v & ser);
             if (MCONS && d_q[k] == QW'(NQA) && d_ld[k])
                 for (int j = MB; j < N; j++) cam[k][j] = cam[k][j] | (v[j] & ~isld[j]);
@@ -328,7 +371,7 @@ module M4_SCHED #(
             intra[k] = 1'b0;
             for (int m = 0; m < k; m++)
                 if ((d_v[m] && d_dv[m] &&
-                     ((d_s1v[k] && d_d[m] == d_s1[k]) || (d_s2v[k] && d_d[m] == d_s2[k]))) ||
+                     ((d_s1v[k] && d_d[m] == d_s1[k]) || (d_s2v[k] && !(SPLIT && d_sp[k]) && d_d[m] == d_s2[k]))) ||
                     (d_v[m] && d_ser[m] && d_ser[k]) ||
                     (MCONS && d_v[m] && d_q[m] == QW'(NQA) && !d_ld[m] && d_q[k] == QW'(NQA) && d_ld[k])) begin
                     nrow[k]  = nrow[k] | sel[m];
@@ -350,7 +393,7 @@ module M4_SCHED #(
     logic [TAGW-1:0] dtag_n [N];
     logic [EA-1:0]   Oa_n [NQA][EA];
     logic [EM-1:0]   Om_n [EM];
-    logic [NQA:0]    q_ok_n;
+    logic [NQA:0]    q_ok_n, q_f1_n;
     logic [EM-1:0]   om_row;
     logic [EA-1:0]   oa_row;
 
@@ -364,7 +407,18 @@ module M4_SCHED #(
             for (int k = 0; k < W; k++)
                 if (sel[k][i]) ns = ns | nrow[k];
             for (int j = 0; j < N; j++)
-                Dm_n[i][j] = alloc[i] ? ns[j] : (alloc[j] ? 1'b0 : Dm[i][j]);
+                Dm_n[i][j] = alloc[i] ? ns[j] : (alloc[j] ? 1'b0 :
+                             (i >= MB && conv[(i - MB) & (2**$clog2(EM) - 1)]) ? Dd[(i - MB) & (2**$clog2(EM) - 1)][j] : Dm[i][j]);
+        end
+        for (int e = 0; e < EM; e++) begin
+            logic [N-1:0] ns;
+            ns = '0;
+            for (int k = 0; k < W; k++)
+                if (sel[k][MB + e]) ns = ns | crow[k];
+            for (int j = 0; j < N; j++)
+                Dd_n[e][j] = SPLIT & (alloc[MB + e] ? ns[j] : (alloc[j] ? 1'b0 : Dd[e][j]));
+            sd_n[e] = ~alloc[MB + e] & (sd[e] | conv[e]);
+            gd_n[e] = gnt[MB + e] ? (dok[e] | sd[e]) : gd[e];
         end
         // per entry
         for (int j = 0; j < N; j++) begin
@@ -384,12 +438,12 @@ module M4_SCHED #(
             end else begin
                 wq_n[j] = 1'b0; ta_n[j] = 1'b0;
             end
-            iss_n[j] = unis[j] ? 1'b0 : (iss[j] | gnt[j]);
+            iss_n[j] = (unis[j] | (j >= MB && conv[(j - MB) & (2**$clog2(EM) - 1)])) ? 1'b0 : (iss[j] | gnt[j]);
             rk_n[j] = gnt[j] ? lrisk : rk[j];
             if (gnt[j])                         age_n[j] = 3'd1;
             else if (iss[j] && age[j] != 3'd7)  age_n[j] = age[j] + 3'd1;
             else                                age_n[j] = age[j];
-            blk_n[j]  = kmask[j] ? 1'b1 : (refill ? 1'b0 : blk[j]);
+            blk_n[j]  = kmask[j] ? 1'b1 : (rls[j] ? 1'b0 : blk[j]);
             isld_n[j] = isld[j]; dvld_n[j] = dvld[j]; dtag_n[j] = dtag[j]; ser_n[j] = ser[j]; ew_n[j] = ew[j];
             latr_n[j] = latr[j]; lat1_n[j] = lat1[j];
         end
@@ -455,7 +509,7 @@ module M4_SCHED #(
         for (int i = 0; i < N; i++) begin
             nr_n[i] = ~v[i] | freee[i] | fl[i]
                     | (~unis[i] & (iss[i] | gnt[i]))
-                    | kmask[i] | (~refill & blk[i])
+                    | kmask[i] | (~rls[i] & blk[i])
                     | (|(Dm[i] & nst))
                     | (|(Dm[i] & nlg & ~gnt))
                     | (b0 & ew[i] & (i < EA));          // (queue 0: an x0 result on ALU 0's write)
@@ -469,8 +523,11 @@ module M4_SCHED #(
             end
             nr_n[i] = nr_n[i] | k_v;
         end
+        // the stores' data there next cycle, as nr's (a store not selected for other reasons: no matter)
+        for (int e = 0; e < EM; e++)
+            dok_n[e] = ~(|(Dd[e] & nst)) & ~(|(Dd[e] & nlg & ~gnt)) & ~alloc[MB + e];
         // at least 2 free entries next cycle (a pair of free bits: no adder)
-        q_ok_n = '0;
+        q_ok_n = '0; q_f1_n = '0;
         for (int q = 0; q <= NQA; q++) begin
             logic seen, two;
             seen = 1'b0; two = 1'b0;
@@ -479,19 +536,24 @@ module M4_SCHED #(
                     two  = two  | (seen & ~v_n[((q < NQA) ? q*EA : MB) + e]);
                     seen = seen | ~v_n[((q < NQA) ? q*EA : MB) + e];
                 end
-            q_ok_n[q] = two;
+            q_ok_n[q] = two; q_f1_n[q] = seen;
         end
     end
+
+    always_ff @(posedge clk)
+        for (int j = 0; j < N; j++) if (kmask[j]) begin bln[j] <= k_ln && j >= MB; bid[j] <= k_id; end
+    logic [NQA-1:0][$clog2(EA+1)-1:0] qn;        // the ALU queues' valid entries
+    always_comb for (int q = 0; q < NQA; q++) qn[q] = $bits(qn[q])'($countones(v[q*EA +: EA]));
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             nr <= '1;
             v <= '0; iss <= '0; avl <= '0; blk <= '0; isld <= '0; dvld <= '0; ser <= '0; ew <= '0;
             lat1 <= '0; wq <= '0; ta <= '0;
-            Dm <= '{default: '0};
+            Dm <= '{default: '0}; Dd <= '{default: '0}; sd <= '0; dok <= '0; gd <= '0;
             cnt <= '{default: '0}; latr <= '{default: '0}; age <= '{default: '0}; dtag <= '{default: '0};
             Oa <= '{default: '{default: '0}}; Om <= '{default: '0};
-            q_ok <= '1;
+            q_ok <= '1; q_f1 <= '1; q_lt <= '0;
             kr <= 1'b0; kr_idx <= '0;
             rk <= '0; lgq <= '0;
         end else begin
@@ -500,9 +562,12 @@ module M4_SCHED #(
             v <= v_n; iss <= iss_n; avl <= avl_n; blk <= blk_n; isld <= isld_n; dvld <= dvld_n; ser <= ser_n; ew <= ew_n;
             lat1 <= lat1_n; wq <= wq_n; ta <= ta_n;
             Dm <= Dm_n; nr <= nr_n;
+            if (SPLIT) begin Dd <= Dd_n; sd <= sd_n; dok <= dok_n; gd <= gd_n; end
             cnt <= cnt_n; latr <= latr_n; age <= age_n; dtag <= dtag_n;
             Oa <= Oa_n; Om <= Om_n;
-            q_ok <= q_ok_n;
+            q_ok <= q_ok_n; q_f1 <= q_f1_n;
+            // (from the state, not from the next one: a cycle behind, for the steering's choice only)
+            q_lt <= {qn[2] < qn[1], qn[2] < qn[0], qn[1] < qn[0]};
         end
     end
 

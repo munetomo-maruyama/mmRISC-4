@@ -85,6 +85,13 @@ struct OooCfg {
     int st_lsu0 = 0;            // unified queue: one store a cycle, on the first LSU port
     int regs = 0;               // physical registers (0: no limit): a µop that writes waits for one; freed when the next writer of its register commits
     int iq_bank = 0;            // unified queue: iq entries in this many banks of LUT RAM: a cycle's µops go to different banks
+    // mmRISC-4's RTL (P1 S2.4), to find what costs it against the proposal:
+    int fw_x = 0;               // a forwarded load's result so many cycles later
+    int drdy = 0;               // a µop is selected so many cycles later than the one after its dispatch
+    int slotq = 0;              // an ALU µop goes to the queue of its slot (its place in the dispatch cycle's group)
+    int need2 = 0;              // a group is dispatched only when every queue has 2 free entries
+    int hold_a = 0, hold_l = 0; // an entry stays so many cycles after its issue: an ALU µop's or a store's, a load's
+    int x0_slot = 0;            // a multiply's result takes ALU 0's write: queue 0 issues nothing in one later cycle
     int ck_end = 0;             // a checkpoint ends its group: the next µop is renamed a cycle later
     int sd_q = -1;              // sd_alu 2: all in this queue (the SQ's data has one write)
     int sd_ord = 0;             // a store's data is read in order, one a cycle, oldest first
@@ -267,6 +274,7 @@ inline OooResult run_ooo(const std::vector<Rec>& t, const OooCfg& c)
     std::unordered_map<int, long> spec;         // register -> cycle its open loads are decided (keep_spec)
     std::unordered_map<long, int> use_alu, use_lsu, use_mul, use_all, use_a0, use_a1, use_mdu, use_p0, use_st, use_br;
     std::priority_queue<long, std::vector<long>, std::greater<long>> qb[8];   // iq_bank: the banks
+    long sl_d = -1; int sl_n = 0;
     long bk_d = -1; int bk_m = 0;                   // ... those taken in that dispatch cycle
     std::priority_queue<long, std::vector<long>, std::greater<long>> qh[9];   // iqd: the queues
     long q_wr_c[9] = {-1,-1,-1,-1,-1,-1,-1,-1,-1}; int q_wr_n[9] = {}; int rr_q = 0;
@@ -380,7 +388,21 @@ inline OooResult run_ooo(const std::vector<Rec>& t, const OooCfg& c)
                         (c.q0_slow && br.cls == C_ALU && (c.slow2 & br.opx));
             auto expire = [&](int q) { while (!qh[q].empty() && qh[q].top() < d) qh[q].pop(); };
             auto cap = [&](int q) { return q == c.iqd ? c.iql : c.iq; };
+            if (d != sl_d) { sl_d = d; sl_n = 0; }
+            if (c.need2 && sl_n == 0)
+                for (int q = 0; q <= c.iqd; q++) {
+                    expire(q);
+                    while ((int)qh[q].size() > cap(q) - 2) { long need = qh[q].top() + 1; res.st_iq += need - d; d = need; expire(q); }
+                    if (d != sl_d) { sl_d = d; sl_n = 0; q = -1; }
+                }
             for (;;) {
+                if (d != sl_d) { sl_d = d; sl_n = 0; }
+                if (c.slotq && !memu) {
+                    int q = q0 ? 0 : sl_n;
+                    expire(q);
+                    if ((int)qh[q].size() < cap(q)) { bq = q; break; }
+                    res.st_iq++; d++; continue;
+                }
                 int lo = memu ? c.iqd : 0, hi = memu ? c.iqd : q0 ? 0 : c.iqd - 1;
                 int b = -1, bn = 1 << 30;
                 int nq = hi - lo + 1;
@@ -495,6 +517,7 @@ inline OooResult run_ooo(const std::vector<Rec>& t, const OooCfg& c)
                 res.st_iq += need - d; d = need;
             }
         }
+        sl_n++;
         int nld = 0, nst = 0;
         int nwr = 0;                // registers taken
         bool has_cti = false;     // the µop takes a checkpoint
@@ -548,7 +571,7 @@ inline OooResult run_ooo(const std::vector<Rec>& t, const OooCfg& c)
         for (size_t k = i; k <= last; k++) disp_i[k] = d;
 
         // ---- issue
-        long is = d + 1;
+        long is = d + 1 + c.drdy;
         for (size_t k = i; k <= last; k++)
             for (int s = 0; s < 3; s++) {
                 uint8_t r = t[k].src[s];
@@ -585,6 +608,7 @@ inline OooResult run_ooo(const std::vector<Rec>& t, const OooCfg& c)
             while (uq[is] >= 1 || (c.issue_w && use_all[is] >= c.issue_w) ||
                    ((pr.cls == C_MUL || pr.cls == C_DIV) && c.mdu_busy && use_mdu[is])) is++;
             uq[is]++;
+            if (c.x0_slot && pr.cls == C_MUL) uq[is + 2]++;
             use_all[is]++;
             if (c.mdu_busy && (pr.cls == C_MUL || pr.cls == C_DIV))
                 for (int q = 0; q < (pr.cls == C_DIV ? c.lat_div : c.mdu_busy); q++) use_mdu[is + q] = 1;
@@ -647,6 +671,7 @@ inline OooResult run_ooo(const std::vector<Rec>& t, const OooCfg& c)
             long fr = std::max(is, sp);
             if (c.hold) fr += pr.cls == C_LOAD ? c.lat_load - 1 : pr.cls == C_MUL ? c.lat_mul - 1 : 0;
             fr += c.free_lag;
+            fr += pr.cls == C_LOAD ? c.hold_l : c.hold_a;
             qh[bq].push(fr);
             if (c.steer == 3 || (c.steer == 2 && bq < c.iqd)) {
                 auto& l = q_life[bq];
@@ -666,8 +691,10 @@ inline OooResult run_ooo(const std::vector<Rec>& t, const OooCfg& c)
             long rd = is + lat;
             if (r.cls == C_LOAD) {
                 StInfo si; bool sf = st_find(r, si);
-                if (c.fwd && sf && si.commit >= is)
+                if (c.fwd && sf && si.commit >= is) {
                     rd = std::max(rd, si.data_ready + 1);
+                    rd = std::max(rd, is + lat + c.fw_x); res.rp_data += c.ld_rp ? 0 : 1;
+                }
                 if (c.ld_rp) {
                     if ((c.ld_rp & 1) && c.fwd && sf && si.commit >= is
                         && si.data_ready + 1 + c.sd_lag > is + lat) {

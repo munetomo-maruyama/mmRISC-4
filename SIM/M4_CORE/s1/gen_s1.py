@@ -73,7 +73,9 @@
 #            tohost, which is polled
 #     fi     (S2.3) code that changes itself: a word in one of 12 functions, or
 #            just behind the fence.i, stored over (an ALU instruction, a jump or
-#            a branch over the next one), fence.i, then run; dirty lines around
+#            a branch over the next one), fence.i, then run; dirty lines around;
+#            (S2.4) a line that is in the next line's buffer (M4_IMISS), by code
+#            in the page's last line (it asks for no next line itself)
 #     These three end at tohost (then at pass, as the rest)
 #---------------------------------------------------------------------------
 import random, sys
@@ -195,6 +197,7 @@ def s23(kind, rnd, regs, n, out):
     out += ['    la x24, ptr', '    li x25, 0x11000000', '    la x26, tohost', '    li x27, %d' % rnd.randint(4, 8), 'loop:']
     i = 0
     nfn = 12
+    nnl, nlr = 0, []
     def enc():                                             # an instruction to store over another
         a, b = (int(rnd.choice(free)[1:]) for _ in range(2))
         c = rnd.random()
@@ -269,13 +272,18 @@ def s23(kind, rnd, regs, n, out):
                 o += ['    fence.i', '    .balign 4', '    .option push', '    .option norvc', l + ':']
                 o += ['    addi %s, %s, %d' % (rnd.choice(free), rnd.choice(free), rnd.randint(-99, 99)) for _ in range(5)]
                 o += ['    .option pop']
-            elif k < 0.9:                                  # functions
+            elif k < 0.8:                                  # functions
                 for _ in range(rnd.randint(1, 4)):
                     o += ['    la %s, fn%d' % (q, rnd.randrange(nfn)), '    li %s, %d' % (t, enc()),
                           '    sw %s, %d(%s)' % (t, 4 * rnd.randrange(20), q)]
                 o += ['    fence.i']
                 for _ in range(rnd.randint(1, 3)):
                     o += ['    call fn%d' % rnd.randrange(nfn)]
+            elif k < 0.9 and nnl < 3:                      # a line asked for ahead, stored over while it is in the buffer
+                a, b = (int(rnd.choice(free)[1:]) for _ in range(2))      # addi a, b, the loop's count: another each time
+                o += ['    li %s, %d' % (t, (b << 15) | (a << 7) | 0x13), '    slli %s, x27, 20' % q, '    add %s, %s, %s' % (t, t, q),
+                      '    la %s, nl%d' % (q, nnl), '    j np%d' % nnl, 'nb%d:' % nnl]
+                nlr.append((q, t)); nnl += 1
             else:                                          # twice; behind a branch
                 l = new()
                 o += ['    fence.i', '    beq %s, %s, %s' % (t, u, l), '    fence.i', st(p), l + ':', '    fence.i']
@@ -294,6 +302,12 @@ def s23(kind, rnd, regs, n, out):
             out += ['    ' + alu(rnd, [x for x in free]) for _ in range(0)]
             out += ['    xori %s, %s, %d' % (rnd.choice(free), rnd.choice(free), rnd.randint(-999, 999)) for _ in range(22)]
             out += ['    ret', '    .option pop']
+        for f, (q, t) in enumerate(nlr):                   # np: asks for nl; the page's last line stores over nl
+            out += ['    .balign 4096', '    .option push', '    .option norvc', 'np%d:' % f, '    j nq%d' % f] + ['    nop'] * 15 + ['nl%d:' % f]
+            out += ['    addi %s, %s, %d' % (rnd.choice(free), rnd.choice(free), rnd.randint(-99, 99)) for _ in range(5)] + ['    j nb%d' % f]
+            out += ['    .org np%d + 4032' % f, 'nq%d:' % f, '    sw %s, %d(%s)' % (t, 4 * rnd.randrange(3), q), '    fence.i', '    bnez %s, nl%d' % (t, f), '    j .']
+            # (not yet predicted, the branch keeps fetch in this line until fence.i is done)
+            out += ['    nop'] * 12 + ['    .option pop']
 
 
 def main():

@@ -9,12 +9,16 @@
 // checks every grant once it can no longer be taken back:
 //   - the port is the µop's (its queue; load / store port)
 //   - each producer has a final grant at least its latency before
+//   - a store (SPLIT): its first grant after s1's producer, and after s2's with
+//     g_sd; without it a second one follows (g_s2), then with g_sd
+//   - a missed load only after the release it waits for: its line's, or refill
 //   - each µop has exactly one final grant; at the end all are granted
+//     (a load whose data came late (k_f, P1 S2.4) keeps its grant)
 //     and the scheduler is empty
 //---------------------------------------------------------------------------
 `timescale 1ns/1ps
 module tb_M4_SCHED;
-    localparam int NQA = 3, EA = 8, EM = 8, W = 3, TAGW = 7, LATW = 3;
+    localparam int NQA = 3, EA = 8, EM = 10, W = 3, TAGW = 7, LATW = 3;
     parameter int KD = 4, LLAT = 4, SHADOW = 2;     // (the core: -GKD=5 -GLLAT=3 -GSHADOW=3)
     localparam int N = NQA*EA + EM, IDXW = $clog2(N), NP = NQA + 2, QW = $clog2(NQA + 1);
     localparam int NUOP = 100000;
@@ -22,16 +26,24 @@ module tb_M4_SCHED;
     logic clk = 0, rst_n = 0;
     always #5 clk = ~clk;
 
+    logic [W-1:0]    d_hi;
     logic [W-1:0]    d_v, d_ld, d_s1v, d_s2v, d_dv;
     logic [QW-1:0]   d_q [W];
     logic [LATW-1:0] d_lat [W];
     logic [TAGW-1:0] d_s1 [W], d_s2 [W], d_d [W];
     logic [IDXW-1:0] d_idx [W];
-    logic [NQA:0]    q_ok;
+    logic [N-1:0]    d_lo, d_hi_;
+    logic [NQA:0]    q_ok, q_f1;
+    logic [2:0]      q_lt, q_ltx;
     logic [NP-1:0]   g_v;
     logic [IDXW-1:0] g_idx [NP];
     logic [N-1:0]    g_oh, fl;
-    logic            k_v, refill;
+    logic            k_v, refill, k_f = 1'b0, k_ln = 1'b0;
+    logic [2:0]      k_id = '0;
+    logic [1:0]      rf_v = '0;
+    logic [1:0][2:0] rf_id = '0;
+    logic [W-1:0]    d_sp;
+    logic            g_sd, g_s2;
     logic [IDXW-1:0] k_idx;
     // the x0 port's (P1 S1.3): not used here (SIM/M4_CORE's lock-step covers them)
     logic [W-1:0]    d_ser = '0, d_ew = '0;
@@ -39,7 +51,7 @@ module tb_M4_SCHED;
     logic [IDXW-1:0] xw_idx = '0;
 
     M4_SCHED #(.NQA(NQA), .EA(EA), .EM(EM), .W(W), .TAGW(TAGW), .LATW(LATW),
-               .KD(KD), .LLAT(LLAT), .SHADOW(SHADOW)) dut (.*);
+               .KD(KD), .LLAT(LLAT), .SHADOW(SHADOW), .SPLIT(1'b1)) dut (.*);
 
     // µop records
     int  u_q [NUOP], u_ld [NUOP], u_lat [NUOP], u_pr1 [NUOP], u_pr2 [NUOP];
@@ -48,13 +60,15 @@ module tb_M4_SCHED;
     int  ent2u [N];             // entry -> µop
     int  u_kill [NUOP];         // 1: missed, waiting for a refill; 2: refilled
     int  u_rcyc [NUOP];         // the refill after its miss
+    int  u_ln [NUOP];           // the line it waits for (-1: none)
+    bit  u_adr [NUOP];          // a store granted on its address alone
+    int  n_split = 0, kln = -1;
     // grant log
-    typedef struct { int u; int cyc; int port; bit void_; } grant_t;
+    typedef struct { int u; int cyc; int port; bit void_; bit sd; bit s2; } grant_t;
     grant_t glog [$];
     // pending misses: cycle, entry, µop, grant cycle
-    typedef struct { int cyc; int idx; int u; int gcyc; } kill_t;
+    typedef struct { int cyc; int idx; int u; int gcyc; bit f; } kill_t;
     kill_t kq [$];
-    int refill_at = -1;
     int nogrant_at = -1;        // a miss is acted on a cycle later: no grant then
     // tags
     int tag_u [1 << TAGW];      // producer µop of the tag (-1: none)
@@ -62,7 +76,7 @@ module tb_M4_SCHED;
     int recent [$];             // recent destination tags
     int next_tag = 0;
 
-    int cyc = 0, nd = 0, nfin = 0, errors = 0, nkill = 0, nvoid = 0;
+    int n_late = 0, n_one = 0, kf = 0, cyc = 0, nd = 0, nfin = 0, errors = 0, nkill = 0, nvoid = 0;
     int ngrant [NP];
 
     function automatic int pick_src();
@@ -77,7 +91,9 @@ module tb_M4_SCHED;
             if (u_fin[g.u] >= 0) begin
                 $display("ERROR %0d: uop %0d granted twice (cycles %0d, %0d)", cyc, g.u, u_fin[g.u], g.cyc); errors++;
             end
-            u_fin[g.u] = g.cyc; nfin++;
+            if (g.port == NQA + 1 && g.s2 != u_adr[g.u]) begin $display("ERROR %0d: store %0d: g_s2 %b", cyc, g.u, g.s2); errors++; end
+            if (g.sd) begin u_fin[g.u] = g.cyc; nfin++; end
+            else begin u_adr[g.u] = 1; n_split++; end
             // a missed load only after its refill
             if (u_kill[g.u] != 0 && !(u_kill[g.u] == 2 && g.cyc > u_rcyc[g.u])) begin
                 $display("ERROR %0d: missed load %0d granted at %0d, refill at %0d", cyc, g.u, g.cyc, u_rcyc[g.u]); errors++;
@@ -91,7 +107,7 @@ module tb_M4_SCHED;
             end
             for (int s = 0; s < 2; s++) begin
                 int p = (s == 0) ? u_pr1[g.u] : u_pr2[g.u];
-                if (p < 0) continue;
+                if (p < 0 || (s == 1 && !g.sd)) continue;
                 if (u_fin[p] < 0) begin
                     $display("ERROR %0d: uop %0d granted at %0d before its producer %0d", cyc, g.u, g.cyc, p); errors++;
                 end else if (u_fin[p] + u_lat[p] > g.cyc) begin
@@ -105,32 +121,44 @@ module tb_M4_SCHED;
     initial begin
         for (int t = 0; t < (1 << TAGW); t++) begin tag_u[t] = -1; tag_t[t] = -1000; end
         for (int i = 0; i < NP; i++) ngrant[i] = 0;
-        d_v = '0; d_ld = '0; d_s1v = '0; d_s2v = '0; d_dv = '0; fl = '0; k_v = 0; k_idx = '0; refill = 0;
+        d_v = '0; d_ld = '0; d_sp = '0; d_s1v = '0; d_s2v = '0; d_dv = '0; fl = '0; k_v = 0; k_idx = '0; refill = 0;
         for (int k = 0; k < W; k++) begin d_q[k] = '0; d_lat[k] = '0; d_s1[k] = '0; d_s2[k] = '0; d_d[k] = '0; end
         repeat (3) @(posedge clk);
         rst_n = 1;
         while (nd < NUOP || nfin < NUOP) begin
             int perq [NQA+1];
-            bit away [NQA+1];                  // an ALU queue took a µop of another slot
+            bit lo [NQA+1];                    // an ALU queue's lowest free entry is given
             int ud [W];
             @(negedge clk);
             cyc++;
             if (cyc > NUOP * 20) begin $display("ERROR: timeout (dispatched %0d, final %0d)", nd, nfin); errors++; break; end
             // miss and refill for this cycle
-            k_v = 0; refill = 0;
+            k_v = 0; refill = 0; k_f = kf != 0;
+            k_ln = kln >= 0; k_id = 3'(kln); kln = -1;
+            kf = 0;
+            if (cyc > 3 && q_lt !== q_ltx) begin $display("ERROR %0d: q_lt %b, expected %b", cyc, q_lt, q_ltx); errors++; end
+            begin
+                int n [3];
+                for (int q = 0; q < 3; q++) n[q] = $countones(dut.v[q*EA +: EA]);
+                q_ltx = {n[2] < n[1], n[2] < n[0], n[1] < n[0]};
+            end
             if (kq.size() > 0 && kq[0].cyc == cyc) begin
                 kill_t k = kq.pop_front();
-                k_v = 1; k_idx = IDXW'(k.idx); nkill++; u_kill[k.u] = 1;
+                k_v = 1; k_idx = IDXW'(k.idx); nkill++;
                 nogrant_at = cyc + 1;
-                refill_at = cyc + $urandom_range(3, 15);
+                if (k.f) begin kf = 1; n_late++; end
+                else begin u_kill[k.u] = 1; u_ln[k.u] = $urandom_range(0, 1) ? $urandom_range(0, 7) : -1; kln = u_ln[k.u]; end
             end
-            if (refill_at == cyc) begin
-                refill = 1;
-                for (int u = 0; u < nd; u++) if (u_kill[u] == 1) begin u_kill[u] = 2; u_rcyc[u] = cyc; end
+            refill = $urandom_range(0, 7) == 0;
+            rf_v = 2'($urandom) & 2'($urandom); rf_id = 6'($urandom);
+            for (int e = NQA*EA; e < N; e++) begin
+                int u; u = ent2u[e];
+                if (u < nd && u_kill[u] == 1 && (u_ln[u] < 0 ? refill : (rf_v[0] && int'(rf_id[0]) == u_ln[u]) || (rf_v[1] && int'(rf_id[1]) == u_ln[u])))
+                    begin u_kill[u] = 2; u_rcyc[u] = cyc; end
             end
             // dispatch
-            for (int q = 0; q <= NQA; q++) begin perq[q] = 0; away[q] = 0; end
-            d_v = '0;
+            for (int q = 0; q <= NQA; q++) begin perq[q] = 0; lo[q] = 0; end
+            d_v = '0; d_hi = '0;
             for (int k = 0; k < W; k++) begin
                 int q, kind, s1, s2;
                 ud[k] = -1;
@@ -138,12 +166,16 @@ module tb_M4_SCHED;
                 if (nd >= NUOP || $urandom_range(0, 3) == 0) continue;
                 kind = $urandom_range(0, 9);          // 0-4 ALU, 5 MUL, 6-7 load, 8-9 store
                 q = (kind <= 4) ? $urandom_range(0, NQA - 1) : (kind == 5) ? 0 : NQA;
-                if (!q_ok[q] || perq[q] >= 2) continue;
-                if (q < NQA && q != k && away[q]) continue;   // (an ALU queue: one µop of another slot, D1's rule)
-                if (q < NQA && q != k) away[q] = 1;
+                if (!q_f1[q] || (!q_ok[q] && perq[q] >= 1) || perq[q] >= 2) continue;
+                if (!q_ok[q]) n_one++;
+                // (an ALU queue: one takes the lowest entry, one the highest, in any order)
+                if (q < NQA) begin
+                    d_hi[k] = perq[q] == 0 ? $urandom_range(0, 1) : lo[q];
+                    if (!d_hi[k]) lo[q] = 1;
+                end
                 perq[q]++;
                 ud[k] = nd;
-                u_q[nd] = q; u_ld[nd] = (kind == 6 || kind == 7); u_fin[nd] = -1; u_try[nd] = 0; u_kill[nd] = 0; u_rcyc[nd] = -1;
+                u_q[nd] = q; u_ld[nd] = (kind == 6 || kind == 7); u_fin[nd] = -1; u_try[nd] = 0; u_kill[nd] = 0; u_ln[nd] = -1; u_adr[nd] = 0; u_rcyc[nd] = -1;
                 u_lat[nd] = (kind == 5) ? 3 : (kind == 6 || kind == 7) ? LLAT : 1;
                 s1 = pick_src(); s2 = (kind == 6 || kind == 7) ? -1 : pick_src();
                 d_v[k] = 1; d_q[k] = QW'(q); d_ld[k] = u_ld[nd]; d_lat[k] = LATW'(u_lat[nd]);
@@ -152,6 +184,7 @@ module tb_M4_SCHED;
                 u_pr1[nd] = (s1 >= 0) ? tag_u[s1] : -1;
                 u_pr2[nd] = (s2 >= 0) ? tag_u[s2] : -1;
                 d_dv[k] = (kind <= 7);
+                d_sp[k] = (kind > 7) && $urandom_range(0, 7) != 0;
                 if (kind <= 7) begin
                     // a tag whose producer is long finished (or never given)
                     int t, tries; tries = 0;
@@ -170,6 +203,19 @@ module tb_M4_SCHED;
             #1;
             // record the allocations and the grants of this cycle (before the edge)
             for (int k = 0; k < W; k++) if (d_v[k]) ent2u[d_idx[k]] = ud[k];
+            // the one-hot of the core's payload write: the entry d_idx names
+            for (int k = 0; k < W; k++) if (d_v[k]) begin
+                int b, e; logic hi; logic [N-1:0] oh, m;
+                b  = d_q[k] == QW'(NQA) ? NQA*EA : int'(d_q[k])*EA;
+                e  = d_q[k] == QW'(NQA) ? EM : EA;
+                hi = d_hi[k];
+                if (d_q[k] == QW'(NQA)) begin hi = 0; for (int m_ = 0; m_ < k; m_++) if (d_v[m_] && d_q[m_] == d_q[k]) hi = 1; end
+                m  = ((N'(1) << e) - 1'b1) << b;
+                oh = (hi ? d_hi_ : d_lo) & m;
+                if (oh != (N'(1) << d_idx[k])) begin
+                    $display("ERROR %0d: slot %0d: entry %0d, one-hot %b", cyc, k, d_idx[k], oh); errors++;
+                end
+            end
             if (cyc == nogrant_at && g_v != '0) begin
                 $display("ERROR %0d: a grant in the cycle after a miss", cyc); errors++;
             end
@@ -177,12 +223,12 @@ module tb_M4_SCHED;
                 if (g_v[p]) begin
                     grant_t g; int u;
                     u = ent2u[g_idx[p]];
-                    g.u = u; g.cyc = cyc; g.port = p; g.void_ = 0;
+                    g.u = u; g.cyc = cyc; g.port = p; g.void_ = 0; g.sd = p != NQA + 1 || g_sd; g.s2 = g_s2;
                     glog.push_back(g);
                     ngrant[p]++;
                     u_try[u]++;
                     if (u_ld[u] && u_try[u] == 1 && $urandom_range(0, 3) == 0) begin
-                        kill_t kk; kk.cyc = cyc + KD; kk.idx = g_idx[p]; kk.u = u; kk.gcyc = cyc;
+                        kill_t kk; kk.cyc = cyc + KD; kk.idx = g_idx[p]; kk.u = u; kk.gcyc = cyc; kk.f = $urandom_range(0, 2) == 0;
                         kq.push_back(kk);
                     end
                 end
@@ -190,7 +236,7 @@ module tb_M4_SCHED;
             // a miss takes back: this cycle's grants, those of fewer than SHADOW cycles, the load's
             if (k_v) begin
                 foreach (glog[i]) begin
-                    if (!glog[i].void_ && (glog[i].cyc > cyc - SHADOW || ent2u[k_idx] == glog[i].u &&
+                    if (!glog[i].void_ && (glog[i].cyc > cyc - SHADOW || kf == 0 && ent2u[k_idx] == glog[i].u &&
                                            glog[i].cyc == cyc - KD)) begin
                         glog[i].void_ = 1; nvoid++;
                         // a voided load's pending miss goes too (it will be granted again)
@@ -209,8 +255,8 @@ module tb_M4_SCHED;
         for (int u = 0; u < nd; u++) if (u_fin[u] < 0) begin
             $display("ERROR: uop %0d never granted", u); errors++; if (errors > 20) break;
         end
-        $display("uops %0d  cycles %0d  uops/cycle %.3f  misses %0d  grants taken back %0d",
-                 nd, cyc, real'(nd) / real'(cyc), nkill, nvoid);
+        $display("uops %0d  cycles %0d  uops/cycle %.3f  misses %0d (late %0d)  grants taken back %0d  into a queue's last entry %0d  stores granted twice %0d",
+                 nd, cyc, real'(nd) / real'(cyc), nkill, n_late, nvoid, n_one, n_split);
         $display("grants per port: ALU0 %0d ALU1 %0d ALU2 %0d LD %0d ST %0d",
                  ngrant[0], ngrant[1], ngrant[2], ngrant[3], ngrant[4]);
         if (errors == 0) $display("PASS"); else $display("FAIL: %0d errors", errors);

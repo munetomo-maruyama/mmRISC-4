@@ -144,13 +144,13 @@ struct Dcache {
     }
     void drive(Top* t, Memory& m)
     {
-        t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_take = 0; t->dr_done = 0;
+        t->dm_take = 0; t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_take = 0; t->dr_done = 0;
         bool rest = acked;
         acked = false;
         int set = (line >> 6) & 63;
         switch (st) {
         case 0:
-            if (t->dm_v) { line = (uint64_t)t->dm_pa << 6; wait = rng() % (maxw + 1); st = 1; }
+            if (t->dm_v) { t->dm_take = 1; line = (uint64_t)t->dm_pa << 6; wait = rng() % (maxw + 1); st = 1; }
             break;
         case 1:
             if (wait > 0) { wait--; break; }
@@ -310,6 +310,12 @@ struct Uc {
 };
 #endif
 
+// -from / -to (P1 S2.4: CoreMark): the cycles between the commits at two symbols;
+// -bypc: the cycles charged to the instruction whose commit ends them (as the model's OOO_BYPC)
+static std::string g_from, g_to, g_bypc;
+static int g_iter = 0, g_argc;
+static char** g_argv;
+
 static int run(const std::string& elf, const std::string& exit_sym, uint64_t seed, uint64_t max, uint64_t hang, int rwait, int dwait, int mwait, bool preload, bool v)
 {
     BenchCfg bc;
@@ -321,6 +327,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     if (b.entry() != 0x80000000ull) { printf("%s: entry %llx, not the core's reset pc\n", elf.c_str(), (unsigned long long)b.entry()); return 1; }
     VerilatedContext ctx;
     ctx.randReset(2);
+    ctx.commandArgs(g_argc, g_argv);
     ctx.randSeed((int)seed);
     Top* t = new Top(&ctx);
 #ifdef M4_CPU
@@ -335,7 +342,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     uint64_t pend = preload ? b.symbol("pass") + 64 : 0;
     t->at_done = 0; t->cl_done = 0; t->iv_done = 0; t->ul_done = 0; t->rt_all = 0;     // (S2.3's: M4_CPU only)
     t->miss_done = 0; t->icf_v = 0; t->rt_v = 0; t->tl_v = 0;
-    t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_take = 0; t->dr_done = 0;
+    t->dm_take = 0; t->dm_soon = 0; t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_take = 0; t->dr_done = 0;
 #endif
     t->sim_uc_line = b.symbol("tohost") >> 6;
     t->clk = 0; t->rst_n = 1;
@@ -344,6 +351,9 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     for (int i = 0; i < 4; i++) { t->clk = 1; t->eval(); t->clk = 0; t->eval(); }
     t->rst_n = 1; t->eval();
     uint64_t by_n[4] = {0, 0, 0, 0}, cyc = 0, first = 0, insns = 0, restores = 0, trains = 0, tdrops = 0, xcap = 0, xmdu = 0, xkill = 0, xwait = 0, kvs = 0, dmiss = 0;
+    uint64_t a_from = g_from.size() ? b.symbol(g_from) : 0, a_to = g_to.size() ? b.symbol(g_to) : 0;
+    uint64_t t_from = 0, t_to = 0, i_from = 0, i_to = 0, lastc = 0;
+    std::map<uint64_t, uint64_t> bypc;
     while (!b.done()) {
 #ifdef M4_CPU
         uc.drive(t, b.mem());
@@ -389,6 +399,11 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
         cyc++;
         if (n && !insns) first = cyc;
         insns += n;
+        for (int k = 0; k < n; k++) {
+            if (s[k].pc == a_from && !t_from) { t_from = cyc; i_from = insns; bypc.clear(); }
+            if (s[k].pc == a_to && t_from && !t_to) { t_to = cyc; i_to = insns; }
+        }
+        if (n && g_bypc.size() && !t_to) { bypc[s[0].pc] += cyc - lastc; lastc = cyc; }
         b.commit(s, n);
         b.tick();
         t->clk = 0; t->eval();
@@ -415,6 +430,17 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
 #endif
 #undef U
     }
+    if (t_to) {
+        printf("    from %s to %s: %llu cycles, %llu instructions, IPC %.3f", g_from.c_str(), g_to.c_str(),
+               (unsigned long long)(t_to - t_from), (unsigned long long)(i_to - i_from), (double)(i_to - i_from) / (double)(t_to - t_from));
+        if (g_iter) printf("; CoreMark/MHz %.3f (%d iterations)", g_iter * 1e6 / (double)(t_to - t_from), g_iter);
+        printf("\n");
+    }
+    if (g_bypc.size()) {
+        FILE* f = fopen(g_bypc.c_str(), "w");
+        for (auto& x : bypc) fprintf(f, "%llx %llu\n", (unsigned long long)x.first, (unsigned long long)x.second);
+        fclose(f);
+    }
     t->final();
     delete t;
     return b.passed() ? 0 : 1;
@@ -422,6 +448,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
 
 int main(int argc, char** argv)
 {
+    g_argc = argc; g_argv = argv;
     uint64_t seed = 1, max = 4000000, hang = 4000;
     std::string exit_sym;
     int rwait = 8, dwait = 2, mwait = 40;
@@ -437,6 +464,10 @@ int main(int argc, char** argv)
         else if (a == "-rwait" && i + 1 < argc) rwait = atoi(argv[++i]);
         else if (a == "-dwait" && i + 1 < argc) dwait = atoi(argv[++i]);
         else if (a == "-mwait" && i + 1 < argc) mwait = atoi(argv[++i]);
+        else if (a == "-from" && i + 1 < argc) g_from = argv[++i];
+        else if (a == "-to" && i + 1 < argc) g_to = argv[++i];
+        else if (a == "-bypc" && i + 1 < argc) g_bypc = argv[++i];
+        else if (a == "-iter" && i + 1 < argc) g_iter = atoi(argv[++i]);
         else if (a == "-preload") preload = true;
         else if (a == "-v") v = true;
         else if (a.size() && a[0] == '+') continue;       // (Verilator's)

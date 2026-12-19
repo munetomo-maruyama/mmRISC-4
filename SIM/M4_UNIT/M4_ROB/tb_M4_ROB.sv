@@ -3,7 +3,8 @@
 // tb_M4_ROB : M4_ROB against a model kept apart (Verilator, random)
 //
 // The bench plays dispatch (random groups, checkpoints in renaming's ring
-// order while ck_ok), the units (each µop done after a random delay on a
+// order while ck_ok; one is free again once its branch is done as predicted
+// and all the older ones are, up to 2 a cycle), the units (each µop done after a random delay on a
 // random port, branches on ports 0 .. NBR-1, some mispredicted, some with an
 // exception; a non-speculative µop only once head_ns names it), interrupts
 // and single steps. In the cycle a restore or flush is out it also sends a
@@ -18,7 +19,8 @@
 // 300 cycles with µops in the ROB.
 //---------------------------------------------------------------------------
 module tb_M4_ROB;
-    localparam int VA = 39, W = 3, NROB = 64, RW = 6, TAGW = 7, NCK = 8, CW = 3, NCMP = 5, NBR = 3, FW = 5;
+    parameter  int NCK = 8;                      // (the core: 16)
+    localparam int VA = 39, W = 3, NROB = 64, RW = 6, TAGW = 7, CW = $clog2(NCK), NCMP = 5, NBR = 3, FW = 5;
     localparam int NCYC = 200000;
 
     logic clk = 0, rst_n = 0;
@@ -39,7 +41,7 @@ module tb_M4_ROB;
     logic [NCMP-1:0]              cmp_v, cmp_exc;
     logic [NCMP-1:0][RW-1:0]      cmp_rob;
     logic [NCMP-1:0][4:0]         cmp_cause;
-    logic [NBR-1:0]               cmp_mp;
+    logic [NBR-1:0]               cmp_br, cmp_mp;
     logic [NBR-1:0][CW-1:0]       cmp_ck;
     logic [NBR-1:0][FW-1:0]       cmp_ftq;
     logic [NBR-1:0][VA-1:1]       cmp_tgt;
@@ -58,7 +60,7 @@ module tb_M4_ROB;
     logic [VA-1:1]                restore_pc, trap_pc;
     logic [4:0]                   trap_cause;
 
-    M4_ROB dut (.*);
+    M4_ROB #(.NCK(NCK), .CW(CW)) dut (.*);
 
     logic [W-1:0]           t_v, t_wr, t_ld, t_st, t_ns, t_blast, t_ck, t_exc;
     logic [W-1:0][VA-1:1]   t_pc;
@@ -88,6 +90,9 @@ module tb_M4_ROB;
     int   hidx = 0;                              // the head's index
     int   seq = 0;
     logic [CW-1:0] ck_next = '0;
+    logic [CW-1:0] cko [$];                      // the checkpoints open, oldest first
+    logic          ckr [NCK];                    // ... and resolved as predicted
+    int            n_cko = 0;
 
     // stale: flushed µops whose completion may still come in the cycle the flush is out
     ent_t stale [$];
@@ -115,9 +120,7 @@ module tb_M4_ROB;
     endtask
 
     function automatic int open_ck();
-        int n = 0;
-        foreach (rob[i]) if (rob[i].ckv) n++;
-        return n;
+        return cko.size();
     endfunction
 
     task automatic check_out();
@@ -145,7 +148,8 @@ module tb_M4_ROB;
     endtask
 
     initial begin
-        disp_v = '0; cmp_v = '0; cmp_mp = '0; irq = 0; one = 0;
+        for (int i = 0; i < NCK; i++) ckr[i] = 0;
+        disp_v = '0; cmp_v = '0; cmp_mp = '0; cmp_br = '0; irq = 0; one = 0;
         e_cv = '0; e_rel = 0; e_ld = 0; e_st = 0; e_rs = 0; e_fl = 0; e_tr = 0; e_hv = 0; e_hns = 0; e_rok = 1; e_ckok = 1;
         #22 rst_n = 1;
         @(negedge clk);
@@ -207,7 +211,7 @@ module tb_M4_ROB;
             end else if (!rob_ok) n_full++;
 
             // ---- completions: due µops of the ROB, on random ports
-            cmp_v = '0; cmp_exc = '0; cmp_mp = '0; used_p = '0;
+            cmp_v = '0; cmp_exc = '0; cmp_mp = '0; cmp_br = '0; used_p = '0;
             for (int p = 0; p < NCMP; p++) cps[p] = -1;
             foreach (rob[i]) begin
                 ent_t e;
@@ -220,7 +224,7 @@ module tb_M4_ROB;
                         cmp_v[p] = 1; cmp_rob[p] = RW'(e.idx);
                         cmp_exc[p] = !e.wmp && $urandom % 400 == 0; cmp_cause[p] = $urandom;
                         if (p < NBR) begin
-                            cmp_mp[p] = e.wmp; cmp_ck[p] = e.ckid; cmp_ftq[p] = e.ftq; cmp_tgt[p] = e.tgt;
+                            cmp_br[p] = e.ck; cmp_mp[p] = e.wmp; cmp_ck[p] = e.ckid; cmp_ftq[p] = e.ftq; cmp_tgt[p] = e.tgt;
                         end
                         if (e.ns) n_ns++;
                     end
@@ -233,7 +237,7 @@ module tb_M4_ROB;
                     p = $urandom_range(0, NBR - 1);
                     if (!used_p[p] && $urandom % 2 == 0) begin
                         used_p[p] = 1; cmp_v[p] = 1; cmp_rob[p] = RW'(stale[j].idx); cmp_exc[p] = $urandom % 4 == 0;
-                        cmp_cause[p] = $urandom; cmp_mp[p] = $urandom % 2; cmp_ck[p] = $urandom; cmp_ftq[p] = $urandom;
+                        cmp_cause[p] = $urandom; cmp_mp[p] = $urandom % 2; cmp_br[p] = stale[j].ck; cmp_ck[p] = stale[j].ck ? stale[j].ckid : $urandom; cmp_ftq[p] = $urandom;
                         cmp_tgt[p] = {$urandom, $urandom};
                         n_stale++;
                     end
@@ -280,6 +284,17 @@ module tb_M4_ROB;
                 if (nc == 3) n_c3++;
                 if (!ck_ok) n_ckfull++;
                 if (c == '0 && one) ;
+                // ---- the checkpoints: the resolved ones at the head freed (2 a cycle), then this cycle's
+                for (int k = 0; k < 2; k++) if (cko.size() > 0 && ckr[cko[0]]) begin
+                    void'(cko.pop_front()); n_cko++;
+                end else break;
+                for (int p = 0; p < NBR; p++) if (cps[p] >= 0 && cmp_br[p] && !cmp_mp[p]) ckr[cmp_ck[p]] = 1;
+                if (trp || irq) cko = {};
+                else if (e_rs) begin
+                    while (cko.size() > 0 && cko[$] != cmp_ck[win]) void'(cko.pop_back());
+                    if (cko.size() == 0) err("the model: the restoring checkpoint not open");
+                    void'(cko.pop_back());
+                end else for (int k = 0; k < nd; k++) if (dg[k].ck) begin cko.push_back(dg[k].ckid); ckr[dg[k].ckid] = 0; end
                 // ---- the model's next state
                 if (trp || irq) begin
                     foreach (rob[i]) stale.push_back(rob[i]);
@@ -315,8 +330,8 @@ module tb_M4_ROB;
             foreach (rob[i]) if (rob[i].done) rob[i].issued = 1;
             if (rob.size() > 0 && cyc - last_cmt > 300) begin err("nothing committed for 300 cycles"); last_cmt = cyc; end
         end
-        $display("%0d commits, %0d restores, %0d traps, %0d interrupts, %0d steps, %0d late completions, %0d flushed groups, %0d non-speculative, %0d full, %0d cycles without a checkpoint, %0d exceptions at completion, %0d cycles of 3 commits, %0d cycles of 2+ mispredictions, %0d cycles with ck_ok low",
-                 n_cmt, n_rs, n_tr, n_irq, n_one, n_stale, n_staledisp, n_ns, n_full, n_ckno, n_exc3, n_c3, n_multi, n_ckfull);
+        $display("%0d commits, %0d restores, %0d traps, %0d interrupts, %0d steps, %0d late completions, %0d flushed groups, %0d non-speculative, %0d full, %0d cycles without a checkpoint, %0d exceptions at completion, %0d cycles of 3 commits, %0d cycles of 2+ mispredictions, %0d cycles with ck_ok low, %0d checkpoints freed",
+                 n_cmt, n_rs, n_tr, n_irq, n_one, n_stale, n_staledisp, n_ns, n_full, n_ckno, n_exc3, n_c3, n_multi, n_ckfull, n_cko);
         if (n_err == 0) $display("PASS"); else $display("FAIL (%0d errors)", n_err);
         $finish;
     end

@@ -78,6 +78,9 @@ module M4_RENAME #(
     output logic [CW-1:0]              ds_ckid,   // the group's checkpoint id
     output logic [W-1:0][PAYW-1:0]     ds_pay,
     input  logic                       ds_take,   // the group in DS leaves at this edge
+    output logic [W-1:0]               nx_v,      // the group in R2 (it enters DS at this edge with nx_go,
+    output logic [W-1:0][PAYW-1:0]     nx_pay,    //  unless a restore or a flush empties DS)
+    output logic                       nx_go,
 
     // ---- commit, in order
     input  logic [W-1:0]               cmt_wr,
@@ -202,6 +205,7 @@ module M4_RENAME #(
 
     logic go, adv1;
     assign go   = ~(|ds_v) | ds_take;
+    assign nx_go = go; assign nx_v = r2_v; assign nx_pay = r2_pay;
     assign adv1 = go & free_ok & ~init_b & ~restore & ~flush_all;
     always_comb begin
         in_take = 2'd0;

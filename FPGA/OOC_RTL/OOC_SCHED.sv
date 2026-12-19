@@ -1,4 +1,16 @@
 //---------------------------------------------------------------------------
+    // (the core's later ports, P1 S1.3 to S2.4: not used in this P0 harness)
+    logic [2:0]      d_ser = '0, d_ew = '0, d_hi = '0, d_sp = '0;
+    logic            b0 = 1'b0, xw_v = 1'b0, k_f = 1'b0, k_ln = 1'b0;
+    logic [4:0]      xw_idx = '0;
+    logic [2:0]      k_id = '0;
+    logic [1:0]      rf_v = '0;
+    logic [1:0][2:0] rf_id = '0;
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic            g_sd, g_s2;
+    logic [3:0]      q_f1;
+    logic [2:0]      q_lt;
+    /* verilator lint_on UNUSEDSIGNAL */
 // OOC_SCHED : M4_SCHED between flip-flops, for Vivado out of context
 //
 // Every input and output goes through a register, so the paths that count
@@ -33,6 +45,7 @@ module OOC_SCHED #(
     logic [LATW-1:0] d_lat [W];
     logic [TAGW-1:0] d_s1 [W], d_s2 [W], d_d [W];
     logic [IDXW-1:0] d_idx [W];
+    logic [N-1:0]    d_lo, d_hi_;                // (not observed: d_idx)
     logic [NQA:0]    q_ok;
     logic [NP-1:0]   g_v;
     logic [IDXW-1:0] g_idx [NP];

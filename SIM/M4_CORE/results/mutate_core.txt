@@ -21,7 +21,7 @@
 20 DETECTED      EXU: the register file's banks start random (the XOR copies disagree)
 21 DETECTED      decode: a branch's rs2 not read (its b_sel is the immediate)
 22 DETECTED      dispatch: a branch's other way always its target
-23 DETECTED      dispatch: the next pc of an RVC branch / jalr 4 bytes on (also the training's parcel) (restores 3637, the design 1951)
+23 DETECTED      dispatch: the next pc of an RVC branch / jalr 4 bytes on (also the training's parcel) (restores 3354, the design 1473)
 24 DETECTED      issue: the link of c.jal / c.jalr 4 bytes on
 25 DETECTED      issue: a branch against x0 compares with its offset
 26 DETECTED      issue: jal not a jump (its link from the ALU)
@@ -35,25 +35,25 @@
 34 DETECTED      restore: the branch flushed from its queue too (and the youngest kept)
 35 DETECTED      EXU: a jump's ALU units on (the link ORed with the sum)
 36 DETECTED      EXU: no link
-37 DETECTED      recovery: no history (restores 2689, the design 1951)
-38 DETECTED      recovery: the branch's bit its prediction (restores 2451, the design 1951)
-39 DETECTED      recovery: a jalr call not pushed (restores 1959, the design 1951)
-40 DETECTED      recovery: a return's top not popped (restores 2212, the design 1951)
-41 DETECTED      recovery: the RAS's top as before the block (restores 2342, the design 1951)
-42 DETECTED      FTQ: the restore's history the F1 one (3 blocks late) (restores 2168, the design 1951)
-43 DETECTED      recovery (version 10): the RAS's second a cycle after a redirect off by one (restores 1989, the design 1951)
-44 DETECTED      fetch: the block's history the F1 one (restores 2168, the design 1951)
-45 DETECTED      training: the outcome the prediction (restores 6312, the design 1951)
-46 DETECTED      training: TAGE not written (restores 6312, the design 1951)
-47 DETECTED      training: no new entry in table 1 (restores 3255, the design 1951)
-48 DETECTED      training: no new entry in table 2 (restores 1990, the design 1951)
-49 DETECTED      training: the base's counter the wrong way (restores 2869, the design 1951)
-50 DETECTED      training: a new entry's tag in table 1 (restores 3256, the design 1951)
-51 DETECTED      training: table 2's index without the fold (restores 1991, the design 1951)
-52 DETECTED      training: the parcel after the branch's last (restores 7801, the design 1951)
-53 DETECTED      training: the FTQ read at another entry (restores 5392, the design 1951)
-54 DETECTED      training: the BTB not written (restores 3499, the design 1951)
-55 DETECTED      training: a mispredicted jalr's target its prediction (restores 3450, the design 1951)
+37 DETECTED      recovery: no history (restores 2285, the design 1473)
+38 DETECTED      recovery: the branch's bit its prediction (restores 2091, the design 1473)
+39 DETECTED      recovery: a jalr call not pushed (restores 1480, the design 1473)
+40 DETECTED      recovery: a return's top not popped (restores 1729, the design 1473)
+41 DETECTED      recovery: the RAS's top as before the block (restores 1883, the design 1473)
+42 DETECTED      training: the FTQ read at another entry (restores 3016, the design 1473)
+43 DETECTED      recovery (version 10): the RAS's second a cycle after a redirect off by one (restores 1500, the design 1473)
+44 DETECTED      fetch: F1's history not put right after an override (restores 1973, the design 1473)
+45 DETECTED      fetch: F1's history without the uBTB's bits (restores 2018, the design 1473)
+46 DETECTED      training: the outcome the prediction (restores 6354, the design 1473)
+47 DETECTED      training: the parcel after the branch's last (restores 7857, the design 1473)
+48 DETECTED      training: TAGE not written (restores 6354, the design 1473)
+49 DETECTED      training: no new entry (restores 2432, the design 1473)
+50 DETECTED      training: a new entry's tag (restores 2438, the design 1473)
+51 DETECTED      training: the base's counter the wrong way (restores 1835, the design 1473)
+52 DETECTED      training: the index without the history (restores 3104, the design 1473)
+53 DETECTED      training: the tagged tables never found (restores 1924, the design 1473)
+54 DETECTED      training: the BTB not written (restores 3129, the design 1473)
+55 DETECTED      training: a mispredicted jalr's target its prediction (restores 3001, the design 1473)
 56 DETECTED      x0: not steered to queue 0
 57 DETECTED      x0: the fixed latency a cycle short
 58 DETECTED      x0: M4_MDU's µops woken at the fixed latency
@@ -86,7 +86,7 @@
 85 DETECTED      scheduler: ser not waited for
 86 DETECTED      scheduler: b0 ignored
 87 DETECTED      scheduler: the wake from outside lost
-88 DETECTED      scheduler: a full queue's d_idx 0 (queue 0's entry 0 written)
+88 DETECTED      payload: the second of a queue written at the first's entry
 89 DETECTED      decode: slli.uw on the fast ALU
 90 DETECTED      decode: mulh / div on the pipelined multiplier
 91 DETECTED      payload: the x0 µop of slot 2 with slot 1's fields
@@ -108,7 +108,7 @@
 107 DETECTED      scheduler (MCONS): a load does not wait for the stores in the queue
 108 DETECTED      scheduler (MCONS): a load does not wait for an older store of its group
 109 DETECTED      scheduler: a load's dependents a cycle early
-110 DETECTED      memory payload: written at a full queue's index 0 (its entry 0)
+110 DETECTED      memory payload: the second always slot 2's
 111 DETECTED      take-back: the ALU grants of its cycle not squashed
 112 DETECTED      take-back: the ALU µops in EX not squashed (their completion, a branch's resolution)
 113 DETECTED      take-back: an x0 µop in RF not squashed
@@ -125,5 +125,21 @@
 124 DETECTED      ROB: a store not counted at commit (never drained)
 125 DETECTED      release: a cycle late only (a load that looked before the change is not blocked yet)
 126 DETECTED      scheduler: an entry granted in a load's shadow leaves before its take-back
-127 DETECTED      drain: the entry freed with its D$ write (a load reads the old word)
-128 mutations, 128 detected
+127 DETECTED      steering: 2 x0 uops into queue 0 with room for 1
+128 DETECTED      steering: 2 memory uops with room for 1
+129 DETECTED      steering: the group before's
+130 DETECTED      ROB: the next checkpoint freed
+131 DETECTED      ROB: a checkpoint given out already free
+132 DETECTED      scheduler: a forwarded load blocked too (done twice) [the unit bench]
+133 DETECTED      split store: forwarded before its data is there
+134 DETECTED      split store: its data never sent
+135 DETECTED      split store: its data taken before it is there
+136 DETECTED      split store: its data from the same group not waited for
+137 DETECTED      split store: completed on its address
+138 DETECTED      misses: a new line's load waits for another
+139 DETECTED      misses: a line gone from the ring still found
+140 DETECTED      misses: no release for a line
+141 DETECTED      misses: the same line asked for again
+142 DETECTED      scheduler: every load waits for line 0
+143 DETECTED      drain: the entry freed with its D$ write (a load reads the old word)
+144 mutations, 144 detected

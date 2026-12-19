@@ -2684,3 +2684,92 @@ Vivado run 15 gives **114.9 MHz (−0.007 ns, 4 failing endpoints)** in impl 2, 
 
 Once I have checked those results I commit and push to dev. Run 16, with S2.3, comes after that.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+S2.3 (atomics, uncached accesses, fence / fence.i) is done. The simulations and the bug injection all pass, and it is pushed to dev as 3d0e68b. The Vivado timing of the design with S2.3 is not checked yet.
+
+**What I built**
+- **`M4_SER` (new)**: runs atomics, cbo.zero, fence and fence.i one at a time at the ROB's head. The result goes into the load pipe, so the register file has no more write ports.
+- **Atomics**: `M4_DMISS` does them at the D$'s write side. Their line is not evicted meanwhile.
+- **Device accesses**: a load reads once, when it is at the head; stores go out in commit order. The new `M4_UC` puts both on one port.
+- **fence.i**: writes the D$ back, empties the I$, and fetches again from the next instruction.
+
+**Checks**
+
+| Item | Result |
+|---|---|
+| `M4_CPU`'s regression | all 5,400 runs PASS (S2.2's 6 kinds take the same cycles) |
+| `M4_CORE` alone | all 1,500 runs PASS (same cycles as before) |
+| Bug injection | `mutate_cpu.py` 98 of 98, `mutate_core.py` 128 of 128 |
+| openXC7, the whole | 34.4 MHz, 67.6k LUTs |
+
+- **Bug injection**: `mutate_cpu.py` first detected 93 of 98. Four were holes in the tests, now closed; one was a change that alters no value, and I replaced it.
+- **openXC7**: down from S2.2's 40.4 MHz. The worst path is of the same kind as before and nearly all routing. It does not go through S2.3's new blocks, so I take it for the placement's spread; run 16 will tell.
+
+**Not there yet**: the CSR instructions, mret, wfi and the atomics' faults come in S3. riscv-tests needs CSRs, so it starts in S3 too.
+
+**What next**
+
+I suggest going on to S2.4 (several misses at once, prefetch, store-to-load forwarding, measured on CoreMark) while you run run 16. As this time, I do not change the shared tree's RTL until the second synthesis has read its sources.
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+Shall I go on to S2.4, or do we look at run 16's result first?
+<!-- /answer -->
+
+## 57. 2026-12-20 00:59:20 JST
+
+```text
+Go on to S2.4.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+S2.4 (performance) is implemented: CoreMark (`-O2`) goes from 3.82 to **5.60 CoreMark/MHz**, above P1's target of 5.5. The bug injection and openXC7 are still running, so nothing is committed yet.
+
+**What helped**
+- **Branch prediction**: the largest gain. TAGE's history no longer lacks blocks, and the recoveries from mispredictions fall from 27,911 to about 7,000.
+- **Stores**: a store's value now goes straight to a load, and a store's address and data issue separately.
+- **Misses**: up to 8 lines can wait at once, and the I$ and D$ prefetch. The program that reads at random goes from 47,200 to 17,887 cycles when it reads from the L2.
+
+**What is checked**
+
+| Item | Result |
+|---|---|
+| `M4_CPU`'s regression | all 5,400 runs PASS |
+| `M4_CORE` alone | all 1,500 runs PASS |
+| riscv-arch-test (unprivileged I, M, A, C, B and others) | all 170 PASS |
+
+**What I found**
+- **The gap to the model**: the result is still 13 % below the 6.47 of the model set as the RTL is. No single cause dominates; it is a sum of small differences.
+- **Left out**: issuing loads ahead of older stores, since the model gives it only +0.1 %.
+- **A gap against the specification**: the core does not handle Zcb and Zimop / Zcmop yet, though the specification has them. P1 now plans them for S3.
+
+**What is left**: to check the bug injection and openXC7, put them into the documents and push to dev. The shared tree's RTL is still S2.3's, so run 16 can be run as it is. S2.4's RTL goes into the shared tree with the push. To have one Vivado run that includes S2.4, please wait for the push.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after the background jobs)**
+
+I shortened three paths that S2.4 had made longer. The logic levels are back to about S2.3's, and CoreMark is still 5.60 CoreMark/MHz. The checks are still running and nothing is committed.
+
+The first openXC7 result was 40.5 MHz (S2.3: 34.4 MHz) and 77.9k LUTs (S2.3: 67.6k). The frequency is higher, but counting the levels showed paths deeper than S2.3's.
+
+| Changed | How | Effect on performance |
+|---|---|---|
+| The branch predictor's training queue | its write takes two cycles | under 0.1 % on CoreMark |
+| The write enables of the issue queues | made directly from the free entries | none |
+| The D$'s request for the next line | waits during a write-back even if its victim is clean | only `copy` is 2 to 3 % slower |
+
+The deepest path has 14 levels (S2.3: 13). It is in the decoder, where S2.3's deepest was too. Whether it reaches 115 MHz has to be checked in Vivado.
+
+**More LUTs**: about 10k more than S2.3 in openXC7. Please use Vivado's new count for decision P1-5.
+
+All unit benches PASS on the changed RTL. The whole regression, openXC7's place and route, and the bug injection on the RTL before the change are running. I will repeat the bug injection on the changed RTL. When all of it is in, I put the numbers into the documents and push to dev.
+<!-- /answer -->

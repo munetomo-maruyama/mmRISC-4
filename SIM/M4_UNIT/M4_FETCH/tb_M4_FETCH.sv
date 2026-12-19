@@ -15,7 +15,7 @@
 // block's instructions one by one with byte addresses:
 //   - the block is the one the model expects (the last one's next, or the
 //     redirect's pc), its data the memory's
-//   - its history is one the model had at most 4 blocks before
+//   - its history is the model's: a bit of every block before it
 //   - where instructions start, the half from the last block, the last
 //     parcel, taken and the next pc as the model decides with TAGE and the
 //     BTB as they were when the block read them (the writes of the last
@@ -23,7 +23,8 @@
 //   - an override only when the uBTB's prediction was wrong
 //---------------------------------------------------------------------------
 module tb_M4_FETCH;
-    localparam int VA = 39, HL = 40;
+    localparam int VA = 39, HL = 80;
+    localparam int TL [4] = '{0, 10, 30, 80};  // the history bits of TAGE's tables
     localparam int NCYC = 200000;
     localparam longint BASE = 64'h3A_5600_0000;
     localparam int IMG = 65536;                // bytes
@@ -45,22 +46,19 @@ module tb_M4_FETCH;
     logic [2:0]         out_end;
     logic [HL-1:0]      out_hist;
     /* verilator lint_off UNUSEDSIGNAL */
-    logic [HL-1:0]      out_ghist;               // (the core's training and recovery: SIM/M4_CORE)
-    logic [15:0]        out_e0;
-    logic [31:0]        out_e1, out_e2;
     logic [3:0]         out_rptr;
     logic [VA-1:1]      out_rtop, out_rsec;
     /* verilator lint_on UNUSEDSIGNAL */
     logic               miss_v, miss_tlb, miss_done;
     logic [VA-1:1]      miss_pc;
-    logic [2:0]         tw_v;  logic [2:0][9:0] tw_idx;  logic [2:0][31:0] tw_d;   // (whole vectors written)
+    logic [3:0]         tw_v;  logic [3:0][9:0] tw_idx;  logic [3:0][33:0] tw_d;   // (whole vectors written)
     logic               bw_v;  logic [8:0] bw_idx; logic [51:0] bw_d;
     logic               rf_v;  logic [1:0] rf_way; logic [8:0] rf_addr; logic [127:0] rf_d;
     logic               rt_all = 1'b0;
     logic               rt_v;  logic [1:0] rt_way; logic [6:0] rt_idx;  logic [28:0] rt_d;
     logic               tl_v;  logic [4:0] tl_idx; logic [55:0] tl_d;
 
-    M4_FETCH #(.VA(VA), .HL(HL), .RESET_PC(38'(BASE >> 1))) dut (.*);
+    M4_FETCH #(.HL(HL), .RESET_PC(38'(BASE >> 1))) dut (.*);
 
     //-----------------------------------------------------------------------
     // the program
@@ -153,16 +151,16 @@ module tb_M4_FETCH;
     //-----------------------------------------------------------------------
     // the tables (as written), and the log of the last writes
     //-----------------------------------------------------------------------
-    logic [31:0] T [3][1024];
+    logic [33:0] T [4][1024];
     logic [51:0] B [512];
     localparam int LN = 64;
-    int          lg_cyc [LN], lg_tbl [LN], lg_idx [LN];   // lg_tbl: 0..2 TAGE, 3 BTB
+    int          lg_cyc [LN], lg_tbl [LN], lg_idx [LN];   // lg_tbl: 0..3 TAGE, 4 BTB
     logic [51:0] lg_old [LN];
     int          lg_n = 0;
     int          cyc = 0;
 
     function automatic logic [51:0] tbl_at(int tb, int idx, int rcyc);
-        logic [51:0] v = (tb == 3) ? B[idx] : 52'(T[tb][idx]);
+        logic [51:0] v = (tb == 4) ? B[idx] : 52'(T[tb][idx]);
         for (int k = 1; k <= LN && k <= lg_n; k++) begin
             int e = (lg_n - k) % LN;
             if (lg_cyc[e] < rcyc) break;
@@ -188,16 +186,17 @@ module tb_M4_FETCH;
     int n_blk = 0, n_err = 0, n_ovr = 0, n_mi = 0, n_mt = 0, n_hin = 0, n_ret = 0, n_btb = 0;
     // the uBTB's prediction of the block now in F5 (sampled in F4, through the hierarchy)
     logic [VA-1:1] s_pn; logic s_pt; logic [7:0] s_oh;
-    int n_t2 = 0, n_t1 = 0, n_t0 = 0, n_red = 0, n_call = 0;
+    int n_t [4] = '{0, 0, 0, 0}, n_red = 0, n_call = 0;
 
-    function automatic logic [9:0] f10(logic [HL-1:0] h);
-        logic [9:0] f = '0;
-        for (int i = 0; i < HL; i++) f[i % 10] ^= h[i];
+    // the index and the tag of table j (its TL[j] bits of history folded)
+    function automatic logic [9:0] ix(int j, longint pc, logic [HL-1:0] h);
+        logic [9:0] f = pc[13:4];
+        for (int i = 0; i < TL[j]; i++) f[i % 10] ^= h[i];
         return f;
     endfunction
-    function automatic logic [7:0] f8(logic [HL-1:0] h);
-        logic [7:0] f = '0;
-        for (int i = 0; i < HL; i++) f[i % 8] ^= h[i];
+    function automatic logic [7:0] tag(int j, longint pc, logic [HL-1:0] h);
+        logic [7:0] f = pc[21:14];
+        for (int i = 0; i < TL[j]; i++) f[i % 8] ^= h[i];
         return f;
     endfunction
 
@@ -211,8 +210,7 @@ module tb_M4_FETCH;
         logic [15:0] par [8];
         logic [7:0]  st;
         logic [31:0] i;
-        logic [31:0] e1, e2;
-        logic [15:0] e0;
+        logic [33:0] e [4];
         logic [51:0] bt;
         int start, p, last, rc, prov;
         bit hin, taken, call, ret, m_cross, hok;
@@ -226,16 +224,13 @@ module tb_M4_FETCH;
         for (int q = 0; q < 8; q++)
             if (out_data[16*q +: 16] !== par[q]) begin err($sformatf("data parcel %0d of %h", q, base)); break; end
         h = out_hist;
-        hok = 0;
-        for (int k = 0; k < 4 && k < m_h.size(); k++) if (m_h[m_h.size() - 1 - k] == h) hok = 1;
-        if (!hok) err("history not one of the last 4");
+        hok = m_h[m_h.size() - 1] == h;
+        if (!hok) err("history");
 
         // the tables as read (the edge 4 cycles before out)
         rc = cyc - 4;
-        e0 = 16'(tbl_at(0, int'(pc[13:4]), rc));
-        e1 = 32'(tbl_at(1, int'(pc[13:4] ^ h[9:0]), rc));
-        e2 = 32'(tbl_at(2, int'(pc[13:4] ^ f10(h)), rc));
-        bt = tbl_at(3, int'(pc[12:4]), rc);
+        for (int j = 0; j < 4; j++) e[j] = 34'(tbl_at(j, int'(ix(j, pc, h)), rc));
+        bt = tbl_at(4, int'(pc[12:4]), rc);
 
         // where instructions start
         hin = m_hin && start == 0;
@@ -282,10 +277,9 @@ module tb_M4_FETCH;
             end
             if (jmp) begin taken = 1; tgt = ia + d; end
             else if (br) begin
-                // TAGE: the longer table that hits, else the base table
-                if (e2[31:24] == (pc[21:14] ^ f8(h))) begin prov = 2; taken = e2[3 * lp + 2]; end
-                else if (e1[31:24] == (pc[21:14] ^ h[7:0])) begin prov = 1; taken = e1[3 * lp + 2]; end
-                else begin prov = 0; taken = e0[2 * lp + 1]; end
+                // TAGE: the longest table that hits, else the base table
+                prov = 0; taken = e[0][2 * lp + 1];
+                for (int j = 1; j < 4; j++) if (e[j][31:24] == tag(j, pc, h)) begin prov = j; taken = e[j][3 * lp + 2]; end
                 tgt = ia + d;
             end else if (ind && rt) begin taken = 1; tgt = m_ras[m_ptr]; end
             else if (ind) begin
@@ -297,7 +291,7 @@ module tb_M4_FETCH;
             if (taken) begin
                 last = lp; next = tgt & ((longint'(1) << VA) - 2);
                 call = lnk; ret = rt; ra = ia + (is32 ? 4 : 2);
-                if (br) case (prov) 2: n_t2++; 1: n_t1++; default: n_t0++; endcase
+                if (br) n_t[prov]++;
             end
             p = lp + 1;
         end
@@ -383,23 +377,23 @@ module tb_M4_FETCH;
         tw_v = 0; bw_v = 0;
         if ($urandom_range(0, 3) == 0) begin
             int r = $urandom_range(0, 3), tb, idx;
-            logic [31:0] d;
-            d = $urandom;
+            logic [33:0] d;
+            d = {$urandom, $urandom};
             if (r < 2 && rb_n > 0) begin                 // aimed at a block just seen
                 int k = (rb_n - 1 - $urandom_range(0, 3)) % 16;
                 longint a; logic [HL-1:0] h;
                 if (k < 0) k = 0;
                 a = rb_pc[k]; h = rb_h[k];
-                tb = (r == 0) ? 1 : 2;
-                idx = int'((tb == 1) ? (a[13:4] ^ h[9:0]) : (a[13:4] ^ f10(h)));
-                d[31:24] = (tb == 1) ? (a[21:14] ^ h[7:0]) : (a[21:14] ^ f8(h));
+                tb = $urandom_range(1, 3);
+                idx = int'(ix(tb, a, h));
+                d[31:24] = tag(tb, a, h);
             end else begin
-                tb = $urandom_range(0, 2); idx = $urandom_range(0, 1023);
-                if (tb == 0) d[31:16] = '0;
+                tb = $urandom_range(0, 3); idx = $urandom_range(0, 1023);
+                if (tb == 0) d[33:16] = '0;
             end
             log_w(tb, idx, 52'(T[tb][idx]));
             T[tb][idx] = d;
-            tw_v = 3'b001 << tb; tw_idx = {3{10'(idx)}}; tw_d = {3{d}};
+            tw_v = 4'b0001 << tb; tw_idx = {4{10'(idx)}}; tw_d = {4{d}};
         end
         if ($urandom_range(0, 7) == 0) begin
             int idx;
@@ -413,7 +407,7 @@ module tb_M4_FETCH;
                 idx = $urandom_range(0, 511);
                 d = {1'($urandom), 10'($urandom), 3'($urandom), 38'(t >> 1)};
             end
-            log_w(3, idx, B[idx]);
+            log_w(4, idx, B[idx]);
             B[idx] = d;
             bw_v = 1; bw_idx = 9'(idx); bw_d = d;
         end
@@ -423,7 +417,7 @@ module tb_M4_FETCH;
     // the run
     //-----------------------------------------------------------------------
     initial begin
-        for (int t = 0; t < 3; t++) for (int i = 0; i < 1024; i++) T[t][i] = '0;
+        for (int t = 0; t < 4; t++) for (int i = 0; i < 1024; i++) T[t][i] = '0;
         for (int i = 0; i < 512; i++) B[i] = '0;
         for (int i = 0; i < 16; i++) m_ras[i] = 0;
         m_ptr = 0; m_hin = 0; m_hpar = '0; m_h.push_back('0);
@@ -443,7 +437,7 @@ module tb_M4_FETCH;
             if ($urandom_range(0, 149) == 0) begin
                 longint t = BASE + starts[$urandom_range(0, starts.size() - 1)];
                 be_redirect = 1; be_pc = 38'(t >> 1);
-                be_hist = {$urandom, $urandom};
+                be_hist = {$urandom, $urandom, $urandom};
                 be_ras_ptr = 4'($urandom);
                 be_ras_top = 38'((BASE + starts[$urandom_range(0, starts.size() - 1)]) >> 1);
                 exp_pc = t; m_hin = 0;
@@ -454,8 +448,8 @@ module tb_M4_FETCH;
             refill();
             tables();
         end
-        $display("blocks %0d, redirects %0d, overrides %0d, I$ refills %0d, ITLB refills %0d, halves %0d, calls %0d, returns %0d, BTB %0d, TAGE t2/t1/base %0d/%0d/%0d",
-                 n_blk, n_red, n_ovr, n_mi, n_mt, n_hin, n_call, n_ret, n_btb, n_t2, n_t1, n_t0);
+        $display("blocks %0d, redirects %0d, overrides %0d, I$ refills %0d, ITLB refills %0d, halves %0d, calls %0d, returns %0d, BTB %0d, TAGE base/t1/t2/t3 %0d/%0d/%0d/%0d",
+                 n_blk, n_red, n_ovr, n_mi, n_mt, n_hin, n_call, n_ret, n_btb, n_t[0], n_t[1], n_t[2], n_t[3]);
         if (n_blk < NCYC / 8) err("too few blocks");
         if (n_err == 0) $display("PASS"); else $display("FAIL: %0d errors", n_err);
         $finish;

@@ -17,7 +17,7 @@
 //         are there; w_word asks for one (answered in the same cycle)
 // A read is held until its *_rdy, the dirty line until w_done. A read is answered on r_*, 8 words in order
 // from the line's base, for the port r_d tells (0 the I$, 1 the D$); no
-// ready: whoever asks takes them as they come.
+// ready: whoever asks takes them as they come (4 cycles or more between two lines).
 //
 //   c0  S_IDLE   a request taken; the tags and the PLRU bits read
 //   c1  S_CMP    the 8 tags compared; the victim's way
@@ -189,7 +189,11 @@ module M4_L2 #(
     assign rd_on = st == S_HIT || st == S_COPY;                   // a word asked this cycle
     assign f_beat = st == S_FW && (wr || (m_rvalid && m_rready)); // a word written
     assign f_last = f_beat && cnt == 3'd7;
-    assign m_rready = st == S_FW && !wr;                          // (a dirty victim's words are asked by then)
+    // (a dirty victim's words are asked by then; a line's first word on r_* at least 4 cycles
+    // after the last one of the line before it: M4_DMISS asks for the next one early, P1 S2.4)
+    logic [1:0]       r_q;
+    logic [2:0]       ps_v, ps_e, ps_s;                             // the read pipe: valid, a victim's, its port
+    assign m_rready = st == S_FW && !wr && (cnt != '0 || !(r_v || (|r_q) || (|ps_v)));
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             st <= S_INIT; ini <= '0; last <= '0; cnt <= '0;
@@ -241,7 +245,6 @@ module M4_L2 #(
     end
     // the read pipe: p1 the address registers, p2 the block RAMs, p3 their
     // output registers, then r_* (a read) or the evict buffer (a victim)
-    logic [2:0]       ps_v, ps_e, ps_s;                             // valid, a victim's, its port
     logic [2:0][2:0]  ps_w;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) ps_v <= '0;
@@ -263,8 +266,8 @@ module M4_L2 #(
     logic [63:0] bw;
     assign bw = bq[ps_w[2][1:0]];
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) r_v <= 1'b0;
-        else        r_v <= (ps_v[2] && !ps_e[2]) || (f_beat && !wr);
+        if (!rst_n) begin r_v <= 1'b0; r_q <= '0; end
+        else begin  r_q <= {r_q[0], r_v}; r_v <= (ps_v[2] && !ps_e[2]) || (f_beat && !wr); end
     always_ff @(posedge clk) begin
         r_d    <= (ps_v[2] && !ps_e[2]) ? ps_s[2] : src;
         r_word <= (ps_v[2] && !ps_e[2]) ? ps_w[2] : cnt;

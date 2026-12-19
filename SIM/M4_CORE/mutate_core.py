@@ -3,7 +3,7 @@
 # mutate_core.py : bug injection into the skeleton core (M4_CORE: the
 # glue of the blocks, Plan/P1.md S1) under tb_core
 #
-#   ./mutate_core.py       -> results/mutate_core.txt
+#   ./mutate_core.py [n ...]   (all, or the numbers given)  -> results/mutate_core.txt
 #
 # Each mutation is one textual change of a copy of RTL/CPU/M4 (it must
 # match exactly once, or it is reported NOT APPLIED); tb_core is built on
@@ -50,6 +50,13 @@
 # o_ld without o_rk changes cycles, not values (all 1,500 runs pass): the
 # dropped load completes a freed ROB entry (dispatch clears done again), or
 # takes grants back and asks for its line for nothing.
+# S2.4: not here, a forwarded load's data written although a restore has dropped
+# the load (fw_v without yk_r: the register is free, and its next owner writes
+# later); and four of the training (of two branches of a block in a cycle, or
+# of a cycle and the one before it, the first not trained; a new entry of the
+# training queue over another; the FTQ's block freed before its history is
+# read): CoreMark moves by 1 % at most, up or down. Those that need M4_CPU's
+# memory or CoreMark are at the end of mutate_cpu.py.
 #---------------------------------------------------------------------------
 import glob, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -63,6 +70,8 @@ PROGS = [os.path.join(HERE, 's1/work/%s-%d.elf' % (k, i)) for k in ('alu', 'chai
 C, E, D, F = 'M4_CORE/M4_CORE.sv', 'M4_EXU/M4_EXU.sv', 'M4_DECODE/M4_DECODE.sv', 'M4_FETCH/M4_FETCH.sv'
 X, M, S = 'M4_X0/M4_X0.sv', 'M4_MDU/M4_MDU.sv', 'M4_SCHED/M4_SCHED.sv'
 A = 'M4_ALU/M4_ALU.sv'
+N, B, P = 'M4_TRAIN/M4_TRAIN.sv', 'M4_ROB/M4_ROB.sv', 'M4_LDP/M4_LDP.sv'
+UNIT = {S: ['M4_SCHED/run.sh', '1', 'core'], B: ['M4_ROB/run.sh'], P: ['M4_LDP/run.sh']}   # tried when the programs find nothing
 PERF = 'perf'
 BRP = [os.path.join(HERE, 's1/work/br-%d.elf' % i) for i in range(1, 21)]
 MUT = [
@@ -70,7 +79,7 @@ MUT = [
      'decode: rs1 read whenever its field is not 0 (lui / auipc)'),
     (C, "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);", "p.s2v = u.rs2 != 5'd0;",
      'decode: rs2 read whenever its field is not 0 (an immediate\'s bits)'),
-    (C, "ok = rob_ok && !restore && !flush && (&q_ok) && sq_ok;", "ok = rob_ok && !restore && !flush && sq_ok;",
+    (C, "ok = ok && (!st_q.n1[q] || q_f1[q]) && (!st_q.n2[q] || q_ok[q]);", "ok = ok;",
      'dispatch: the queues\' room not checked'),
     (C, "d_lat[k] = d_isld[k] ? 3'(LLAT) : !d_x0[k] ? 3'd1 :", "d_lat[k] = d_isld[k] ? 3'(LLAT) : !d_x0[k] ? 3'd0 :",
      'scheduler: ALU latency 0'),
@@ -78,7 +87,7 @@ MUT = [
      'scheduler: the wakeup of source 1 on source 2\'s tag'),
     (C, "d_dv[k]  = ds_wr[k];", "d_dv[k]  = 1'b0;",
      'scheduler: no destination: nothing woken'),
-    (C, "d_q[k]   = d_mq[k] ? QW'(NQA) : d_x0[k] ? QW'(0) : QW'(k);", "d_q[k]   = d_mq[k] ? QW'(NQA) : QW'(0);",
+    (C, "s.q[k] = pl[k] ? o[n] : 2'd0;", "s.q[k] = 2'd0;",
      'dispatch: every slot to queue 0'),
     (C, "disp_v[k]     = ds_v[k] && ds_take;", "disp_v[k]     = ds_v[k];",
      'dispatch: the ROB written when the group is not taken'),
@@ -143,9 +152,9 @@ MUT = [
     (E, "c_x     <= (rf_v[p] & rf_wr[p] & rf_jmp[p]) ? rf_link[p] : 64'd0;", "c_x     <= 64'd0;",
      'EXU: no link'),
     # S1.2b: the predictors' recovery and training (PERF: more restores)
-    (C, "be_hist    = {rs_ghist[HL-2:0], r.jr | ~r.pt};", "be_hist    = '0;",
+    (C, "be_hist    = (r.br && r.pt && r.link[3:1] != 3'd0) ? rs_hist : {rs_hist[HL-2:0], r.jr | ~r.pt};", "be_hist    = '0;",
      'recovery: no history', PERF),
-    (C, "be_hist    = {rs_ghist[HL-2:0], r.jr | ~r.pt};", "be_hist    = {rs_ghist[HL-2:0], r.pt};",
+    (C, "be_hist    = (r.br && r.pt && r.link[3:1] != 3'd0) ? rs_hist : {rs_hist[HL-2:0], r.jr | ~r.pt};", "be_hist    = (r.br && r.pt && r.link[3:1] != 3'd0) ? rs_hist : {rs_hist[HL-2:0], r.pt};",
      'recovery: the branch\'s bit its prediction', PERF),
     (C, "be_ras_ptr = r.call ? rs_rptr + 4'd1 : r.ret ? rs_rptr - 4'd1 : rs_rptr;", "be_ras_ptr = r.call ? rs_rptr : r.ret ? rs_rptr - 4'd1 : rs_rptr;",
      'recovery: a jalr call not pushed', PERF),
@@ -153,37 +162,31 @@ MUT = [
      'recovery: a return\'s top not popped', PERF),
     (C, "be_ras_top = r.call ? r.link : r.ret ? rs_rsec : rs_rtop;", "be_ras_top = rs_rtop;",
      'recovery: the RAS\'s top as before the block', PERF),
-    (D, "assign rs_ghist = q_ghist[rd_ftq];", "assign rs_ghist = q_hist[rd_ftq];",
-     'FTQ: the restore\'s history the F1 one (3 blocks late)', PERF),
+    (C, "assign tq_id = tqe[tq_hp].ftq;", "assign tq_id = tqe[tq_hp + 3'd1].ftq;",
+     'training: the FTQ read at another entry', PERF),
     (F, "sec_q <= ras[ras_ptr - 4'd1];", "sec_q <= ras[ras_ptr];",
      'recovery (version 10): the RAS\'s second a cycle after a redirect off by one', PERF),
-    (F, "out_ghist <= hist;", "out_ghist <= f4_h;",
-     'fetch: the block\'s history the F1 one', PERF),
-    (C, "tk: b.jr | (b.pt ^ cmt_mp[k]),", "tk: b.jr | b.pt,",
+    # S2.4: the history, M4_TRAIN, its queue, the FTQ's release
+    (F, "else if (ovr_q || resume)   fh <= hist;", "else if (resume)   fh <= hist;",
+     'fetch: F1\'s history not put right after an override', PERF),
+    (F, "else if (f1_go)             fh <= {fh[HL-2:0], p_taken};", "else if (f1_go)             fh <= {fh[HL-2:0], 1'b0};",
+     'fetch: F1\'s history without the uBTB\'s bits', PERF),
+    (C, "ce[k] <= '{blk: l[22:4], ftq: b.ftq, br: p & {8{b.br}}, tk: p & {8{b.pt ^ cmt_mp[k]}},", "ce[k] <= '{blk: l[22:4], ftq: b.ftq, br: p & {8{b.br}}, tk: p & {8{b.pt}},",
      'training: the outcome the prediction', PERF),
-    (C, "tw_v  <= {3{t1_v && t1_br}} & we;", "tw_v  <= '0;",
-     'training: TAGE not written', PERF),
-    (C, "else         we = (c0[1] != t1_tk) ? 3'b011 : 3'b001;", "else         we = 3'b001;",
-     'training: no new entry in table 1', PERF),
-    (C, "else if (h1) we = (c1[2] != t1_tk) ? 3'b110 : 3'b010;", "else if (h1) we = 3'b010;",
-     'training: no new entry in table 2', PERF),
-    (C, "n0[2*q +: 2] = t1_tk ? (c0 == 2'd3 ? c0 : c0 + 2'd1) : (c0 == 2'd0 ? c0 : c0 - 2'd1);",
-     "n0[2*q +: 2] = t1_tk ? (c0 == 2'd0 ? c0 : c0 - 2'd1) : (c0 == 2'd3 ? c0 : c0 + 2'd1);",
-     'training: the base\'s counter the wrong way', PERF),
-    (C, "n1[31:24] = g1;", "n1[31:24] = ~g1;",
-     'training: a new entry\'s tag in table 1', PERF),
-    (C, "tw_idx[2] <= b0 ^ fold10(t1_h);", "tw_idx[2] <= b0 ^ t1_h[9:0];",
-     'training: table 2\'s index without the fold', PERF),
-    (C, "t1_end <= e.link - (VA-1)'(1);", "t1_end <= e.link;",
+    (C, "l = b.link - (VA-1)'(1);                             // its last parcel", "l = b.link;",
      'training: the parcel after the branch\'s last', PERF),
-    (C, "assign tq_id = tqe[tq_rp].ftq;", "assign tq_id = tqe[tq_rp + 3'd1].ftq;",
-     'training: the FTQ read at another entry', PERF),
-    (C, "bw_v  <= t1_v && t1_btb;", "bw_v  <= 1'b0;",
-     'training: the BTB not written', PERF),
+    (N, "else        tw_v <= {(TNT+1){t5_v}} & we;", "else        tw_v <= '0;", 'training: TAGE not written', PERF),
+    (N, "wd[j] = {2'd0, t_g[5][j], nc}; more = 1'b0;", "more = 1'b0;", 'training: no new entry', PERF),
+    (N, "wd[j] = {2'd0, t_g[5][j], nc};", "wd[j] = {2'd0, ~t_g[5][j], nc};", 'training: a new entry\'s tag', PERF),
+    (N, "wd[0][2*q +: 2] = tk[q] ? (b == 2'd3 ? b : b + 2'd1) : (b == 2'd0 ? b : b - 2'd1);", "wd[0][2*q +: 2] = tk[q] ? (b == 2'd0 ? b : b - 2'd1) : (b == 2'd3 ? b : b + 2'd1);",
+     'training: the base\'s counter the wrong way', PERF),
+    (N, "t_ix[2][j] <= tg_idx(j, t1_blk[13:4], t1_h);", "t_ix[2][j] <= tg_idx(j, t1_blk[13:4], '0);", 'training: the index without the history', PERF),
+    (N, "t5_h[j] <= r2[j][31:24] == t_g[4][j];", "t5_h[j] <= 1'b0;", 'training: the tagged tables never found', PERF),
+    (N, "bw_v <= q_take && q_btb;", "bw_v <= 1'b0;", 'training: the BTB not written', PERF),
     (C, "bd    = restore ? restore_pc  : bw_t;", "bd    = bw_t;",
      'training: a mispredicted jalr\'s target its prediction', PERF),
     # ---- S1.3: the x0 port
-    (C, "d_q[k]   = d_mq[k] ? QW'(NQA) : d_x0[k] ? QW'(0) : QW'(k);", "d_q[k]   = d_mq[k] ? QW'(NQA) : QW'(k);",
+    (C, "s.q[k] = pl[k] ? o[n] : 2'd0;", "s.q[k] = pl[k] ? o[n] : 2'(k);",
      'x0: not steered to queue 0'),
     (C, "(dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX);", "(dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX - 1);",
      'x0: the fixed latency a cycle short'),
@@ -248,23 +251,23 @@ MUT = [
      'scheduler: b0 ignored'),
     (S, "wq_n[j] = 1'b1; ta_n[j] = 1'b0;     // (d_lat 0", "wq_n[j] = 1'b0; ta_n[j] = 1'b0;     // (d_lat 0",
      'scheduler: the wake from outside lost'),
-    (S, "(q < NQA && !q_any[q]) ? IDXW'(MB) :", "",
-     'scheduler: a full queue\'s d_idx 0 (queue 0\'s entry 0 written)'),
+    (S, "assign d_hi_ = hi_oh;", "assign d_hi_ = lo_oh;",
+     'payload: the second of a queue written at the first\'s entry'),
     (D, "6'd2, 6'd6, 6'd7, 6'd32: slow = !b_sel || (alu_op == 6'd2 && a_uw);", "6'd2, 6'd6, 6'd7, 6'd32: slow = !b_sel;",
      'decode: slli.uw on the fast ALU'),
     (D, "(mdu_op == 4'd0) ? X_MUL : X_MDU;", "X_MUL;",
      'decode: mulh / div on the pipelined multiplier'),
     (C, "e      = x1 ? pay(1) : pay(2);", "e      = pay(1);",
      'payload: the x0 µop of slot 2 with slot 1\'s fields'),
-    (C, "iq[i].a_sel <= xs.a_sel; iq[i].imm[5:0] <= xs.imm;", "iq[i].a_sel <= xs.a_sel;",
+    (C, "e.a_sel = xs.a_sel; e.imm[5:0] = xs.imm;", "e.a_sel = xs.a_sel;",
      'payload: an x0 µop of slot 1 / 2 without its immediate'),
-    (C, "iq[i].br    <= 1'b0;     iq[i].jmp  <= 1'b0;", "iq[i].jmp  <= 1'b0;",
+    (C, "e.br    = 1'b0;     e.jmp  = 1'b0;", "e.jmp  = 1'b0;",
      'payload: an x0 µop of slot 1 / 2 keeps the entry\'s branch bit'),
     (C, "(p == 0 && e.xk != X_NONE) ? {58'd0, e.imm[5:0]}", "(p == 0 && e.xk == X_MDU) ? {58'd0, e.imm[5:0]}",
      'issue: an x0 µop\'s immediate read whole (its upper bits stale)'),
-    (S, "first = (k < NQA) && d_q[k] == QW'(k);", "first = 1'b1;",
+    (S, "first = ~d_hi[k];", "first = 1'b1;",
      'scheduler: the x0 µop of slot 1 / 2 takes queue 0\'s lowest entry (slot 0\'s)'),
-    (D, " & ~(sxx[1] & sxx[2]) &", " &",
+    (D, " & ~(sxx[0] & sxx[1] & sxx[2])", "",
      'decode: x0 µops in slots 1 and 2 (3 into queue 0)'),
     (A, "cz  = g_cz && (cz_n ? b_z : !b_z);", "cz  = g_cz && (cz_n ? !b_z : b_z);",
      'ALU: czero.eqz and czero.nez swapped'),
@@ -280,9 +283,9 @@ MUT = [
     (C, "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);",
      "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch);",
      'decode: a store\'s data not a source (not woken by its producer)'),
-    (C, "ok = rob_ok && !restore && !flush && (&q_ok) && sq_ok;", "ok = rob_ok && !restore && !flush && (&q_ok);",
+    (C, "ok = rob_ok && !restore && !flush && sq_ok;", "ok = rob_ok && !restore && !flush;",
      'dispatch: the store queue\'s room not checked'),
-    (C, "ok = rob_ok && !restore && !flush && (&q_ok) && sq_ok;", "ok = rob_ok && !restore && !flush && (&q_ok[NQA-1:0]) && sq_ok;",
+    (C, "for (int q = 0; q <= NQA; q++) ok = ok &&", "for (int q = 0; q < NQA; q++) ok = ok &&",
      'dispatch: the memory queue\'s room not checked'),
     (D, " & ~(smm[0] & smm[1] & smm[2]);", ";",
      'D1: 3 memory µops a group (the memory queue takes 2)'),
@@ -295,8 +298,8 @@ MUT = [
      'scheduler (MCONS): a load does not wait for an older store of its group'),
     (C, "d_lat[k] = d_isld[k] ? 3'(LLAT) :", "d_lat[k] = d_isld[k] ? 3'(LLAT - 1) :",
      'scheduler: a load\'s dependents a cycle early'),
-    (C, "if (d_mq[k] && d_idx[k] == IDXW'(NIA + e))", "if (d_mq[k] && d_idx[k][2:0] == 3'(e))",
-     'memory payload: written at a full queue\'s index 0 (its entry 0)'),
+    (C, "mq2 = (d_mq[0] && d_mq[1]) ? mqk[1] : mqk[2];", "mq2 = mqk[2];",
+     'memory payload: the second always slot 2\'s'),
     (C, "else        rf_v <= g_v[NA-1:0] & ~{NA{k_v}};", "else        rf_v <= g_v[NA-1:0];",
      'take-back: the ALU grants of its cycle not squashed'),
     (C, "rx_v <= ex_v & ~{NA{k_v}}; end", "rx_v <= ex_v; end",
@@ -321,7 +324,7 @@ MUT = [
      'store: its data not aligned to its bytes'),
     (C, ".ld_nv(l_nv && l_nt.wr)", ".ld_nv(1'b0)",
      'load: its result not announced (EX\'s bypass not set for it)'),
-    (C, "else if (k_v && o_miss && !o_uc && !dm_v) dm_v <= 1'b1;", "else if (k_v && o_late && !dm_v) dm_v <= 1'b1;",
+    (C, "mr_v <= k_v && o_miss && !o_uc;", "mr_v <= 1'b0;",
      'miss: not requested'),
     (C, "disp_st[k]    = dp[k].cls == C_ST;", "disp_st[k]    = 1'b0;",
      'ROB: a store not counted at commit (never drained)'),
@@ -329,6 +332,24 @@ MUT = [
      'release: a cycle late only (a load that looked before the change is not blocked yet)'),
     (S, "assign lrisk = |lgq[KD:KD-SHADOW+1];", "assign lrisk = 1'b0;",
      'scheduler: an entry granted in a load\'s shadow leaves before its take-back'),
+    # S2.4: the steering, the checkpoints, the forwarding, the split store, the misses' ring
+    (C, "s.n2[0]   = |s.hi;", "s.n2[0]   = 1'b0;", 'steering: 2 x0 uops into queue 0 with room for 1'),
+    (C, "s.n2[NQA] = (mm[0] && mm[1]) || (mm[0] && mm[2]) || (mm[1] && mm[2]);", "s.n2[NQA] = 1'b0;", 'steering: 2 memory uops with room for 1'),
+    (C, "st_q <= nx_go ? steer(nx_v, nx_pay, q_lt)", "st_q <= nx_go ? steer(ds_v, ds_pay, q_lt)", 'steering: the group before\'s'),
+    (B, "ckd_n[cmp_ck[p]] = 1'b1;", "ckd_n[cmp_ck[p] + CW'(1)] = 1'b1;", 'ROB: the next checkpoint freed'),
+    (B, "if (|(dv & disp_ck)) ckd_n[ck_head + ck_open[CW-1:0]] = 1'b0;", "", 'ROB: a checkpoint given out already free'),
+    (S, "if (kr && !k_f) kmask[kr_idx] = 1'b1;", "if (kr) kmask[kr_idx] = 1'b1;", 'scheduler: a forwarded load blocked too (done twice)'),
+    (P, "cov[i] = ((q_be[i] & lm) == lm) & q_dv[i];", "cov[i] = ((q_be[i] & lm) == lm);", 'split store: forwarded before its data is there'),
+    (S, "conv[e] = SPLIT & freee[MB + e] & ~isld[MB + e] & ~gd[e];", "conv[e] = 1'b0;", 'split store: its data never sent'),
+    (S, "dok_n[e] = ~(|(Dd[e] & nst)) & ~(|(Dd[e] & nlg & ~gnt)) & ~alloc[MB + e];", "dok_n[e] = ~alloc[MB + e];", 'split store: its data taken before it is there'),
+    (S, "if (SPLIT && d_v[m] && d_dv[m] && d_sp[k] && d_s2v[k] && d_d[m] == d_s2[k]) crow[k] = crow[k] | sel[m];", "",
+     'split store: its data from the same group not waited for'),
+    (C, "sc_v <= swk && !sw_at && sw_d;", "sc_v <= swk && !sw_at;", 'split store: completed on its address'),
+    (C, "if (!hit) mr_id = ml_t;", "", 'misses: a new line\'s load waits for another'),
+    (C, "if (mlv[i] && ml[i] == mr_pa) begin hit", "if (ml[i] == mr_pa) begin hit", 'misses: a line gone from the ring still found'),
+    (C, "assign rl_lv = {dm_soon, ld_q[RLD-1][3]};", "assign rl_lv = {dm_soon, 1'b0};", 'misses: no release for a line'),
+    (C, "if (dm_take) ml_r <= ml_r + MQW'(1);", "", 'misses: the same line asked for again'),
+    (S, "bid[j] <= k_id;", "bid[j] <= '0;", 'scheduler: every load waits for line 0'),
     (C, "assign sqc_v   = dr_p;", "assign sqc_v   = dr_done;",
      'drain: the entry freed with its D$ write (a load reads the old word)'),
 ]
@@ -369,6 +390,13 @@ def run(i, m):
             rc |= n > BASE
     except subprocess.TimeoutExpired:
         return i, 'NOT DETECTED', desc + ' (the run did not end)'
+    if not rc and not perf and f in UNIT:
+        u = UNIT[f]
+        g = dict(env, GEN='-GNCK=16') if f == B else env
+        r = subprocess.run([os.path.join(HERE, '../M4_UNIT', u[0])] + u[1:], env=g, capture_output=True, text=True, timeout=1800)
+        rc = r.returncode or 'PASS' not in r.stdout.split()
+        if rc:
+            desc += ' [the unit bench]'
     shutil.rmtree(d, ignore_errors=True)
     return i, 'DETECTED' if rc else 'NOT DETECTED', desc
 
@@ -379,11 +407,12 @@ if __name__ == '__main__':
     if rc:
         sys.exit('the design fails on the br programs')
     with ThreadPoolExecutor(max_workers=4) as ex:
-        res = sorted(ex.map(lambda a: run(*a), enumerate(MUT)))
+        res = sorted(ex.map(lambda i: run(i, MUT[i]), [int(x) for x in sys.argv[1:]] or range(len(MUT))))
     lines = ['%2d %-13s %s' % r for r in res]
     det = sum(1 for r in res if r[1] == 'DETECTED')
-    lines.append('%d mutations, %d detected' % (len(MUT), det))
+    lines.append('%d mutations, %d detected' % (len(res), det))
     out = '\n'.join(lines) + '\n'
-    open(os.path.join(HERE, 'results/mutate_core.txt'), 'w').write(out)
+    if not sys.argv[1:]:
+        open(os.path.join(HERE, 'results/mutate_core.txt'), 'w').write(out)
     print(out, end='')
-    sys.exit(0 if det == len(MUT) else 1)
+    sys.exit(0 if det == len(res) else 1)

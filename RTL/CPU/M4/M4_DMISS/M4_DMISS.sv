@@ -12,14 +12,16 @@
 // the address: no mux), read for the write out of a dirty line; M4_LDP's
 // arrays have no port left for it (64 bits wide, the load's read and one write).
 //
-//   a store    the oldest committed one (dr_*), taken into x_*: X1 its line
-//              looked up, X2 written into the D$ if there (cw_*, registered;
-//              st_done in the cycle of cw_v: the core frees its entry a cycle
-//              later), its line dirty; else x_miss asks for the line and the
-//              look-up is repeated every cycle until it hits. One every 2
-//              cycles. A refill's word goes first.
-//   a line     for a load (ld_v, held until ld_done) or the store, in turn when
-//              both ask, one at a time, after the write out before it:
+//   a store    the oldest committed one (dr_*), taken into p_*: X1 its line
+//              looked up (as the one before it is written), X2 (x_*) written into
+//              the D$ if there (cw_*, registered; st_done in the cycle of cw_v:
+//              the core frees its entry a cycle later), its line dirty; else
+//              x_miss asks for the line and the look-up is repeated every cycle
+//              until it hits. One a cycle (P1 S2.4). A refill's word goes first
+//              (the store held back by it looks its line up again).
+//   a line     for a load (ld_v, held until ld_take; ld_done, in order, once it is
+//              there) or the store, in turn when both ask, after the write out
+//              before it:
 //     F_LOOK   the tags (the store's look-up waits). There already: F_DONE
 //     F_DEC    the way's tag invalid; its dirty bit read and cleared; the L2
 //              asked (rd_v)
@@ -27,6 +29,14 @@
 //     F_TAG    the tag valid, a cycle after the last word's write (a load that
 //              sees the tag in M1 read its way in EX, the cycle before)
 //     F_DONE   ld_done for a load's
+//   the next   (P1 S2.4) beside F_RUN, once the L2 has taken the line's request:
+//   line       the next one taken (n_*), looked up (N_LOOK), and, if it is a miss in
+//              another set, its way's tag invalid, the victim written out if
+//              dirty, the L2 asked (N_DEC: in F_RUN alone); the L2 takes it when
+//              it has read the line before. After F_DONE it goes on in F_RUN; if
+//              not asked for by then, from F_LOOK on, after the write out (F_NW)
+//   ld_soon    the 7th word of a load's line: a load granted from the release
+//              this makes finds the line if its last word comes at once
 //   the write  of a dirty victim, beside the fill: its 8 words from the copy
 //   out        (read before the fill's first word can be written: the L2
 //              answers 7 cycles after the request at the earliest; asserted
@@ -75,6 +85,8 @@ module M4_DMISS
     // a load's miss
     input  logic             ld_v,
     input  logic [PAW-1:6]   ld_line,
+    output logic             ld_take,
+    output logic             ld_soon,
     output logic             ld_done,
     // the oldest committed store
     input  logic             dr_v,
@@ -130,7 +142,7 @@ module M4_DMISS
     //-----------------------------------------------------------------------
     // the line in hand
     //-----------------------------------------------------------------------
-    typedef enum logic [3:0] { F_INIT, F_IDLE, F_LOOK, F_DEC, F_RUN, F_TAG, F_DONE, F_CS, F_CW, F_CV, F_CE } st_t;
+    typedef enum logic [3:0] { F_INIT, F_IDLE, F_LOOK, F_DEC, F_RUN, F_TAG, F_DONE, F_NW, F_CS, F_CW, F_CV, F_CE } st_t;
     st_t              st;
     logic [PAW-1:6]   f_line;
     logic             f_ld;              // a load's
@@ -143,6 +155,21 @@ module M4_DMISS
     logic [TW-1:0]    f_vt;              // its tag
     logic             e_on;              // a write out: from F_DEC to the L2's last word
 
+    // the next line (N_ASK: the L2 asked)
+    typedef enum logic [2:0] { N_NONE, N_LOOK, N_DEC, N_ASK, N_SLOW } nt_t;
+    nt_t              ns;
+    logic [PAW-1:6]   n_line;
+    logic             n_ld, n_hit, n_vv;
+    logic [WI-1:0]    n_way;
+    logic [TW-1:0]    n_vt;
+    logic             n_pick, n_go, n_wt, n_dty;
+    logic [PAW-1:6]   e_line;            // the line being written out
+
+    // the next store
+    logic             p_v, p_go, p_sel;
+    logic [PAW-1:3]   p_pa;
+    logic [7:0]       p_be;
+    logic [63:0]      p_d;
     // the store in hand
     logic             x_v, x_hit, x_miss, x_wr;
     logic [PAW-1:3]   x_pa;
@@ -165,13 +192,17 @@ module M4_DMISS
     logic [WAYS-1:0][TW:0] tg;
     logic [WAYS-1:0]  kh;
     logic [WI-1:0]    kw;
-    assign look = st == F_LOOK || st == F_CS || st == F_CW;
-    assign kl   = look ? f_line : x_pa[PAW-1:6];
+    logic             nl;                // the next line's
+    assign nl   = ns == N_LOOK || ns == N_DEC;                  // (N_DEC: no store looked up beside it)
+    assign look = st == F_LOOK || st == F_CS || st == F_CW || nl;
+    assign kl   = nl ? n_line : look ? f_line : p_sel ? p_pa[PAW-1:6] : x_pa[PAW-1:6];
+    // the next store's, when the one in hand can be written now (or none is: from registers)
+    assign p_sel = !x_v || (x_hit && !x_at);
     for (genvar w = 0; w < WAYS; w++) begin : g_tag
         (* ram_style = "distributed" *) logic [TW:0] tm [SETS];
         always_ff @(posedge clk)
             if (st == F_INIT || (tw_v && tw_way == WI'(w)))
-                tm[st == F_INIT ? ini : f_line[6 +: SI]] <= {tw_valid, f_line[PAW-1:12]};
+                tm[st == F_INIT ? ini : tw_set] <= {tw_valid, f_line[PAW-1:12]};
         assign tg[w] = tm[kl[6 +: SI]];
         assign kh[w] = tg[w][TW] && tg[w][TW-1:0] == kl[PAW-1:12];
     end
@@ -182,7 +213,7 @@ module M4_DMISS
     // the next way of each set
     (* ram_style = "distributed" *) logic [WI-1:0] nw [SETS];
     logic [WI-1:0]    vw;
-    assign vw = nw[f_line[6 +: SI]];
+    assign vw = nw[kl[6 +: SI]];
     always_ff @(posedge clk)
         if (st == F_INIT || st == F_TAG) nw[st == F_INIT ? ini : f_line[6 +: SI]] <= st == F_INIT ? '0 : f_way + WI'(1);
 
@@ -192,9 +223,9 @@ module M4_DMISS
     for (genvar w = 0; w < WAYS; w++) begin : g_dty
         (* ram_style = "distributed" *) logic dm [SETS];
         always_ff @(posedge clk)
-            if ((d_clr || c_clr) ? f_way == WI'(w) : (w_go && x_way == WI'(w)))
-                dm[(d_clr || c_clr) ? f_line[6 +: SI] : x_pa[6 +: SI]] <= !(d_clr || c_clr);
-        assign dq[w] = dm[f_line[6 +: SI]];
+            if ((d_clr || c_clr || n_go) ? tw_way == WI'(w) : (w_go && x_way == WI'(w)))
+                dm[(d_clr || c_clr || n_go) ? tw_set : x_pa[6 +: SI]] <= !(d_clr || c_clr || n_go);
+        assign dq[w] = dm[ns == N_DEC ? n_line[6 +: SI] : f_line[6 +: SI]];
     end
     assign d_clr = st == F_DEC && !f_hit;
 
@@ -205,28 +236,33 @@ module M4_DMISS
     logic x_end;                         // what is in hand ends
     logic sim_uc;
 `ifdef M4_TRACE
-    assign sim_uc = dr_pa[PAW-1:6] == sim_uc_line;
+    assign sim_uc = p_pa[PAW-1:6] == sim_uc_line;
 `else
     assign sim_uc = 1'b0;
 `endif
     assign x_wr    = x_hit && !x_at && !r_v;
     assign w_go    = x_wr || a_wr;
-    assign x_lk    = x_v && !x_uc && !x_end && !look && !tw_v && st != F_INIT;
+    logic p_uc;
+    assign p_uc    = uncached(p_pa[39:31]) || sim_uc;
+    assign x_lk    = (p_sel ? p_go && !p_uc : !x_uc && !x_end) && !look && !tw_v && st != F_INIT;
     assign x_end   = x_wr || (x_uc && us_done) || (x_at && ph == A_END);
-    assign dr_take = dr_v && (!x_v || x_end);
+    assign p_go    = p_v && (!x_v || x_end);        // into x_*
+    assign dr_take = dr_v && (!p_v || p_go);
     logic at_take;                       // (the store queue is empty: dr_v is 0)
-    assign at_take = at_v && !x_v && !dr_v;
+    assign at_take = at_v && !x_v && !p_v && !dr_v;
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin x_v <= 1'b0; x_hit <= 1'b0; x_miss <= 1'b0; x_at <= 1'b0; x_uc <= 1'b0; us_v <= 1'b0; end
+        if (!rst_n) begin p_v <= 1'b0; x_v <= 1'b0; x_hit <= 1'b0; x_miss <= 1'b0; x_at <= 1'b0; x_uc <= 1'b0; us_v <= 1'b0; end
         else begin
-            x_v    <= dr_take || at_take || (x_v && !x_end);
-            if (dr_take || at_take) begin x_at <= !dr_take; x_uc <= dr_take && (uncached(dr_pa[39:31]) || sim_uc); end
-            us_v   <= dr_take ? uncached(dr_pa[39:31]) || sim_uc : us_v && !us_done;
+            p_v    <= dr_take || (p_v && !p_go);
+            x_v    <= p_go || at_take || (x_v && !x_end);
+            if (p_go || at_take) begin x_at <= !p_go; x_uc <= p_go && p_uc; end
+            us_v   <= p_go ? p_uc : us_v && !us_done;
             x_hit  <= x_lk && (|kh);
             x_miss <= x_lk && !(|kh);
         end
     always_ff @(posedge clk) begin
-        if (dr_take)      begin x_pa <= dr_pa; x_be <= dr_be; x_d <= dr_data; end
+        if (dr_take)      begin p_pa <= dr_pa; p_be <= dr_be; p_d <= dr_data; end
+        if (p_go)         begin x_pa <= p_pa;  x_be <= p_be;  x_d <= p_d;     end
         else if (at_take) begin x_pa <= at_pa; x_be <= at_be; x_d <= at_data; end
         x_way <= kw;                     // (the same one every cycle while the line stays)
     end
@@ -273,13 +309,22 @@ module M4_DMISS
     //-----------------------------------------------------------------------
     // the line
     //-----------------------------------------------------------------------
-    logic pick, pick_ld, ev_go, cl_go, c_any;
-    assign cl_go   = st == F_IDLE && !pick && !e_on && !x_v && cl_v && !cl_done;
+    logic cw_f;                          // cw_* is a fill's
+    logic pick, pick_ld, ev_go, cl_go, c_any, x_nm;
+    // the next line: in F_RUN, the line's own request taken; not the store's if it waits for this line
+    assign x_nm    = x_miss && x_pa[PAW-1:6] != f_line;
+    assign n_pick  = st == F_RUN && !rd_v && ns == N_NONE && (ld_v || x_nm);
+    assign n_dty   = n_vv && dq[n_way];
+    assign n_wt    = e_on;                                      // after the write out under way (not n_dty's: dq -> tw_v -> M4_LDP's tags)
+    assign n_go    = ns == N_DEC && st == F_RUN && !n_hit && n_line[6 +: SI] != f_line[6 +: SI] && !n_wt;
+    assign ld_take = (pick && pick_ld) || (n_pick && pick_ld);
+    assign ld_soon = st == F_RUN && r_v && f_ld && f_k == 3'd6;
+    assign cl_go   = st == F_IDLE && !pick && !e_on && !x_v && !p_v && cl_v && !cl_done;
     assign pick    = st == F_IDLE && !e_on && !a_lock && (ld_v || x_miss);
-    assign pick_ld = ld_v && !(x_miss && last);
+    assign pick_ld = ld_v && !((st == F_RUN ? x_nm : x_miss) && last);
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            st <= F_INIT; ini <= '0; cl_done <= 1'b0; last <= 1'b0; f_k <= '0; rd_v <= 1'b0;
+            st <= F_INIT; ns <= N_NONE; ini <= '0; cl_done <= 1'b0; last <= 1'b0; f_k <= '0; rd_v <= 1'b0;
         end else begin
             case (st)
                 F_INIT: begin ini <= ini + SI'(1); if (&ini) st <= F_IDLE; end
@@ -289,8 +334,10 @@ module M4_DMISS
                 F_DEC:  st <= f_hit ? F_DONE : F_RUN;
                 F_RUN:  if (r_v) begin f_k <= f_k + 3'd1; if (f_k == 3'd7) st <= F_TAG; end
                 // (the last word is in cw_* in this cycle: the tag a cycle after it)
-                F_TAG:  if (!cw_v) st <= F_DONE;
-                F_DONE: st <= F_IDLE;
+                // (not for a store's: the next line's first word may come 4 cycles after the last)
+                F_TAG:  if (!cw_f) st <= F_DONE;
+                F_DONE: st <= ns == N_NONE ? F_IDLE : ns == N_ASK ? F_RUN : F_NW;
+                F_NW:   if (!e_on) st <= F_LOOK;
                 // the walk: a set's dirty ways, one after the other; the last one's write out waited for
                 F_CS:   st <= F_CW;
                 F_CW:   if (c_any) st <= F_CV; else if (&f_line[6 +: SI]) st <= F_CE; else st <= F_CS;
@@ -298,12 +345,24 @@ module M4_DMISS
                 F_CE:   if (!e_on) st <= F_IDLE;
                 default: st <= F_IDLE;
             endcase
+            case (ns)
+                N_NONE: if (n_pick) begin ns <= N_LOOK; last <= pick_ld; end
+                N_LOOK: ns <= N_DEC;
+                N_DEC:  if (n_go) ns <= N_ASK;
+                        else if (!(n_wt && st == F_RUN) || n_hit) ns <= N_SLOW;
+                default: ;
+            endcase
+            if (st == F_DONE) ns <= N_NONE;
             cl_done <= st == F_CE && !e_on;
-            if (d_clr)       rd_v <= 1'b1;
+            if (d_clr || n_go) rd_v <= 1'b1;
             else if (rd_rdy) rd_v <= 1'b0;
         end
     always_ff @(posedge clk) begin
         if (st == F_IDLE) begin f_line <= cl_go ? '0 : pick_ld ? ld_line : x_pa[PAW-1:6]; f_ld <= pick_ld; end
+        if (st == F_DONE && ns != N_NONE) begin f_line <= n_line; f_ld <= n_ld; f_way <= n_way; end
+        if (ns == N_NONE) begin n_line <= pick_ld ? ld_line : x_pa[PAW-1:6]; n_ld <= pick_ld; end
+        if (ns == N_LOOK) begin n_hit <= |kh; n_way <= vw; n_vv <= tg[vw][TW]; n_vt <= tg[vw][TW-1:0]; end
+        if (d_clr || n_go) rd_line <= n_go ? n_line : f_line;
         if (st == F_CS) begin c_any <= 1'b0; for (int w = WAYS - 1; w >= 0; w--) if (tg[w][TW] && dq[w]) begin c_any <= 1'b1; f_way <= WI'(w); end end
         if (st == F_CW) begin f_vt <= tg[f_way][TW-1:0]; if (!c_any) f_line[6 +: SI] <= f_line[6 +: SI] + SI'(1); end
         if (st == F_LOOK) begin
@@ -312,13 +371,12 @@ module M4_DMISS
         end
     end
     assign c_clr   = st == F_CV && !e_on;
-    assign rd_line = f_line;
     assign ld_done = st == F_DONE && f_ld;
     // the tags' writes: the victim's way invalid, the line's valid
-    assign tw_v     = d_clr || (st == F_TAG && !cw_v);
+    assign tw_v     = d_clr || n_go || (st == F_TAG && !cw_f);
     assign tw_valid = st == F_TAG;
-    assign tw_way   = f_way;
-    assign tw_set   = f_line[6 +: SI];
+    assign tw_way   = n_go ? n_way : f_way;
+    assign tw_set   = n_go ? n_line[6 +: SI] : f_line[6 +: SI];
     assign tw_ppn   = f_line[PAW-1:12];
 
     //-----------------------------------------------------------------------
@@ -328,6 +386,7 @@ module M4_DMISS
         if (!rst_n) begin cw_v <= 1'b0; st_done <= 1'b0; end
         else begin cw_v <= r_v || w_go; st_done <= x_wr || (x_uc && us_done); end
     always_ff @(posedge clk) begin
+        cw_f    <= r_v;
         cw_way  <= r_v ? f_way : x_way;
         cw_addr <= r_v ? {f_line[6 +: SI], f_k} : {x_pa[11:6], ph == A_ZERO ? a_k : x_pa[5:3]};
         cw_be   <= (r_v || ph == A_ZERO) ? 8'hff : x_be;
@@ -340,9 +399,8 @@ module M4_DMISS
     logic [3:0]       e_k;               // words asked of the copy
     logic             e_q;               // one asked last cycle
     logic [2:0]       e_kq;
-    logic [PAW-1:6]   e_line;
     logic [WI-1:0]    e_way;
-    assign ev_go = (d_clr && f_vv && dq[f_way]) || c_clr;
+    assign ev_go = (d_clr && f_vv && dq[f_way]) || c_clr || (n_go && n_dty);
     (* ram_style = "block" *) logic [63:0] vm [WAYS*SETS*8];       // the copy of the data
     always_ff @(posedge clk)
         if (cw_v) for (int b = 0; b < 8; b++) if (cw_be[b]) vm[{cw_way, cw_addr}][b*8 +: 8] <= cw_data[b*8 +: 8];
@@ -366,13 +424,13 @@ module M4_DMISS
         end
     always_ff @(posedge clk) begin
         e_kq <= e_k[2:0];
-        if (ev_go) begin e_line <= {f_vt, f_line[6 +: SI]}; e_way <= f_way; end
+        if (ev_go) begin e_line <= n_go ? {n_vt, n_line[6 +: SI]} : {f_vt, f_line[6 +: SI]}; e_way <= tw_way; end
     end
 
 `ifndef SYNTHESIS
     // a victim's word is read before the fill writes over it
     always_ff @(posedge clk)
-        if (rst_n && r_v && e_on && !e_k[3] && e_way == f_way && f_k >= e_k[2:0])
+        if (rst_n && r_v && e_on && !e_k[3] && e_way == f_way && e_line[6 +: SI] == f_line[6 +: SI] && f_k >= e_k[2:0])
             $error("M4_DMISS: the fill's word %0d before the victim's is read (%0d)", f_k, e_k);
     always_ff @(posedge clk)
         if (rst_n && r_v && st != F_RUN) $error("M4_DMISS: a word with no fill");

@@ -77,7 +77,7 @@ module XC7_LDP #(
         .tw_v(in[C0]), .tw_way(in[C1 +: 3]), .tw_set(in[C2 +: 6]), .tw_ppn(in[C3 +: PPNW]), .tw_valid(in[C4]),
         .tlbw_v(in[D0]), .tlbw_idx(in[D1 +: 5]), .tlbw_vpn(in[D2 +: VPNW]), .tlbw_ppn(in[D3 +: PPNW]), .tlbw_valid(in[D4]),
         .sqa_v(in[E0]), .sqa_idx(in[E1 +: 4]), .sqw_v(in[E2]), .sqw_idx(in[E3 +: 4]), .sqw_pa(in[E4 +: PAW - 3]),
-        .sqw_be(in[E5 +: 8]), .sqw_data(in[E6 +: 64]), .sqc_v(in[E7]), .sqc_idx(in[E8 +: 4])
+        .sqw_be(in[E5 +: 8]), .sqw_data(in[E6 +: 64]), .sqw_dv(1'b1), .sqc_v(in[E7]), .sqc_idx(in[E8 +: 4])
     );
 
     always_ff @(posedge clk) begin

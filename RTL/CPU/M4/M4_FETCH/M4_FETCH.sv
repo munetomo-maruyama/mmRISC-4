@@ -11,7 +11,7 @@
 //       registers), registered by the BRAMs at the end of F1
 //   F2  the BRAMs read (with their output registers): the I$'s data (4 ways
 //       x 512 x 128) and tags (4 ways x 128), the BTB (512, the targets of
-//       indirect jumps), TAGE (a base table and 2 tagged ones, a block an
+//       indirect jumps), TAGE (a base table and 3 tagged ones, a block an
 //       entry, a counter a parcel); the ITLB (32 entries, flip-flops) looked
 //       up, its PPN registered
 //   F3  the I$'s tags compared, the way chosen; TAGE's provider for each
@@ -36,17 +36,17 @@
 //
 // For the training and the recovery each block goes out with what it was
 // predicted from and the state before it (out_*, into the FTQ):
-//   out_e0 .. out_e2   TAGE's entries read for it (F3), written back updated
-//   out_ghist          the history before its own bit (F4)
+//   out_hist           the history before its own bit
 //   out_rptr / rtop / rsec   the RAS before its own push or pop (F5)
 //
 // TAGE's index uses the global history (a bit a block: ended by a taken
-// transfer) as it is when the block is in F1, so 3 blocks late; out_hist is
-// the history a block used.
+// transfer) of every block before this one (P1 S2.4): F1's copy (fh) takes the
+// uBTB's bit as the next block starts, and F4's history after an override.
 //---------------------------------------------------------------------------
-module M4_FETCH #(
-    parameter int VA = 39,
-    parameter int HL = 40,                   // global history
+module M4_FETCH
+    import M4_PKG::*;
+#(
+    parameter int HL = THL,                  // global history
     parameter logic [38:1] RESET_PC = '0
 )(
     input  logic               clk,
@@ -69,12 +69,8 @@ module M4_FETCH #(
     output logic [2:0]         out_end,      // the block's last parcel
     output logic               out_taken,
     output logic [VA-1:1]      out_next,
-    output logic [HL-1:0]      out_hist,
+    output logic [HL-1:0]      out_hist,     // the history before it: it was predicted with it
     output logic               out_ovr,      // it overrode the uBTB
-    output logic [HL-1:0]      out_ghist,    // the history before this block's bit
-    output logic [15:0]        out_e0,       // TAGE's entries it was predicted from
-    output logic [31:0]        out_e1,
-    output logic [31:0]        out_e2,
     output logic [3:0]         out_rptr,     // the RAS before its push / pop
     output logic [VA-1:1]      out_rtop,
     output logic [VA-1:1]      out_rsec,
@@ -86,9 +82,9 @@ module M4_FETCH #(
     input  logic               miss_done,
 
     // the tables' writes
-    input  logic [2:0]         tw_v,         // a table each: 0 base, 1, 2 tagged
-    input  logic [2:0][9:0]    tw_idx,
-    input  logic [2:0][31:0]   tw_d,         // base: 8 x 2 bits; tagged: {tag 8, 8 x 3 bits}
+    input  logic [TNT:0]       tw_v,         // a table each: 0 base, 1 .. 3 tagged
+    input  logic [TNT:0][9:0]  tw_idx,
+    input  logic [TNT:0][TEW-1:0] tw_d,      // base: 8 x 2 bits; tagged: {u 2, tag 8, 8 x 3 bits}
     input  logic               bw_v,
     input  logic [8:0]         bw_idx,
     input  logic [51:0]        bw_d,         // {v, tag 10, off 3, target 38}
@@ -108,24 +104,13 @@ module M4_FETCH #(
     localparam int PW = VA - 1;              // pc[VA-1:1]
     localparam int BW = VA - 4;              // the block's address pc[VA-1:4]
 
-    // the history's folds and TAGE's indices and tags
-    function automatic logic [9:0] fold10(input logic [HL-1:0] h);
-        logic [9:0] f; f = '0;
-        for (int i = 0; i < HL; i += 10) f ^= h[i +: 10];
-        return f;
-    endfunction
-    function automatic logic [7:0] fold8(input logic [HL-1:0] h);
-        logic [7:0] f; f = '0;
-        for (int i = 0; i < HL; i += 8) f ^= h[i +: 8];
-        return f;
-    endfunction
-
     //-----------------------------------------------------------------------
     // F1: pc and the uBTB
     //-----------------------------------------------------------------------
     logic [VA-1:1] pc_q;
     (* keep = "true" *) logic [3:0] pi_q;     // pc_q's set, for the uBTB's RAM alone
     logic [HL-1:0] hist;                       // the speculative global history (F4)
+    logic [HL-1:0] fh;                         // ... as of F1: with the uBTB's bits of the blocks before it
     logic [VA-1:1] ras_top;
 
     logic          ovr_q, miss_q, missing, resume;
@@ -145,18 +130,22 @@ module M4_FETCH #(
     logic [VA-1:1] r_tgt [2];
     logic [9:0]    q_tag [2];
     logic [2:0]    q_off [2];
-    logic [1:0]    q_v;
+    logic [1:0]    q_v, q_s, s_we;             // q_s: the way was right since it was filled or last wrong
+    logic          s_wd;
     for (genvar w = 0; w < 2; w++) begin : g_uw
         (* ram_style = "distributed" *) logic [13:0]   p_t [16];
         (* ram_style = "distributed" *) logic          p_a [16];
         (* ram_style = "distributed" *) logic [VA-1:1] p_d [16];
         (* ram_style = "distributed" *) logic [13:0]   q_t [16];   // the update's copy
         (* ram_style = "distributed" *) logic          q_a [16];
-        initial for (int i = 0; i < 16; i++) begin p_t[i] = '0; p_a[i] = 1'b0; p_d[i] = '0; q_t[i] = '0; q_a[i] = 1'b0; end
+        (* ram_style = "distributed" *) logic          q_st [16];
+        initial for (int i = 0; i < 16; i++) begin p_t[i] = '0; p_a[i] = 1'b0; p_d[i] = '0; q_t[i] = '0; q_a[i] = 1'b0; q_st[i] = 1'b0; end
         always_ff @(posedge clk) begin
             if (u_we[w]) begin p_t[u_wi] <= u_wt; q_t[u_wi] <= u_wt; p_d[u_wi] <= u_wd; end
             if (u_we[w] || u_wact[w]) begin p_a[u_wi] <= u_wa & u_we[w]; q_a[u_wi] <= u_wa & u_we[w]; end
         end
+        always_ff @(posedge clk) if (s_we[w]) q_st[u_wi] <= s_wd;
+        assign q_s[w] = q_st[u_wi];
         assign {r_tag[w], r_off[w], r_ret[w]} = p_t[pi_q];
         assign r_act[w] = p_a[pi_q];
         assign r_tgt[w] = p_d[pi_q];
@@ -180,7 +169,7 @@ module M4_FETCH #(
     always_comb begin
         logic [VA-1:1] t, seq;
         logic [9:0] ptag;
-        ptag = pc_q[23:14];
+        ptag = pc_q[17:8];                     // (beside the set's pc[7:4]; until S2.4 [23:14]: blocks 256 bytes apart hit each other's)
         for (int w = 0; w < 2; w++)
             hit[w] = r_act[w] && r_tag[w] == ptag && r_off[w] >= pc_q[3:1];
         sel[0] = hit[0] && !(hit[1] && !b);
@@ -209,6 +198,16 @@ module M4_FETCH #(
             pc_q <= p_next;   pi_q <= p_next[7:4];
         end
     end
+    // the history for the block in F1 (P1 S2.4): each block's bit goes in as the uBTB
+    // predicts it, so that the same path always reads the same entries of TAGE. (Until
+    // then F4's history was used, short of the blocks between, 0 to 3 of them by what
+    // held fetch back: CoreMark's mispredictions were 9 times the model's.) An override or
+    // a miss takes F4's, where every block before this one has its right bit by then
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n)                 fh <= '0;
+        else if (be_redirect)       fh <= be_hist;
+        else if (ovr_q || resume)   fh <= hist;
+        else if (f1_go)             fh <= {fh[HL-2:0], p_taken};
 
     // F1 -> F2
     logic          f2_v;
@@ -224,7 +223,7 @@ module M4_FETCH #(
         else        f2_v <= f1_go;
     end
     always_ff @(posedge clk) begin
-        f2_pc <= pc_q; f2_pn <= p_next; f2_ps <= sel; f2_pt <= p_taken; f2_po <= p_off; f2_h <= hist;
+        f2_pc <= pc_q; f2_pn <= p_next; f2_ps <= sel; f2_pt <= p_taken; f2_po <= p_off; f2_h <= fh;
     end
 
     //-----------------------------------------------------------------------
@@ -232,14 +231,13 @@ module M4_FETCH #(
     //-----------------------------------------------------------------------
     logic [8:0]  a_dat, a_btb;
     logic [6:0]  a_tag;
-    logic [9:0]  a_t0, a_t1, a_t2;
+    logic [9:0]  a_t0, a_tg [1:TNT];
     always_comb begin
         a_dat = pc_q[12:4];
         a_tag = pc_q[12:6];
         a_btb = pc_q[12:4];
         a_t0  = pc_q[13:4];
-        a_t1  = pc_q[13:4] ^ hist[9:0];
-        a_t2  = pc_q[13:4] ^ fold10(hist);
+        for (int j = 1; j <= TNT; j++) a_tg[j] = tg_idx(j, pc_q[13:4], fh);
     end
     logic [127:0] d_q [4];
     logic [28:0]  t_q [4];
@@ -262,21 +260,19 @@ module M4_FETCH #(
     end
     (* ram_style = "block" *) logic [51:0] bm [512];
     (* ram_style = "block" *) logic [15:0] t0m [1024];
-    (* ram_style = "block" *) logic [31:0] t1m [1024];
-    (* ram_style = "block" *) logic [31:0] t2m [1024];
     initial begin
         for (int i = 0; i < 512; i++) bm[i] = '0;
-        for (int i = 0; i < 1024; i++) begin t0m[i] = '0; t1m[i] = '0; t2m[i] = '0; end
+        for (int i = 0; i < 1024; i++) t0m[i] = '0;
 `ifdef M4_RANDTAB
         // simulation only: random counters and tags to start from, so that branches are
         // predicted both ways before the training settles (the BTB stays empty: its
         // targets would send fetch outside the program)
-        for (int i = 0; i < 1024; i++) begin t0m[i] = 16'($urandom); t1m[i] = $urandom; t2m[i] = $urandom; end
+        for (int i = 0; i < 1024; i++) t0m[i] = 16'($urandom);
 `endif
     end
     logic [51:0] b1, b_q;
     logic [15:0] e01, e0_q;
-    logic [31:0] e11, e1_q, e21, e2_q;
+    logic [TEW-1:0] e_q [1:TNT];
     always_ff @(posedge clk) begin
         if (bw_v) bm[bw_idx] <= bw_d;
         b1 <= bm[a_btb]; b_q <= b1;
@@ -285,13 +281,19 @@ module M4_FETCH #(
         if (tw_v[0]) t0m[tw_idx[0]] <= tw_d[0][15:0];
         e01 <= t0m[a_t0]; e0_q <= e01;
     end
-    always_ff @(posedge clk) begin
-        if (tw_v[1]) t1m[tw_idx[1]] <= tw_d[1];
-        e11 <= t1m[a_t1]; e1_q <= e11;
-    end
-    always_ff @(posedge clk) begin
-        if (tw_v[2]) t2m[tw_idx[2]] <= tw_d[2];
-        e21 <= t2m[a_t2]; e2_q <= e21;
+    for (genvar j = 1; j <= TNT; j++) begin : g_tt
+        (* ram_style = "block" *) logic [TEW-1:0] tm [1024];
+        logic [TEW-1:0] e1;
+        initial begin
+            for (int i = 0; i < 1024; i++) tm[i] = '0;
+`ifdef M4_RANDTAB
+            for (int i = 0; i < 1024; i++) tm[i] = TEW'({$urandom, $urandom});
+`endif
+        end
+        always_ff @(posedge clk) begin
+            if (tw_v[j]) tm[tw_idx[j]] <= tw_d[j];
+            e1 <= tm[a_tg[j]]; e_q[j] <= e1;
+        end
     end
 
     //-----------------------------------------------------------------------
@@ -333,6 +335,7 @@ module M4_FETCH #(
     logic [2:0]    f3_po;
     logic [HL-1:0] f3_h;
     logic [27:0]   f3_ppn;
+    logic [7:0]    f3_g [1:TNT];               // the tags its entries should have
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) f3_v <= 1'b0;
         else        f3_v <= f2_v & ~kill;
@@ -340,6 +343,7 @@ module M4_FETCH #(
     always_ff @(posedge clk) begin
         f3_pc <= f2_pc; f3_pn <= f2_pn; f3_ps <= f2_ps; f3_pt <= f2_pt; f3_po <= f2_po; f3_h <= f2_h;
         f3_ppn <= ppn_n; f3_thit <= thit_n;
+        for (int j = 1; j <= TNT; j++) f3_g[j] <= tg_tag(j, f2_pc[21:14], f2_h);
     end
 
     //-----------------------------------------------------------------------
@@ -351,23 +355,22 @@ module M4_FETCH #(
     logic [7:0]   tk_n;
     logic         bhit_n;
     always_comb begin
-        logic h1, h2;
+        logic [TNT:1] th;
         for (int w = 0; w < 4; w++) wh[w] = t_q[w][28] && t_q[w][27:0] == f3_ppn;
         ihit = |wh;
         dsel = '0;
         for (int w = 0; w < 4; w++) dsel = dsel | ({128{wh[w]}} & d_q[w]);
-        h1 = e1_q[31:24] == (f3_pc[21:14] ^ f3_h[7:0]);
-        h2 = e2_q[31:24] == (f3_pc[21:14] ^ fold8(f3_h));
-        for (int p = 0; p < 8; p++)
-            tk_n[p] = h2 ? e2_q[3*p + 2] : h1 ? e1_q[3*p + 2] : e0_q[2*p + 1];
+        for (int j = 1; j <= TNT; j++) th[j] = e_q[j][31:24] == f3_g[j];
+        for (int p = 0; p < 8; p++) begin
+            tk_n[p] = e0_q[2*p + 1];
+            for (int j = 1; j <= TNT; j++) if (th[j]) tk_n[p] = e_q[j][3*p + 2];      // the longest history's
+        end
         bhit_n = b_q[51] && b_q[50:41] == f3_pc[22:13];
     end
     assign f3_miss = f3_v & ~kill & ~(f3_thit & ihit);
 
     // F3 -> F4
     logic          f4_v;
-    logic [15:0]   f4_e0;
-    logic [31:0]   f4_e1, f4_e2;
     logic [VA-1:1] f4_pc, f4_pn;
     logic [1:0]    f4_ps;
     logic [HL-1:0] f4_h;
@@ -388,7 +391,6 @@ module M4_FETCH #(
         f4_pc <= f3_pc; f4_pn <= f3_pn; f4_ps <= f3_ps; f4_h <= f3_h;
         f4_d <= dsel; f4_tk <= tk_n; f4_bh <= bhit_n; f4_boff <= b_q[40:38]; f4_btgt <= b_q[37:0];
         f4_pt <= f3_pt;
-        f4_e0 <= e0_q; f4_e1 <= e1_q; f4_e2 <= e2_q;
         f4_seq <= f3_pn == {f3_pc[VA-1:4] + BW'(1), 3'd0};
         f4_beq <= f3_pn == b_q[37:0];
         for (int q = 0; q < 8; q++) begin f4_lt[q] <= 3'(q) < f3_po; f4_oh[q] <= 3'(q) == f3_po; end
@@ -521,7 +523,6 @@ module M4_FETCH #(
     always_ff @(posedge clk) begin
         f5_pc <= f4_pc; f5_inc <= f4_pc[VA-1:4] + BW'(1); f5_first <= first; f5_tq <= tq; f5_ps <= f4_ps;
         out_pc <= f4_pc; out_data <= f4_d; out_st <= st; out_hin <= hin_e; out_hist <= f4_h;
-        out_ghist <= hist; out_e0 <= f4_e0; out_e1 <= f4_e1; out_e2 <= f4_e2;
         if (f4_ok) hpar <= f4_d[127:112];
     end
 
@@ -617,14 +618,16 @@ module M4_FETCH #(
     end
     always_ff @(posedge clk) if (f3_miss) begin miss_pc <= f3_pc; miss_tlb <= ~f3_thit; end
 
-    // the uBTB trained by an overriding block, in F5
+    // the uBTB trained by an overriding block, in F5. The way that predicted wrongly goes,
+    // but one that was right since it was filled (or since it was last wrong) gets a second
+    // chance (P1 S2.4): a loop's branch stays over its exit
     always_comb begin
         logic [1:0] m;
         u_wi = f5_pc[7:4];
-        u_wt = {f5_pc[23:14], q_end, d_ret};
+        u_wt = {f5_pc[17:8], q_end, d_ret};
         u_wd = d_next;
         u_wa = 1'b1;
-        for (int w = 0; w < 2; w++) m[w] = q_v[w] && q_tag[w] == f5_pc[23:14] && q_off[w] == q_end;
+        for (int w = 0; w < 2; w++) m[w] = q_v[w] && q_tag[w] == f5_pc[17:8] && q_off[w] == q_end;
         u_we = '0; u_wact = '0;
         if (ovr_q) begin
             if (d_taken) begin
@@ -632,8 +635,11 @@ module M4_FETCH #(
                 else if (m[1]) u_we[1] = 1'b1;
                 else           u_we[w_rr] = 1'b1;
             end
-            u_wact = f5_ps & ~u_we;            // the way that predicted wrongly: cleared
+            u_wact = f5_ps & ~u_we & ~q_s;     // the way that predicted wrongly: cleared
         end
+        // a right prediction sets a way's bit; a wrong one or a fill clears it
+        s_we = (f5_v ? f5_ps : 2'b00) | u_we;
+        s_wd = ~ovr_q;
         // the order: way 0 first if its parcel is not after way 1's
         u_wbv = |u_we;
         u_wb  = (u_we[0] ? q_end : q_off[0]) <= (u_we[1] ? q_end : q_off[1]);

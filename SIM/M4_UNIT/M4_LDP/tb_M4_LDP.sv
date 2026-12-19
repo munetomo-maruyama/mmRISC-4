@@ -31,7 +31,7 @@ module tb_M4_LDP;
     logic tw_v, tw_valid; logic [2:0] tw_way; logic [5:0] tw_set; logic [PPNW-1:0] tw_ppn;
     logic tlbw_v, tlbw_valid; logic [4:0] tlbw_idx; logic [VPNW-1:0] tlbw_vpn; logic [PPNW-1:0] tlbw_ppn;
     logic sqa_v, sqw_v, sqc_v; logic [3:0] sqa_idx, sqw_idx, sqc_idx; logic [PAW-1:3] sqw_pa;
-    logic [7:0] sqw_be; logic [63:0] sqw_data;
+    logic [7:0] sqw_be; logic [63:0] sqw_data; logic sqw_dv = 1'b1;
     // the core's ports (P1 S2.1), unused here
     logic [63:0] i_bex = '0; logic bare = 1'b0; logic k_ex = 1'b0, k_m1 = 1'b0, k_m2 = 1'b0;
     logic [2:0] st_v; logic [2:0][TAGW-1:0] st_tag; logic n_v; logic [TAGW-1:0] n_tag;
@@ -59,6 +59,7 @@ module tb_M4_LDP;
     typedef struct { int kind; longint unsigned data; int tag; bit fw; } exp_t;   // kind 0 ok 1 miss 2 rp 3 tlbm; fw: through a forwarding store
     exp_t eq [$], lq [$];
     int nlate = 0;
+    bit sdv [SQN] = '{default: 1'b1};           // the store's data is there
     int errors = 0, nload = 0, nk [4], cyc = 0, inflight = 0;
 
     function automatic longint unsigned memrd(longint unsigned w);
@@ -199,7 +200,7 @@ module tb_M4_LDP;
                         end
                         if (ys >= 0) begin
                             e.fw = 1;
-                            if ((sbe[ys] & lm) == lm && spa[ys][PAW-1:12] == pp[p]) begin
+                            if (sdv[ys] && (sbe[ys] & lm) == lm && spa[ys][PAW-1:12] == pp[p]) begin
                                 e.kind = 0; e.data = aln(sd[ys], off[2:0], size, i_sgn);
                             end else e.kind = 2;
                         end else if (line_way(pp[p], off[11:6]) >= 0) begin
@@ -225,7 +226,15 @@ module tb_M4_LDP;
                     // sometimes the same page offset in another page (an alias for the search)
                     if ($urandom_range(0, 7) == 0) spa[q][PAW-1:12] = pp[(p + 1) % (NPAGE - 1)];
                     sbe[q] = bm(o, size); sd[q] = {$urandom, $urandom};
-                    idle(); sqw_v = 1; sqw_idx = 4'(q); sqw_pa = spa[q]; sqw_be = sbe[q]; sqw_data = sd[q]; tick();
+                    // (some without their data yet, P1 S2.4: it comes below)
+                    sdv[q] = $urandom_range(0, 3) != 0;
+                    idle(); sqw_v = 1; sqw_idx = 4'(q); sqw_pa = spa[q]; sqw_be = sbe[q]; sqw_dv = sdv[q];
+                    sqw_data = sdv[q] ? sd[q] : {$urandom, $urandom}; tick();
+                end else if (act < 7 && sq_cnt > 0 && !sdv[sq_head]) begin
+                    for (int q = 0; q < SQN; q++) if (!sdv[q]) begin
+                        sdv[q] = 1;
+                        idle(); sqw_v = 1; sqw_idx = 4'(q); sqw_pa = spa[q]; sqw_be = sbe[q]; sqw_dv = 1; sqw_data = sd[q]; tick();
+                    end
                 end else if (act < 7 && sq_cnt > 0) begin
                     // commit the oldest: into the D$ if the line is there, into memory
                     int q, w; longint unsigned m;

@@ -14,11 +14,17 @@
 # between a store and the eviction of its line, an L2 that answers at once).
 # PERF: no value changes; DETECTED when the cycles on the same programs are more
 # than the design's by 0.5 % (or the run fails).
+# MB (S2.4): the same on cm/mb's programs (cm/mb/run_mb.sh first), from memory 20 cycles away;
+# CM the same on CoreMark (cm/run_cm.sh first).
+# (a program slower by 0.5 %, not the sum). A mutation may be several changes: tuples.
 # Every line of the result is to be read: grep NOT.
 # Not here: an uncached load that also sets dm_v (dm_pa stays: a stale line is
 # asked for, a little time), F_CE left without waiting (the walk is done again), an invalid way of the L2 not taken first (it costs a little), the
 # turn between a load's and a store's line (a guard), M4_IMISS's answer after
-# I_GAP whatever the miss (fetch asks again).
+# I_GAP whatever the miss (fetch asks again); the next line of the I$ across a
+# page (no translation yet: S3); sq_e in M4_SER, and !p_v && !dr_v in
+# at_take (S2.4: the committed stores reach M4_DMISS one right behind the other, so !x_v
+# alone keeps an atomic behind them; nothing changes with both taken out).
 #---------------------------------------------------------------------------
 import os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -29,7 +35,10 @@ PROGS = [os.path.join(HERE, 's1/work/%s-%d.elf' % (k, i)) for k, n in (('wb', 20
 L, D, I, C = 'M4_L2/M4_L2.sv', 'M4_DMISS/M4_DMISS.sv', 'M4_IMISS/M4_IMISS.sv', 'M4_CORE/M4_CORE.sv'
 S, U, P, Q, F, G = 'M4_SER/M4_SER.sv', 'M4_UC/M4_UC.sv', 'M4_LDP/M4_LDP.sv', 'M4_DECODE/M4_DECODE.sv', 'M4_FETCH/M4_FETCH.sv', 'M4_PKG/M4_PKG.sv'
 UNIT = {L: 'M4_L2', D: 'M4_DMISS'}
-PERF = 'perf'
+N = 'M4_TRAIN/M4_TRAIN.sv'
+PERF, MB, CM = 'perf', 'mb', 'cm'
+MBP = [os.path.join(HERE, 'cm/mb/work/%d.elf' % i) for i in range(1, 7)]
+CMP = [os.path.join(HERE, 'cm/work/g14-%s-zbsc.elf' % p) for p in ('o2', 'sflto')]
 MUT = [
     # the L2
     (L, "hv[w] <= tq[w][TW+1] && tq[w][TW-1:0] == cur[PAW-1 -: TW];", "hv[w] <= tq[w][TW-1:0] == cur[PAW-1 -: TW];", 'L2: a hit on an invalid way'),
@@ -49,25 +58,25 @@ MUT = [
     (L, "if (st == S_INIT)                     begin tw = '1;", "if (st == S_INIT)                     begin tw = 8'h7f;", 'L2: a way not cleared by the walk'),
     (L, "r_d    <= (ps_v[2] && !ps_e[2]) ? ps_s[2] : src;", "r_d    <= src;", 'L2: the port of a hit\'s words from the request in hand'),
     # the D$'s miss handler
-    (D, "assign ev_go = (d_clr && f_vv && dq[f_way]) || c_clr;", "assign ev_go = c_clr;", 'D$: no dirty line written out'),
-    (D, "assign ev_go = (d_clr && f_vv && dq[f_way]) || c_clr;", "assign ev_go = (d_clr && f_vv) || c_clr;", 'D$: clean victims written out too', PERF),
-    (D, "dm[(d_clr || c_clr) ? f_line[6 +: SI] : x_pa[6 +: SI]] <= !(d_clr || c_clr);", "dm[(d_clr || c_clr) ? f_line[6 +: SI] : x_pa[6 +: SI]] <= !c_clr;", 'D$: the dirty bit not cleared', PERF),
-    (D, "if ((d_clr || c_clr) ? f_way == WI'(w) : (w_go && x_way == WI'(w)))", "if ((d_clr || c_clr) ? f_way == WI'(w) : (w_go && x_way == WI'(w) && x_be[0]))", 'D$: a store without its low byte leaves the line clean'),
+    (D, "assign ev_go = (d_clr && f_vv && dq[f_way]) || c_clr || (n_go && n_dty);", "assign ev_go = c_clr;", 'D$: no dirty line written out'),
+    (D, "assign ev_go = (d_clr && f_vv && dq[f_way]) || c_clr || (n_go && n_dty);", "assign ev_go = (d_clr && f_vv) || c_clr || (n_go && n_vv);", 'D$: clean victims written out too', PERF),
+    (D, "dm[(d_clr || c_clr || n_go) ? tw_set : x_pa[6 +: SI]] <= !(d_clr || c_clr || n_go);", "dm[(d_clr || c_clr || n_go) ? tw_set : x_pa[6 +: SI]] <= !c_clr;", 'D$: the dirty bit not cleared', PERF),
+    (D, "if ((d_clr || c_clr || n_go) ? tw_way == WI'(w) : (w_go && x_way == WI'(w)))", "if ((d_clr || c_clr || n_go) ? tw_way == WI'(w) : (w_go && x_way == WI'(w) && x_be[0]))", 'D$: a store without its low byte leaves the line clean'),
     (D, "assign pick    = st == F_IDLE && !e_on && !a_lock && (ld_v || x_miss);", "assign pick    = st == F_IDLE && !a_lock && (ld_v || x_miss);", 'D$: the next line before the write out is done'),
-    (D, "assign tw_v     = d_clr || (st == F_TAG && !cw_v);", "assign tw_v     = d_clr || st == F_TAG;", 'D$: the tag valid in the cycle of the last word\'s write'),
-    (D, "assign x_lk    = x_v && !x_uc && !x_end && !look && !tw_v && st != F_INIT;", "assign x_lk    = x_v && !x_uc && !x_end && !tw_v && st != F_INIT;", 'D$: the store\'s look-up with the line\'s address'),
-    (D, "assign x_lk    = x_v && !x_uc && !x_end && !look && !tw_v && st != F_INIT;", "assign x_lk    = x_v && !x_uc && !x_end && !look && st != F_INIT;", 'D$: the store\'s look-up beside a tag\'s write'),
+    (D, "assign tw_v     = d_clr || n_go || (st == F_TAG && !cw_f);", "assign tw_v     = d_clr || n_go || st == F_TAG;", 'D$: the tag valid in the cycle of the last word\'s write'),
+    (D, "assign x_lk    = (p_sel ? p_go && !p_uc : !x_uc && !x_end) && !look && !tw_v && st != F_INIT;", "assign x_lk    = (p_sel ? p_go && !p_uc : !x_uc && !x_end) && !tw_v && st != F_INIT;", 'D$: the store\'s look-up with the line\'s address'),
+    (D, "assign x_lk    = (p_sel ? p_go && !p_uc : !x_uc && !x_end) && !look && !tw_v && st != F_INIT;", "assign x_lk    = (p_sel ? p_go && !p_uc : !x_uc && !x_end) && !look && st != F_INIT;", 'D$: the store\'s look-up beside a tag\'s write'),
     (D, "assign x_wr    = x_hit && !x_at && !r_v;", "assign x_wr    = x_hit && !x_at;", 'D$: a store beside a fill\'s word'),
     (D, "cw_be   <= (r_v || ph == A_ZERO) ? 8'hff : x_be;", "cw_be   <= 8'hff;", 'D$: a store writes the whole word'),
     (D, "assign tw_valid = st == F_TAG;", "assign tw_valid = 1'b1;", 'D$: the victim\'s way valid during the fill'),
     (D, "nw[st == F_INIT ? ini : f_line[6 +: SI]] <= st == F_INIT ? '0 : f_way + WI'(1);", "nw[st == F_INIT ? ini : f_line[6 +: SI]] <= '0;", 'D$: always way 0 filled', PERF),
-    (D, "if (ev_go) begin e_line <= {f_vt, f_line[6 +: SI]};", "if (ev_go) begin e_line <= f_line;", 'D$: the victim written to the new line\'s address'),
+    (D, "{f_vt, f_line[6 +: SI]}; e_way", "f_line; e_way", 'D$: the victim written to the new line\'s address'),
     (D, "else if (e_q && e_kq == 3'd7)               wr_v <= 1'b1;", "else if (ev_go)                             wr_v <= 1'b1;", 'D$: the write out before its words are in the buffer'),
     (D, "if (cw_v) for (int b = 0; b < 8; b++) if (cw_be[b]) vm[", "if (cw_v && cw_be == 8'hff) for (int b = 0; b < 8; b++) if (cw_be[b]) vm[", 'D$: the copy of the data without the partial stores'),
     (D, "assign ld_done = st == F_DONE && f_ld;", "assign ld_done = st == F_DONE;", 'D$: a store\'s line answered as the load\'s', PERF),
     (D, "{f_line[6 +: SI], f_k}", "{f_line[6 +: SI], ~f_k}", 'D$: the fill\'s words in reverse'),
     # the I$'s
-    (I, "if (r_v) icf_d <= {r_data, icf_d[127:64]};", "if (r_v) icf_d <= {icf_d[63:0], r_data};", 'I$: the two words swapped'),
+    (I, "else if (i_r) icf_d <= {r_data, icf_d[127:64]};", "else if (i_r) icf_d <= {icf_d[63:0], r_data};", 'I$: the two words swapped'),
     (I, "icf_addr <= {a[12:6], k[2:1]};", "icf_addr <= {a[12:6], 2'(k[2:1] + 2'd1)};", 'I$: the 16 bytes one place off'),
     (I, "assign rt_d      = {st == I_TAG, 1'b0, a[VA-1:12]};", "assign rt_d      = {1'b1, 1'b0, a[VA-1:12]};", 'I$: the way valid during the fill'),
     (I, "te <= te + 5'd1; st <= I_DONE;", "te <= te + 5'd1; st <= I_IDLE;", 'ITLB: no miss_done'),
@@ -97,7 +106,7 @@ MUT = [
     (G, "lt = (a[63] != b[63]) ? ((op == AT_MIN || op == AT_MAX) ? a[63] : b[63]) : a[62:0] < b[62:0];", "lt = (a[63] != b[63]) ? a[63] : a[62:0] < b[62:0];", 'AMO: minu / maxu signed'),
     (G, "AT_MIN, AT_MINU: return lt ? a : b;", "AT_MIN, AT_MINU: return lt ? b : a;", 'AMO: min is max'),
     # an uncached store
-    (D, "x_uc <= dr_take && (uncached(dr_pa[39:31]) || sim_uc);", "x_uc <= 1'b0;", 'device: a store into the D$ too'),
+    (D, "x_uc <= p_go && p_uc;", "x_uc <= 1'b0;", 'device: a store into the D$ too'),
     (D, "assign x_end   = x_wr || (x_uc && us_done) ||", "assign x_end   = x_wr || x_uc ||", 'device: the next store before the answer'),
     (D, "st_done <= x_wr || (x_uc && us_done); end", "st_done <= x_wr || (x_uc && us_v); end", 'device: a store done before the answer'),
     (U, "for (int b = 7; b >= 0; b--) if (us_be[b]) lo = 3'(b);", "for (int b = 0; b < 8; b++) if (us_be[b]) lo = 3'(b);", 'device: a store\'s address its last byte'),
@@ -115,7 +124,6 @@ MUT = [
     (I, "assign rt_idx    = st == I_INV ? vi : a[12:6];", "assign rt_idx    = a[12:6];", 'fence.i: one set of the I$ only'),
     (F, "(rt_all || rt_way == 2'(w))", "(rt_way == 2'(w))", 'fence.i: the I$ without rt_all'),
     # the serial unit
-    (S, "S_HEAD: if (hq && sq_e) begin", "S_HEAD: if (hq) begin", 'serial: the stores before it not waited for'),
     (S, "S_HEAD: if (hq && sq_e) begin", "S_HEAD: if (sq_e) begin", 'serial: not at the head'),
     (S, "hq   <= head_v && head_rob == s_rob &&", "hq   <= head_v &&", 'serial: whatever is at the head'),
     (S, "if (kv || kf) begin st <= S_IDLE; hq <= 1'b0; end", "if (kf) begin st <= S_IDLE; hq <= 1'b0; end", 'serial: a restore does not kill it'),
@@ -139,7 +147,40 @@ MUT = [
     (S, "s = u_w >> {ul_pa[2:0], 3'b000};", "s = u_w >> {ul_pa[2], 5'b00000};", 'device: a byte of the wrong place'),
     (C, ".u_req(k_v && o_miss && o_uc)", ".u_req(k_v && o_miss)", 'device: every missing load taken for one'),
     (P, "b_tgv <= tgv & ~{WAYS{in_v | in_l}};", "b_tgv <= tgv;", 'load pipe: a hit beside the value from outside'),
+    # S2.4: the line beside another's fill, a store a cycle, the L2's words 4 cycles apart, the I$'s next line
+    (D, "assign n_dty   = n_vv && dq[n_way];", "assign n_dty   = 1'b0;", 'next line: its dirty victim lost'),
+    (D, "{n_vt, n_line[6 +: SI]}", "{f_vt, n_line[6 +: SI]}", 'next line: the victim written to another address'),
+    (D, "&& n_line[6 +: SI] != f_line[6 +: SI] && !n_wt;", "&& !n_wt;", 'next line: of the same set as the fill'),
+    (D, "&& n_line[6 +: SI] != f_line[6 +: SI] && !n_wt;", "&& n_line[6 +: SI] != f_line[6 +: SI];", 'next line: its victim beside another write out'),
+    (D, "ns == N_DEC && st == F_RUN && !n_hit &&", "ns == N_DEC && st == F_RUN &&", 'next line: fetched though it is there'),
+    (D, "F_DONE: st <= ns == N_NONE ? F_IDLE : ns == N_ASK ? F_RUN : F_NW;", "F_DONE: st <= F_IDLE;", 'next line: forgotten'),
+    (D, "assign n_pick  = st == F_RUN && !rd_v && ns == N_NONE && (ld_v || x_nm);", "assign n_pick  = 1'b0;", 'next line: never beside a fill', MB),
+    (D, "assign x_nm    = x_miss && x_pa[PAW-1:6] != f_line;", "assign x_nm    = x_miss;", 'next line: the line being filled, for a store', MB),
+    (D, "f_ld <= n_ld; f_way <= n_way;", "f_ld <= n_ld;", 'next line: into the way of the one before'),
+    (D, "assign p_sel = !x_v || (x_hit && !x_at);", "assign p_sel = !x_v;", 'store: the next not looked up beside a write', MB),
+    (D, "assign p_go    = p_v && (!x_v || x_end);", "assign p_go    = p_v;", 'store: the next over the one in hand'),
+    (D, "if (p_go)         begin x_pa <= p_pa;  x_be <= p_be;", "if (p_go)         begin x_pa <= p_pa;  x_be <= dr_be;", 'store: another one\'s bytes'),
+    (D, "assign ld_soon = st == F_RUN && r_v && f_ld && f_k == 3'd6;", "assign ld_soon = 1'b0;", 'fill: no early release', MB),
+    (D, "assign ld_soon = st == F_RUN && r_v && f_ld && f_k == 3'd6;", "assign ld_soon = st == F_RUN && r_v && f_ld && f_k == 3'd1;", 'fill: the early release too early', MB),
+    (L, "(cnt != '0 || !(r_v || (|r_q) || (|ps_v)));", "1'b1;", 'L2: a line from memory right behind another\'s words'),
+    (I, "assign b_hit = b_v && miss_pc[VA-1:6] == b_line;", "assign b_hit = 1'b0;", 'I$: the next line never used', MB),
+    (I, "assign b_hit = b_v && miss_pc[VA-1:6] == b_line;", "assign b_hit = b_v && miss_pc[VA-1:7] == b_line[VA-1:7];", 'I$: the buffer\'s line for its neighbour'),
+    (I, "assign b_wr  = st == I_BUF && b_n[3:1] > {1'b0, k[2:1]};", "assign b_wr  = st == I_BUF;", 'I$: the buffer\'s words before they are there'),
+    (I, "if (rlast) begin o_0 <= o_n[1] ? o_1 : b_go; o_1 <= b_go; end", "if (rlast) begin o_0 <= b_go; o_1 <= b_go; end", 'I$: the second request\'s owner forgotten'),
+    (I, "if ((b_wr && (&k[2:1])) || st == I_INV) b_v <= 1'b0;", "if (b_wr && (&k[2:1])) b_v <= 1'b0;", 'fence.i: the buffer keeps its line'),
+    # the core's side of it: the misses' ring and its stream, measured on mb
+    (C, "(pf_st && !(&mr_pa[11:6])) ? 2'd2 : 2'd0;", "2'd0;", 'stream: no prefetch', MB),
+    (C, "dm_v <= (ml_n + (MQW+1)'(mr_go) - (MQW+1)'(dm_take)) != '0;", "dm_v <= (ml_n + (MQW+1)'(mr_go) - (MQW+1)'(dm_take)) != '0 && mlv == '0;", 'misses: a line at a time', MB),
+    # of the core, found only on M4_CPU with CoreMark or mb
+    (N, "wd[j][3*q +: 3] = tk[q] ? (k == 3'd7 ? k : k + 3'd1) : (k == 3'd0 ? k : k - 3'd1);", 'wd[j][3*q +: 3] = k;', 'training: a tagged counter not moved', CM),
+    (C, 'rl_q[2] <= rl_q[1] || (swk && sw_2);', 'rl_q[2] <= rl_q[1];', 'split store: no release when its data comes', CM),
+    (C, 'ml_w <= (mr_v && mr_f) || (ml_w && !dm_done);', "ml_w <= 1'b0;", 'misses: one turned away by a full ring never released', MB),
 ]
+
+
+def mb(exe, cm=False):
+    r = subprocess.run([exe] + (['-mwait', '0', '-max', '100000000', '-hang', '20000'] + CMP if cm else ['-exit', 'pass', '-mwait', '20', '-max', '10000000'] + MBP), capture_output=True, text=True, timeout=900)
+    return r.returncode, [int(x) for x in re.findall(r'(\d+) cycles', r.stdout)]
 
 
 def cycles(exe, perf=False):
@@ -154,13 +195,16 @@ def cycles(exe, perf=False):
 def run(i, m):
     f, old, new, desc = m[:4]
     perf = len(m) > 4
-    src = open(os.path.join(RTL, f)).read()
-    if src.count(old) != 1:
+    sub = list(zip(f, old, new)) if isinstance(f, tuple) else [(f, old, new)]
+    f = sub[-1][0]
+    if any(open(os.path.join(RTL, a)).read().count(b) != 1 for a, b, c in sub):
         return i, 'NOT APPLIED', desc
     d = os.path.join(HERE, 'obj/mp%d' % i)
     shutil.rmtree(d, ignore_errors=True)
     shutil.copytree(RTL, os.path.join(d, 'M4'))
-    open(os.path.join(d, 'M4', f), 'w').write(src.replace(old, new))
+    for a, b, c in sub:
+        src = open(os.path.join(d, 'M4', a)).read()
+        open(os.path.join(d, 'M4', a), 'w').write(src.replace(b, c))
     env = dict(os.environ, M4_RTL=os.path.join(d, 'M4'), OBJ=os.path.join(d, 'obj'), L2='16384')
     b = [os.path.join(HERE, 'build_core.sh'), 'cpu']
     if subprocess.run(b, env=env, capture_output=True).returncode and subprocess.run(b, env=env, capture_output=True).returncode:
@@ -172,6 +216,10 @@ def run(i, m):
     if perf and not rc:
         desc += ' (cycles %d, the design %d)' % (n, BASE)
         rc = n > BASE * 1.005
+        if not rc and m[4] in (MB, CM):
+            rc, n = mb(os.path.join(d, 'obj/VM4_CPU'), m[4] == CM)
+            desc += ' (%s: cycles %s, the design %s)' % (m[4], n, MBASE[m[4]])
+            rc |= any(a > b * 1.005 for a, b in zip(n, MBASE[m[4]]))
     if not rc and f in UNIT:
         rc = subprocess.run([os.path.join(HERE, '../M4_UNIT', UNIT[f], 'run.sh')], env=env, capture_output=True, timeout=900).returncode
         if rc:
@@ -185,6 +233,11 @@ if __name__ == '__main__':
     rc, BASE = cycles(os.path.join(HERE, 'obj/cpu16/VM4_CPU'))
     if rc:
         sys.exit('the design fails (./run_cpu.sh first)')
+    MBASE = {}
+    for k in (MB, CM):
+        rc, MBASE[k] = mb(os.path.join(HERE, 'obj/cpu16/VM4_CPU'), k == CM)
+        if rc:
+            sys.exit('the design fails on ' + k)
     sel = [int(x) for x in sys.argv[1:]] or range(len(MUT))
     with ThreadPoolExecutor(max_workers=4) as ex:
         res = sorted(ex.map(lambda i: run(i, MUT[i]), sel))

@@ -17,7 +17,7 @@ module XC7_CORE (
                    I6 = I5 + 1,  I7 = I6 + 2,   I8 = I7 + 7,   I9 = I8 + 29,  IA = I9 + 1,   IB = IA + 5,
                    IC = IB + 56, ID = IC + 1,   IE = ID + 1,   IF = IE + 3,   IG = IF + 9,   IH = IG + 8,
                    II = IH + 64, IJ = II + 1,   IK = IJ + 1,   IL = IK + 3,   IM = IL + 6,   IN = IM + 28,
-                   IP = IN + 2, IW = IP + 133;       // (S2.3: the serial unit's answers)
+                   IP = IN + 2, IQ = IP + 133, IW = IQ + 2;       // (S2.3: the serial unit's answers)
     localparam int O0 = 0,       O1 = O0 + 1,   O2 = O1 + 1,   O3 = O2 + (VA-1), O4 = O3 + 3, O5 = O4 + 3*(VA-1),
                    O6 = O5 + 3,  O7 = O6 + 3*64, O8 = O7 + 1,   O9 = O8 + 34,  OA = O9 + 1,   OB = OA + 37,
                    OC = OB + 8,  OD = OC + 64, OW = OD + 160;
@@ -40,7 +40,7 @@ module XC7_CORE (
         .icf_v(inq[I1]), .icf_way(inq[I2 +: 2]), .icf_addr(inq[I3 +: 9]), .icf_d(inq[I4 +: 128]),
         .rt_v(inq[I5]), .rt_way(inq[I6 +: 2]), .rt_all(inq[IP]), .rt_idx(inq[I7 +: 7]), .rt_d(inq[I8 +: 29]),
         .tl_v(inq[I9]), .tl_idx(inq[IA +: 5]), .tl_d(inq[IB +: 56]),
-        .dm_v(out[O7]), .dm_pa(out[O8 +: 34]), .dm_done(inq[IC]),
+        .dm_v(out[O7]), .dm_pa(out[O8 +: 34]), .dm_done(inq[IC]), .dm_take(inq[IQ]), .dm_soon(inq[IQ+1]),
         .dcw_v(inq[ID]), .dcw_way(inq[IE +: 3]), .dcw_addr(inq[IF +: 9]), .dcw_be(inq[IG +: 8]), .dcw_data(inq[IH +: 64]),
         .dtw_v(inq[II]), .dtw_valid(inq[IJ]), .dtw_way(inq[IK +: 3]), .dtw_set(inq[IL +: 6]), .dtw_ppn(inq[IM +: 28]),
         .dr_v(out[O9]), .dr_pa(out[OA +: 37]), .dr_be(out[OB +: 8]), .dr_data(out[OC +: 64]), .dr_take(inq[IN]), .dr_done(inq[IN+1]),

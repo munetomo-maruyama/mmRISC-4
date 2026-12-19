@@ -5,7 +5,8 @@
 //
 // The bench is the core (the loads' misses, the committed stores), the D$'s
 // arrays (as cw_* and tw_* write them) and the L2 (a line's words from 7
-// cycles after the request on, with or without gaps; a dirty line taken 0 to 30
+// cycles after the request on, with or without gaps; the next line's request taken
+// from 3 cycles before the last word on, its words from 4 cycles after that word; a dirty line taken 0 to 30
 // cycles late, its words one a cycle at once). 12 lines in each of 3 sets (one the
 // last: the walk's end): a
 // store often goes to the line that is being evicted.
@@ -46,13 +47,13 @@ int main(int argc, char** argv)
     struct St { uint64_t pa; uint8_t be; uint64_t d; bool uc; };
     std::deque<St> sq;                                  // taken, not done
     St cur{}; bool have = false;
-    bool ld = false; uint64_t ldl = 0;
-    bool rq = false; uint64_t rl = 0; int rk = 0, rw = 0;
+    std::deque<uint64_t> lq; size_t lt = 0;             // the loads' lines, up to 8: the first lt taken
+    struct Rd { uint64_t l; int w; }; std::deque<Rd> rq; int rk = 0; uint64_t lastw = 0;
     int ww = -1, wk = 0; Line wx{};                     // a dirty line being taken
     bool at = false; int aop = 0, usw = -1; bool aw = false; St ax{}; uint64_t nat = 0, nsc = 0, nus = 0, ncl = 0;
     int usd = 0;                                        // the device's answers whose store is not done yet
     bool rs = false; uint64_t rsa = 0; bool cl = false;
-    int err = 0; uint64_t cyc = 0, nld = 0, nst = 0, nwr = 0, nrd = 0, idle = 0;
+    int err = 0; uint64_t cyc = 0, nsoon = 0, npair = 0, nld = 0, nst = 0, nwr = 0, nrd = 0, idle = 0;
     auto bad = [&](const char* s) { if (err++ < 10) printf("cycle %llu: %s\n", (unsigned long long)cyc, s); };
     auto find = [&](uint64_t l) { for (int w = 0; w < 8; w++) if (dc[l & 63][w].v && dc[l & 63][w].l == l) return w; return -1; };
     t.clk = 0; t.rst_n = 1; t.at_v = t.cl_v = t.us_done = t.ld_v = t.dr_v = t.rd_rdy = t.r_v = t.wr_done = 0; t.wr_word = 0; t.eval();
@@ -62,17 +63,21 @@ int main(int argc, char** argv)
     for (; cyc < 2 * N; cyc++) {
         int ph = (cyc >> 11) & 3;
         if (cyc >= N && !ending && !have) { ending = true; for (int r = 0; r < 2; r++) for (uint64_t l : lines) fin.push_back(l); }
-        if (!ld) {
-            if (!ending) { uint64_t l = lines[rng() % lines.size()]; if (rng() % (ph & 1 ? 40 : 6) == 0 && find(l) < 0) { ld = true; ldl = l; } }
-            else if (fin.size()) { ldl = fin.front(); fin.pop_front(); ld = true; }
-            else if (sq.empty() && !rq && !t.wr_v) break;
+        if (lq.size() < 8) {
+            if (!ending) {
+                uint64_t l = lines[rng() % lines.size()]; bool in = false;
+                for (uint64_t x : lq) in = in || x == l;
+                if (rng() % (ph & 1 ? 40 : 6) == 0 && find(l) < 0 && !in) lq.push_back(l);
+            }
+            else if (fin.size()) { lq.push_back(fin.front()); fin.pop_front(); }
+            else if (lq.empty() && sq.empty() && rq.empty() && !t.wr_v) break;
         }
-        if (!have && !at && !cl && sq.empty() && !ending && rng() % 24 == 0) {
-            if (rng() % 24 == 0) { cl = true; ncl++; }
+        if (!have && !at && !cl && sq.empty() && !ending && rng() % 12 == 0) {
+            if (rng() % 48 == 0) { cl = true; ncl++; }
             else {
                 at = true; aw = rng() & 1; aop = rng() % 12; aop = aop == 0 ? 13 : aop + 1; if (aop == 2 && (rng() & 1)) aop = 3;
                 uint64_t l = lines[rng() % lines.size()]; unsigned k = rng() & 7; bool hi = aw && (rng() & 1);
-                if (aop == 3 && rs && rng() % 4) { l = rsa >> 4; k = (rsa >> 1) & 7; hi = rsa & 1; aw = aw || hi; if (aw && rng() % 3 == 0) hi = !hi; }   // (often the LR's)
+                if (aop == 3 && rsa && rng() % 4) { l = rsa >> 4; k = (rsa >> 1) & 7; hi = rsa & 1; aw = aw || hi; if (aw && rng() % 3 == 0) hi = !hi; }   // (often the LR's, also when an SC has ended it)
                 if (aop == 13) aw = true;
                 ax = {(l << 3) | k, (uint8_t)(!aw ? 0xff : hi ? 0xf0 : 0x0f), rng(), false};
                 if (aw) ax.d = (ax.d & 0xffffffffull) * 0x100000001ull;
@@ -86,7 +91,7 @@ int main(int argc, char** argv)
             cur = {(l << 3) | (rng() & 7), (uint8_t)(rng() & 1 ? 0xff : rng()), rng(), false};
             if (rng() % 8 == 0) { cur.uc = true; cur.pa = (0x11000000ull >> 3) + (rng() & 0x1ff); }
         }
-        t.ld_v = ld; t.ld_line = ldl; t.dr_v = have; t.dr_pa = cur.pa; t.dr_be = cur.be; t.dr_data = cur.d;
+        t.ld_v = lq.size() > lt; t.ld_line = lq.size() > lt ? lq[lt] : rng(); t.dr_v = have; t.dr_pa = cur.pa; t.dr_be = cur.be; t.dr_data = cur.d;
         t.at_v = at; t.at_op = aop; t.at_w = aw; t.at_pa = ax.pa; t.at_be = ax.be; t.at_data = ax.d; t.cl_v = cl;
         t.us_done = 0;
         if (t.us_v) {
@@ -99,9 +104,10 @@ int main(int argc, char** argv)
                 else usd++;
             }
         }
-        t.rd_rdy = !rq && rng() % 4 != 0;
+        t.rd_rdy = rq.size() < 2 && (rq.empty() || rk >= 5) && rng() % 4 != 0;
         t.r_v = 0;
-        if (rq) { if (rw > 0) rw--; else if (ph != 1 || rng() % 3) { t.r_v = 1; t.r_data = l2[rl][rk]; } }
+        for (auto& r : rq) if (r.w > 0) { r.w--; }
+        if (rq.size() && !rq[0].w && (rk || cyc >= lastw + 4) && (ph != 1 || rng() % 3)) { t.r_v = 1; t.r_data = l2[rq[0].l][rk]; }
         t.eval();
         // a dirty line: its words one a cycle
         t.wr_done = 0;
@@ -116,16 +122,18 @@ int main(int argc, char** argv)
         uint64_t wl = t.wr_line;
         if (t.dr_take) { if (!have) bad("a store taken that was not there"); sq.push_back(cur); have = false; }
         if (t.ld_done) {
-            if (!ld) bad("a load answered that did not ask");
-            else if (find(ldl) < 0) bad("a load answered without its line");
-            ld = false; nld++; idle = 0;
+            if (!lt) bad("a load answered that was not taken");
+            else { if (find(lq[0]) < 0) bad("a load answered without its line"); lq.pop_front(); lt--; }
+            nld++; idle = 0;
         }
+        if (t.ld_take) { if (lt >= lq.size()) bad("a load taken that did not ask"); else lt++; }
+        nsoon += t.ld_soon; npair += rq.size() == 2;
         if (t.rd_v && t.rd_rdy) {
-            rq = true; rl = t.rd_line; rk = 0; rw = 6 + (rng() & 1 ? 0 : rng() % 40); nrd++;
+            uint64_t rl = t.rd_line; rq.push_back({rl, 7 + (rng() & 1 ? 0 : (int)(rng() % 40))}); nrd++;
             if (!l2.count(rl)) { bad("a line nobody asked for"); l2[rl] = Line{}; ref[rl] = Line{}; }
             if (l2[rl] != ref[rl]) bad("a line read while the L2 does not have the program's words");
         }
-        if (t.r_v && ++rk == 8) rq = false;
+        if (t.r_v && ++rk == 8) { rq.pop_front(); rk = 0; lastw = cyc; }
         // the arrays (the edge)
         bool ucd = t.st_done && sq.size() && sq.front().uc;     // a device's store done (a fill's word may be beside it)
         if (ucd) {
@@ -200,9 +208,9 @@ int main(int argc, char** argv)
     }
     if (cyc >= 2 * N) bad("the end not reached");
     for (uint64_t l : lines) { int w = find(l); if ((w >= 0 ? dc[l & 63][w].d : l2[l]) != ref[l]) { bad("at the end: not the program's memory"); break; } }
-    printf("tb_M4_DMISS: %llu cycles, loads %llu, stores %llu, atomics %llu (SCs done %llu), device %llu, walks %llu, lines read %llu, written out %llu: %s\n", (unsigned long long)cyc,
+    printf("tb_M4_DMISS: %llu cycles, loads %llu, stores %llu, atomics %llu (SCs done %llu), device %llu, walks %llu, lines read %llu (2 asked: %llu cycles), written out %llu: %s\n", (unsigned long long)cyc,
            (unsigned long long)nld, (unsigned long long)nst,
-           (unsigned long long)nat, (unsigned long long)nsc, (unsigned long long)nus, (unsigned long long)ncl, (unsigned long long)nrd, (unsigned long long)nwr, err ? "FAIL" : "PASS");
+           (unsigned long long)nat, (unsigned long long)nsc, (unsigned long long)nus, (unsigned long long)ncl, (unsigned long long)nrd, (unsigned long long)npair, (unsigned long long)nwr, err ? "FAIL" : "PASS");
     t.final();
     return err ? 1 : 0;
 }

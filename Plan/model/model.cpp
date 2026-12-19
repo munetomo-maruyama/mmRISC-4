@@ -121,6 +121,9 @@ int main(int argc, char** argv)
         c.ck_max = (int)o.get("ck_max", c.ck_max);
         c.grp = (int)o.get("grp", c.grp);
         c.ck_rr = (int)o.get("ck_rr", c.ck_rr);
+        c.fw_x = (int)o.get("fw_x", c.fw_x);
+        c.drdy = (int)o.get("drdy", c.drdy); c.slotq = (int)o.get("slotq", c.slotq); c.need2 = (int)o.get("need2", c.need2);
+        c.hold_a = (int)o.get("hold_a", c.hold_a); c.hold_l = (int)o.get("hold_l", c.hold_l); c.x0_slot = (int)o.get("x0_slot", c.x0_slot);
         c.ck_stop = (int)o.get("ck_stop", c.ck_stop);
         c.sa_lag = (int)o.get("sa_lag", c.sa_lag);
         c.st_bytes = (int)o.get("st_bytes", c.st_bytes);

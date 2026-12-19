@@ -98,7 +98,7 @@ module M4_CPU
     logic [28:0]        rt_d;
     logic [4:0]         tl_idx;
     logic [55:0]        tl_d;
-    logic               dm_v, dm_done;
+    logic               dm_v, dm_take, dm_done, dm_soon;
     logic [39:6]        dm_pa;
     logic               dcw_v, dtw_v, dtw_valid;
     logic [2:0]         dcw_way, dtw_way;
@@ -117,7 +117,7 @@ module M4_CPU
         .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_done(miss_done),
         .icf_v(icf_v), .icf_way(icf_way), .icf_addr(icf_addr), .icf_d(icf_d),
         .rt_v(rt_v), .rt_way(rt_way), .rt_all(rt_all), .rt_idx(rt_idx), .rt_d(rt_d), .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d),
-        .dm_v(dm_v), .dm_pa(dm_pa), .dm_done(dm_done),
+        .dm_v(dm_v), .dm_pa(dm_pa), .dm_take(dm_take), .dm_done(dm_done), .dm_soon(dm_soon),
         .dcw_v(dcw_v), .dcw_way(dcw_way), .dcw_addr(dcw_addr), .dcw_be(dcw_be), .dcw_data(dcw_data),
         .dtw_v(dtw_v), .dtw_valid(dtw_valid), .dtw_way(dtw_way), .dtw_set(dtw_set), .dtw_ppn(dtw_ppn),
         .dr_v(dr_v), .dr_pa(dr_pa), .dr_be(dr_be), .dr_data(dr_data), .dr_take(dr_take), .dr_done(dr_done),
@@ -152,7 +152,7 @@ module M4_CPU
     );
     M4_DMISS #(.PAW(PAW)) u_dmiss (
         .clk(clk), .rst_n(rst_n),
-        .ld_v(dm_v), .ld_line(dm_pa), .ld_done(dm_done),
+        .ld_v(dm_v), .ld_line(dm_pa), .ld_take(dm_take), .ld_done(dm_done), .ld_soon(dm_soon),
         .dr_v(dr_v), .dr_pa(dr_pa), .dr_be(dr_be), .dr_data(dr_data), .dr_take(dr_take), .st_done(dr_done),
         .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
         .cl_v(cl_v), .cl_done(cl_done), .us_v(us_v), .us_pa(us_pa), .us_be(us_be), .us_data(us_data), .us_done(us_done),

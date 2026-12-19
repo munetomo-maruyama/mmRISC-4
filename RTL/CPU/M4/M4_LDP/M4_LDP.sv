@@ -147,6 +147,7 @@ module M4_LDP #(
     input  logic [PAW-1:3]   sqw_pa,
     input  logic [7:0]       sqw_be,
     input  logic [63:0]      sqw_data,
+    input  logic             sqw_dv,     // with its data (P1 S2.4: else the address alone, the data in a later sqw_*)
     input  logic             sqc_v,
     input  logic [QI-1:0]    sqc_idx
 );
@@ -185,6 +186,7 @@ module M4_LDP #(
     logic [PPNW-1:0]  t_ppn [TLBN];
     logic [TLBN-1:0]  t_v;
     logic [SQN-1:0]   q_v, q_av;           // allocated, address valid
+    logic [SQN-1:0]   q_dv;                // (with q_av) its data too: a load it overlaps replays before that
     logic [PAW-1:3]   q_pa [SQN];
     logic [7:0]       q_be [SQN];
     logic [63:0]      q_d  [SQN];
@@ -279,7 +281,7 @@ module M4_LDP #(
         lm = bmask(a_va[2:0], a_size);
         for (int i = 0; i < SQN; i++) begin
             sm[i]  = q_v[i] & q_av[i] & a_sqold[i] & (q_pa[i][11:3] == a_va[11:3]) & (|(q_be[i] & lm));
-            cov[i] = ((q_be[i] & lm) == lm);
+            cov[i] = ((q_be[i] & lm) == lm) & q_dv[i];
         end
     end
 
@@ -309,7 +311,7 @@ module M4_LDP #(
         b_tg <= tg; b_tgv <= tgv & ~{WAYS{in_v | in_l}};
         b_in <= in_v | in_l; b_ind <= (in_v | in_l) ? in_d : 64'd0;
         b_tlbh <= bare | in_v | (|th); b_ppn <= tppn;
-        b_sm <= sm; b_cov <= cov; b_fany <= |sm;
+        b_sm <= sm; b_cov <= cov; b_fany <= (|sm) & ~in_v;
     end
 
     // the stages' loads; M2's announced (n_*) and killed (bk_v: what goes on)
@@ -487,7 +489,7 @@ module M4_LDP #(
     end
     always_ff @(posedge clk) begin
         if (tlbw_v) begin t_vpn[tlbw_idx] <= tlbw_vpn; t_ppn[tlbw_idx] <= tlbw_ppn; end
-        if (sqw_v)  begin q_pa[sqw_idx] <= sqw_pa; q_be[sqw_idx] <= sqw_be; q_d[sqw_idx] <= sqw_data; end
+        if (sqw_v)  begin q_pa[sqw_idx] <= sqw_pa; q_be[sqw_idx] <= sqw_be; q_d[sqw_idx] <= sqw_data; q_dv[sqw_idx] <= sqw_dv; end
     end
 
 endmodule

@@ -9,10 +9,10 @@
 //   M4_DECODE  FTQ, D1, D2, R1
 //   M4_RENAME  R1, R2, DS; the decoded fields ride along as its payload (dsp_t)
 //   dispatch   the group in DS taken whole when the ROB has room for 3 and
-//              each queue it goes to has room (slot k -> ALU queue k: at most
-//              one µop a queue, so q_ok's 2 free entries are enough)
+//              each queue it goes to has room (S1: slot k -> ALU queue k; since
+//              S2.4 the emptiest queues first, steer)
 //   M4_ROB     64 entries, commit 3
-//   M4_SCHED   3 ALU queues of 8 (the memory queue unused); the payload of
+//   M4_SCHED   3 ALU queues of 8 (the memory queue from S2.1 on); the payload of
 //              an entry kept here, written at dispatch, read at the grant
 //   issue      the grant's payload registered: M4_EXU's RF stage inputs
 //   M4_EXU     RF, EX, r_ex; the ROB's completion at r_ex (a µop's own valid
@@ -40,15 +40,14 @@
 //     target table takes the predicted target at dispatch, the right one at
 //     a restore (a restoring jalr)
 //   - at a restore, fetch gets the history before the branch's block (the
-//     FTQ's rs_ghist) and the branch's outcome, and the RAS before the block
+//     FTQ's rs_hist) and the branch's outcome, and the RAS before the block
 //     (rs_rptr / rtop / rsec) with the jalr's push (a call) or pop (a return)
 //   - at commit (the ROB's cmt_ck / cmt_mp), the branches and the indirect
 //     jumps (not returns) go into a queue of 8 (3 a cycle; dropped when it is
 //     full; read at commit, registered), one a cycle out to the training: TAGE's entries the block was
-//     predicted from (the FTQ's tq_*) updated and written back (the provider's
-//     counter; on a misprediction a new entry in the next table: base -> 1,
-//     1 -> 2), the BTB written for an indirect jump. The FTQ's release (rel_n)
-//     is delayed 10 cycles, so that a block's entry outlives its training
+//     predicted from updated, the BTB written for an indirect jump (S2.4:
+//     M4_TRAIN, a block at a time, from its own copy of the tables; the FTQ's
+//     release waits only until the block's history is read)
 // The ALU ops are M4_ALU's (add / sub / slt(u) / logic / Zba / shifts by an
 // immediate / bexti / sext / zext.h / czero).
 //
@@ -56,7 +55,7 @@
 // slli.uw, rotations, min / max, clz / ctz / cpop, rev8, orc.b, bset / bclr /
 // binv, bext), mul / mulw (pipelined), and M4_MDU (mulh*, div*, rem*, clmul*)
 //   - dispatch: an x0 µop goes to queue 0 (D1 never puts x0 µops in both slots
-//     1 and 2: at most 2 a queue); the slow ALU and mul wake at latency 4,
+//     1 and 2: at most 2 a queue; S2.4: 2 x0 µops in any slots); the slow ALU and mul wake at latency 4,
 //     M4_MDU's µops from outside (d_lat 0, xw_*), one after the other (d_ser)
 //   - issue: through ALU 0's RF and EX writing nothing there (rf_wr 0, no
 //     completion of its own); M4_X0 takes its operands after EX's mux
@@ -75,20 +74,22 @@
 //     stores the next 2 (M4_LDP's sqa / sqa2)
 //   - a store: one µop, its base and data on M4_EXU's ports 7 and 8 (RF,
 //     EX: address and data in EX), into the SQ at EX + 1 (M4_LDP's sqw and
-//     the core's copy), completed at EX + 2 (the ROB's port 5)
+//     the core's copy), completed at EX + 2 (the ROB's port 5). S2.4: granted on
+//     its address alone if its data is not there yet, and again for the data
 //   - a load: its base on port 6 in EX (M4_LDP's EXB), the rest from RF; the
 //     older stores (i_sqold) from the ring [head, sqt); its result 5 cycles
 //     after the grant (o_*: KD 5, LLAT 3, SHADOW 3), announced from M2 (ld_nv),
 //     on M4_EXU's load write port, completed a cycle later (port 4)
-//   - not a hit (a miss, or o_late: an older store overlaps; no forwarding in
-//     S2.1, the load replays): the scheduler's take-back (k_v): the grants of
+//   - not a hit (a miss, or o_late: an older store overlaps; S2.4: its data,
+//     if it covers the load, is written a cycle later, else the load replays): the scheduler's take-back (k_v): the grants of
 //     that cycle and the 2 before are squashed in the datapath (the issue
 //     registers, RF -> EX, EX -> r_ex of every port, M4_X0's capture, the
 //     load pipe's EX, the store pipe) and the load waits (blk) for a release:
 //     a refill done or a store drained, 6 cycles late (a load that looked
 //     before the change is blocked by then)
-//   - a miss: one register (dm_*); the D$ is refilled from outside (the
-//     bench, S2.1: M4_LDP's cw / tw ports), dm_done frees it
+//   - a miss: a ring of 8 lines (S2.1 to S2.3: one register), dm_*; the D$ is
+//     refilled from outside (M4_LDP's cw / tw ports), dm_done frees the oldest, its
+//     loads released by its place in the ring; a stream's next 2 lines as well
 //   - commit: the ROB's cmt_st_n moves the committed pointer; the oldest
 //     committed store drains (dr_*; S2.2: taken by dr_take, written into the
 //     D$ in the cycle of dr_done, in order) and is freed a cycle after
@@ -143,7 +144,9 @@ module M4_CORE
     //      cw / tw ports); the committed stores drained (S2.2: M4_DMISS)
     output logic               dm_v,          // a miss: the line, until dm_done
     output logic [39:6]        dm_pa,
-    input  logic               dm_done,
+    input  logic               dm_take,       // asked for (the next one may show)
+    input  logic               dm_done,       // one (in order) is there
+    input  logic               dm_soon,       // one will be in 3 cycles at the earliest: the waiting loads try
     input  logic               dcw_v,         // a word of a way (refill, a drained store)
     input  logic [2:0]         dcw_way,
     input  logic [8:0]         dcw_addr,
@@ -215,11 +218,11 @@ module M4_CORE
     output logic               tr_xwait       // M4_MDU's write held back by a fixed-latency µop
 `endif
 );
-    localparam int W = 3, HL = 40, NF = 32, FW = 5, NREG = 96, TAGW = 7, NCK = 8, CW = 3;
+    localparam int W = 3, HL = THL, NF = 32, FW = 5, NREG = 96, TAGW = 7, NCK = 16, CW = 4;
     localparam int NROB = 64, RW = 6, NCMP = 6, NBR = 3;
     localparam int PAW = 40, SQN = 16, SQW = 5;      // the store queue (a ring: SQW-bit pointers)
     localparam int KD = 5, LLAT = 3, SHADOW = 3;     // M4_LDP's LU 3: hit / miss known 5 cycles after the grant
-    localparam int NQA = 3, EA = 8, EM = 8, NS = NQA*EA + EM, IDXW = $clog2(NS), NP = NQA + 2, QW = $clog2(NQA + 1);
+    localparam int NQA = 3, EA = 8, EM = 10, NS = NQA*EA + EM, IDXW = $clog2(NS), NP = NQA + 2, QW = $clog2(NQA + 1);
     localparam int NA = 3;
     localparam int LX = 4;                          // the x0 port's fixed latency (M4_X0)
 
@@ -231,18 +234,16 @@ module M4_CORE
     logic [127:0]       f_data;
     logic [7:0]         f_st;
     logic [2:0]         f_end;
-    logic [HL-1:0]      f_hist, f_ghist;
-    logic [15:0]        f_e0;
-    logic [31:0]        f_e1, f_e2;
+    logic [HL-1:0]      f_hist;
     logic [3:0]         f_rptr;
     logic [VA-1:1]      f_rtop, f_rsec;
     // the recovery (from the restore's registers) and the training's writes (registers)
     logic [HL-1:0]      be_hist;
     logic [3:0]         be_ras_ptr;
     logic [VA-1:1]      be_ras_top;
-    logic [2:0]         tw_v;
-    logic [2:0][9:0]    tw_idx;
-    logic [2:0][31:0]   tw_d;
+    logic [TNT:0]       tw_v;
+    logic [TNT:0][9:0]  tw_idx;
+    logic [TNT:0][TEW-1:0] tw_d;
     logic               bw_v;
     logic [8:0]         bw_idx;
     logic [51:0]        bw_d;
@@ -256,13 +257,13 @@ module M4_CORE
     logic [4:0]         trap_cause;
     logic [VA-1:1]      trap_pc;
 
-    M4_FETCH #(.VA(VA), .HL(HL), .RESET_PC(RESET_PC)) u_fetch (
+    M4_FETCH #(.HL(HL), .RESET_PC(RESET_PC)) u_fetch (
         .clk(clk), .rst_n(rst_n),
         .be_redirect(restore || flush), .be_pc(restore ? restore_pc : RESET_PC),   // (the trap vector: S3)
         .be_hist(be_hist), .be_ras_ptr(be_ras_ptr), .be_ras_top(be_ras_top), .fq_ok(fq_ok),
         .out_v(f_v), .out_pc(f_pc), .out_data(f_data), .out_st(f_st), .out_hin(f_hin), .out_end(f_end),
         .out_taken(f_taken), .out_next(f_next), .out_hist(f_hist), .out_ovr(f_ovr),
-        .out_ghist(f_ghist), .out_e0(f_e0), .out_e1(f_e1), .out_e2(f_e2), .out_rptr(f_rptr), .out_rtop(f_rtop), .out_rsec(f_rsec),
+        .out_rptr(f_rptr), .out_rtop(f_rtop), .out_rsec(f_rsec),
         .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_done(miss_done),
         .tw_v(tw_v), .tw_idx(tw_idx), .tw_d(tw_d), .bw_v(bw_v), .bw_idx(bw_idx), .bw_d(bw_d),
         .rf_v(icf_v), .rf_way(icf_way), .rf_addr(icf_addr), .rf_d(icf_d),
@@ -276,17 +277,15 @@ module M4_CORE
     logic [W-1:0]       r1_v;
     uop_t [W-1:0]       r1_u;
     logic [1:0]         in_take;
-    logic [1:0]         rel_n, rel_d;             // the ROB's, and delayed for the training
-    logic [HL-1:0]      rs_ghist, tq_hist;
+    logic [1:0]         rel_n, rel_d;             // the ROB's, and held back for the training
+    logic [FW-1:0]      q_head;
+    logic [HL-1:0]      rs_hist, tq_hist;
     logic [3:0]         rs_rptr;
     logic [VA-1:1]      rs_rtop, rs_rsec;
     logic [FW-1:0]      tq_id;
-    logic [15:0]        tq_e0;
-    logic [31:0]        tq_e1, tq_e2;
     /* verilator lint_off UNUSEDSIGNAL */
     logic [VA-1:4]      rq_base;
     logic               rq_taken;
-    logic [HL-1:0]      rq_hist;
     /* verilator lint_on UNUSEDSIGNAL */
     logic [VA-1:1]      rq_next;
     logic [FW-1:0]      rq_id;
@@ -295,11 +294,11 @@ module M4_CORE
         .clk(clk), .rst_n(rst_n),
         .f_v(f_v), .f_pc(f_pc), .f_data(f_data), .f_st(f_st), .f_hin(f_hin), .f_end(f_end),
         .f_taken(f_taken), .f_next(f_next), .f_hist(f_hist), .fq_ok(fq_ok),
-        .f_ghist(f_ghist), .f_e0(f_e0), .f_e1(f_e1), .f_e2(f_e2), .f_rptr(f_rptr), .f_rtop(f_rtop), .f_rsec(f_rsec),
+        .f_rptr(f_rptr), .f_rtop(f_rtop), .f_rsec(f_rsec),
         .rd_v(restore), .rd_ftq(restore_ftq), .flush(flush), .rel_n(rel_d),
-        .rs_ghist(rs_ghist), .rs_rptr(rs_rptr), .rs_rtop(rs_rtop), .rs_rsec(rs_rsec),
-        .tq_id(tq_id), .tq_hist(tq_hist), .tq_e0(tq_e0), .tq_e1(tq_e1), .tq_e2(tq_e2),
-        .rq_id(rq_id), .rq_base(rq_base), .rq_taken(rq_taken), .rq_next(rq_next), .rq_hist(rq_hist),
+        .rs_hist(rs_hist), .rs_rptr(rs_rptr), .rs_rtop(rs_rtop), .rs_rsec(rs_rsec),
+        .tq_id(tq_id), .tq_hist(tq_hist), .q_head(q_head),
+        .rq_id(rq_id), .rq_base(rq_base), .rq_taken(rq_taken), .rq_next(rq_next),
         .r1_v(r1_v), .r1_u(r1_u), .in_take(in_take)
     );
 
@@ -341,7 +340,9 @@ module M4_CORE
     logic [W-1:0][TAGW-1:0]      ds_dst, ds_old;
     logic [CW-1:0]               ds_ckid;
     logic [W-1:0][PAYW-1:0]      ds_pay;
-    logic                        ds_take, ck_ok;
+    logic                        ds_take, ck_ok, nx_go;
+    logic [W-1:0]                nx_v;
+    logic [W-1:0][PAYW-1:0]      nx_pay;
     logic [W-1:0]                cmt_v, cmt_wr;
     logic [W-1:0][4:0]           cmt_arch;
     logic [W-1:0][TAGW-1:0]      cmt_new, cmt_old;
@@ -356,7 +357,7 @@ module M4_CORE
         .in_v(r1_v), .in_src(in_src), .in_wr(in_wr), .in_dst(in_dst), .in_ck(in_ck), .ck_ok(ck_ok),
         .in_take(in_take), .in_pay(in_pay),
         .ds_v(ds_v), .ds_src(ds_src), .ds_wr(ds_wr), .ds_dst(ds_dst), .ds_old(ds_old), .ds_ck(ds_ck),
-        .ds_ckid(ds_ckid), .ds_pay(ds_pay), .ds_take(ds_take),
+        .ds_ckid(ds_ckid), .ds_pay(ds_pay), .ds_take(ds_take), .nx_v(nx_v), .nx_pay(nx_pay), .nx_go(nx_go),
         .cmt_wr(cmt_v & cmt_wr), .cmt_arch(cmt_arch), .cmt_new(cmt_new), .cmt_old(cmt_old),
         .restore(restore), .restore_id(restore_ck), .flush_all(flush),
         .ready(ren_ready)
@@ -370,7 +371,58 @@ module M4_CORE
     logic [W-1:0]        d_mq, d_isld, d_isst;   // goes to the memory queue: a load, a store (or an atomic)
     logic [W-1:0]        d_isat;                 // (slot 0 only)
     logic                ds_ser;                 // a serial µop, in slot 0 alone
-    logic [NQA:0]        q_ok;
+    logic [NQA:0]        q_ok, q_f1;             // a queue has 2 free entries, 1 (registers)
+    logic [2:0]          q_lt;                   // the ALU queues' order by room (registers)
+
+    // the steering (P1 S2.4): the ALU queue of each of the group's uops, chosen in the cycle
+    // before, for the group in R2 or (while it waits) the one in DS:
+    //   - an x0 uop (at most 2 a group, D1's rule): queue 0; the second at its other end (hi)
+    //   - the others, in order, one a queue, the emptiest first (by the queues' room 2 cycles
+    //     ago); with an x0 uop in the group, queues 1 and 2 only
+    // so a queue takes at most 2, and ALU queue q's port takes slot ps[q]'s (a 3:1 mux of the
+    // group before the queues, not one at each of the 24 entries). The group waits for the
+    // entries it needs (n1: 1, n2: 2), not for 2 in every queue. Until S2.4 slot k's went to
+    // queue k: 8 % of the cycles in the model
+    typedef struct packed {
+        logic [W-1:0][1:0]     q;
+        logic [W-1:0]          hi;
+        logic [NQA-1:0][W-1:0] ps;
+        logic [NQA:0]          n1, n2;
+    } st_t;
+    st_t st_q;
+    function automatic st_t steer(input logic [W-1:0] v, input logic [W-1:0][PAYW-1:0] y, input logic [2:0] lt);
+        st_t        s;
+        logic [2:0] pl, xx, mm;
+        logic [1:0] o [3];
+        logic [1:0] n;
+        dsp_t       d;
+        for (int k = 0; k < W; k++) begin
+            d     = dsp_t'(y[k]);
+            pl[k] = v[k] && (d.cls == C_ALU || d.cls == C_BR);
+            xx[k] = v[k] && d.cls == C_X0 && d.x0k != X_NONE;
+            mm[k] = v[k] && (d.cls == C_LD || d.cls == C_ST || d.cls == C_AMO);
+        end
+        // the order (lt: 1 before 0, 2 before 0, 2 before 1)
+        if (|xx) begin o[0] = lt[2] ? 2'd2 : 2'd1; o[1] = lt[2] ? 2'd1 : 2'd2; o[2] = 2'd0; end
+        else begin
+            o[0] = (!lt[0] && !lt[1]) ? 2'd0 : (lt[2] ? 2'd2 : 2'd1);
+            o[2] = (lt[0] && lt[1]) ? 2'd0 : (lt[2] ? 2'd1 : 2'd2);
+            o[1] = 2'd3 - o[0] - o[2];
+        end
+        s = '0; n = '0;
+        for (int k = 0; k < W; k++) begin
+            s.q[k] = pl[k] ? o[n] : 2'd0;
+            if (pl[k]) n = n + 2'd1;
+            s.hi[k] = xx[k] && (|(xx & 3'((1 << k) - 1)));
+            for (int q = 0; q < NQA; q++) s.ps[q][k] = (pl[k] || (xx[k] && !s.hi[k])) && s.q[k] == 2'(q);
+        end
+        for (int q = 0; q < NQA; q++) s.n1[q] = |s.ps[q];
+        s.n1[NQA] = |mm;
+        s.n2[0]   = |s.hi;
+        s.n2[NQA] = (mm[0] && mm[1]) || (mm[0] && mm[2]) || (mm[1] && mm[2]);
+        return s;
+    endfunction
+    always_ff @(posedge clk) st_q <= nx_go ? steer(nx_v, nx_pay, q_lt) : steer(ds_v, ds_pay, q_lt);
     logic                sq_ok;                  // the SQ has room for 2 (a register)
     logic                rob_ok;
     logic [W-1:0][RW-1:0] disp_rob;
@@ -387,10 +439,10 @@ module M4_CORE
         end
         ds_ser = d_isat[0] || (ds_v[0] && (dp[0].fence || dp[0].fencei));
         // registers only (the ROB's, the scheduler's, the redirect): ds_take goes on through
-        // M4_RENAME's go / adv1 / in_take to M4_DECODE's R1, so it waits for no slot's class;
-        // every ALU queue's room is asked for (openXC7: 46.8 -> 55.2 MHz with the payload's
-        // enable, this the next path)
-        ok = rob_ok && !restore && !flush && (&q_ok) && sq_ok;
+        // M4_RENAME's go / adv1 / in_take to M4_DECODE's R1, so what the group needs of the
+        // queues is a register too (st_q; the slots' classes here were openXC7's 46.8 MHz)
+        ok = rob_ok && !restore && !flush && sq_ok;
+        for (int q = 0; q <= NQA; q++) ok = ok && (!st_q.n1[q] || q_f1[q]) && (!st_q.n2[q] || q_ok[q]);
         ds_take = ok;
     end
 
@@ -436,6 +488,7 @@ module M4_CORE
     logic [NCMP-1:0][RW-1:0]    cmp_rob;
     logic [NCMP-1:0][4:0]       cmp_cause;
     logic [NBR-1:0]             cmp_mp;
+    logic [NA-1:0]              c_br;             // (below: the resolution's)
     logic [NBR-1:0][CW-1:0]     cmp_ck;
     logic [NBR-1:0][FW-1:0]     cmp_ftq;
     logic [NBR-1:0][VA-1:1]     cmp_tgt;
@@ -452,7 +505,7 @@ module M4_CORE
         .disp_len(disp_len), .disp_ftq(disp_ftq), .disp_blast(disp_blast), .disp_ck(ds_ck),
         .disp_exc(disp_exc), .disp_cause(disp_cause), .disp_rob(disp_rob),
         .cmp_v(cmp_v), .cmp_rob(cmp_rob), .cmp_exc(cmp_exc), .cmp_cause(cmp_cause),
-        .cmp_mp(cmp_mp), .cmp_ck(cmp_ck), .cmp_ftq(cmp_ftq), .cmp_tgt(cmp_tgt),
+        .cmp_br(c_br), .cmp_mp(cmp_mp), .cmp_ck(cmp_ck), .cmp_ftq(cmp_ftq), .cmp_tgt(cmp_tgt),
         .irq(1'b0), .one(1'b0),
         .head_v(head_v), .head_rob(head_rob), .head_ns(head_ns),
         .cmt_v(cmt_v), .cmt_wr(cmt_wr), .cmt_arch(cmt_arch), .cmt_new(cmt_new), .cmt_old(cmt_old),
@@ -465,11 +518,14 @@ module M4_CORE
     //-----------------------------------------------------------------------
     // the scheduler and the payload of its entries
     //-----------------------------------------------------------------------
+    logic [W-1:0]        d_sp;
+    logic                g_sd, g_s2;                 // the store's grant: with its data; the second one
     logic [W-1:0]        d_v, d_ld, d_s1v, d_s2v, d_dv, d_ser, d_ew, d_x0;
     logic [QW-1:0]       d_q   [W];
     logic [2:0]          d_lat [W];
     logic [TAGW-1:0]     d_s1  [W], d_s2 [W], d_d [W];
     logic [IDXW-1:0]     d_idx [W];
+    logic [NQA*EA+EM-1:0] q_lo, q_hi;           // each queue's lowest / highest free entry, one-hot
     logic [NP-1:0]       g_v;
     logic [IDXW-1:0]     g_idx [NP];
     /* verilator lint_off UNUSEDSIGNAL */
@@ -482,9 +538,10 @@ module M4_CORE
         for (int k = 0; k < W; k++) begin
             d_x0[k]  = dp[k].cls == C_X0;
             d_v[k]   = (d_iq[k] || d_mq[k]) && ds_take;
-            d_q[k]   = d_mq[k] ? QW'(NQA) : d_x0[k] ? QW'(0) : QW'(k);   // (x0: queue 0)
+            d_q[k]   = d_mq[k] ? QW'(NQA) : st_q.q[k];
             d_ld[k]  = d_isld[k];
             d_lat[k] = d_isld[k] ? 3'(LLAT) : !d_x0[k] ? 3'd1 : (dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX);
+            d_sp[k]  = d_isst[k] && !d_isat[k];        // (an atomic: both at once, for M4_SER)
             d_ser[k] = d_x0[k] && dp[k].x0k == X_MDU;
             d_ew[k]  = ds_wr[k] && !d_x0[k] && !d_mq[k];
             d_s1v[k] = dp[k].s1v;
@@ -496,14 +553,19 @@ module M4_CORE
         end
 
     logic                k_v, rl;                // a load not a hit (the take-back); the release
+    logic                mr_v, mr_f;             // (a cycle later) a miss; its line not in the ring, the ring full
+    logic [2:0]          mr_id;                  // ... its line's number
+    logic [1:0]          rl_lv;                  // the release of the loads that wait for a line
+    logic [1:0][2:0]     rl_li;
+    logic                fw_ok;                  // ... and a store's data is its result (a cycle later)
     logic [IDXW-1:0]     k_idx;
     M4_SCHED #(.NQA(NQA), .EA(EA), .EM(EM), .W(W), .TAGW(TAGW), .KD(KD), .LLAT(LLAT), .SHADOW(SHADOW),
-               .MCONS(1'b1)) u_sch (
+               .MCONS(1'b1), .SPLIT(1'b1)) u_sch (
         .clk(clk), .rst_n(rst_n),
-        .d_v(d_v), .d_q(d_q), .d_ld(d_ld), .d_lat(d_lat), .d_s1v(d_s1v), .d_s1(d_s1), .d_s2v(d_s2v), .d_s2(d_s2),
-        .d_dv(d_dv), .d_d(d_d), .d_ser(d_ser), .d_ew(d_ew), .d_idx(d_idx), .q_ok(q_ok),
-        .g_v(g_v), .g_idx(g_idx), .g_oh(g_oh),
-        .k_v(k_v), .k_idx(k_idx), .refill(rl), .fl(fl),
+        .d_v(d_v), .d_q(d_q), .d_hi(st_q.hi), .d_ld(d_ld), .d_lat(d_lat), .d_s1v(d_s1v), .d_s1(d_s1), .d_s2v(d_s2v), .d_s2(d_s2),
+        .d_dv(d_dv), .d_d(d_d), .d_ser(d_ser), .d_ew(d_ew), .d_sp(d_sp), .d_idx(d_idx), .d_lo(q_lo), .d_hi_(q_hi), .q_ok(q_ok), .q_f1(q_f1), .q_lt(q_lt),
+        .g_v(g_v), .g_idx(g_idx), .g_oh(g_oh), .g_sd(g_sd), .g_s2(g_s2),
+        .k_v(k_v), .k_idx(k_idx), .k_f(fw_ok), .k_ln(mr_v && !mr_f), .k_id(mr_id), .refill(rl), .rf_v(rl_lv), .rf_id(rl_li), .fl(fl),
         .b0(x_b0), .xw_v(x_wv), .xw_idx(x_widx)
     );
 
@@ -533,14 +595,14 @@ module M4_CORE
     } iqp_t;
     localparam int NIA = NQA*EA;
     iqp_t iq [NIA];
-    // who writes an entry (Vivado run 4: one write of any slot into any queue
-    // made queue 0's 24 entries a 3:1 mux of all fields, 7k LUTs more and the
-    // worst paths): queue q's entries from slot q; queue 0's also from the x0
-    // µop of slot 1 or 2 (D1: at most one; M4_SCHED gives it queue 0's highest
-    // free entry), with only the fields an x0 µop uses, muxed from registers
-    // first. Its immediate is a shift amount or a bit index: imm[5:0] (the
-    // slow ALU reads xb[5:0] for those); the RF stage reads only imm[5:0] of
-    // an x0 µop (an R-type with rs2 x0 reads its immediate: 0).
+    // who writes an entry: a µop that is not x0, or the group's first x0 µop, by the
+    // steering's one-hot per queue (st_q.ps, a register: pq); queue 0's also from the group's
+    // second x0 µop (st_q.hi; M4_SCHED gives it the queue's highest free entry), with
+    // only the fields an x0 µop uses. (Vivado run 4: one write of any slot into any entry
+    // made queue 0's 24 entries a 3:1 mux of all fields, 7k LUTs more and the worst paths; here
+    // the mux is once a queue, before the entries.) Its immediate is a shift amount or
+    // a bit index: imm[5:0] (the slow ALU reads xb[5:0] for those); the RF stage reads only
+    // imm[5:0] of an x0 µop (an R-type with rs2 x0 reads its immediate: 0).
     typedef struct packed {
         logic [5:0]           op;
         logic                 word, uw;
@@ -582,36 +644,44 @@ module M4_CORE
         e.mop   = dp[k].mdu_op;
         return e;
     endfunction
-    logic            xs_v, x1;                 // slot 1 or 2 has an x0 µop for queue 0 (x1: slot 1's)
-    logic [IDXW-1:0] xs_idx;
+    logic            xs_v, x1;                 // the group has a second x0 µop (x1: in slot 1)
     iqx_t            xs;
     always_comb begin
         iqp_t e;
-        x1     = d_iq[1] && d_x0[1];
+        x1     = st_q.hi[1];
         e      = x1 ? pay(1) : pay(2);
-        xs_v   = x1 || (d_iq[2] && d_x0[2]);
-        xs_idx = x1 ? d_idx[1] : d_idx[2];
+        xs_v   = |st_q.hi;
         xs     = '{op: e.op, word: e.word, uw: e.uw, shift: e.shift, wr: e.wr, dst: e.dst, use_: e.use_,
                    src: e.src, a_sel: e.a_sel, imm: e.imm[5:0], rob: e.rob, xk: e.xk, mop: e.mop};
     end
+    iqp_t [NQA-1:0] pq;                          // the payload of each queue's port
+    always_comb
+        for (int q = 0; q < NQA; q++) begin
+            pq[q] = '0;
+            for (int k = 0; k < W; k++) if (st_q.ps[q][k]) pq[q] = pq[q] | pay(k);
+        end
+    // the enables from registers alone (S2.4): M4_SCHED's lowest (the port's) and highest (the
+    // second x0 µop's) free entry, which are the d_idx of the slots if the group is taken
     always_ff @(posedge clk)
         for (int i = 0; i < NIA; i++) begin
             int q;
             q = i / EA;
-            if (d_iq[q] && !(q != 0 && d_x0[q]) && d_idx[q] == IDXW'(i))
-                iq[i] <= pay(q);
-            else if (q == 0 && xs_v && xs_idx == IDXW'(i)) begin
-                iq[i].op    <= xs.op;    iq[i].word <= xs.word; iq[i].uw  <= xs.uw;  iq[i].shift <= xs.shift;
-                iq[i].wr    <= xs.wr;    iq[i].dst  <= xs.dst;  iq[i].use_ <= xs.use_; iq[i].src <= xs.src;
-                iq[i].a_sel <= xs.a_sel; iq[i].imm[5:0] <= xs.imm; iq[i].rob <= xs.rob;
-                iq[i].br    <= 1'b0;     iq[i].jmp  <= 1'b0;    iq[i].jr  <= 1'b0;
-                iq[i].xk    <= xs.xk;    iq[i].mop  <= xs.mop;
+            if ((|st_q.ps[q]) && q_lo[i])
+                iq[i] <= pq[q];
+            else if (q == 0 && xs_v && q_hi[i]) begin
+                iqp_t e;                         // (the fields an x0 uop has no use for: as they are)
+                e = iq[i];
+                e.op    = xs.op;    e.word = xs.word; e.uw  = xs.uw;  e.shift = xs.shift;
+                e.wr    = xs.wr;    e.dst  = xs.dst;  e.use_ = xs.use_; e.src = xs.src;
+                e.a_sel = xs.a_sel; e.imm[5:0] = xs.imm; e.rob = xs.rob;
+                e.br    = 1'b0;     e.jmp  = 1'b0;    e.jr  = 1'b0;
+                e.xk    = xs.xk;    e.mop  = xs.mop;
+                iq[i] <= e;
             end
         end
 
-    // the memory queue's entry (EM = 8: its global index NIA + e, NIA = 24, so a
-    // grant's e is the index's low 3 bits): a load's or a store's; written whether or
-    // not the group is taken, as the ALU queues' (d_idx: a free entry)
+    // the memory queue's entry (its global index NIA + e): a load's or a store's; written
+    // whether or not the group is taken, as the ALU queues' (d_idx: a free entry)
     typedef struct packed {
         logic [1:0]           size;
         logic                 sgn;
@@ -625,6 +695,9 @@ module M4_CORE
         logic                 at;                 // an atomic: to M4_SER
     } mqp_t;
     mqp_t mq [EM];
+    function automatic logic [$clog2(EM)-1:0] mqi(input logic [IDXW-1:0] i);
+        return $clog2(EM)'(i - IDXW'(NIA));
+    endfunction
 
     // the flush of the queues on a restore: the entries younger than the branch,
     // against the tail before the restore (tq: the ROB's tail after the last
@@ -658,13 +731,22 @@ module M4_CORE
             t = t + SQW'(d_isst[k]);
         end
     end
+    // the first of the group's loads and stores to the lowest free entry, the second to the highest
+    // (as M4_SCHED's slot order); the enables from registers alone
+    mqp_t [W-1:0] mqk;
+    mqp_t         mq1, mq2;
+    always_comb begin
+        for (int k = 0; k < W; k++)
+            mqk[k] = '{size: dp[k].mem_size, sgn: dp[k].mem_signed, imm: dp[k].imm[11:0], wr: ds_wr[k],
+                       dst: ds_dst[k], use_: {dp[k].s2v, dp[k].s1v}, src: ds_src[k], rob: disp_rob[k],
+                       sqt: d_sqt[k], at: d_isat[k]};
+        mq1 = d_mq[0] ? mqk[0] : d_mq[1] ? mqk[1] : mqk[2];
+        mq2 = (d_mq[0] && d_mq[1]) ? mqk[1] : mqk[2];
+    end
     always_ff @(posedge clk)
         for (int e = 0; e < EM; e++)
-            for (int k = 0; k < W; k++)
-                if (d_mq[k] && d_idx[k] == IDXW'(NIA + e))      // (a full memory queue gives index 0: not taken)
-                    mq[e] <= '{size: dp[k].mem_size, sgn: dp[k].mem_signed, imm: dp[k].imm[11:0], wr: ds_wr[k],
-                               dst: ds_dst[k], use_: {dp[k].s2v, dp[k].s1v}, src: ds_src[k], rob: disp_rob[k],
-                               sqt: d_sqt[k], at: d_isat[k]};
+            if      (st_q.n1[NQA] && q_lo[NIA + e]) mq[e] <= mq1;
+            else if (st_q.n2[NQA] && q_hi[NIA + e]) mq[e] <= mq2;
     // the core's copy of the entries (the drain's data, the trace), each one's ROB index (the restore)
     logic [PAW-1:3]       sq_pa   [SQN];
     logic [7:0]           sq_be   [SQN];
@@ -857,12 +939,13 @@ module M4_CORE
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) lr_v <= 1'b0;
         else        lr_v <= g_v[NQA] && !k_v;
-    always_ff @(posedge clk) begin lr <= mq[g_idx[NQA][2:0]]; lr_idx <= g_idx[NQA]; end
+    always_ff @(posedge clk) begin lr <= mq[mqi(g_idx[NQA])]; lr_idx <= g_idx[NQA]; end
     always_comb
         for (int i = 0; i < SQN; i++) lr_old[i] = {1'b0, 4'(i) - sq_head[SQW-2:0]} < (lr.sqt - sq_head);
     // the store: RF, EX (address and data from M4_EXU's ports 7 and 8), EX + 1 (sw: into
     // the SQ), EX + 2 (sc: its completion)
     logic            sr_v, se_v, sc_v, swk, sw_at;
+    logic            sr_d, se_d, sw_d, sr_2, se_2, sw_2;  // with its data; its second grant, for the data (P1 S2.4)
     mqp_t            sr, se;
     logic [RW-1:0]   sw_rob, sc_rob;
     logic [63:0]     se_va;
@@ -874,12 +957,14 @@ module M4_CORE
             sr_v <= g_v[NQA+1] && !k_v;
             se_v <= sr_v && !k_v && !yk(sr.rob);
             sw_v <= se_v && !k_v && !yk(se.rob);
-            sc_v <= swk && !sw_at;
+            sc_v <= swk && !sw_at && sw_d;
         end
     assign swk = sw_v && !yk(sw_rob);
     always_ff @(posedge clk) begin
-        sr <= mq[g_idx[NQA+1][2:0]];
+        sr <= mq[mqi(g_idx[NQA+1])];
         se <= sr;
+        sr_d <= g_sd; se_d <= sr_d; sw_d <= se_d;
+        sr_2 <= g_s2; se_2 <= sr_2; sw_2 <= se_2;
         sw_idx <= se.sqt; sw_rob <= se.rob; sw_at <= se.at;
         sw_pa  <= se_va[PAW-1:3];
         case (se.size)
@@ -905,17 +990,25 @@ module M4_CORE
     logic [63:0]     in_d;
     ltag_t           in_tag;
     /* verilator lint_off UNUSEDSIGNAL */
-    logic            o_rp, o_tlbm, o2_v, o2_ok, o2_rp;
+    logic            o_rp, o_tlbm, o2_v, o2_rp;
     logic [PAW-1:0]  o_pa;
-    logic [63:0]     o2_data;
-    logic [LTW-1:0]  o2_tag;
     /* verilator lint_on UNUSEDSIGNAL */
+    logic            o2_ok;
+    logic [63:0]     o2_data;
+    ltag_t           o2_tag;
+    // a forwarded load (P1 S2.4): known as late at o_late (the take-back), a store's data on o2_* a
+    // cycle later (T + 1). It goes back into M2 as a hit: M1 is empty in T + 1 (the grants of T - 2
+    // .. T + 1 squashed or not made), so its result comes at T + 3, for a grant of T + 2 (the first
+    // after the take-back) two cycles later. Not a device's: its store goes first, then it asks
+    logic            fw_v, o_ucq, k_q;                // k_q: not dropped by then
+    assign fw_ok = o2_ok && !o_ucq;
+    assign fw_v  = k_q && fw_ok && !yk_r(o2_tag.rob);
     M4_LDP #(.LU(3), .PAW(PAW), .SQN(SQN), .TAGW(LTW), .EXB(1'b1)) u_ldp (
         .clk(clk), .rst_n(rst_n),
         .i_v(lr_v && !k_v && !yk(lr.rob)), .i_base(64'd0), .i_imm(lr.imm), .i_size(lr.size), .i_sgn(lr.sgn),
         .i_sqold(lr_old), .i_tag({lr_idx, lr.rob, lr.wr, lr.dst}), .i_bex(mop[0]), .bare(1'b1),
         .st_v(l_stv), .st_tag(l_stt), .k_ex(k_v || yk(l_stt[0].rob)), .k_m1(yk(l_stt[1].rob)), .k_m2(yk_r(l_stt[2].rob)),
-        .in_v(in_v), .in_l(in_l), .in_d(in_d), .in_tag(in_tag),
+        .in_v(in_v || fw_v), .in_l(in_l), .in_d(fw_v ? o2_data : in_d), .in_tag(fw_v ? o2_tag : in_tag),
         .n_v(l_nv), .n_tag(l_nt),
         .o_v(o_v), .o_ok(o_ok), .o_miss(o_miss), .o_rp(o_rp), .o_tlbm(o_tlbm), .o_late(o_late),
         .o_data(o_data), .o_pa(o_pa), .o_tag(o_tag),
@@ -924,7 +1017,7 @@ module M4_CORE
         .tw_v(dtw_v), .tw_way(dtw_way), .tw_set(dtw_set), .tw_ppn(dtw_ppn), .tw_valid(dtw_valid),
         .tlbw_v(1'b0), .tlbw_idx('0), .tlbw_vpn('0), .tlbw_ppn('0), .tlbw_valid(1'b0),
         .sqa_v(sqa_v), .sqa_idx(sq_tail[SQW-2:0]), .sqa2_v(sqa2_v), .sqa2_idx(sq_tail[SQW-2:0] + 4'd1), .sqf(sqf),
-        .sqw_v(swk && !sw_at), .sqw_idx(sw_idx[SQW-2:0]), .sqw_pa(sw_pa), .sqw_be(sw_be), .sqw_data(sw_data),
+        .sqw_v(swk && !sw_at), .sqw_idx(sw_idx[SQW-2:0]), .sqw_pa(sw_pa), .sqw_be(sw_be), .sqw_data(sw_data), .sqw_dv(sw_d),
         .sqc_v(sqc_v), .sqc_idx(sq_head[SQW-2:0])
     );
     // the outcome: a hit (or a covering store: never, S2.1's o_late replays) is
@@ -951,6 +1044,8 @@ module M4_CORE
 `else
     assign o_uc = uncached(o_pa[39:31]);
 `endif
+    always_ff @(posedge clk) o_ucq <= o_uc;
+    always_ff @(posedge clk or negedge rst_n) if (!rst_n) k_q <= 1'b0; else k_q <= k_v;
     logic [1:0] o_sz, l2_sz;
     logic       o_sg, l2_sg, l1_sg, le_sg;
     logic [1:0] l1_sz, le_sz;                     // its size and sign beside it: EX, M1, M2, the output
@@ -977,22 +1072,73 @@ module M4_CORE
         .ul_v(ul_v), .ul_pa(ul_pa), .ul_size(ul_size), .ul_done(ul_done), .ul_data(ul_data),
         .in_v(in_v), .in_l(in_l), .in_d(in_d), .in_tag(in_tag), .done(ser_d)
     );
-    // the miss register: one line at a time (a miss while it is busy waits for its
-    // release and asks again)
+    // the misses' lines (P1 S2.4: until then one at a time): a ring of MQN, each line once,
+    // asked for in order (dm_take), there in order (dm_done). A miss is put in a register
+    // (mr_*), then compared with the ring; one that finds it full waits for a release and
+    // asks again, as one whose line has just gone from it.
+    // A new line 1 to 3 after the last new one (the same page): a stream, its next 2 lines
+    // asked for as well (pf_*; through mr_* when no miss is there, only with 2 free places
+    // left for the loads); a line there already costs the miss handler 3 cycles
+    localparam int MQN = 8, MQW = $clog2(MQN);
+    logic [PAW-1:6]   ml [MQN];
+    logic [MQN-1:0]   mlv;
+    logic [MQW-1:0]   ml_h, ml_r, ml_t;           // there next, asked for next, free
+    logic [MQW:0]     ml_n;                       // not asked for yet
+    logic             mr_go, ml_w;                // a new line; a miss turned away by a full ring
+    logic [PAW-1:6]   mr_pa, lm;                  // the last new line of a load
+    logic             mr_p, pf_st;                // a prefetch's line in mr_pa; a stream
+    logic [1:0]       pf_n;                       // the lines still to ask for
+    logic [PAW-1:6]   pf_pa;
+    logic [5:0]       pf_df;
+    logic             ml_rm;                      // 2 free places at least
+    assign ml_rm = !mlv[ml_t] && !mlv[ml_t + MQW'(1)] && !mlv[ml_t + MQW'(2)];
+    assign pf_df = mr_pa[11:6] - lm[11:6];
+    assign pf_st = mr_pa[PAW-1:12] == lm[PAW-1:12] && mr_pa[11:6] > lm[11:6] && pf_df <= 6'd3;
+    always_comb begin
+        logic hit;
+        hit = 1'b0; mr_id = '0;
+        for (int i = 0; i < MQN; i++) if (mlv[i] && ml[i] == mr_pa) begin hit = 1'b1; mr_id = mr_id | 3'(i); end
+        if (!hit) mr_id = ml_t;
+        mr_go = (mr_v || (mr_p && ml_rm)) && !hit && !mlv[ml_t];
+        mr_f  = !hit && mlv[ml_t];
+    end
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n)                       dm_v <= 1'b0;
-        else if (dm_done)                 dm_v <= 1'b0;
-        else if (k_v && o_miss && !o_uc && !dm_v) dm_v <= 1'b1;
-    always_ff @(posedge clk) if (k_v && o_miss && !o_uc && !dm_v) dm_pa <= o_pa[PAW-1:6];
+        if (!rst_n) begin mr_v <= 1'b0; mlv <= '0; ml_h <= '0; ml_r <= '0; ml_t <= '0; ml_n <= '0; dm_v <= 1'b0; ml_w <= 1'b0; mr_p <= 1'b0; pf_n <= '0; end
+        else begin
+            mr_v <= k_v && o_miss && !o_uc;
+            mr_p <= !(k_v && o_miss && !o_uc) && pf_n != '0;
+            if (mr_v && mr_go)                                  pf_n <= (pf_st && !(&mr_pa[11:6])) ? 2'd2 : 2'd0;
+            else if (!(k_v && o_miss && !o_uc) && pf_n != '0)   pf_n <= (&pf_pa[11:6]) ? 2'd0 : pf_n - 2'd1;
+            if (dm_done) begin mlv[ml_h] <= 1'b0; ml_h <= ml_h + MQW'(1); end
+            if (mr_go)   begin mlv[ml_t] <= 1'b1; ml_t <= ml_t + MQW'(1); end
+            ml_w <= (mr_v && mr_f) || (ml_w && !dm_done);
+            if (dm_take) ml_r <= ml_r + MQW'(1);
+            ml_n <= ml_n + (MQW+1)'(mr_go) - (MQW+1)'(dm_take);
+            dm_v <= (ml_n + (MQW+1)'(mr_go) - (MQW+1)'(dm_take)) != '0;
+        end
+    always_ff @(posedge clk) begin
+        mr_pa <= (k_v && o_miss && !o_uc) ? o_pa[PAW-1:6] : pf_pa;
+        if (mr_v && mr_go) begin lm <= mr_pa; pf_pa <= mr_pa + (PAW-6)'(1); end
+        else if (!(k_v && o_miss && !o_uc) && pf_n != '0) pf_pa <= pf_pa + (PAW-6)'(1);
+        if (mr_go) ml[ml_t] <= mr_pa;
+    end
+    assign dm_pa = ml[ml_r];
     // the release: a refill done or a store drained, RLD cycles late (a load whose
     // look-up came before the change is blocked by then: blk is set 2 cycles after
     // its k_v, its look-up 3 before)
     localparam int RLD = 6;
     logic [RLD-1:0] rl_q;
+    logic [RLD-1:0][3:0] ld_q;                    // a line's, for the loads that wait for it
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) rl_q <= '0;
-        else        rl_q <= {rl_q[RLD-2:0], dm_done || sqc_v || u_rel};
+        if (!rst_n) begin rl_q <= '0; ld_q <= '0; end
+        else begin
+            rl_q    <= {rl_q[RLD-2:0], (dm_done && ml_w) || sqc_v || u_rel};
+            ld_q    <= {ld_q[RLD-2:0], {dm_done, ml_h}};
+            rl_q[2] <= rl_q[1] || (swk && sw_2);     // (a store's data, P1 S2.4: the look-up is in M1, not EX: 4 cycles late)
+        end
     assign rl = rl_q[RLD-1];
+    assign rl_lv = {dm_soon, ld_q[RLD-1][3]};
+    assign rl_li = {ml_h, ld_q[RLD-1][2:0]};
 
     //-----------------------------------------------------------------------
     // execute
@@ -1062,6 +1208,7 @@ module M4_CORE
         for (int p = 0; p < NA; p++) begin
             c_rob[p] <= rx_rob[p];
             c_ck[p]  <= rx_bi[p].ck;
+            c_br[p]  <= rx_bi[p].br || rx_bi[p].jr;
             c_ftq[p] <= rx_bi[p].ftq;
             c_tgt[p] <= rx_bi[p].jr ? br_s[p][VA-1:1] : rx_bi[p].bx;
             if (p == 0 && fi_v) begin c_rob[p] <= fi_rob; c_ck[p] <= fi_ck; c_ftq[p] <= fi_ftq; c_tgt[p] <= fi_next; end
@@ -1075,6 +1222,7 @@ module M4_CORE
     always_ff @(posedge clk) begin xc1_rob <= x_crob; xc2_rob <= xc1_rob; end
 `ifndef SYNTHESIS
     always_ff @(posedge clk) if (rst_n) begin
+        if (fw_v && (in_v || in_l || l_stv[1])) $error("M4_CORE: a forwarded load's result into M2 beside another (%b %b %b)", in_v, in_l, l_stv[1]);
         if (ds_ser && |ds_v[W-1:1])  $error("M4_CORE: a serial uop not alone in its group");
         if (fi_v && |rx_v)          $error("M4_CORE: fence.i completes beside an ALU uop");
     end
@@ -1138,31 +1286,46 @@ module M4_CORE
         r = bi_t'(bi[restore_rob]);
         be_hist = '0; be_ras_ptr = '0; be_ras_top = '0;          // (a flush: S3)
         if (restore) begin
-            be_hist    = {rs_ghist[HL-2:0], r.jr | ~r.pt};       // (a mispredicted branch: not pt)
+            // (a mispredicted branch: not pt.) Not taken, and not its block's end: the rest of the
+            // block is fetched again with the history it would have had, no bit in between
+            be_hist    = (r.br && r.pt && r.link[3:1] != 3'd0) ? rs_hist : {rs_hist[HL-2:0], r.jr | ~r.pt};
             be_ras_ptr = r.call ? rs_rptr + 4'd1 : r.ret ? rs_rptr - 4'd1 : rs_rptr;
             be_ras_top = r.call ? r.link : r.ret ? rs_rsec : rs_rtop;
         end
     end
 
-    // the FTQ's release delayed DREL cycles: a block's entry outlives its training
-    // (the commit's register, the queue's 8, the read). A flush empties the FTQ: what is pending goes
-    localparam int DREL = 10;
-    logic [DREL-1:0][1:0] rel_q;
+    // the FTQ's release held back for the training: a block goes once the commits of its cycle
+    // are in the queue (two registers, then rel_c) and its history has been read from the FTQ
+    // (at tq_id, an entry of the queue a cycle: tq_hn still to read). (Held until the block was
+    // trained, at 1 in 5 cycles for a block that repeats, the FTQ was full and fetch waited)
+    localparam int NTQ = 8, TQW = $clog2(NTQ);
+    logic [TQW:0]  tq_n;                          // the training queue's entries
+    logic [TQW:0]  tq_hn;                         // ... whose history is not read yet
+    logic [1:0]    rel_q, rel_q2;
+    logic [FW:0]   rel_c;
+    always_comb begin
+        rel_d = rel_c >= (FW+1)'(2) ? 2'd2 : 2'(rel_c);
+        if (tq_hn != '0) begin
+            if (tq_id == q_head)               rel_d = 2'd0;
+            else if (tq_id == q_head + FW'(1) && rel_d == 2'd2) rel_d = 2'd1;
+        end
+        if (flush) rel_d = 2'd0;                                 // (the FTQ emptied)
+    end
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n)     rel_q <= '0;
-        else if (flush) rel_q <= '0;
-        else            rel_q <= {rel_q[DREL-2:0], rel_n};
-    assign rel_d = flush ? rel_n : rel_q[DREL-1];
+        if (!rst_n)     begin rel_q <= '0; rel_q2 <= '0; rel_c <= '0; end
+        else if (flush) begin rel_q <= '0; rel_q2 <= '0; rel_c <= '0; end
+        else            begin rel_q <= rel_n; rel_q2 <= rel_q; rel_c <= rel_c + (FW+1)'(rel_q2) - (FW+1)'(rel_d); end
 
     // commit: the head as a pointer (it moves by commits only); the branches and the
     // indirect jumps (not returns) into the training queue
     typedef struct packed {
-        logic [VA-1:1] link;
+        logic [22:4]   blk;                       // the block's address, as far as the tables use it
         logic [FW-1:0] ftq;
-        logic          br, btb, tk;
+        logic [7:0]    br, tk;                    // by parcel: a branch ended there, it was taken
+        logic          btb;                       // an indirect jump, its last parcel and target
+        logic [2:0]    off;
         logic [VA-1:1] tgt;
     } te_t;
-    localparam int NTQ = 8;
     // (read at commit, registered: ce / cpush, then into the queue)
     logic [RW-1:0]  cq;
     te_t  [W-1:0]   ce;
@@ -1170,9 +1333,13 @@ module M4_CORE
     always_ff @(posedge clk)
         for (int k = 0; k < W; k++) begin
             bi_t b;
+            logic [VA-1:1] l;
+            logic [7:0]    p;
             b = bi_t'(bi[cq + RW'(k)]);
-            ce[k] <= '{link: b.link, ftq: b.ftq, br: b.br, btb: b.jr & ~b.ret, tk: b.jr | (b.pt ^ cmt_mp[k]),
-                       tgt: btg[cq + RW'(k)]};
+            l = b.link - (VA-1)'(1);                             // its last parcel
+            p = 8'd1 << l[3:1];
+            ce[k] <= '{blk: l[22:4], ftq: b.ftq, br: p & {8{b.br}}, tk: p & {8{b.pt ^ cmt_mp[k]}},
+                       btb: b.jr & ~b.ret, off: l[3:1], tgt: btg[cq + RW'(k)]};
         end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) cpush <= '0;
@@ -1182,156 +1349,94 @@ module M4_CORE
                 b = bi_t'(bi[cq + RW'(k)]);
                 cpush[k] <= cmt_v[k] && (cmt_ck[k] || cmt_mp[k]) && (b.br || (b.jr && !b.ret)) && !flush;
             end
-    te_t           tqe [NTQ];
-    logic [2:0]    tq_rp, tq_wp;
-    logic [3:0]    tq_n;
-    logic [1:0]    tq_drop;                       // (counted by the bench)
-    logic          t0_v;
+    // (S2.4, in two steps: the three one after the other in a cycle were 20 levels in openXC7)
+    // first the cycle's own: those of one block (neighbours: they are in order) into one entry, the
+    // entries packed to the front
+    te_t  [W-1:0]   cm, cm_n;
+    logic [W-1:0]   cmv, cmv_n;
+    always_comb begin
+        logic j1, j2, j20;
+        te_t [W-1:0] g;
+        logic [W-1:0] gv;
+        j1  = cpush[0] && cpush[1] && ce[0].ftq == ce[1].ftq;
+        j2  = cpush[1] && cpush[2] && ce[1].ftq == ce[2].ftq;
+        j20 = cpush[0] && cpush[2] && !cpush[1] && ce[0].ftq == ce[2].ftq;
+        // g[k]: the block that ends with k (its last branch's target, every branch's bits)
+        g = ce;
+        g[1].br = ce[1].br | (ce[0].br & {8{j1}});
+        g[1].tk = ce[1].tk | (ce[0].tk & {8{j1}});
+        g[2].br = ce[2].br | (ce[1].br & {8{j2}}) | (ce[0].br & {8{(j2 && j1) || j20}});
+        g[2].tk = ce[2].tk | (ce[1].tk & {8{j2}}) | (ce[0].tk & {8{(j2 && j1) || j20}});
+        gv = {cpush[2], cpush[1] && !j2, cpush[0] && !j1 && !j20};
+        cm_n[0] = gv[0] ? g[0] : gv[1] ? g[1] : g[2];
+        cm_n[1] = (gv[0] && gv[1]) ? g[1] : g[2];
+        cm_n[2] = g[2];
+        cmv_n   = {&gv, (gv[0] && gv[1]) || (gv[0] && gv[2]) || (gv[1] && gv[2]), |gv};
+    end
+    always_ff @(posedge clk) cm <= cm_n;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) cmv <= '0;
+        else        cmv <= cmv_n & {W{!flush}};
+    // then the queue, an entry a block: the first goes into the newest entry if that has its block
+    // (unless it may be being taken; M4_TRAIN keeps two entries of a block apart)
+    te_t [NTQ-1:0]  tqe;
+    logic [TQW-1:0] tq_rp, tq_hp, tq_wp, tq_lp;
+    logic [1:0]     tq_drop, tq_np;               // (dropped: counted by the bench); the new entries
+    logic           t0_v, tq_j;
+    logic [W-1:0]   cn, ck_;                      // a new entry; it has room
+    assign tq_lp = tq_wp - 1'b1;
+    assign tq_j  = cmv[0] && tq_n > (TQW+1)'(1) && tqe[tq_lp].ftq == cm[0].ftq;
+    assign cn    = {cmv[2:1], cmv[0] && !tq_j};
+    always_comb begin
+        ck_[0] = cn[0] && !tq_n[TQW];
+        ck_[1] = cn[1] && (cn[0] ? tq_n < (TQW+1)'(NTQ-1) : !tq_n[TQW]);
+        ck_[2] = cn[2] && (cn[0] ? tq_n < (TQW+1)'(NTQ-2) : tq_n < (TQW+1)'(NTQ-1));
+        tq_np  = 2'(ck_[0]) + 2'(ck_[1]) + 2'(ck_[2]);
+    end
+    always_ff @(posedge clk) begin
+        if (tq_j) begin
+            tqe[tq_lp].br  <= tqe[tq_lp].br | cm[0].br;
+            tqe[tq_lp].tk  <= tqe[tq_lp].tk | cm[0].tk;
+            tqe[tq_lp].btb <= cm[0].btb; tqe[tq_lp].off <= cm[0].off; tqe[tq_lp].tgt <= cm[0].tgt;
+        end
+        if (ck_[0]) tqe[tq_wp]                                 <= cm[0];
+        if (ck_[1]) tqe[tq_wp + TQW'(cn[0])]                   <= cm[1];
+        if (ck_[2]) tqe[tq_wp + TQW'(cn[0]) + TQW'(1)]         <= cm[2];
+    end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            cq <= '0; tq_rp <= '0; tq_wp <= '0; tq_n <= '0; tq_drop <= '0;
+            cq <= '0; tq_rp <= '0; tq_hp <= '0; tq_wp <= '0; tq_n <= '0; tq_hn <= '0; tq_drop <= '0;
         end else begin
-            logic [3:0] n;
-            logic [2:0] w;
             cq <= cq + RW'(32'(cmt_v[0]) + 32'(cmt_v[1]) + 32'(cmt_v[2]));
-            n = tq_n; w = tq_wp; tq_drop <= '0;
-            for (int k = 0; k < W; k++)
-                if (cpush[k]) begin
-                    if (n < 4'(NTQ)) begin n = n + 4'd1; w = w + 3'd1; end
-                    else tq_drop <= tq_drop + 2'd1;
-                end
-            if (flush) begin tq_rp <= '0; tq_wp <= '0; tq_n <= '0; end
+            tq_drop <= 2'($countones(cn)) - tq_np;
+            if (flush) begin tq_rp <= '0; tq_hp <= '0; tq_wp <= '0; tq_n <= '0; tq_hn <= '0; end
             else begin
-                tq_wp <= w;
-                tq_rp <= tq_rp + 3'(t0_v);
-                tq_n  <= n - 4'(t0_v);
+                tq_wp <= tq_wp + TQW'(tq_np);
+                tq_rp <= tq_rp + TQW'(t0_v);
+                tq_n  <= tq_n + (TQW+1)'(tq_np) - (TQW+1)'(t0_v);
+                tq_hp <= tq_hp + TQW'(tq_hn != '0);
+                tq_hn <= tq_hn + (TQW+1)'(tq_np) - (TQW+1)'(tq_hn != '0);
             end
         end
-    always_ff @(posedge clk) begin
-        logic [3:0] n;
-        logic [2:0] w;
-        n = tq_n; w = tq_wp;
-        for (int k = 0; k < W; k++)
-            if (cpush[k] && n < 4'(NTQ)) begin tqe[w] <= ce[k]; n = n + 4'd1; w = w + 3'd1; end
-    end
 
-    // T0: the queue's head, with what its block was predicted from (the FTQ)
-    function automatic logic [9:0] fold10(input logic [HL-1:0] h);
-        logic [9:0] f; f = '0;
-        for (int i = 0; i < HL; i += 10) f ^= h[i +: 10];
-        return f;
-    endfunction
-    function automatic logic [7:0] fold8(input logic [HL-1:0] h);
-        logic [7:0] f; f = '0;
-        for (int i = 0; i < HL; i += 8) f ^= h[i +: 8];
-        return f;
-    endfunction
-    assign t0_v  = tq_n != '0 && !flush;
-    assign tq_id = tqe[tq_rp].ftq;
-    logic          t1_v, t1_br, t1_btb, t1_tk;
-    logic [VA-1:1] t1_end, t1_tgt;
-    logic [HL-1:0] t1_h;
-    logic [15:0]   t1_e0;
-    logic [31:0]   t1_e1, t1_e2;
-    always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) t1_v <= 1'b0;
-        else        t1_v <= t0_v;
-    always_ff @(posedge clk) begin
-        te_t e;
-        e = tqe[tq_rp];
-        t1_end <= e.link - (VA-1)'(1);            // the last parcel: its block and parcel predicted it
-        t1_br <= e.br; t1_btb <= e.btb; t1_tk <= e.tk; t1_tgt <= e.tgt;
-        t1_h <= tq_hist; t1_e0 <= tq_e0; t1_e1 <= tq_e1; t1_e2 <= tq_e2;
-    end
+    // the queue's head trained (M4_TRAIN), with the history its block was predicted with
+    (* ram_style = "distributed" *) logic [HL-1:0] tqh [NTQ];
+    always_ff @(posedge clk) if (tq_hn != '0) tqh[tq_hp] <= tq_hist;
+    te_t           t0_e;
+    assign t0_e  = tqe[tq_rp];
+    assign tq_id = tqe[tq_hp].ftq;
+    M4_TRAIN u_train (
+        .clk(clk), .rst_n(rst_n),
+        .q_v(tq_n != tq_hn && !flush), .q_blk(t0_e.blk), .q_br(t0_e.br), .q_tk(t0_e.tk & t0_e.br),
+        .q_btb(t0_e.btb), .q_off(t0_e.off), .q_tgt(t0_e.tgt), .q_hist(tqh[tq_rp]), .q_take(t0_v),
+        .tw_v(tw_v), .tw_idx(tw_idx), .tw_d(tw_d), .bw_v(bw_v), .bw_idx(bw_idx), .bw_d(bw_d)
+    );
 
-    // T1: TAGE's update (the provider's counter; a new entry in the next table on a
-    // misprediction), the BTB's write; registered into fetch's write ports
-    always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin tw_v <= '0; bw_v <= 1'b0; end
-        else begin
-            logic [2:0]  p;
-            logic [7:0]  g1, g2;
-            logic        h1, h2;
-            logic [1:0]  c0;
-            logic [2:0]  c1;
-            logic [2:0]  we;
-            p  = t1_end[3:1];
-            g1 = t1_end[21:14] ^ t1_h[7:0];
-            g2 = t1_end[21:14] ^ fold8(t1_h);
-            h1 = t1_e1[31:24] == g1;
-            h2 = t1_e2[31:24] == g2;
-            c0 = 2'(t1_e0 >> (2*p));
-            c1 = 3'(t1_e1 >> (3*p));
-            // the provider's table; the next one too on a misprediction (none after 2)
-            if (h2)      we = 3'b100;
-            else if (h1) we = (c1[2] != t1_tk) ? 3'b110 : 3'b010;
-            else         we = (c0[1] != t1_tk) ? 3'b011 : 3'b001;
-            tw_v  <= {3{t1_v && t1_br}} & we;
-            bw_v  <= t1_v && t1_btb;
-        end
-    always_ff @(posedge clk) begin
-        logic [9:0] b0;
-        b0 = t1_end[13:4];
-        tw_idx[0] <= b0;
-        tw_idx[1] <= b0 ^ t1_h[9:0];
-        tw_idx[2] <= b0 ^ fold10(t1_h);
-        bw_idx    <= t1_end[12:4];
-        bw_d      <= {1'b1, t1_end[22:13], t1_end[3:1], t1_tgt};
-    end
-    // (the entries' data: the same update as above, without the enables)
-    always_ff @(posedge clk) begin
-        logic [2:0]  p;
-        logic [7:0]  g1, g2;
-        logic        h1, h2;
-        logic [1:0]  c0;
-        logic [2:0]  c1, c2, wk;
-        logic [15:0] n0;
-        logic [31:0] n1, n2;
-        p  = t1_end[3:1];
-        g1 = t1_end[21:14] ^ t1_h[7:0];
-        g2 = t1_end[21:14] ^ fold8(t1_h);
-        h1 = t1_e1[31:24] == g1;
-        h2 = t1_e2[31:24] == g2;
-        c0 = 2'(t1_e0 >> (2*p));
-        c1 = 3'(t1_e1 >> (3*p));
-        c2 = 3'(t1_e2 >> (3*p));
-        wk = t1_tk ? 3'd4 : 3'd3;
-        n0 = t1_e0; n1 = t1_e1; n2 = t1_e2;
-        for (int q = 0; q < 8; q++) if (3'(q) == p) begin
-            n0[2*q +: 2] = t1_tk ? (c0 == 2'd3 ? c0 : c0 + 2'd1) : (c0 == 2'd0 ? c0 : c0 - 2'd1);
-            n1[3*q +: 3] = t1_tk ? (c1 == 3'd7 ? c1 : c1 + 3'd1) : (c1 == 3'd0 ? c1 : c1 - 3'd1);
-            n2[3*q +: 3] = t1_tk ? (c2 == 3'd7 ? c2 : c2 + 3'd1) : (c2 == 3'd0 ? c2 : c2 - 3'd1);
-        end
-        if (!h2 && h1 && c1[2] != t1_tk) begin
-            n2 = {g2, t1_e1[23:0]};
-            for (int q = 0; q < 8; q++) if (3'(q) == p) n2[3*q +: 3] = wk;
-        end
-        if (!h2 && !h1 && c0[1] != t1_tk) begin
-            n1[31:24] = g1;
-            for (int q = 0; q < 8; q++) n1[3*q +: 3] = (3'(q) == p) ? wk : (t1_e0[2*q + 1] ? 3'd4 : 3'd3);
-        end
-        tw_d[0] <= {16'd0, n0};
-        tw_d[1] <= n1;
-        tw_d[2] <= n2;
-    end
-
-`ifdef M4_DEBUG
-    int cyc = 0;
-    always_ff @(posedge clk) begin
-        cyc <= cyc + 1;
-        for (int k = 0; k < W; k++)
-            if (disp_v[k]) $display("%0d DS%0d pc %h rob %0d idx %0d dst %0d src %0d/%0d use %b%b wr %b", cyc, k, {dp[k].pc, 1'b0},
-                                    disp_rob[k], d_idx[k], ds_dst[k], ds_src[k][0], ds_src[k][1], dp[k].s2v, dp[k].s1v, ds_wr[k]);
-        for (int p = 0; p < NA; p++)
-            if (g_v[p]) $display("%0d G%0d idx %0d rob %0d", cyc, p, g_idx[p], iq[g_idx[p]].rob);
-        for (int p = 0; p < NA; p++)
-            if (r_v[p]) $display("%0d R%0d t %0d d %h", cyc, p, r_t[p], r_d[p]);
-        for (int p = 0; p < NA; p++)
-            if (rf_v[p]) $display("%0d RF%0d src %0d/%0d use %b opv %h %h", cyc, p, rf_src[p][0], rf_src[p][1], rf_use[p],
-                                  u_exu.opv[2*p], u_exu.opv[2*p+1]);
-        for (int p = 0; p < NA; p++)
-            if (ex_v[p]) $display("%0d EX%0d a %h b %h", cyc, p, u_exu.xv[2*p], u_exu.xv[2*p+1]);
-        $display("%0d SCH v %b iss %b avl %b nr %b fl %b rst %b b0 %b xw %b/%0d", cyc, u_sch.v[7:0], u_sch.iss[7:0], u_sch.avl[7:0], u_sch.nr[7:0], fl[7:0], restore, x_b0, x_wv, x_widx);
+`ifdef M4_PIPE
+    always_ff @(posedge clk) if ($test$plusargs("sch")) begin
+        for (int k = 0; k < W; k++) if (disp_v[k]) $display("%0d DS%0d pc %h rob %0d idx %0d", pcyc, k, {dp[k].pc, 1'b0}, disp_rob[k], d_idx[k]);
+        for (int p = 0; p < NP; p++) if (g_v[p]) $display("%0d G%0d idx %0d rob %0d", pcyc, p, g_idx[p], p < NQA ? iq[g_idx[p]].rob : mq[mqi(g_idx[p])].rob);
+        $display("%0d SCH v %b iss %b avl %b nr %b b0 %b q_ok %b k_v %b restore %b", pcyc, u_sch.v, u_sch.iss, u_sch.avl, u_sch.nr, x_b0, q_ok, k_v, restore);
     end
 `endif
 
@@ -1342,11 +1447,12 @@ module M4_CORE
         for (int k = 0; k < W; k++)
             if (disp_v[k] && d_mq[k]) $display("%0d DS%0d pc %h rob %0d idx %0d ld %b sqt %0d", mcyc, k, {dp[k].pc, 1'b0},
                                                disp_rob[k], d_idx[k], d_isld[k], d_sqt[k]);
-        if (g_v[NQA])   $display("%0d GL idx %0d rob %0d", mcyc, g_idx[NQA], mq[g_idx[NQA][2:0]].rob);
-        if (g_v[NQA+1]) $display("%0d GS idx %0d rob %0d", mcyc, g_idx[NQA+1], mq[g_idx[NQA+1][2:0]].rob);
+        if (g_v[NQA])   $display("%0d GL idx %0d rob %0d", mcyc, g_idx[NQA], mq[mqi(g_idx[NQA])].rob);
+        if (g_v[NQA+1]) $display("%0d GS idx %0d rob %0d", mcyc, g_idx[NQA+1], mq[mqi(g_idx[NQA+1])].rob);
         if (o_v) $display("%0d O rob %0d idx %0d ok %b miss %b late %b pa %h yk %b", mcyc, o_tag.rob, o_tag.idx, o_ok, o_miss, o_late, o_pa, !o_ld);
         if (swk) $display("%0d SW idx %0d pa %h be %b", mcyc, sw_idx, {sw_pa, 3'b0}, sw_be);
         if (dm_done || sqc_v || rl) $display("%0d dm_done %b sqc %b rl %b", mcyc, dm_done, sqc_v, rl);
+        if (mr_v || dm_take || dm_done || dm_soon) $display("%0d ML miss %b new %b id %0d full %b take %b soon %b done %b head %0d", mcyc, mr_v, mr_go, mr_id, mr_f, dm_take, dm_soon, dm_done, ml_h);
         if (k_v) $display("%0d KV blk %b v %b nr %b", mcyc, u_sch.blk[31:24], u_sch.v[31:24], u_sch.nr[31:24]);
     end
 `endif
@@ -1372,7 +1478,57 @@ module M4_CORE
         if (swk) begin t_sva[sw_idx[SQW-2:0]] <= sw_va64; t_sd[sw_idx[SQW-2:0]] <= sw_d0; t_ssz[sw_idx[SQW-2:0]] <= sw_sz; end
     end
     assign tr_kv    = k_v;
-    assign tr_dmiss = k_v && o_miss && !o_uc && !dm_v;
+`ifdef M4_PIPE
+    // a line a commit: the pc, the cycles of its dispatch, (last) grant, completion and commit, the
+    // instruction: as the model's OOO_TL (Plan/model/ooo.h), to compare them
+    int pcyc = 0, pf;
+    int p_ds [NROB], p_gr [NROB], p_cp [NROB];
+    initial pf = $fopen("pipe.txt", "w");
+    always_ff @(posedge clk) begin
+        pcyc <= pcyc + 1;
+        for (int k = 0; k < W; k++) if (disp_v[k]) begin p_ds[disp_rob[k]] <= pcyc; p_gr[disp_rob[k]] <= 0; end
+        for (int p = 0; p < NP; p++)
+            if (g_v[p] && !k_v) p_gr[p < NQA ? iq[g_idx[p]].rob : mq[mqi(g_idx[p])].rob] <= pcyc;
+        for (int c = 0; c < NCMP; c++) if (cmp_v[c]) p_cp[cmp_rob[c]] <= pcyc;
+        for (int k = 0; k < W; k++)
+            if (cmt_v[k]) $fwrite(pf, "%h %0d %0d %0d %0d %h\n", {cmt_pc[k], 1'b0}, p_ds[cptr + RW'(k)], p_gr[cptr + RW'(k)], p_cp[cptr + RW'(k)], pcyc, t_insn[cptr + RW'(k)]);
+        // and where dispatch loses its cycles
+        if (restore) s_mp <= 1; else if (ds_take && (|ds_v)) s_mp <= 0;
+        if (ds_take && (|ds_v)) s_n[int'(ds_v[0]) + int'(ds_v[1]) + int'(ds_v[2])]++;
+        else if (|ds_v) begin
+            if (!rob_ok) s_s[0]++;
+            else if (!sq_ok) s_s[1]++;
+            else if (st_q.n2[3] ? !q_ok[3] : st_q.n1[3] && !q_f1[3]) s_s[2]++;
+            else if (!ds_take && !restore && !flush) begin s_s[3]++; for (int q = 0; q < 3; q++) if (st_q.n2[q] ? !q_ok[q] : st_q.n1[q] && !q_f1[q]) s_q[q]++; end
+            else s_s[4]++;
+        end
+        else if (s_mp) s_s[5]++;
+        else if (!u_ren.free_ok) s_s[6]++;
+        else if (|r1_v && !ck_ok) s_s[7]++;
+        else s_s[8]++;
+        if (s_mp && !(|ds_v)) ; else begin
+            // the front end alone: blocks, overrides, misses; D1 empty; the ends of D1's groups
+            if (u_fetch.f5_v) s_f[0]++;
+            if (u_fetch.ovr_q) s_f[1]++;
+            if (u_fetch.missing) s_f[2]++;
+            if (!u_fetch.fq_ok) s_f[3]++;
+            if (u_dec.acc && u_dec.nt == 0) s_f[4]++;
+            if (!u_dec.acc) s_f[5]++;
+            if (u_dec.acc && u_dec.nt != 0) begin
+                if (u_dec.ok[2]) s_g[0]++;
+                else if (!u_dec.sv[2] && !(u_dec.ok[0] && u_dec.sv[1] && !u_dec.ok[1])) s_g[1]++;   // the window is short
+                else s_g[2]++;                                                                        // a rule cut it
+            end
+        end
+    end
+    always_ff @(posedge clk) for (int k = 0; k < W; k++) if (cmt_v[k] && cmt_ck[k] === cmt_ck[k] && cmt_mp[k] && $test$plusargs("mp")) $display("MP %h", {cmt_pc[k], 1'b0});
+    int s_n [4], s_s [9], s_q [3], s_f [6], s_g [3]; bit s_mp = 0;
+    final $display("dispatch-fe: blocks %0d, overrides %0d, missing %0d, FTQ full %0d, D1 empty %0d, waits %0d; groups of 3 %0d, window short %0d, cut %0d",
+                   s_f[0], s_f[1], s_f[2], s_f[3], s_f[4], s_f[5], s_g[0], s_g[1], s_g[2]);
+    final $display("dispatch: groups of 1 / 2 / 3: %0d %0d %0d; held: ROB %0d, SQ %0d, memory queue %0d, ALU queues %0d (%0d %0d %0d), restore %0d; empty: after a restore %0d, registers %0d, checkpoints %0d, front end %0d",
+                   s_n[1], s_n[2], s_n[3], s_s[0], s_s[1], s_s[2], s_s[3], s_q[0], s_q[1], s_q[2], s_s[4], s_s[5], s_s[6], s_s[7], s_s[8]);
+`endif
+    assign tr_dmiss = mr_go;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) cptr <= '0;
         else        cptr <= cptr + RW'(32'(cmt_v[0]) + 32'(cmt_v[1]) + 32'(cmt_v[2]));

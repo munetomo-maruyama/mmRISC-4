@@ -16,6 +16,8 @@ P1 のステップ S1(`Plan/P1_J.md`)。mmRISC-4 のコアを試すテストベ�
 | `mutate_core.py` | コアのつなぎの部分へのバグ注入 → `results/mutate_core.txt` |
 | `run_cpu.sh` | S2.2 の `M4_CPU`(コア + ミス処理 + L2)を同じように流す → `results/cpu.txt` |
 | `mutate_cpu.py` | ミス処理と L2 へのバグ注入 → `results/mutate_cpu.txt` |
+| `cm/` | S2.4 の性能測定: `run_cm.sh`(CoreMark → `results/cm.txt`)、`nocsr.py`(CSR 命令の置き換え)、`mb/run_mb.sh`(メモリの小さなプログラム 6 本 → `results/mb.txt`) |
+| `arch/run_arch.sh` | riscv-arch-test の非特権の試験をロックステップで(S2.4)→ `results/arch.txt` |
 | `s1/` | S1 のランダムなプログラム: `gen_s1.py`(種類 `alu`、`chain`、`br`、`x0`、`mem`、`wb`、`at`、`uc`、`fi`)、`build.sh`、`link.ld`。プログラムは `s1/work` |
 
 プログラムはほかのリポジトリから取る。riscv-tests は mmRISC-2 の `SIM/SIM_CORE/rvtests`、CoreMark は mmRISC-3 の `Plan/trace/work`(g14 の -O2 と sf + -flto)。Spike は `~/RISCV/toolchain/spike-install` を使う(別のものは `SPIKE=` で指定する)。
@@ -286,3 +288,27 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 `SIM/M4_UNIT/M4_DMISS` は、ロードのミスと並行して、アトミック、cbo.zero、デバイスへのストア、fence.i の巡回も求めるようになった。3 つのセットのうち 1 つは、巡回が終わる最後のセットにした。
 
 `./mutate_cpu.py`: **98 件中 98 件を検出**(58 件が新しい)。アトミック、デバイスへのストアとロード、巡回、I$ の無効化、直列の係、デコーダの組を対象にした。最初の実行では 5 件が残った。1 件は値が変わらない変更だったので入れ替え、4 件はベンチの穴だったのでふさいだ(デバイスのロードの符号拡張、巡回の最後のセットが 2 件、LR の隣のワードへの SC)。
+
+## 性能の測定と riscv-arch-test(S2.4、2026-12-20)
+
+- **CoreMark**(`cm/run_cm.sh`): mmRISC-3 のトレースの ELF を `M4_CPU` で動かす。CSR がまだないので、`nocsr.py` が CSR 命令を `li rd, 0` に置き換える。結果は **5.600 CoreMark/MHz**(`-O2`)。段階ごとの値は `Plan/P1_J.md` 8.11。
+- **`tb_core` の追加の選択**:
+  - `-from 記号 -to 記号`: その間のサイクル数を出す。`-iter n` をつけると CoreMark/MHz も出す。
+  - `-bypc ファイル`: どの命令のコミットに何サイクルかかったかを pc ごとに書き出す。
+- **`cm/mb`**: 順に読む、コピー、順に書く、ポインタをたどる、ばらばらに読む、長い直線のコード。1 回目(メモリから)と 2 回目(L2 から)のサイクル数を出す。
+- **riscv-arch-test**(`arch/run_arch.sh`): **170 本すべて PASS**(I、M、Zmmul、Zaamo、Zalrsc、Zca、Zba、Zbb、Zbc、Zbs、Zicond、Zicboz、Zifencei)。
+  - 試験の本体は `~/RISCV/riscv-arch-test`(`ARCH=` で変更)。CSR のないコア向けの設定で作る。
+  - 試験自身の答え合わせは使わず、全命令を Spike と照合する。
+  - `/opt/riscv` のアセンブラ(2.43)は整列のすき間を 0 で埋めてしまうので、xPack の GCC 15.2 で作る(`CC=` で変更)。
+  - Zcb はコアがまだ展開しないので入れていない。
+- **`M4_CORE` だけの形**: D$ のミスは 1 本ずつで、`dm_take` は埋め始めに返す。ミスの並行処理は `M4_CPU` で試す。
+
+`./run_core.sh` は **1,500 回**、`./run_cpu.sh` は **5,400 回すべて PASS**。サイクル数は S2.3 から変わった(`results/`)。
+
+`fi` に 1 種類足した: 先に取って `M4_IMISS` のバッファにある行を書き換えてから fence.i を出し、その行を実行する。
+
+**バグ注入**: `mutate_core.py` **144 件すべて検出**、`mutate_cpu.py` **122 件すべて検出**。外したものと理由は各スクリプトの先頭にある。
+
+- どちらも番号を渡すと、その変異だけを流す(例: `./mutate_cpu.py 98 99`)。
+- `mutate_cpu.py` の新しい種類 `MB` は、値は変わらず遅くなるだけの変異を `cm/mb` のサイクル数(プログラムごと)で見つける(先に `cm/mb/run_mb.sh`)。`CM` は CoreMark のサイクル数で見つける(先に `cm/run_cm.sh`)。
+- `mutate_core.py` は、プログラムで見つからないスケジューラ、ROB、`M4_LDP` の変異を単体ベンチでも試す。

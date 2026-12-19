@@ -1,33 +1,33 @@
-top XC7_CPU   frontend slang  period 8.7 ns (target 114.9425287356322 MHz)  seed 1  openXC7 (yosys + nextpnr-xilinx), xc7a200tsbg484-1
-time: synthesis 141 s, place and route 745 s
-Info: Max frequency for clock 'u_cpu.clk': 35.33 MHz (FAIL at 114.94 MHz)
-Info: Max frequency for clock 'u_cpu.clk': 34.36 MHz (FAIL at 114.94 MHz)
+top XC7_CPU   frontend slang  period 8.7 ns (target 114.9425287356322 MHz)  seed 2  openXC7 (yosys + nextpnr-xilinx), xc7a200tsbg484-1
+time: synthesis 333 s, place and route 1359 s
+Info: Max frequency for clock 'u_cpu.clk': 42.56 MHz (FAIL at 114.94 MHz)
+Info: Max frequency for clock 'u_cpu.clk': 45.52 MHz (FAIL at 114.94 MHz)
 --- yosys cells
-1209   CARRY4
+11303   LUT6
 1279   RAM64M
-15   MUXF8
-163   RAMB36E1
-16540   LUT5
-20345   FDRE
-224   FDPE
+1310   CARRY4
+167   RAMB36E1
+20141   LUT5
+21   MUXF7
+227   FDPE
+23398   FDRE
 26   DSP48E1
 26   FDSE
-3632   FDCE
-45   MUXF7
-5508   LUT3
-6   RAMB18E1
-7182   LUT2
-7915   LUT4
-8   LUT1
-889   RAM32M
-9988   LUT6
+3   LUT1
+4714   FDCE
+6026   LUT3
+7   RAMB18E1
+8   MUXF8
+8204   LUT2
+9165   LUT4
+929   RAM32M
 --- nextpnr utilization
-	          SLICE_LUTX: 67559/269200    25%
-	           SLICE_FFX: 24227/269200     8%
-	              CARRY4:  1277/33650     3%
-	            RAMB18E1:     6/  730     0%
+	          SLICE_LUTX: 76649/269200    28%
+	           SLICE_FFX: 28365/269200    10%
+	              CARRY4:  1408/33650     4%
+	            RAMB18E1:     7/  730     0%
 	        RAMBFIFO36E1:     0/  365     0%
-	            RAMB36E1:   163/  365    44%
+	            RAMB36E1:   167/  365    45%
 	             DSP48E1:    26/  740     3%
 	            BUFGCTRL:     1/   32     3%
 	                BUFG:     0/   32     0%

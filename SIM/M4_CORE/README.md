@@ -16,6 +16,8 @@ P1 step S1 (`Plan/P1.md`). This is the C++ side of the test bench of the mmRISC-
 | `mutate_core.py` | Bug injection into the core's glue → `results/mutate_core.txt` |
 | `run_cpu.sh` | The same for S2.2's `M4_CPU` (the core, its miss handlers, the L2) → `results/cpu.txt` |
 | `mutate_cpu.py` | Bug injection into the miss handlers, the L2 and S2.3's serial unit → `results/mutate_cpu.txt` |
+| `cm/` | S2.4's performance runs: `run_cm.sh` (CoreMark → `results/cm.txt`), `nocsr.py` (replaces the CSR instructions), `mb/run_mb.sh` (6 small memory programs → `results/mb.txt`) |
+| `arch/run_arch.sh` | riscv-arch-test's unprivileged tests in lock-step (S2.4) → `results/arch.txt` |
 | `s1/` | S1's random programs: `gen_s1.py` (kinds `alu`, `chain`, `br`, `x0`, `mem`, `wb`, `at`, `uc`, `fi`), `build.sh`, `link.ld`; the programs in `s1/work` |
 
 The programs come from the other repositories: riscv-tests from mmRISC-2's `SIM/SIM_CORE/rvtests`, and CoreMark from mmRISC-3's `Plan/trace/work` (g14 -O2 and sf + -flto). Spike is `~/RISCV/toolchain/spike-install` (`SPIKE=` for another).
@@ -285,3 +287,27 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 `SIM/M4_UNIT/M4_DMISS` now also asks for atomics, cbo.zero, device stores and fence.i's walk, beside the loads' misses. One of its 3 sets is always the last one, where the walk ends.
 
 `./mutate_cpu.py`: **98 of 98 detected** (58 new). They cover the atomics, the device's stores and loads, the walk, the I$'s invalidation, the serial unit and the decoder's groups. The first run left 5: one changed no value and was replaced, and 4 showed holes in the benches, now closed (the sign extension of a device's load, the last set of the walk twice, an SC to the word beside the LR's).
+
+## Performance and riscv-arch-test (S2.4, 2026-12-20)
+
+- **CoreMark** (`cm/run_cm.sh`): the ELFs of mmRISC-3's traces on `M4_CPU`. There are no CSRs yet, so `nocsr.py` turns the CSR instructions into `li rd, 0`. The result is **5.600 CoreMark/MHz** (`-O2`); `Plan/P1.md` 8.11 has the steps.
+- **New options of `tb_core`**:
+  - `-from symbol -to symbol`: the cycles between the two. With `-iter n` also CoreMark/MHz.
+  - `-bypc file`: writes, for each pc, the cycles spent waiting for that instruction to commit.
+- **`cm/mb`**: reads in order, a copy, writes in order, pointers followed, reads at random, long straight code. It prints the cycles of the first pass (from memory) and the second (from the L2).
+- **riscv-arch-test** (`arch/run_arch.sh`): **all 170 tests PASS** (I, M, Zmmul, Zaamo, Zalrsc, Zca, Zba, Zbb, Zbc, Zbs, Zicond, Zicboz, Zifencei).
+  - The suite is in `~/RISCV/riscv-arch-test` (`ARCH=` for another place), built for a core without CSRs.
+  - The suite's own check is not used: every instruction is compared with Spike.
+  - The assembler in `/opt/riscv` (2.43) fills the alignment gaps with zeros, so xPack's GCC 15.2 builds the tests (`CC=` for another one).
+  - Zcb is left out: the core does not expand it yet.
+- **`M4_CORE` alone**: the bench fills one D$ line at a time and gives `dm_take` as it starts. Several misses at once are tested on `M4_CPU`.
+
+**All 1,500 runs** of `./run_core.sh` and **all 5,400 runs** of `./run_cpu.sh` PASS. The cycles differ from S2.3's (`results/`).
+
+`fi` has one new pattern: a line fetched ahead, still in `M4_IMISS`'s buffer, is stored over, then comes fence.i, then the line runs.
+
+**Bug injection**: `mutate_core.py` **144 of 144 detected**, `mutate_cpu.py` **122 of 122 detected**. What was left out, and why, is at the top of each script.
+
+- Both scripts take numbers to run only those mutations (for example `./mutate_cpu.py 98 99`).
+- `mutate_cpu.py` has a new kind, `MB`: mutations that only cost time, found by the cycles of each `cm/mb` program (run `cm/mb/run_mb.sh` first). `CM` does the same with CoreMark (run `cm/run_cm.sh` first).
+- `mutate_core.py` also tries the mutations of the scheduler, the ROB and `M4_LDP` that the programs do not find on their unit benches.

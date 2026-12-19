@@ -10,11 +10,10 @@
 //        slot 0 only, OOO_RARE's rule), ck (a branch or a jalr: takes a
 //        checkpoint)). RVC instructions are expanded here (CORE_DECOMP a
 //        parcel, from M4_FETCH's registers: beside every loop). The block's
-//        pc, taken, next pc and history stay for the branch unit (rq_*); what
-//        it was predicted from (TAGE's entries, the history) for the training
-//        (tq_*, read after commit: the core delays rel_n for it); the history
-//        and the RAS before it for a restore at one of its branches (rs_*, at
-//        rd_ftq). A 32-bit instruction across two
+//        pc, taken and next pc stay for the branch unit (rq_*); the history it
+//        was predicted with for the training (tq_*, read after commit: the
+//        core holds rel_n back for it); the same and the RAS before it for a
+//        restore at one of its branches (rs_*, at rd_ftq). A 32-bit instruction across two
 //        blocks belongs to the second: its word is {parcel 0, the first
 //        block's parcel 7}, its pc the first block's parcel 7 (hbase). A
 //        block with no instruction of its own (only such a first half) is
@@ -23,8 +22,8 @@
 //        registers as counts left) the next 3 instructions, in order: a rare
 //        one only in slot 0, and at most one ck a group (M4_RENAME takes one
 //        checkpoint a group: a second would wait there anyway); not an x0
-//        µop in both slots 1 and 2 (P1 S1.3: the core sends a group's x0
-//        µops to queue 0, with slot 0's: at most 2 a queue); not a memory
+//        µop in all 3 slots (P1 S1.3: the core sends a group's x0 µops to
+//        queue 0, which takes 2; S2.4: whatever their slots); not a memory
 //        µop in all 3 slots (P1 S2.1: the memory queue takes 2 a group). x0 is
 //        predecoded from the (expanded) word, a superset of D2's C_X0. Their words,
 //        pcs and FTQ ids into d1_*. Up to 2 blocks finished a cycle. BYP: the
@@ -43,7 +42,7 @@
 module M4_DECODE
     import M4_PKG::*;
 #(
-    parameter int HL = 40,                       // global history
+    parameter int HL = THL,                      // global history
     parameter int NF = 32,                       // FTQ entries
     parameter bit BYP = 1'b1,                    // D1 may take the block written in the cycle
     parameter int FW = $clog2(NF)
@@ -61,10 +60,6 @@ module M4_DECODE
     input  logic                f_taken,
     input  logic [VA-1:1]       f_next,
     input  logic [HL-1:0]       f_hist,
-    input  logic [HL-1:0]       f_ghist,
-    input  logic [15:0]         f_e0,
-    input  logic [31:0]         f_e1,
-    input  logic [31:0]         f_e2,
     input  logic [3:0]          f_rptr,
     input  logic [VA-1:1]       f_rtop,
     input  logic [VA-1:1]       f_rsec,
@@ -81,10 +76,9 @@ module M4_DECODE
     output logic [VA-1:4]       rq_base,
     output logic                rq_taken,
     output logic [VA-1:1]       rq_next,
-    output logic [HL-1:0]       rq_hist,
 
     // ---- FTQ read (the restore's block, rd_ftq): the history and the RAS before it
-    output logic [HL-1:0]       rs_ghist,
+    output logic [HL-1:0]       rs_hist,
     output logic [3:0]          rs_rptr,
     output logic [VA-1:1]       rs_rtop,
     output logic [VA-1:1]       rs_rsec,
@@ -92,9 +86,7 @@ module M4_DECODE
     // ---- FTQ read (the training): what the block was predicted from
     input  logic [FW-1:0]       tq_id,
     output logic [HL-1:0]       tq_hist,
-    output logic [15:0]         tq_e0,
-    output logic [31:0]         tq_e1,
-    output logic [31:0]         tq_e2,
+    output logic [FW-1:0]       q_head,          // the oldest block not released
 
     // ---- R1 (M4_RENAME's in_*)
     output logic [2:0]          r1_v,            // a prefix
@@ -167,10 +159,6 @@ module M4_DECODE
     logic [VA-1:4] q_hbase[NF];
     logic [VA-1:1] q_next [NF];
     logic [HL-1:0] q_hist [NF];
-    logic [HL-1:0] q_ghist[NF];
-    logic [15:0]   q_e0   [NF];
-    logic [31:0]   q_e1   [NF];
-    logic [31:0]   q_e2   [NF];
     logic [3:0]    q_rptr [NF];
     logic [VA-1:1] q_rtop [NF];
     logic [VA-1:1] q_rsec [NF];
@@ -254,10 +242,6 @@ module M4_DECODE
             q_hbase[tail[FW-1:0]] <= f_pc[VA-1:4] - (VA-4)'(1);
             q_next[tail[FW-1:0]]  <= f_next;
             q_hist[tail[FW-1:0]]  <= f_hist;
-            q_ghist[tail[FW-1:0]] <= f_ghist;
-            q_e0[tail[FW-1:0]]    <= f_e0;
-            q_e1[tail[FW-1:0]]    <= f_e1;
-            q_e2[tail[FW-1:0]]    <= f_e2;
             q_rptr[tail[FW-1:0]]  <= f_rptr;
             q_rtop[tail[FW-1:0]]  <= f_rtop;
             q_rsec[tail[FW-1:0]]  <= f_rsec;
@@ -267,15 +251,12 @@ module M4_DECODE
     assign rq_base  = q_base[rq_id];
     assign rq_taken = q_tk[rq_id];
     assign rq_next  = q_next[rq_id];
-    assign rq_hist  = q_hist[rq_id];
-    assign rs_ghist = q_ghist[rd_ftq];
+    assign rs_hist  = q_hist[rd_ftq];
     assign rs_rptr  = q_rptr[rd_ftq];
     assign rs_rtop  = q_rtop[rd_ftq];
     assign rs_rsec  = q_rsec[rd_ftq];
     assign tq_hist  = q_hist[tq_id];
-    assign tq_e0    = q_e0[tq_id];
-    assign tq_e1    = q_e1[tq_id];
-    assign tq_e2    = q_e2[tq_id];
+    assign q_head   = head[FW-1:0];
 
     //-----------------------------------------------------------------------
     // D1: the next 3 instructions of the two oldest undecoded blocks
@@ -318,7 +299,7 @@ module M4_DECODE
         end
         ok[0] = sv[0];
         ok[1] = ok[0] & sv[1] & ~srr[1] & ~(scc[0] & scc[1]);
-        ok[2] = ok[1] & sv[2] & ~srr[2] & ~((scc[0] | scc[1]) & scc[2]) & ~(sxx[1] & sxx[2]) & ~(smm[0] & smm[1] & smm[2]);
+        ok[2] = ok[1] & sv[2] & ~srr[2] & ~((scc[0] | scc[1]) & scc[2]) & ~(sxx[0] & sxx[1] & sxx[2]) & ~(smm[0] & smm[1] & smm[2]);
         nt = !acc ? 2'd0 : ok[2] ? 2'd3 : ok[1] ? 2'd2 : ok[0] ? 2'd1 : 2'd0;   // ok is a prefix
     end
 

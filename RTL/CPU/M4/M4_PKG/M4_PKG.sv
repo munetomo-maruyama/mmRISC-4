@@ -153,4 +153,26 @@ package M4_PKG;
         logic          fencei;
     } dsp_t;
 
+// TAGE (M4_FETCH's tables, M4_TRAIN's copies; P1 S2.4): a base table and 3 tagged ones of
+// 1024 entries, an entry a 16-byte block: histories of 10, 30 and 80 blocks. The index and
+// the tag: the block's address with the history folded (the same folds in both modules)
+localparam int THL = 80;                         // the global history: a bit a block
+localparam int TNT = 3;                          // the tagged tables
+localparam int TEW = 34;                         // a tagged entry: {u 2, tag 8, 8 x 3 bits}
+function automatic logic [9:0] tg_idx(input int j, input logic [9:0] b, input logic [THL-1:0] h);
+    logic [9:0] f;
+    int n;
+    f = b;
+    n = j == 0 ? 0 : j == 1 ? 10 : j == 2 ? 30 : THL;
+    for (int i = 0; i < THL; i++) if (i < n) f[i % 10] ^= h[i];
+    return f;
+endfunction
+function automatic logic [7:0] tg_tag(input int j, input logic [7:0] b, input logic [THL-1:0] h);
+    logic [7:0] f;
+    int n;
+    f = b;
+    n = j == 1 ? 10 : j == 2 ? 30 : THL;
+    for (int i = 0; i < THL; i++) if (i < n) f[i % 8] ^= h[i];
+    return f;
+endfunction
 endpackage : M4_PKG

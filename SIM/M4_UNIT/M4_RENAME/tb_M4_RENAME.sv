@@ -16,7 +16,7 @@
 //   - a restore puts M back to what it was after the branch, a flush to A
 //---------------------------------------------------------------------------
 module tb_M4_RENAME;
-    localparam int NREG = 96, TAGW = 7, NCK = 8, W = 3, CW = 3;
+    localparam int NREG = 96, TAGW = 7, NCK = 16, W = 3, CW = 4;
     localparam int NCYC = 200000;
     localparam int ROBN = 96;            // more than the registers: free_ok must hold R1
     localparam int ROBL = 80;
@@ -35,7 +35,19 @@ module tb_M4_RENAME;
     logic [CW-1:0]              ds_ckid;
     logic                       ds_take;
     logic [W-1:0][0:0]          in_pay, ds_pay;    // (the payload: carried, not checked here)
-    assign in_pay = '0;
+    logic [W-1:0]               nx_v;              // the group that enters DS next, its payload
+    logic [W-1:0][0:0]          nx_pay;
+    logic                       nx_go;
+    logic [W-1:0]               x_v;
+    logic [W-1:0][0:0]          x_pay;
+    logic                       x_go;
+    always @(posedge clk) begin                    // (as M4_CORE's steering uses them)
+        x_v <= nx_v; x_pay <= nx_pay; x_go <= nx_go && !restore && !flush_all && ready;
+    end
+    always @(negedge clk) if (x_go && (ds_v !== x_v || (|x_v && ds_pay !== x_pay))) begin
+        errors++; if (errors < 10) $display("ERROR: DS is not the group announced (%b %b, %b %b)", ds_v, ds_pay, x_v, x_pay);
+    end
+    always @(posedge clk) #1 in_pay = 3'($urandom);
     logic [W-1:0]               cmt_wr;
     logic [W-1:0][4:0]          cmt_arch;
     logic [W-1:0][TAGW-1:0]     cmt_new, cmt_old;
