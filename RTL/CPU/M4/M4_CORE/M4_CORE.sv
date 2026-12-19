@@ -98,6 +98,17 @@
 //     the pipes younger than it are dropped at every stage
 //   - bare (M mode, no translation): the physical address is the virtual
 //
+// S2.3, atomics, fences, uncached accesses (M4_SER):
+//   - a serial µop (an atomic, cbo.zero, fence, fence.i) is alone in its group
+//     and nothing is dispatched after it until it is done (ser_b, in sq_ok). An
+//     atomic goes through the memory queue and the store pipe for its operands,
+//     into M4_SER instead of the SQ; a fence goes straight there
+//   - its result comes through the load pipe (M4_LDP's in_*), fence.i's
+//     completion on ALU 0's port as a mispredicted jump to the next pc: the
+//     restore drops what was fetched behind it (so it takes a checkpoint)
+//   - an uncached load is a miss (the D$ never holds its line) that asks M4_SER,
+//     not the miss register; an uncached store drains as any (M4_DMISS)
+//
 // The commit-trace port (`ifdef M4_TRACE, simulation only: SIM/M4_CORE's
 // TraceSlot): the ROB's commits a cycle after its cmt_* (the value written
 // from a shadow of the register file, written as M4_EXU writes it).
@@ -121,6 +132,7 @@ module M4_CORE
     input  logic [127:0]       icf_d,
     input  logic               rt_v,
     input  logic [1:0]         rt_way,
+    input  logic               rt_all,
     input  logic [6:0]         rt_idx,
     input  logic [28:0]        rt_d,
     input  logic               tl_v,
@@ -149,6 +161,26 @@ module M4_CORE
     input  logic               dr_take,       // taken
     input  logic               dr_done,       // one taken (in order) is written: its D$ word in this cycle
 
+    // ---- the serial µops (P1 S2.3, M4_SER): the atomics (M4_DMISS); fence.i: the D$
+    //      written back, the I$ emptied (M4_IMISS); the uncached loads (M4_UC)
+    output logic               at_v,
+    output logic [3:0]         at_op,
+    output logic               at_w,
+    output logic [39:3]        at_pa,
+    output logic [7:0]         at_be,
+    output logic [63:0]        at_data,
+    input  logic               at_done,
+    input  logic [63:0]        at_q,
+    output logic               cl_v,
+    input  logic               cl_done,
+    output logic               iv_v,
+    input  logic               iv_done,
+    output logic               ul_v,
+    output logic [39:0]        ul_pa,
+    output logic [1:0]         ul_size,
+    input  logic               ul_done,
+    input  logic [63:0]        ul_data,
+
     // ---- observation (registers of M4_ROB and M4_EXU): the commits and the
     //      values written; nothing else leaves the core before S2's memory, so
     //      the OOC harness (XC7_CORE) takes them to keep the back end
@@ -158,6 +190,7 @@ module M4_CORE
     output logic [2:0][63:0]   obs_wb_d
 `ifdef M4_TRACE
     ,
+    input  logic [39:6]        sim_uc_line,   // the bench's tohost: not cached
     // ---- the commit-trace port (3 slots, program order, a prefix)
     output logic [2:0]         tr_v,
     output logic [2:0][63:0]   tr_pc,
@@ -233,7 +266,7 @@ module M4_CORE
         .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_done(miss_done),
         .tw_v(tw_v), .tw_idx(tw_idx), .tw_d(tw_d), .bw_v(bw_v), .bw_idx(bw_idx), .bw_d(bw_d),
         .rf_v(icf_v), .rf_way(icf_way), .rf_addr(icf_addr), .rf_d(icf_d),
-        .rt_v(rt_v), .rt_way(rt_way), .rt_idx(rt_idx), .rt_d(rt_d),
+        .rt_v(rt_v), .rt_way(rt_way), .rt_all(rt_all), .rt_idx(rt_idx), .rt_d(rt_d),
         .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d)
     );
 
@@ -291,7 +324,7 @@ module M4_CORE
             p.pc = u.pc; p.ftq = u.ftq; p.blast = u.blast; p.pt = u.pt; p.rvc = u.rvc; p.inst = u.inst;
             p.ill = u.ill; p.cls = u.cls; p.x0k = u.x0k; p.mdu_op = u.mdu_op; p.nonspec = u.nonspec; p.rd = u.rd;
             p.s1v = u.use_rs1 && u.rs1 != 5'd0 && u.a_sel == A_RS1;
-            p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST);   // (a branch's b_sel is the
+            p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);   // (a branch's b_sel is the
                                                                             //  immediate: its target; a store's: its offset)
             p.a_sel = u.a_sel; p.imm = u.imm; p.alu_op = u.alu_op; p.a_uw = u.a_uw; p.a_shift = u.a_shift;
             p.word_op = u.word_op; p.is_branch = u.is_branch; p.is_jal = u.is_jal; p.is_jalr = u.is_jalr;
@@ -299,6 +332,7 @@ module M4_CORE
             p.call = u.is_jalr && (u.rd == 5'd1 || u.rd == 5'd5);
             p.ret  = u.is_jalr && !p.call && (u.rs1 == 5'd1 || u.rs1 == 5'd5);
             p.mem_size = u.mem_size; p.mem_signed = u.mem_signed;
+            p.at_op = u.sys[2] ? AT_ZERO : u.mem_cmd[3:0]; p.fence = u.sys[0]; p.fencei = u.sys[1];
             in_pay[k] = p;
         end
 
@@ -333,7 +367,9 @@ module M4_CORE
     //-----------------------------------------------------------------------
     dsp_t [W-1:0]        dp;
     logic [W-1:0]        d_iq;                   // goes to an ALU queue
-    logic [W-1:0]        d_mq, d_isld, d_isst;   // goes to the memory queue: a load, a store
+    logic [W-1:0]        d_mq, d_isld, d_isst;   // goes to the memory queue: a load, a store (or an atomic)
+    logic [W-1:0]        d_isat;                 // (slot 0 only)
+    logic                ds_ser;                 // a serial µop, in slot 0 alone
     logic [NQA:0]        q_ok;
     logic                sq_ok;                  // the SQ has room for 2 (a register)
     logic                rob_ok;
@@ -346,8 +382,10 @@ module M4_CORE
                                   (dp[k].cls == C_X0 && dp[k].x0k != X_NONE));   // (system: S3)
             d_isld[k] = ds_v[k] && dp[k].cls == C_LD;
             d_isst[k] = ds_v[k] && dp[k].cls == C_ST;
-            d_mq[k]   = d_isld[k] || d_isst[k];
+            d_isat[k] = k == 0 && ds_v[k] && dp[k].cls == C_AMO;
+            d_mq[k]   = d_isld[k] || d_isst[k] || d_isat[k];
         end
+        ds_ser = d_isat[0] || (ds_v[0] && (dp[0].fence || dp[0].fencei));
         // registers only (the ROB's, the scheduler's, the redirect): ds_take goes on through
         // M4_RENAME's go / adv1 / in_take to M4_DECODE's R1, so it waits for no slot's class;
         // every ALU queue's room is asked for (openXC7: 46.8 -> 55.2 MHz with the payload's
@@ -584,6 +622,7 @@ module M4_CORE
         logic [1:0][TAGW-1:0] src;
         logic [RW-1:0]        rob;
         logic [SQW-1:0]       sqt;                // a store's entry; a load's first younger store
+        logic                 at;                 // an atomic: to M4_SER
     } mqp_t;
     mqp_t mq [EM];
 
@@ -625,7 +664,7 @@ module M4_CORE
                 if (d_mq[k] && d_idx[k] == IDXW'(NIA + e))      // (a full memory queue gives index 0: not taken)
                     mq[e] <= '{size: dp[k].mem_size, sgn: dp[k].mem_signed, imm: dp[k].imm[11:0], wr: ds_wr[k],
                                dst: ds_dst[k], use_: {dp[k].s2v, dp[k].s1v}, src: ds_src[k], rob: disp_rob[k],
-                               sqt: d_sqt[k]};
+                               sqt: d_sqt[k], at: d_isat[k]};
     // the core's copy of the entries (the drain's data, the trace), each one's ROB index (the restore)
     logic [PAW-1:3]       sq_pa   [SQN];
     logic [7:0]           sq_be   [SQN];
@@ -640,6 +679,8 @@ module M4_CORE
     logic [PAW-1:3]       sw_pa;
     logic [7:0]           sw_be;
     logic [63:0]          sw_data;
+    logic                 ser_b, ser_n, ser_d;    // a serial µop dispatched, not done; done (M4_SER)
+    logic                 sq_e;                   // the store queue has nothing committed left
     logic                 sqc_v, dr_p;            // a drained store freed (a cycle after its write)
     logic [1:0]           cst_n;
     assign sqa_v  = ds_take && (|d_isst);
@@ -661,7 +702,7 @@ module M4_CORE
     end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            sq_head <= '0; sq_rd <= '0; sq_cmt <= '0; sq_tail <= '0; sq_ok <= 1'b1; dr_p <= 1'b0; sqf_q <= '0;
+            sq_head <= '0; sq_rd <= '0; sq_cmt <= '0; sq_tail <= '0; sq_ok <= 1'b1; dr_p <= 1'b0; sqf_q <= '0; ser_b <= 1'b0; sq_e <= 1'b1;
         end else begin
             logic [SQW-1:0] h, c, t, tn;
             h  = sq_head + SQW'(sqc_v);
@@ -680,10 +721,13 @@ module M4_CORE
             // room is at most under-counted for a cycle. Vivado run 10: restore_rob -> knb ->
             // sqf -> popcount -> t -> sq_ok was the worst path; run 11: still, with t's mux
             // written after the choice, so the choice is made between tn and sq_tail alone)
-            sq_ok   <= ((restore || flush) ? sq_tail : tn) - h <= SQW'(SQN - 2);
+            sq_ok   <= ((restore || flush) ? sq_tail : tn) - h <= SQW'(SQN - 2) && !ser_n;
+            ser_b   <= ser_n;
+            sq_e    <= h == c;
             sq_rd   <= sq_rd + SQW'(dr_v && dr_take);
             dr_p    <= dr_done;
         end
+    assign ser_n   = (ds_take && ds_ser) || (ser_b && !ser_d && !restore && !flush);
     assign cst_n   = cmt_st_n;
     assign sqc_v   = dr_p;
     assign dr_v    = sq_rd != sq_cmt;
@@ -818,7 +862,7 @@ module M4_CORE
         for (int i = 0; i < SQN; i++) lr_old[i] = {1'b0, 4'(i) - sq_head[SQW-2:0]} < (lr.sqt - sq_head);
     // the store: RF, EX (address and data from M4_EXU's ports 7 and 8), EX + 1 (sw: into
     // the SQ), EX + 2 (sc: its completion)
-    logic            sr_v, se_v, sc_v, swk;
+    logic            sr_v, se_v, sc_v, swk, sw_at;
     mqp_t            sr, se;
     logic [RW-1:0]   sw_rob, sc_rob;
     logic [63:0]     se_va;
@@ -830,13 +874,13 @@ module M4_CORE
             sr_v <= g_v[NQA+1] && !k_v;
             se_v <= sr_v && !k_v && !yk(sr.rob);
             sw_v <= se_v && !k_v && !yk(se.rob);
-            sc_v <= swk;
+            sc_v <= swk && !sw_at;
         end
     assign swk = sw_v && !yk(sw_rob);
     always_ff @(posedge clk) begin
         sr <= mq[g_idx[NQA+1][2:0]];
         se <= sr;
-        sw_idx <= se.sqt; sw_rob <= se.rob;
+        sw_idx <= se.sqt; sw_rob <= se.rob; sw_at <= se.at;
         sw_pa  <= se_va[PAW-1:3];
         case (se.size)
             2'd0:    sw_be <= 8'h01 << se_va[2:0];
@@ -857,6 +901,9 @@ module M4_CORE
     logic            ok_v;                        // its result, not dropped
     logic            lc_v;                        // its completion (a cycle later)
     logic [RW-1:0]   lc_rob;
+    logic            in_v, in_l;                  // M4_SER's results into it
+    logic [63:0]     in_d;
+    ltag_t           in_tag;
     /* verilator lint_off UNUSEDSIGNAL */
     logic            o_rp, o_tlbm, o2_v, o2_ok, o2_rp;
     logic [PAW-1:0]  o_pa;
@@ -868,6 +915,7 @@ module M4_CORE
         .i_v(lr_v && !k_v && !yk(lr.rob)), .i_base(64'd0), .i_imm(lr.imm), .i_size(lr.size), .i_sgn(lr.sgn),
         .i_sqold(lr_old), .i_tag({lr_idx, lr.rob, lr.wr, lr.dst}), .i_bex(mop[0]), .bare(1'b1),
         .st_v(l_stv), .st_tag(l_stt), .k_ex(k_v || yk(l_stt[0].rob)), .k_m1(yk(l_stt[1].rob)), .k_m2(yk_r(l_stt[2].rob)),
+        .in_v(in_v), .in_l(in_l), .in_d(in_d), .in_tag(in_tag),
         .n_v(l_nv), .n_tag(l_nt),
         .o_v(o_v), .o_ok(o_ok), .o_miss(o_miss), .o_rp(o_rp), .o_tlbm(o_tlbm), .o_late(o_late),
         .o_data(o_data), .o_pa(o_pa), .o_tag(o_tag),
@@ -876,7 +924,7 @@ module M4_CORE
         .tw_v(dtw_v), .tw_way(dtw_way), .tw_set(dtw_set), .tw_ppn(dtw_ppn), .tw_valid(dtw_valid),
         .tlbw_v(1'b0), .tlbw_idx('0), .tlbw_vpn('0), .tlbw_ppn('0), .tlbw_valid(1'b0),
         .sqa_v(sqa_v), .sqa_idx(sq_tail[SQW-2:0]), .sqa2_v(sqa2_v), .sqa2_idx(sq_tail[SQW-2:0] + 4'd1), .sqf(sqf),
-        .sqw_v(swk), .sqw_idx(sw_idx[SQW-2:0]), .sqw_pa(sw_pa), .sqw_be(sw_be), .sqw_data(sw_data),
+        .sqw_v(swk && !sw_at), .sqw_idx(sw_idx[SQW-2:0]), .sqw_pa(sw_pa), .sqw_be(sw_be), .sqw_data(sw_data),
         .sqc_v(sqc_v), .sqc_idx(sq_head[SQW-2:0])
     );
     // the outcome: a hit (or a covering store: never, S2.1's o_late replays) is
@@ -896,13 +944,46 @@ module M4_CORE
         if (!rst_n) lc_v <= 1'b0;
         else        lc_v <= ok_v;
     always_ff @(posedge clk) lc_rob <= o_tag.rob;
+    // an uncached load: never in the D$, so a miss here; M4_SER's, not the miss register's
+    logic o_uc, u_rel;
+`ifdef M4_TRACE
+    assign o_uc = uncached(o_pa[39:31]) || o_pa[PAW-1:6] == sim_uc_line;
+`else
+    assign o_uc = uncached(o_pa[39:31]);
+`endif
+    logic [1:0] o_sz, l2_sz;
+    logic       o_sg, l2_sg, l1_sg, le_sg;
+    logic [1:0] l1_sz, le_sz;                     // its size and sign beside it: EX, M1, M2, the output
+    always_ff @(posedge clk) begin
+        le_sz <= lr.size; l1_sz <= le_sz; l2_sz <= l1_sz; o_sz <= l2_sz;
+        le_sg <= lr.sgn;  l1_sg <= le_sg; l2_sg <= l1_sg; o_sg <= l2_sg;
+    end
+    logic          fi_v;                          // fence.i's completion
+    logic [RW-1:0] fi_rob;
+    logic [VA-1:1] fi_next;
+    logic [CW-1:0] fi_ck;
+    logic [FW-1:0] fi_ftq;
+    M4_SER #(.PAW(PAW), .RW(RW), .LTW(LTW), .CW(CW), .FW(FW)) u_ser (
+        .clk(clk), .rst_n(rst_n),
+        .d_v(ds_take && ds_ser), .d_mem(d_isat[0]), .d_fi(dp[0].fencei), .d_op(dp[0].at_op), .d_w(dp[0].mem_size == 2'd2),
+        .d_rob(disp_rob[0]), .d_tag({IDXW'(0), disp_rob[0], ds_wr[0], ds_dst[0]}), .d_next(d_pcl[0]), .d_ck(ds_ckid), .d_ftq(dp[0].ftq),
+        .m_v(swk && sw_at), .m_pa(sw_pa), .m_be(sw_be), .m_data(sw_data),
+        .head_v(head_v), .head_rob(head_rob), .sq_e(sq_e), .kv(restore), .kr(restore_rob), .knb(knb), .kf(flush),
+        .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
+        .cl_v(cl_v), .cl_done(cl_done), .iv_v(iv_v), .iv_done(iv_done),
+        .c_fi(fi_v), .c_rob(fi_rob), .c_next(fi_next), .c_ck(fi_ck), .c_ftq(fi_ftq),
+        .u_req(k_v && o_miss && o_uc), .u_rob(o_tag.rob), .u_pa(o_pa), .u_size(o_sz), .u_sgn(o_sg),
+        .l1_v(l_stv[1]), .l1_rob(l_stt[1].rob), .lo_v(ok_v), .lo_rob(o_tag.rob), .u_rel(u_rel),
+        .ul_v(ul_v), .ul_pa(ul_pa), .ul_size(ul_size), .ul_done(ul_done), .ul_data(ul_data),
+        .in_v(in_v), .in_l(in_l), .in_d(in_d), .in_tag(in_tag), .done(ser_d)
+    );
     // the miss register: one line at a time (a miss while it is busy waits for its
     // release and asks again)
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n)                       dm_v <= 1'b0;
         else if (dm_done)                 dm_v <= 1'b0;
-        else if (k_v && o_miss && !dm_v)  dm_v <= 1'b1;
-    always_ff @(posedge clk) if (k_v && o_miss && !dm_v) dm_pa <= o_pa[PAW-1:6];
+        else if (k_v && o_miss && !o_uc && !dm_v) dm_v <= 1'b1;
+    always_ff @(posedge clk) if (k_v && o_miss && !o_uc && !dm_v) dm_pa <= o_pa[PAW-1:6];
     // the release: a refill done or a store drained, RLD cycles late (a load whose
     // look-up came before the change is blocked by then: blk is set 2 cycles after
     // its k_v, its look-up 3 before)
@@ -910,7 +991,7 @@ module M4_CORE
     logic [RLD-1:0] rl_q;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) rl_q <= '0;
-        else        rl_q <= {rl_q[RLD-2:0], dm_done || sqc_v};
+        else        rl_q <= {rl_q[RLD-2:0], dm_done || sqc_v || u_rel};
     assign rl = rl_q[RLD-1];
 
     //-----------------------------------------------------------------------
@@ -974,6 +1055,8 @@ module M4_CORE
                 c_v[p]  <= rx_v[p];
                 c_mp[p] <= rx_v[p] && (rx_bi[p].br ? (br_take[p] != rx_bi[p].pt)
                                                    : rx_bi[p].jr && (br_s[p][VA-1:1] != rx_bi[p].bx));
+                // (fence.i: nothing else is in the ALUs then)
+                if (p == 0 && fi_v) begin c_v[p] <= 1'b1; c_mp[p] <= 1'b1; end
             end
     always_ff @(posedge clk)
         for (int p = 0; p < NA; p++) begin
@@ -981,6 +1064,7 @@ module M4_CORE
             c_ck[p]  <= rx_bi[p].ck;
             c_ftq[p] <= rx_bi[p].ftq;
             c_tgt[p] <= rx_bi[p].jr ? br_s[p][VA-1:1] : rx_bi[p].bx;
+            if (p == 0 && fi_v) begin c_rob[p] <= fi_rob; c_ck[p] <= fi_ck; c_ftq[p] <= fi_ftq; c_tgt[p] <= fi_next; end
         end
     // the x0 port's completion: two cycles after its data (X), as ALU 0's
     logic          xc1_v, xc2_v;
@@ -990,6 +1074,10 @@ module M4_CORE
         else        begin xc1_v <= x_cv; xc2_v <= xc1_v; end
     always_ff @(posedge clk) begin xc1_rob <= x_crob; xc2_rob <= xc1_rob; end
 `ifndef SYNTHESIS
+    always_ff @(posedge clk) if (rst_n) begin
+        if (ds_ser && |ds_v[W-1:1])  $error("M4_CORE: a serial uop not alone in its group");
+        if (fi_v && |rx_v)          $error("M4_CORE: fence.i completes beside an ALU uop");
+    end
     // the kill's check: an x0 µop that announces its write (X - 1, the kill's
     // last stage) is still in the ROB (the ROB's state of this cycle: a
     // restore or flush now is the kill's own)
@@ -1284,7 +1372,7 @@ module M4_CORE
         if (swk) begin t_sva[sw_idx[SQW-2:0]] <= sw_va64; t_sd[sw_idx[SQW-2:0]] <= sw_d0; t_ssz[sw_idx[SQW-2:0]] <= sw_sz; end
     end
     assign tr_kv    = k_v;
-    assign tr_dmiss = k_v && o_miss && !dm_v;
+    assign tr_dmiss = k_v && o_miss && !o_uc && !dm_v;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) cptr <= '0;
         else        cptr <= cptr + RW'(32'(cmt_v[0]) + 32'(cmt_v[1]) + 32'(cmt_v[2]));
@@ -1308,6 +1396,26 @@ module M4_CORE
             tr_rd[k]    = cmt_arch[k];
             tr_val[k]   = shadow[cmt_new[k]];
         end
+    // an atomic's store (one at a time: its record stays until after its commit)
+    logic          ta_v, ta_f;                   // it stores; it is fence / LR / a failed SC
+    logic [RW-1:0] ta_rob;
+    logic [63:0]   ta_a, ta_d;
+    logic [1:0]    ta_sz;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) ta_v <= 1'b0;
+        else if (at_done) begin
+            logic [63:0] b;
+            b = !at_w ? at_data : at_be[0] ? {{32{at_data[31]}}, at_data[31:0]} : {{32{at_data[63]}}, at_data[63:32]};
+            ta_v   <= !(at_op == AT_LR || (at_op == AT_SC && at_q[0]));
+            ta_rob <= u_ser.s_rob;
+            ta_a   <= {24'd0, at_pa, !at_be[0] && at_op != AT_ZERO, 2'b00};
+            ta_d   <= at_op == AT_ZERO ? 64'd0 : at_op == AT_SC ? b : amo_calc(at_op, at_q, b);
+            ta_sz  <= at_op == AT_ZERO ? 2'd0 : at_w ? 2'd2 : 2'd3;
+        end else if (ta_f) ta_v <= 1'b0;
+    always_comb begin
+        ta_f = 1'b0;
+        for (int k = 0; k < W; k++) if (cmt_v[k] && ta_v && (cptr + RW'(k)) == ta_rob) ta_f = 1'b1;
+    end
     always_comb begin
         logic [SQW-1:0] q;
         q = sq_cmt;
@@ -1317,6 +1425,10 @@ module M4_CORE
             tr_st_size[k] = t_ssz[q[SQW-2:0]];
             tr_st_data[k] = t_sd[q[SQW-2:0]] & ((t_ssz[q[SQW-2:0]] == 2'd3) ? ~64'd0 : ((64'd1 << (8 << t_ssz[q[SQW-2:0]])) - 64'd1));
             q = q + SQW'(tr_st[k]);
+            if (cmt_v[k] && ta_v && (cptr + RW'(k)) == ta_rob) begin
+                tr_st[k] = 1'b1; tr_st_addr[k] = ta_a; tr_st_size[k] = ta_sz;
+                tr_st_data[k] = ta_sz == 2'd3 ? ta_d : ta_sz == 2'd2 ? {32'd0, ta_d[31:0]} : 64'd0;
+            end
         end
     end
 `endif

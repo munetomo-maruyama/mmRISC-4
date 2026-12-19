@@ -147,6 +147,8 @@ public:
     // writes into (nullptr without lock-step), a failure of its own, the watchdog told the hart is halted
     Lockstep* refp() { return ref.get(); }
     void dbg_fail(const std::string& why) { fail(why); }
+    // every instruction that matched the reference; whether it loaded from a device (tb_core's order check, P1 S2.3)
+    std::function<void(const Commit&, bool)> on_commit;
     void touch() { last_commit_cycle = cycles; }
 private:
     void fail(const std::string& why);

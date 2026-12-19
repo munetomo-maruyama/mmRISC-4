@@ -260,6 +260,8 @@ bool Bench::commit(const TraceSlot* s, int n)
             if ((int)last.size() > c.tail) last.pop_front();
             std::string why;
             if (ref && !ref->check(x, &why)) { fail("mismatch at instruction " + std::to_string(insns) + ": " + why); return false; }
+            if (on_commit) on_commit(x, ref && ref->last_dev_load());
+            if (over) return false;
             if (exit_pc && x.pc == exit_pc && !x.trap) { over = true; return false; }      // (exit_sym: no HTIF)
             if (!x.st || x.trap) continue;
             // (the physical address, by the reference's tables: step 1.8 V1)

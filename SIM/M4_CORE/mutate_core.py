@@ -68,7 +68,7 @@ BRP = [os.path.join(HERE, 's1/work/br-%d.elf' % i) for i in range(1, 21)]
 MUT = [
     (C, "p.s1v = u.use_rs1 && u.rs1 != 5'd0 && u.a_sel == A_RS1;", "p.s1v = u.rs1 != 5'd0;",
      'decode: rs1 read whenever its field is not 0 (lui / auipc)'),
-    (C, "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST);", "p.s2v = u.rs2 != 5'd0;",
+    (C, "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);", "p.s2v = u.rs2 != 5'd0;",
      'decode: rs2 read whenever its field is not 0 (an immediate\'s bits)'),
     (C, "ok = rob_ok && !restore && !flush && (&q_ok) && sq_ok;", "ok = rob_ok && !restore && !flush && sq_ok;",
      'dispatch: the queues\' room not checked'),
@@ -109,7 +109,7 @@ MUT = [
     (E, "                for (int i = 0; i < 64; i++) mem_l[i] = '0;\n", "",
      'EXU: the register file\'s banks start random (the XOR copies disagree)'),
     # S1.2: branches and the redirect
-    (C, "(!u.b_sel || u.is_branch || u.cls == C_ST);", "(!u.b_sel || u.cls == C_ST);",
+    (C, "(!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);", "(!u.b_sel || u.cls == C_ST);",
      'decode: a branch\'s rs2 not read (its b_sel is the immediate)'),
     (C, "else               d_bx[k] = dp[k].pt ? pcl : pci;", "else               d_bx[k] = pci;",
      'dispatch: a branch\'s other way always its target'),
@@ -277,7 +277,7 @@ MUT = [
     (A, "2'd2:    sw = g_slw && r1[63];", "2'd2:    sw = g_slw && r1[31];",
      'ALU: slliw\'s upper half from the wrong bit of r1 (a shift by 17 to 31)'),
     # S2.1
-    (C, "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST);",
+    (C, "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);",
      "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch);",
      'decode: a store\'s data not a source (not woken by its producer)'),
     (C, "ok = rob_ok && !restore && !flush && (&q_ok) && sq_ok;", "ok = rob_ok && !restore && !flush && (&q_ok);",
@@ -321,7 +321,7 @@ MUT = [
      'store: its data not aligned to its bytes'),
     (C, ".ld_nv(l_nv && l_nt.wr)", ".ld_nv(1'b0)",
      'load: its result not announced (EX\'s bypass not set for it)'),
-    (C, "else if (k_v && o_miss && !dm_v)  dm_v <= 1'b1;", "else if (k_v && o_late && !dm_v)  dm_v <= 1'b1;",
+    (C, "else if (k_v && o_miss && !o_uc && !dm_v) dm_v <= 1'b1;", "else if (k_v && o_late && !dm_v) dm_v <= 1'b1;",
      'miss: not requested'),
     (C, "disp_st[k]    = dp[k].cls == C_ST;", "disp_st[k]    = 1'b0;",
      'ROB: a store not counted at commit (never drained)'),

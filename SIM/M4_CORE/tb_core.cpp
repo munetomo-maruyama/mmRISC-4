@@ -31,6 +31,12 @@
 // the write's answer 0 to n / 2 cycles late and the memory written only then.
 // It checks the bursts (the line's base, 8 words, wlast) and that no line is
 // read while its write out is under way. (-rwait, -dwait, -preload: not used)
+// S2.3: the uncached accesses' port (Uc): tohost's line (sim_uc_line: not
+// cached, so that a loop polling it sees HTIF's answer) in the bench's memory,
+// and a device at 0x1100_0000 (the reference takes the DUT's values there): each
+// read gives a new random word. What reaches the device, in order, has to be
+// what commits, in order: a load done twice, too early or on a wrong path, or a
+// store out of order, is seen. Answers 0 to n / 2 cycles late.
 // -v: the cycles with 0 .. 3 commits, the refills, the cycles and IPC from
 // the first commit (without the start's misses: -preload's page takes ~250).
 //---------------------------------------------------------------------------
@@ -47,6 +53,7 @@ typedef VM4_CORE Top;
 
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <random>
 #include <string>
 #include <vector>
@@ -242,6 +249,65 @@ struct Axi {
     }
     bool hold = false;
 };
+
+// the uncached accesses: tohost, the device
+struct Uc {
+    struct Acc { bool we; uint64_t a; int size; uint64_t d; bool uns = false; uint64_t full = 0; };
+    std::mt19937_64 rng;
+    int maxw, wait = -1;
+    std::deque<Acc> bus, cmt;           // what reached the device, what committed
+    uint64_t n_rd = 0, n_wr = 0;
+    std::string err;
+    explicit Uc(uint64_t seed, int w) : rng(seed * 13 + 1), maxw(w) {}
+    static bool dev(uint64_t a) { return a >= 0x11000000ull && a < 0x11001000ull; }
+    static uint64_t msk(int size) { return size == 8 ? ~0ull : (1ull << (8 * size)) - 1; }
+    static uint64_t ext(uint64_t d, int size, bool uns) { return uns || size == 8 || !(d >> (8 * size - 1) & 1) ? d : d | ~msk(size); }
+    void drive(Top* t, Memory& m)
+    {
+        t->u_done = 0;
+        if (!t->u_v) { wait = -1; return; }
+        if (wait < 0) wait = maxw ? rng() % (maxw / 2 + 1) : 0;
+        if (wait-- > 0) return;
+        uint64_t a = t->u_addr; int size = 1 << t->u_size;
+        uint64_t mask = (uint64_t)t->u_be;
+        t->u_done = 1; wait = -1;
+        if (a & (size - 1)) err = "an uncached access misaligned";
+        if (t->u_we && mask != ((size == 8 ? 0xffull : (1ull << size) - 1) << (a & 7))) err = "an uncached store's bytes";
+        if (dev(a)) {
+            if (t->u_we) { bus.push_back({true, a, size, (t->u_wdata >> (8 * (a & 7))) & msk(size)}); n_wr++; }
+            else { uint64_t d = rng(); t->u_rdata = d; bus.push_back({false, a, size, (d >> (8 * (a & 7))) & msk(size)}); n_rd++; }
+        } else if (m.contains(a)) {
+            if (t->u_we) m.write64(a, t->u_wdata, t->u_be);
+            else t->u_rdata = m.read64(a);
+        } else err = "an uncached access to nothing";
+        match();
+    }
+    void commit(const Commit& x, bool dl)
+    {
+        if (x.st && dev(x.st_addr)) cmt.push_back({true, x.st_addr, x.st_size, x.st_data & msk(x.st_size)});
+        else if (dl) {
+            int size = (x.insn & 3) == 3 ? 1 << ((x.insn >> 12) & 3) : (x.insn >> 13 & 1) ? 8 : 4;   // (c.ld, c.lw)
+                // (its address is not in the trace; into x0 no value)
+            // (the reference takes the DUT's register: its extension is checked here)
+            cmt.push_back({false, x.rd < 0 ? 1ull : 0ull, size, x.rd_val & msk(size), (x.insn & 3) == 3 && (x.insn >> 14 & 1), x.rd_val});
+        }
+        match();
+    }
+    void match()
+    {
+        while (bus.size() && cmt.size()) {
+            Acc &b = bus.front(), &c = cmt.front();
+            if (b.we != c.we || b.size != c.size || (b.we ? b.a != c.a || b.d != c.d : c.a == 0 && ext(b.d, c.size, c.uns) != c.full))
+{
+                char m[200];
+                snprintf(m, sizeof m, "the device: an access not in program order, or not the one committed: it got %s %llx size %d data %llx, committed %s %llx size %d data %llx",
+                         b.we ? "st" : "ld", (unsigned long long)b.a, b.size, (unsigned long long)b.d, c.we ? "st" : "ld", (unsigned long long)c.a, c.size, (unsigned long long)c.d);
+                err = m;
+            }
+            bus.pop_front(); cmt.pop_front();
+        }
+    }
+};
 #endif
 
 static int run(const std::string& elf, const std::string& exit_sym, uint64_t seed, uint64_t max, uint64_t hang, int rwait, int dwait, int mwait, bool preload, bool v)
@@ -259,14 +325,19 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     Top* t = new Top(&ctx);
 #ifdef M4_CPU
     Axi ax(seed, mwait);
+    Uc uc(seed, mwait);
+    b.on_commit = [&](const Commit& x, bool dl) { uc.commit(x, dl); };
+    t->u_done = 0; t->u_rdata = 0;
     uint64_t l2r = 0, l2m = 0, l2e = 0;
 #else
     Refill rf(seed, rwait);
     Dcache dc(seed, rwait, dwait);
     uint64_t pend = preload ? b.symbol("pass") + 64 : 0;
+    t->at_done = 0; t->cl_done = 0; t->iv_done = 0; t->ul_done = 0; t->rt_all = 0;     // (S2.3's: M4_CPU only)
     t->miss_done = 0; t->icf_v = 0; t->rt_v = 0; t->tl_v = 0;
     t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_take = 0; t->dr_done = 0;
 #endif
+    t->sim_uc_line = b.symbol("tohost") >> 6;
     t->clk = 0; t->rst_n = 1;
     t->eval();
     t->rst_n = 0; t->eval();            // the asynchronous resets' edge before any clock edge
@@ -275,7 +346,9 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     uint64_t by_n[4] = {0, 0, 0, 0}, cyc = 0, first = 0, insns = 0, restores = 0, trains = 0, tdrops = 0, xcap = 0, xmdu = 0, xkill = 0, xwait = 0, kvs = 0, dmiss = 0;
     while (!b.done()) {
 #ifdef M4_CPU
+        uc.drive(t, b.mem());
         ax.drive(t, b.mem());
+        if (uc.err.size()) { printf("%s: cycle %llu: %s\n", elf.c_str(), (unsigned long long)cyc, uc.err.c_str()); delete t; return 1; }
         l2r += t->ev_l2_req; l2m += t->ev_l2_miss; l2e += t->ev_l2_evict;
         if (ax.err.size()) { printf("%s: cycle %llu: the memory: %s\n", elf.c_str(), (unsigned long long)cyc, ax.err.c_str()); delete t; return 1; }
 #else
@@ -320,6 +393,9 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
         b.tick();
         t->clk = 0; t->eval();
     }
+#ifdef M4_CPU
+    if (b.passed() && (uc.bus.size() || uc.err.size())) { printf("%s: the device: %zu accesses more than committed %s\n", elf.c_str(), uc.bus.size(), uc.err.c_str()); delete t; return 1; }
+#endif
     printf("%s\n", b.summary(elf.substr(elf.find_last_of('/') + 1)).c_str());
     if (v)
     {
@@ -333,7 +409,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
                U(cyc - first + 1), (double)insns / (double)(cyc - first + 1), U restores, U trains, U tdrops,
                U xcap, U xmdu, U xkill, U xwait, U kvs, U dmiss);
 #ifdef M4_CPU
-        printf(" L2 requests %llu, misses %llu, dirty victims %llu; memory reads %llu, writes %llu\n", U l2r, U l2m, U l2e, U ax.n_rd, U ax.n_wr);
+        printf(" L2 requests %llu, misses %llu, dirty victims %llu; memory reads %llu, writes %llu; device reads %llu, writes %llu\n", U l2r, U l2m, U l2e, U ax.n_rd, U ax.n_wr, U uc.n_rd, U uc.n_wr);
 #else
         printf(" D$ refills %llu (%llu there already), stores drained %llu (%llu into the D$)\n", U dc.n_ref, U dc.n_hit, U dc.n_dr, U dc.n_drh);
 #endif

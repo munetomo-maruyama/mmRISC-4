@@ -37,6 +37,9 @@ module tb_M4_LDP;
     logic [2:0] st_v; logic [2:0][TAGW-1:0] st_tag; logic n_v; logic [TAGW-1:0] n_tag;
     logic sqa2_v = 1'b0; logic [3:0] sqa2_idx = '0; logic [SQN-1:0] sqf = '0;
 
+    logic in_v = 1'b0, in_l = 1'b0;                // (P1 S2.3: the core's, tested there)
+    logic [63:0] in_d = '0;
+    logic [$bits(i_tag)-1:0] in_tag = '0;
     M4_LDP #(.LU(LU)) dut (.*);
 
     // reference

@@ -98,6 +98,7 @@ module M4_FETCH #(
     input  logic [127:0]       rf_d,
     input  logic               rt_v,
     input  logic [1:0]         rt_way,
+    input  logic               rt_all,       // every way (fence.i's walk)
     input  logic [6:0]         rt_idx,       // va[12:6]
     input  logic [28:0]        rt_d,         // {v, ppn 28}
     input  logic               tl_v,
@@ -254,7 +255,7 @@ module M4_FETCH #(
             d_q[w] <= d1;
         end
         always_ff @(posedge clk) begin
-            if (rt_v && rt_way == 2'(w)) tm[rt_idx] <= rt_d;
+            if (rt_v && (rt_all || rt_way == 2'(w))) tm[rt_idx] <= rt_d;
             t1 <= tm[a_tag];
             t_q[w] <= t1;
         end

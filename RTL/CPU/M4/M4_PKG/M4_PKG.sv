@@ -33,6 +33,32 @@ package M4_PKG;
 
     localparam int VA = 39;
 
+    // the cacheable memory: 0x8000_0000 up to 0x1_0000_0000 (mmRISC-3's CBASE / CTOP);
+    // everything else is a device: in program order at the ROB head, once (P1 S2.3)
+    function automatic logic uncached(input logic [39:31] pa);
+        return pa != 9'd1;
+    endfunction
+
+    // the memory operations of the serial unit (M4_SER, M4_DMISS's at_op): CORE_DEC's
+    // command for LR, SC and the AMOs, and cbo.zero
+    localparam logic [3:0] AT_LR = 4'd2, AT_SC = 4'd3, AT_SWAP = 4'd4, AT_ADD = 4'd5, AT_XOR = 4'd6, AT_AND = 4'd7,
+                           AT_OR = 4'd8, AT_MIN = 4'd9, AT_MAX = 4'd10, AT_MINU = 4'd11, AT_ZERO = 4'd13;
+    // an AMO's new value: a the old one, b rs2, both with a word sign-extended (that keeps
+    // the unsigned order too)
+    function automatic logic [63:0] amo_calc(input logic [3:0] op, input logic [63:0] a, input logic [63:0] b);
+        logic lt;
+        lt = (a[63] != b[63]) ? ((op == AT_MIN || op == AT_MAX) ? a[63] : b[63]) : a[62:0] < b[62:0];
+        case (op)
+            AT_SWAP: return b;
+            AT_ADD:  return a + b;
+            AT_XOR:  return a ^ b;
+            AT_AND:  return a & b;
+            AT_OR:   return a | b;
+            AT_MIN, AT_MINU: return lt ? a : b;
+            default: return lt ? b : a;
+        endcase
+    endfunction
+
     localparam logic [2:0] C_ALU = 3'd0, C_BR = 3'd1, C_X0 = 3'd2, C_LD = 3'd3,
                            C_ST  = 3'd4, C_AMO = 3'd5, C_FP = 3'd6, C_NONE = 3'd7;
     localparam logic [1:0] X_NONE = 2'd0, X_ALUR = 2'd1, X_MUL = 2'd2, X_MDU = 2'd3;
@@ -122,6 +148,9 @@ package M4_PKG;
         logic          ret;        // a jalr returning (rs1 x1 / x5, not linking): the RAS pops
         logic [1:0]    mem_size;   // a load / store (P1 S2.1): 0 byte .. 3 double
         logic          mem_signed; // a load: sign-extended
+        logic [3:0]    at_op;      // C_AMO: the operation (P1 S2.3)
+        logic          fence;      // fence; fence.i
+        logic          fencei;
     } dsp_t;
 
 endpackage : M4_PKG

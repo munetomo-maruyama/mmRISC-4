@@ -67,6 +67,7 @@ module XC7_LDP #(
     M4_LDP #(.LU(LU)) u_ldp (
         .clk(clk), .rst_n(rst_n),
         .i_v(in[A0]), .i_base(in[A1 +: 64]), .i_imm(in[A2 +: 12]), .i_size(in[A3 +: 2]), .i_sgn(in[A4]),
+        .in_v(1'b0), .in_l(1'b0), .in_d(64'd0), .in_tag('0),
         .i_sqold(in[A5 +: SQN]), .i_tag(in[A6 +: TAGW]),
         .o_v(out[0]), .o_ok(out[1]), .o_miss(out[2]), .o_rp(out[3]), .o_tlbm(out[4]), .o_late(out[5]),
         .o_data(out[6 +: 64]), .o_pa(out[70 +: PAW]), .o_tag(out[70 + PAW +: TAGW]),

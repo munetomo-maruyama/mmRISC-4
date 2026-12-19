@@ -15,8 +15,8 @@ P1 step S1 (`Plan/P1.md`). This is the C++ side of the test bench of the mmRISC-
 | `run_core.sh` | S1's programs on the core in lock-step, 3 seeds, two refill settings → `results/core.txt` |
 | `mutate_core.py` | Bug injection into the core's glue → `results/mutate_core.txt` |
 | `run_cpu.sh` | The same for S2.2's `M4_CPU` (the core, its miss handlers, the L2) → `results/cpu.txt` |
-| `mutate_cpu.py` | Bug injection into the miss handlers and the L2 → `results/mutate_cpu.txt` |
-| `s1/` | S1's random programs: `gen_s1.py` (kinds `alu`, `chain`, `br`, `x0`, `mem`, `wb`), `build.sh`, `link.ld`; the programs in `s1/work` |
+| `mutate_cpu.py` | Bug injection into the miss handlers, the L2 and S2.3's serial unit → `results/mutate_cpu.txt` |
+| `s1/` | S1's random programs: `gen_s1.py` (kinds `alu`, `chain`, `br`, `x0`, `mem`, `wb`, `at`, `uc`, `fi`), `build.sh`, `link.ld`; the programs in `s1/work` |
 
 The programs come from the other repositories: riscv-tests from mmRISC-2's `SIM/SIM_CORE/rvtests`, and CoreMark from mmRISC-3's `Plan/trace/work` (g14 -O2 and sf + -flto). Spike is `~/RISCV/toolchain/spike-install` (`SPIKE=` for another).
 
@@ -258,3 +258,30 @@ Two unit benches (both `./run.sh [seed [cycles]]`):
 - `SIM/M4_UNIT/M4_DMISS`: the bench is the core, the D$'s arrays and the L2. Half of the stores go to lines in the D$, so they race with the eviction of their line. The L2 sometimes takes a dirty line at once.
 
 `./mutate_cpu.py`: **40 of 40 detected**, in the L2, the D$'s and the I$'s miss handlers and the stores' drain. The programs do not find 5 of them; the unit benches do (`[the unit bench]` in `results/mutate_cpu.txt`). What is left out is in the script's header. `./mutate_core.py`: 128 of 128. Both use `s1/work`: do not run them beside `run_core.sh` or `run_cpu.sh`.
+
+## Atomics, uncached accesses, fence.i: `at`, `uc`, `fi` (S2.3, 2026-12-20)
+
+These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CORE` alone has nothing that answers an atomic.
+
+- **`at` programs**: `wb`'s lines, with AMOs (word and double, some into x0) beside loads and stores of the same words; LR / SC pairs, an SC to another address, two SCs after one LR; cbo.zero; fences; locks; atomics behind branches on an atomic's result or on loaded data. Every word is read at the end.
+- **`uc` programs**: a device at `0x1100_0000` (x25) with loads and stores of every size: in runs, behind mispredicted branches, with an older load's address late so that younger loads ask first, among cached accesses, atomics and fences. Characters go to `tohost`, which is polled.
+- **`fi` programs**: an instruction in one of 12 functions, or just behind the fence.i, is stored over (an ALU instruction, a jump or a branch), then fence.i, then it runs.
+- **The device's model** (`Uc` in `tb_core.cpp`):
+  - Each read gives a new random value, 0 to n / 2 cycles late. The reference takes the core's value.
+  - What reaches the device must be what commits, in order: the kind, the size, the data, a store's address. A load done twice, too early or on a wrong path is seen. The register's sign extension is checked here, since the reference takes it from the core.
+  - `tohost`'s line is not cached in simulation (`sim_uc_line`), so a program that polls it sees HTIF's answer.
+- **`-v`** also prints the reads and writes of the device.
+
+`./run_cpu.sh` (now 6 settings at a time): **all 5,400 runs PASS** (9 kinds). S2.2's 6 kinds take the same cycles. IPC from the first commit of the new ones:
+
+| Kind | Instructions | 512 KB, `-mwait 40` | 512 KB, `-mwait 0` | 16 KB, `-mwait 40` | 16 KB, `-mwait 0` |
+|---|---|---|---|---|---|
+| `at` | 637,428 | 0.142 | 0.170 | 0.128 | 0.166 |
+| `uc` | 642,103 | 0.103 | 0.158 | 0.098 | 0.157 |
+| `fi` | 1,277,460 | 0.093 | 0.098 | 0.091 | 0.098 |
+
+`uc` polls `tohost`, so its instruction count depends on the timing (641,991 with `-mwait 40`).
+
+`SIM/M4_UNIT/M4_DMISS` now also asks for atomics, cbo.zero, device stores and fence.i's walk, beside the loads' misses. One of its 3 sets is always the last one, where the walk ends.
+
+`./mutate_cpu.py`: **98 of 98 detected** (58 new). They cover the atomics, the device's stores and loads, the walk, the I$'s invalidation, the serial unit and the decoder's groups. The first run left 5: one changed no value and was replaced, and 4 showed holes in the benches, now closed (the sign extension of a device's load, the last set of the walk twice, an SC to the word beside the LR's).

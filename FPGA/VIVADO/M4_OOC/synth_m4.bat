@@ -16,7 +16,7 @@ REM   synth_m4.bat dec         M4_DECODE (P1 S1: FTQ, D1, D2, R1, XC7_DECODE) at
 REM                            with D1's write bypass (BYP=1) and without (BYP=0)
 REM   synth_m4.bat rob         M4_ROB (P1 S1: the reorder buffer, 64 entries, XC7_ROB) at 8.7 ns, normal and impl 2
 REM   synth_m4.bat core        M4_CORE (P1 S1.1: the skeleton, ALU only, XC7_CORE) at 8.7 ns, normal and impl 2
-REM   synth_m4.bat cpu         M4_CPU (P1 S2.2: the core, its miss handlers, the 512 KB L2, XC7_CPU) at 8.7 ns, normal and impl 2
+REM   synth_m4.bat cpu         M4_CPU (P1 S2.2, S2.3: the core, its miss handlers, the 512 KB L2, the uncached port, XC7_CPU) at 8.7 ns, normal and impl 2
 REM   synth_m4.bat l2          M4_L2 alone (XC7_L2) at 8.7 ns, normal
 REM   synth_m4.bat all         sched, then ldp, then exu, then ren, then fet, then vec
 REM   synth_m4.bat schedbig    M4_SCHED with queues of 12 / 16 at 8.0 ns (the model's alternative)

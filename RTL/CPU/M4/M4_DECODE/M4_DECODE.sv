@@ -184,6 +184,8 @@ module M4_DECODE
     logic [7:0]   w_rare, w_ck, w_x0, w_mm, w_rvc, w_cill, w_xi;
     logic [3:0]   w_n;
     logic         wr;
+    logic         rlast;                         // the block before has a rare one (registered)
+    logic         rany;
     for (genvar p = 0; p < 8; p++) begin : g_x
         CORE_DECOMP u_decomp (.insn_c(f_data[16*p +: 16]), .insn(w_x[p]), .illegal(w_xi[p]));
     end
@@ -223,8 +225,16 @@ module M4_DECODE
             rk = rk + 3'(w_vm[p]);
         end
         w_n = 4'($countones(w_vm));
+        // a rare one goes alone (P1 S2.3: fence, fence.i, atomics; the rest is dispatched after
+        // it): the one after it starts a group too, as it would if it were rare itself. Across
+        // blocks: the first one after a block with a rare one anywhere (it only costs a cut)
+        rany   = |(w_vm & pr);
+        w_rare = w_rare | {w_rare[6:0], rlast};
     end
     assign wr = f_v & ~rd_v & ~flush & (|w_vm);
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n)  rlast <= 1'b0;
+        else if (wr) rlast <= rany;
 
     always_ff @(posedge clk) begin
         if (wr) begin
@@ -537,7 +547,7 @@ module M4_DECODE
             else                                 u.cls = C_ALU;
             u.x0k     = (u.cls != C_X0 || sysm) ? X_NONE : !is_mdu ? X_ALUR :
                         (mdu_op == 4'd0) ? X_MUL : X_MDU;
-            u.ck      = !ill && (is_branch || is_jalr);
+            u.ck      = !ill && (is_branch || is_jalr || (S0 && fei));   // (fence.i: what is after it is fetched again)
             u.nonspec = S0 && !ill && (sysm || amo || cbo);
             u.rd      = (we_rd && !ill) ? d_rd : 5'd0;
             u.rs1 = rs1; u.rs2 = rs2; u.use_rs1 = use_rs1; u.use_rs2 = use_rs2;

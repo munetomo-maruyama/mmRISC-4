@@ -408,6 +408,7 @@ int Lockstep::exit_code() const { return p->code; }
 uint64_t Lockstep::steps() const { return p->nsteps; }
 const std::string& Lockstep::output() const { return p->out; }
 Commit Lockstep::step_ref() { return p->step(); }
+bool Lockstep::last_dev_load() const { return p->dev_load; }
 uint64_t Lockstep::last_st_pa() const { return p->last_pa; }
 
 // debug (step 1.8 J1)

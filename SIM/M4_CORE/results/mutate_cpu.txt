@@ -1,9 +1,9 @@
  0 DETECTED      L2: a hit on an invalid way [the unit bench]
  1 DETECTED      L2: a bit of the tag not compared
  2 DETECTED      L2: no victim written out
- 3 DETECTED      L2: clean victims written out too (cycles 952095, the design 897603)
+ 3 DETECTED      L2: clean victims written out too (cycles 4676717, the design 4563076)
  4 DETECTED      L2: a line written stays clean
- 5 DETECTED      L2: a fill is dirty (cycles 952095, the design 897603)
+ 5 DETECTED      L2: a fill is dirty (cycles 4676717, the design 4563076)
  6 DETECTED      L2: a read from memory beside the write out
  7 DETECTED      L2: a dirty victim into a full evict buffer
  8 DETECTED      L2: the victim written to the new line's address
@@ -11,12 +11,12 @@
 10 DETECTED      L2: the evict buffer free before the write's answer
 11 DETECTED      L2: the last word not written
 12 DETECTED      L2: the bank chosen a cycle early
-13 DETECTED      L2: the PLRU bits not kept (cycles 873965, the design 897603) [the unit bench]
+13 DETECTED      L2: the PLRU bits not kept (cycles 4515570, the design 4563076) [the unit bench]
 14 DETECTED      L2: a way not cleared by the walk [the unit bench]
 15 DETECTED      L2: the port of a hit's words from the request in hand
 16 DETECTED      D$: no dirty line written out
-17 DETECTED      D$: clean victims written out too (cycles 906573, the design 897603)
-18 DETECTED      D$: the dirty bit not cleared (cycles 906573, the design 897603)
+17 DETECTED      D$: clean victims written out too (cycles 4589001, the design 4563076)
+18 DETECTED      D$: the dirty bit not cleared (cycles 4594740, the design 4563076)
 19 DETECTED      D$: a store without its low byte leaves the line clean
 20 DETECTED      D$: the next line before the write out is done
 21 DETECTED      D$: the tag valid in the cycle of the last word's write
@@ -25,11 +25,11 @@
 24 DETECTED      D$: a store beside a fill's word
 25 DETECTED      D$: a store writes the whole word
 26 DETECTED      D$: the victim's way valid during the fill
-27 DETECTED      D$: always way 0 filled (cycles 1188974, the design 897603)
+27 DETECTED      D$: always way 0 filled (cycles 4999418, the design 4563076)
 28 DETECTED      D$: the victim written to the new line's address
 29 DETECTED      D$: the write out before its words are in the buffer [the unit bench]
 30 DETECTED      D$: the copy of the data without the partial stores
-31 DETECTED      D$: a store's line answered as the load's (cycles 912592, the design 897603)
+31 DETECTED      D$: a store's line answered as the load's (cycles 4577599, the design 4563076) [the unit bench]
 32 DETECTED      D$: the fill's words in reverse
 33 DETECTED      I$: the two words swapped
 34 DETECTED      I$: the 16 bytes one place off
@@ -38,4 +38,62 @@
 37 DETECTED      drain: a store not committed
 38 DETECTED      drain: the data of the oldest, not the next
 39 DETECTED      drain: the entry freed when taken
-40 mutations, 40 detected
+40 DETECTED      atomic: beside a line in hand [the unit bench]
+41 DETECTED      atomic: beside a write out
+42 DETECTED      atomic: a line picked meanwhile [the unit bench]
+43 DETECTED      atomic: the old value not taken
+44 DETECTED      LR: writes [the unit bench]
+45 DETECTED      SC: the address of the reservation not compared
+46 DETECTED      SC: succeeds without a reservation
+47 DETECTED      SC: the upper word as the lower [the unit bench]
+48 DETECTED      SC: a failed one keeps the reservation [the unit bench]
+49 DETECTED      SC: a done one keeps the reservation
+50 DETECTED      SC: 0 and 1 swapped
+51 DETECTED      AMO: a word not sign-extended
+52 DETECTED      AMO: the upper word not written
+53 DETECTED      cbo.zero: 7 words
+54 DETECTED      cbo.zero: one word
+55 DETECTED      cbo.zero: a word's bytes only
+56 DETECTED      cbo.zero: the line stays clean, not written
+57 DETECTED      atomic: the line stays clean
+58 DETECTED      AMO: minu / maxu signed
+59 DETECTED      AMO: min is max
+60 DETECTED      device: a store into the D$ too
+61 DETECTED      device: the next store before the answer
+62 DETECTED      device: a store done before the answer
+63 DETECTED      device: a store's address its last byte
+64 DETECTED      device: a store of upper bytes a read
+65 DETECTED      fence.i: no dirty line written out
+66 DETECTED      fence.i: the last set not walked
+67 DETECTED      fence.i: the last write out not waited for (answer) [the unit bench]
+68 DETECTED      fence.i: one dirty way of the last set [the unit bench]
+69 DETECTED      fence.i: invalid ways written out
+70 DETECTED      fence.i: written out to a wrong address
+71 DETECTED      fence.i: one way of the I$ only
+72 DETECTED      fence.i: the last set of the I$ stays
+73 DETECTED      fence.i: one set of the I$ only
+74 DETECTED      fence.i: the I$ without rt_all
+75 DETECTED      serial: the stores before it not waited for
+76 DETECTED      serial: not at the head
+77 DETECTED      serial: whatever is at the head
+78 DETECTED      serial: a restore does not kill it
+79 DETECTED      fence.i: what was fetched behind it stays
+80 DETECTED      fence.i: the I$ not emptied
+81 DETECTED      fence.i: the D$ not written back
+82 DETECTED      serial: the dispatch goes on
+83 DETECTED      serial: the dispatch blocked after a restore
+84 DETECTED      serial: the stores committed in this cycle not seen
+85 DETECTED      decode: a uop beside a rare one of the block before
+86 DETECTED      decode: a uop beside a rare one
+87 DETECTED      device: an older load does not take the place
+88 DETECTED      device: a load of a wrong path stays
+89 DETECTED      device: a load not at the head
+90 DETECTED      device: a load before the stores before it
+91 DETECTED      device: no release for the loads not kept
+92 DETECTED      device: the value to another load
+93 DETECTED      device: freed by another load
+94 DETECTED      device: lb as lbu
+95 DETECTED      device: a byte of the wrong place
+96 DETECTED      device: every missing load taken for one
+97 DETECTED      load pipe: a hit beside the value from outside
+98 mutations, 98 detected

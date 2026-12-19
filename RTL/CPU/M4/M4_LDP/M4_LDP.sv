@@ -57,6 +57,9 @@
 //             M4_EXU's ld_nv / ld_nt (whatever its outcome)
 //   sqa2_*    a second allocation in the same cycle, younger than sqa_*
 //   sqf       entries freed at once (a restore's younger stores)
+//   in_v      (P1 S2.3) a result from outside (in_d, in_tag), put into M2 as a
+//             hit while no load is in M1: an atomic's or a fence's
+//   in_l      the load in M1 takes in_d for the D$'s word: an uncached load's
 //---------------------------------------------------------------------------
 module M4_LDP #(
     parameter int LU    = 3,       // 3 or 4
@@ -94,6 +97,10 @@ module M4_LDP #(
     input  logic             k_ex,
     input  logic             k_m1,
     input  logic             k_m2,
+    input  logic             in_v,
+    input  logic             in_l,
+    input  logic [63:0]      in_d,
+    input  logic [TAGW-1:0]  in_tag,
     output logic             n_v,
     output logic [TAGW-1:0]  n_tag,
     // result
@@ -291,14 +298,17 @@ module M4_LDP #(
     logic [WAYS-1:0]  b_tgv;
     logic [PPNW-1:0]  b_ppn;
     logic [SQN-1:0]   b_sm, b_cov;
+    logic             b_in;                // in_d's, a hit
+    logic [63:0]      b_ind;               // (0 without it: one more way of the select)
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) b_v <= 1'b0;
-        else        b_v <= a_v & ~k_m1;
+        else        b_v <= (a_v & ~k_m1) | in_v;
     end
     always_ff @(posedge clk) begin
-        b_va <= a_va; b_size <= a_size; b_sgn <= a_sgn; b_tag <= a_tag;
-        b_tg <= tg; b_tgv <= tgv;
-        b_tlbh <= bare | (|th); b_ppn <= tppn;
+        b_va <= a_va; b_size <= a_size; b_sgn <= a_sgn; b_tag <= in_v ? in_tag : a_tag;
+        b_tg <= tg; b_tgv <= tgv & ~{WAYS{in_v | in_l}};
+        b_in <= in_v | in_l; b_ind <= (in_v | in_l) ? in_d : 64'd0;
+        b_tlbh <= bare | in_v | (|th); b_ppn <= tppn;
         b_sm <= sm; b_cov <= cov; b_fany <= |sm;
     end
 
@@ -363,12 +373,12 @@ module M4_LDP #(
         always_comb for (int w = 0; w < WAYS; w++) al[w] = align(rd[w], a_va[2:0], a_size, a_sgn);
         always_ff @(posedge clk) b_al <= al;
         always_comb begin
-            hd = '0;
+            hd = b_ind;
             for (int w = 0; w < WAYS; w++) begin
                 hw[w] = b_tgv[w] & (b_tg[w] == b_ppn);
                 if (hw[w]) hd = hd | b_al[w];
             end
-            hit = |hw;
+            hit = (|hw) | b_in;
         end
         // the result of M2; a forwarding store makes it late
         always_ff @(posedge clk or negedge rst_n) begin

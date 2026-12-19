@@ -2555,3 +2555,132 @@ Go on to S2.2, or run 15 first?
 ```text
 Go on to S2.2
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I am waiting for the bench's two regressions and the openXC7 run to finish. Bug injection follows.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+The Vivado script, the documents and the English PROMPT log are drafted. What is left is the bug injection and `XC7_CPU`'s result.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+`mutate_cpu.py` detected all 40. `mutate_core.py` is left.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+S2.2 (the miss handlers, the L2, the arbiter) is done. The core now runs with only a memory on AXI4 connected. Simulation and bug injection all pass; the timing in Vivado is not checked yet. Pushed to dev as 9b7a23f.
+
+**What is new** (the new top `M4_CPU`)
+- **`M4_L2`**: 512 KB, 8 ways, write back. mmRISC-3's L2 is built for 50 MHz, so I did not use it and wrote a new one. The arbiter is inside it. A hit's first word takes 7 cycles.
+- **`M4_DMISS`**: the D$'s miss handler and its writes. The D$ is written back too now.
+- **`M4_IMISS`**: the I$'s miss handler. Until S3 it writes an identity mapping into the ITLB.
+
+**Checks**
+
+| Item | Result |
+|---|---|
+| `M4_CPU`'s regression | 3,600 runs, all PASS (an L2 of 512 KB and of 16 KB) |
+| `M4_CORE` alone | 1,500 runs, all PASS (the same cycles as version 11) |
+| Bug injection | `mutate_cpu.py` (new) 40 of 40, `mutate_core.py` 128 of 128 |
+| openXC7, the L2 alone | 167.8 MHz, about 1,000 LUTs |
+| openXC7, the whole | 40.4 MHz, 65.9k LUTs |
+
+- **The eviction test**: the programs so far never evicted a dirty line, so I added `wb`, which does it all the time.
+- **Bug injection**: the first run detected only 35 of 40. I made a new unit bench of `M4_DMISS` and strengthened `M4_L2`'s; they detect the other 5.
+- **openXC7's worst path**: from `M4_ROB` to the core's payload, almost all routing. It does not go through S2.2's new blocks.
+
+**Not there yet**
+- Only one D$ miss is handled at a time. Several misses at once and the prefetch come in S2.4.
+- Atomics, accesses that are not cacheable and fences are S2.3.
+
+**How to go on**
+
+I suggest going on to S2.3 while you run Vivado run 15. S2.3 can start without run 15's result. That run also shows the effect of version 11.
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+Go on to S2.3, or see Vivado's result first?
+<!-- /answer -->
+
+## 55. 2026-12-19 22:56:28 JST
+
+```text
+Go on to S2.3
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The RTL and the tests of the atomics, the uncached accesses and fence.i are in place. I am waiting for `run_cpu.sh`'s regression and openXC7's place and route.
+
+- **What passes**: the 3 new kinds, 60 programs each at two memory settings, 360 runs, all PASS. `M4_CORE` alone passes its 1,500 runs with the same cycles as before, and `M4_DMISS`'s unit bench passes with 5 seeds.
+- **Vivado run 15**: it is running, so I put the shared tree's RTL back to S2.2, to keep the unfinished S2.3 out of its second run (impl 2). S2.3 goes on in a separate working copy; I write it back once impl 2 has read its sources. Until then there is no need to stop or restart `synth_m4.bat`.
+
+After the regression comes the bug injection (`mutate_cpu.py` 98, `mutate_core.py` 128).
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+The regression runs again, 6 settings at a time. The bug injection follows.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+**All 5,400 runs of the regression PASS** (9 kinds of 50 programs, 3 seeds, 2 memory settings, 2 sizes of the L2). The 6 kinds up to S2.2 match the last results exactly, in cycles and in misses. The device's accesses, about 590,000, each match a committed instruction, once and in order.
+
+The bug injection (98) is running, and so is openXC7's place and route.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+The documents are drafted. The bug injection's "98 of 98" and "128 of 128" in them are still expected values, so I commit only after checking the results. I am waiting for `mutate_core.py`.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+`mutate_core.py` detected all 128. The whole regression (5,400 runs) and the 98 bug injections run again from the start with the stricter benches (about 40 minutes). Vivado's impl 2 is still running.
+<!-- /answer -->
+
+## 56. 2026-12-20 00:21:03 JST
+
+```text
+The Vivado run is done.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Vivado run 15 gives **114.9 MHz (−0.007 ns, 4 failing endpoints)** in impl 2, nearly the target of 115 MHz. This is the design up to S2.2, without S2.3.
+
+| | WNS | fmax | Failing | LUTs |
+|---|---|---|---|---|
+| normal | −0.375 ns | 110.2 MHz | 245 | 47.9k |
+| impl 2 | −0.007 ns | 114.9 MHz | 4 | 48.7k |
+
+- **Against run 14**: the normal run is up from 108.1 MHz, impl 2 from 113.6 MHz. The L2 and the miss handlers do not slow the core.
+- **The worst path**: in impl 2, from a load's result to `M4_EXU`'s operands. None of S2.2's new blocks is in the 50 worst paths.
+- **Kept in**: the reports are in `cpu15_20261219`, and both languages of P1 describe them.
+
+**Where S2.3 stands**
+- The RTL is back in the shared tree.
+- The 5,400 runs of the regression have all passed once, and `mutate_core.py` detected all 128.
+- `mutate_cpu.py` first detected 93 of 98. Of the rest, 4 were holes in the tests and 1 was a change that alters no value. I made the benches stricter and run the regression and the bug injection again from the start.
+
+Once I have checked those results I commit and push to dev. Run 16, with S2.3, comes after that.
+<!-- /answer -->

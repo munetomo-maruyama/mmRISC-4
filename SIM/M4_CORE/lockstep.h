@@ -112,6 +112,7 @@ public:
     int  exit_code() const;
     uint64_t steps() const;     // instructions the reference has stepped
     const std::string& output() const;   // characters printed through HTIF
+    bool     last_dev_load() const;      // the last instruction checked loaded from a device (its value the DUT's)
     uint64_t last_st_pa() const;         // the physical address of the last store checked (its virtual one translated
                                          //  by the reference's tables: the bench's architectural memory, step 1.8 V1)
     // debug (step 1.8 J1): the reference's state where the DUT is halted (its next instruction not stepped), for a

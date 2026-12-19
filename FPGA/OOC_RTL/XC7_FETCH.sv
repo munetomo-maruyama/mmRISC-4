@@ -33,6 +33,8 @@ module XC7_FETCH (
     logic [2:0]         tw_v;  logic [2:0][9:0] tw_idx;  logic [2:0][31:0] tw_d;
     logic               bw_v;  logic [8:0] bw_idx; logic [51:0] bw_d;
     logic               rf_v;  logic [1:0] rf_way; logic [8:0] rf_addr; logic [127:0] rf_d;
+    logic               rt_all;
+    assign rt_all = 1'b0;
     logic               rt_v;  logic [1:0] rt_way; logic [6:0] rt_idx;  logic [28:0] rt_d;
     logic               tl_v;  logic [4:0] tl_idx; logic [55:0] tl_d;
     assign {be_redirect, be_pc, be_hist, be_ras_ptr, be_ras_top, fq_ok, miss_done,

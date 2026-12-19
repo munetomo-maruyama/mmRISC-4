@@ -4,8 +4,10 @@
 //          handlers of the I$ / ITLB (M4_IMISS) and of the D$ (M4_DMISS: the
 //          D$ written back), the L2 with the arbiter in front of it (M4_L2).
 //          Memory on AXI4 (64 bits, bursts of 8 words, one read and one
-//          write at a time). M mode, no translation yet; atomics, accesses
-//          that are not cacheable, fence / fence.i: S2.3.
+//          write at a time). M mode, no translation yet.
+//          S2.3: atomics, fence / fence.i (M4_SER in the core), uncached
+//          accesses (outside 0x8000_0000 .. 0xffff_ffff) on a port of
+//          their own (u_*: M4_UC), one at a time, in program order.
 //---------------------------------------------------------------------------
 module M4_CPU
     import M4_PKG::*;
@@ -33,6 +35,15 @@ module M4_CPU
     output logic               m_wlast,
     input  logic               m_bvalid,
     output logic               m_bready,
+    // ---- the uncached accesses: held until u_done (with it, a read's 8 bytes around the address)
+    output logic               u_v,
+    output logic               u_we,
+    output logic [PAW-1:0]     u_addr,
+    output logic [1:0]         u_size,
+    output logic [7:0]         u_be,
+    output logic [63:0]        u_wdata,
+    input  logic               u_done,
+    input  logic [63:0]        u_rdata,
     // ---- events (the PMU's: S3)
     output logic               ev_l2_req,
     output logic               ev_l2_miss,
@@ -44,6 +55,7 @@ module M4_CPU
     output logic [2:0][63:0]   obs_wb_d
 `ifdef M4_TRACE
     ,
+    input  logic [39:6]        sim_uc_line,   // the bench's tohost: not cached
     // ---- the commit-trace port (3 slots, program order, a prefix)
     output logic [2:0]         tr_v,
     output logic [2:0][63:0]   tr_pc,
@@ -72,6 +84,14 @@ module M4_CPU
     logic [VA-1:1]      miss_pc;
     logic               icf_v, rt_v, tl_v;
     logic [1:0]         icf_way, rt_way;
+    logic               rt_all;
+    logic               at_v, at_w, at_done, cl_v, cl_done, iv_v, iv_done, ul_v, ul_done, us_v, us_done;
+    logic [3:0]         at_op;
+    logic [39:3]        at_pa, us_pa;
+    logic [7:0]         at_be, us_be;
+    logic [63:0]        at_data, at_q, ul_data, us_data;
+    logic [39:0]        ul_pa;
+    logic [1:0]         ul_size;
     logic [8:0]         icf_addr;
     logic [127:0]       icf_d;
     logic [6:0]         rt_idx;
@@ -96,14 +116,18 @@ module M4_CPU
         .clk(clk), .rst_n(rst_n),
         .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_done(miss_done),
         .icf_v(icf_v), .icf_way(icf_way), .icf_addr(icf_addr), .icf_d(icf_d),
-        .rt_v(rt_v), .rt_way(rt_way), .rt_idx(rt_idx), .rt_d(rt_d), .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d),
+        .rt_v(rt_v), .rt_way(rt_way), .rt_all(rt_all), .rt_idx(rt_idx), .rt_d(rt_d), .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d),
         .dm_v(dm_v), .dm_pa(dm_pa), .dm_done(dm_done),
         .dcw_v(dcw_v), .dcw_way(dcw_way), .dcw_addr(dcw_addr), .dcw_be(dcw_be), .dcw_data(dcw_data),
         .dtw_v(dtw_v), .dtw_valid(dtw_valid), .dtw_way(dtw_way), .dtw_set(dtw_set), .dtw_ppn(dtw_ppn),
         .dr_v(dr_v), .dr_pa(dr_pa), .dr_be(dr_be), .dr_data(dr_data), .dr_take(dr_take), .dr_done(dr_done),
+        .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
+        .cl_v(cl_v), .cl_done(cl_done), .iv_v(iv_v), .iv_done(iv_done),
+        .ul_v(ul_v), .ul_pa(ul_pa), .ul_size(ul_size), .ul_done(ul_done), .ul_data(ul_data),
         .obs_cmt_v(obs_cmt_v), .obs_cmt_pc(obs_cmt_pc), .obs_wb_v(obs_wb_v), .obs_wb_d(obs_wb_d)
 `ifdef M4_TRACE
         ,
+        .sim_uc_line(sim_uc_line),
         .tr_v(tr_v), .tr_pc(tr_pc), .tr_insn(tr_insn), .tr_trap(tr_trap), .tr_cause(tr_cause), .tr_wr(tr_wr),
         .tr_rd(tr_rd), .tr_val(tr_val), .tr_st(tr_st), .tr_st_addr(tr_st_addr), .tr_st_data(tr_st_data), .tr_st_size(tr_st_size),
         .tr_kv(tr_kv), .tr_dmiss(tr_dmiss), .tr_restore(tr_restore), .tr_train(tr_train), .tr_tdrop(tr_tdrop), .tr_xcap(tr_xcap),
@@ -122,17 +146,29 @@ module M4_CPU
         .clk(clk), .rst_n(rst_n),
         .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_done(miss_done),
         .icf_v(icf_v), .icf_way(icf_way), .icf_addr(icf_addr), .icf_d(icf_d),
-        .rt_v(rt_v), .rt_way(rt_way), .rt_idx(rt_idx), .rt_d(rt_d), .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d),
+        .rt_v(rt_v), .rt_way(rt_way), .rt_all(rt_all), .rt_idx(rt_idx), .rt_d(rt_d), .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d),
+        .inv_v(iv_v), .inv_done(iv_done),
         .rd_v(i_v), .rd_line(i_line), .rd_rdy(i_rdy), .r_v(r_v && !r_d), .r_data(r_data)
     );
     M4_DMISS #(.PAW(PAW)) u_dmiss (
         .clk(clk), .rst_n(rst_n),
         .ld_v(dm_v), .ld_line(dm_pa), .ld_done(dm_done),
         .dr_v(dr_v), .dr_pa(dr_pa), .dr_be(dr_be), .dr_data(dr_data), .dr_take(dr_take), .st_done(dr_done),
+        .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
+        .cl_v(cl_v), .cl_done(cl_done), .us_v(us_v), .us_pa(us_pa), .us_be(us_be), .us_data(us_data), .us_done(us_done),
+`ifdef M4_TRACE
+        .sim_uc_line(sim_uc_line),
+`endif
         .cw_v(dcw_v), .cw_way(dcw_way), .cw_addr(dcw_addr), .cw_be(dcw_be), .cw_data(dcw_data),
         .tw_v(dtw_v), .tw_valid(dtw_valid), .tw_way(dtw_way), .tw_set(dtw_set), .tw_ppn(dtw_ppn),
         .rd_v(d_v), .rd_line(d_line), .rd_rdy(d_rdy), .r_v(r_v && r_d), .r_data(r_data),
         .wr_v(w_v), .wr_line(w_line), .wr_word(w_word), .wr_data(w_data), .wr_done(w_done)
+    );
+    M4_UC #(.PAW(PAW)) u_uc (
+        .clk(clk), .rst_n(rst_n),
+        .ul_v(ul_v), .ul_pa(ul_pa), .ul_size(ul_size), .ul_done(ul_done), .ul_data(ul_data),
+        .us_v(us_v), .us_pa(us_pa), .us_be(us_be), .us_data(us_data), .us_done(us_done),
+        .u_v(u_v), .u_we(u_we), .u_addr(u_addr), .u_size(u_size), .u_be(u_be), .u_wdata(u_wdata), .u_done(u_done), .u_rdata(u_rdata)
     );
     M4_L2 #(.PAW(PAW), .SIZE(L2_SIZE), .WAYS(L2_WAYS)) u_l2 (
         .clk(clk), .rst_n(rst_n),

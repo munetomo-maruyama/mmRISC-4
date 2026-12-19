@@ -61,6 +61,20 @@
 #            memory µops behind them. At the end every word of the lines is
 #            read (what a write out lost or mixed up is seen). x20 .. x24 and
 #            x27 are kept
+#     at     (S2.3) the wb kind's lines, with atomics: AMOs (word, double) beside
+#            loads and stores of the same words, LR / SC pairs (which succeed),
+#            an SC elsewhere, a second SC, one long after its LR; cbo.zero;
+#            fences; atomics behind branches on their results or on loaded
+#            data. At the end every word of the lines is read
+#     uc     (S2.3) a device at 0x1100_0000 (x25; every read gives a new value):
+#            loads and stores of every size, alone, in runs, chained, behind
+#            mispredicted branches, behind long chains (younger ones ready
+#            first), among cached ones, atomics and fences; characters to
+#            tohost, which is polled
+#     fi     (S2.3) code that changes itself: a word in one of 12 functions, or
+#            just behind the fence.i, stored over (an ALU instruction, a jump or
+#            a branch over the next one), fence.i, then run; dirty lines around
+#     These three end at tohost (then at pass, as the rest)
 #---------------------------------------------------------------------------
 import random, sys
 
@@ -118,6 +132,168 @@ def alu(rnd, regs, few=None):
     if k < 0.96:
         return 'auipc %s, %d' % (d, rnd.randint(0, (1 << 20) - 1))
     return 'li %s, %d' % (d, rnd.randint(-32, 31))       # c.li
+
+
+S23_SETS = [5, 6, 33, 60]
+
+
+def s23(kind, rnd, regs, n, out):
+    bases = ['x20', 'x21', 'x22', 'x23']
+    keep = set(bases) | {'x24', 'x25', 'x26', 'x27', 'x1'}
+    free = [r for r in regs if r not in keep and r != 'x0']
+    lab = [0]
+    def new():
+        lab[0] += 1
+        return 'M%d' % lab[0]
+    LD = [('lb', 1), ('lbu', 1), ('lh', 2), ('lhu', 2), ('lw', 4), ('lwu', 4), ('ld', 8)]
+    ST = [('sb', 1), ('sh', 2), ('sw', 4), ('sd', 8)]
+    BR = ['beq', 'bne', 'blt', 'bge', 'bltu', 'bgeu']
+    AMO = ['amoswap', 'amoadd', 'amoxor', 'amoand', 'amoor', 'amomin', 'amomax', 'amominu', 'amomaxu']
+    def ld(b, d=None, r=64):
+        op, z = rnd.choice(LD)
+        return '    %s %s, %d(%s)' % (op, d or rnd.choice(free), rnd.randrange(r // z) * z, b)
+    def st(b, r=64):
+        op, z = rnd.choice(ST)
+        return '    %s %s, %d(%s)' % (op, rnd.choice(regs), rnd.randrange(r // z) * z, b)
+    def ptr(r):
+        return ['    ld %s, %d(x24)' % (r, 8 * rnd.randrange(128))]
+    def some(p, k, no=()):                                  # loads, stores of p's line, ALU µops
+        o = []
+        for _ in range(k):
+            c = rnd.random()
+            o.append(ld(p, rnd.choice([x for x in free if x != p and x not in no])) if c < 0.3 else st(p) if c < 0.6
+                     else '    ' + alu(rnd, [x for x in free if x != p and x not in no]))
+        return o
+    def amo(p, q, t):                                      # an atomic (or more) on a word of p's line; q: its address
+        z = rnd.choice(['w', 'd'])
+        o = ['    addi %s, %s, %d' % (q, p, rnd.randrange(64 // (4 if z == 'w' else 8)) * (4 if z == 'w' else 8))]
+        sfx = rnd.choice(['', '', '.aq', '.rl', '.aqrl'])
+        d = rnd.choice([t, t, t, 'x0'])
+        c = rnd.random()
+        if c < 0.55:
+            o.append('    %s.%s%s %s, %s, (%s)' % (rnd.choice(AMO), z, sfx, d, rnd.choice(regs), q))
+        elif c < 0.85:                                     # LR .. SC
+            o.append('    lr.%s %s, (%s)' % (z, t, q))
+            if rnd.random() < 0.3:
+                o += some(p, rnd.randint(1, 4), (q,))
+            elif rnd.random() < 0.5:
+                o.append('    addi %s, %s, 1' % (t, t))
+            e = rnd.random()
+            if e < 0.15:                                   # elsewhere: fails
+                o += ['    xori %s, %s, 8' % (q, q)]
+            elif e < 0.2:
+                o += ['    sc.%s %s, %s, (%s)' % (z, rnd.choice([x for x in free if x not in (p, q, t)]), t, q)] 
+            o.append('    sc.%s%s %s, %s, (%s)' % (z, rnd.choice(['', '.rl']), rnd.choice(['x0', t]), rnd.choice(regs), q))
+        elif c < 0.92:                                     # an SC alone
+            o.append('    sc.%s %s, %s, (%s)' % (z, t, rnd.choice(regs), q))
+        else:
+            o.append('    cbo.zero (%s)' % q)
+        return o
+    FEN = ['fence', 'fence rw, w', 'fence r, r', 'fence.tso', '.word 0x0100000f']
+    for b, x in zip(bases, S23_SETS):
+        out.append('    la %s, buf + %d' % (b, 64 * x))
+    out += ['    la x24, ptr', '    li x25, 0x11000000', '    la x26, tohost', '    li x27, %d' % rnd.randint(4, 8), 'loop:']
+    i = 0
+    nfn = 12
+    def enc():                                             # an instruction to store over another
+        a, b = (int(rnd.choice(free)[1:]) for _ in range(2))
+        c = rnd.random()
+        if c < 0.5:                                        # addi, xori, andi, ori
+            return (rnd.randrange(4096) << 20) | (b << 15) | (rnd.choice([0, 4, 6, 7]) << 12) | (a << 7) | 0x13
+        if c < 0.7:                                        # add, sub, xor
+            return (rnd.choice([0, 0x20]) << 25) | (int(rnd.choice(free)[1:]) << 20) | (b << 15) | (a << 7) | 0x33
+        if c < 0.85:
+            return 0x0080006F                              # j .+8
+        return 0x00000463 | (rnd.choice([0, 1, 4, 5]) << 12) | (a << 15) | (b << 20)    # b?? .+8
+    while i < n:
+        k = rnd.random()
+        p, q, t, u = rnd.sample(free, 4)
+        o = ptr(p)
+        if kind == 'at':
+            if k < 0.45:                                   # atomics among accesses of the same line
+                o += some(p, rnd.randint(0, 4))
+                for _ in range(rnd.randint(1, 3)):
+                    o += amo(p, q, t)
+                    o += some(p, rnd.randint(0, 4))
+            elif k < 0.65:                                 # behind a branch on an atomic's result or on loaded data
+                l = new()
+                o += amo(p, q, t) if rnd.random() < 0.5 else [ld(p, t)]
+                o.append('    %s %s, %s, %s' % (rnd.choice(BR), t, rnd.choice(free), l))
+                o += some(p, rnd.randint(0, 2)) + amo(p, q, t) + some(p, rnd.randint(0, 2))
+                o.append(l + ':')
+            elif k < 0.75:                                 # lines zeroed, read, written
+                o += ptr(q)
+                o += ['    cbo.zero (%s)' % q, ld(q, t), st(q), '    cbo.zero (%s)' % p, st(p), ld(p, u)]
+            elif k < 0.85:                                 # a lock taken and left
+                l = new()
+                o += ['    addi %s, %s, %d' % (q, p, 8 * rnd.randrange(8)), l + ':', '    lr.d %s, (%s)' % (t, q),
+                      '    addi %s, %s, %d' % (t, t, rnd.randint(1, 9)), '    sc.d %s, %s, (%s)' % (u, t, q), '    bnez %s, %s' % (u, l)]
+            elif k < 0.95:
+                o += some(p, rnd.randint(1, 5)) + ['    ' + rnd.choice(FEN)] + some(p, rnd.randint(1, 5))
+            else:                                          # a chain to an atomic's address
+                o += ['    andi %s, %s, 56' % (q, t), '    add %s, %s, %s' % (q, p, q), '    amoadd.d %s, %s, (%s)' % (t, u, q),
+                      '    andi %s, %s, 56' % (q, t), '    add %s, %s, %s' % (q, p, q), '    amoswap.w %s, %s, (%s)' % (u, t, q)]
+        elif kind == 'uc':
+            if k < 0.35:                                   # a run, among cached accesses
+                for _ in range(rnd.randint(1, 8)):
+                    c = rnd.random()
+                    o += [ld('x25', rnd.choice([t, u]), 2048)] if c < 0.35 else [st('x25', 2048)] if c < 0.65 else some(p, 1)
+            elif k < 0.55:                                 # behind a branch (on a device's value, on loaded data)
+                l = new()
+                o += [ld('x25', t, 2048) if rnd.random() < 0.5 else ld(p, t)]
+                o.append('    %s %s, %s, %s' % (rnd.choice(BR), t, rnd.choice(free), l))
+                for _ in range(rnd.randint(1, 5)):
+                    o += [ld('x25', t, 2048)] if rnd.random() < 0.5 else [st('x25', 2048)] if rnd.random() < 0.6 else some(p, 1)
+                o.append(l + ':')
+            elif k < 0.75:                                 # an older one's address late: the younger ones ask first
+                o += [ld(p, t)] + ['    div %s, %s, %s' % (t, t, u)] * rnd.randint(0, 1)
+                o += ['    andi %s, %s, 0x7f8' % (t, t), '    add %s, %s, x25' % (t, t),
+                      '    %s %s, 0(%s)' % (rnd.choice(['ld', 'lw', 'lbu']), u, t)]
+                for _ in range(rnd.randint(1, 4)):
+                    o.append(ld('x25', q, 2048))
+            elif k < 0.85:
+                o += [st('x25', 2048)] + amo(p, q, t) + [ld('x25', u, 2048), '    ' + rnd.choice(FEN), st('x25', 2048)]
+            elif k < 0.93:                                 # the same word stored and loaded: the store goes first
+                w = 8 * rnd.randrange(256)
+                o += ['    sd %s, %d(x25)' % (t, w), '    ld %s, %d(x25)' % (u, w), '    sw %s, %d(x25)' % (u, w), '    lw %s, %d(x25)' % (q, w + 4)]
+            else:                                          # a character, then tohost polled
+                l = new()
+                o += ['    li %s, %d' % (q, (0x0101 << 48) | rnd.randint(33, 126)), '    sd %s, 0(x26)' % q,
+                      l + ':', '    ld %s, 0(x26)' % t, '    bnez %s, %s' % (t, l)]
+        else:
+            o += some(p, rnd.randint(0, 6))
+            if k < 0.35:                                   # the instructions behind the fence.i
+                l = new()
+                o += ['    la %s, %s' % (q, l), '    li %s, %d' % (t, enc()), '    sw %s, %d(%s)' % (t, 4 * rnd.randrange(3), q)]
+                o += some(p, rnd.randint(0, 3))
+                o += ['    fence.i', '    .balign 4', '    .option push', '    .option norvc', l + ':']
+                o += ['    addi %s, %s, %d' % (rnd.choice(free), rnd.choice(free), rnd.randint(-99, 99)) for _ in range(5)]
+                o += ['    .option pop']
+            elif k < 0.9:                                  # functions
+                for _ in range(rnd.randint(1, 4)):
+                    o += ['    la %s, fn%d' % (q, rnd.randrange(nfn)), '    li %s, %d' % (t, enc()),
+                          '    sw %s, %d(%s)' % (t, 4 * rnd.randrange(20), q)]
+                o += ['    fence.i']
+                for _ in range(rnd.randint(1, 3)):
+                    o += ['    call fn%d' % rnd.randrange(nfn)]
+            else:                                          # twice; behind a branch
+                l = new()
+                o += ['    fence.i', '    beq %s, %s, %s' % (t, u, l), '    fence.i', st(p), l + ':', '    fence.i']
+        out += o
+        i += len(o)
+    out += ['    addi x24, x24, %d' % (8 * rnd.randint(1, 60)), '    addi x27, x27, -1', '    beqz x27, done', '    j loop', 'done:']
+    for b in bases:                                        # every word of the lines
+        l = new()
+        out += ['    mv x5, %s' % b, '    li x6, %d' % WBL, '    lui x7, 1', l + ':']
+        out += ['    ld x%d, %d(x5)' % (8 + w, 8 * w) for w in range(8)]
+        out += ['    add x5, x5, x7', '    addi x6, x6, -1', '    bnez x6, ' + l]
+    out += ['    li x5, 1', '    sd x5, 0(x26)', '    j pass']
+    if kind == 'fi':
+        for f in range(nfn):
+            out += ['    .balign 4', '    .option push', '    .option norvc'] + ['    nop'] * rnd.randrange(4) + ['fn%d:' % f]
+            out += ['    ' + alu(rnd, [x for x in free]) for _ in range(0)]
+            out += ['    xori %s, %s, %d' % (rnd.choice(free), rnd.choice(free), rnd.randint(-999, 999)) for _ in range(22)]
+            out += ['    ret', '    .option pop']
 
 
 def main():
@@ -416,6 +592,8 @@ def main():
             out += ['    mv x5, %s' % b, '    li x6, %d' % WBL, '    lui x7, 1', l + ':']
             out += ['    ld x%d, %d(x5)' % (8 + w, 8 * w) for w in range(8)]
             out += ['    add x5, x5, x7', '    addi x6, x6, -1', '    bnez x6, ' + l]
+    elif kind in ('at', 'uc', 'fi'):
+        s23(kind, rnd, regs, n, out)
     else:
         sys.exit('unknown kind ' + kind)
     out += ['pass:', '    j pass']
@@ -426,7 +604,9 @@ def main():
         out.append('ptr:')                                 # (out of the bases' reach: never stored to)
         for _ in range(NPTR):
             out.append('    .dword buf + %d' % (0x800 + 8 * rnd.randrange((80 * 1024 - 0x1000) // 8)))
-    if kind == 'wb':
+    if kind in ('wb', 'at', 'uc', 'fi'):
+        if kind != 'wb':
+            sets = S23_SETS
         out += ['', '    .section .data', '    .align 12', 'buf:']
         for _ in range(WBL * 4096 // 32):
             out.append('    .dword ' + ', '.join('0x%016x' % rnd.getrandbits(64) for _ in range(4)))
