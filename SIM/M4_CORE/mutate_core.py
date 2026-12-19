@@ -329,7 +329,7 @@ MUT = [
      'release: a cycle late only (a load that looked before the change is not blocked yet)'),
     (S, "assign lrisk = |lgq[KD:KD-SHADOW+1];", "assign lrisk = 1'b0;",
      'scheduler: an entry granted in a load\'s shadow leaves before its take-back'),
-    (C, "assign sqc_v   = dr_p;", "assign sqc_v   = dr_v && dr_ack;",
+    (C, "assign sqc_v   = dr_p;", "assign sqc_v   = dr_done;",
      'drain: the entry freed with its D$ write (a load reads the old word)'),
 ]
 

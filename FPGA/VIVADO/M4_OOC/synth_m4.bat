@@ -16,6 +16,8 @@ REM   synth_m4.bat dec         M4_DECODE (P1 S1: FTQ, D1, D2, R1, XC7_DECODE) at
 REM                            with D1's write bypass (BYP=1) and without (BYP=0)
 REM   synth_m4.bat rob         M4_ROB (P1 S1: the reorder buffer, 64 entries, XC7_ROB) at 8.7 ns, normal and impl 2
 REM   synth_m4.bat core        M4_CORE (P1 S1.1: the skeleton, ALU only, XC7_CORE) at 8.7 ns, normal and impl 2
+REM   synth_m4.bat cpu         M4_CPU (P1 S2.2: the core, its miss handlers, the 512 KB L2, XC7_CPU) at 8.7 ns, normal and impl 2
+REM   synth_m4.bat l2          M4_L2 alone (XC7_L2) at 8.7 ns, normal
 REM   synth_m4.bat all         sched, then ldp, then exu, then ren, then fet, then vec
 REM   synth_m4.bat schedbig    M4_SCHED with queues of 12 / 16 at 8.0 ns (the model's alternative)
 REM   synth_m4.bat <top> [period [impl [NAME=value ...]]]   one run
@@ -34,12 +36,14 @@ if /i "%~1"=="vec"      goto :vec
 if /i "%~1"=="dec"      goto :dec
 if /i "%~1"=="rob"      goto :rob
 if /i "%~1"=="core"     goto :core
+if /i "%~1"=="cpu"      goto :cpu
+if /i "%~1"=="l2"       goto :l2
 if /i "%~1"=="all"      goto :all
 if not "%~1"=="" (
     call vivado -mode batch -source synth_m4.tcl -log output\vivado_%~1.log -journal output\vivado_%~1.jou -tclargs %*
     goto :done
 )
-echo usage: synth_m4.bat all / sched / sched8 / cmp / ldp / exu / ren / fet / vec / dec / rob / core / schedbig / ^<top^> [period [impl [generics]]]
+echo usage: synth_m4.bat all / sched / sched8 / cmp / ldp / exu / ren / fet / vec / dec / rob / core / cpu / l2 / schedbig / ^<top^> [period [impl [generics]]]
 goto :done
 
 :all
@@ -80,6 +84,15 @@ goto :done
 :core
 call vivado -mode batch -source synth_m4.tcl -log output\vivado_core_T87.log -journal output\vivado_core_T87.jou -tclargs XC7_CORE 8.7 1
 call vivado -mode batch -source synth_m4.tcl -log output\vivado_core_T87X.log -journal output\vivado_core_T87X.jou -tclargs XC7_CORE 8.7 2
+goto :done
+
+:cpu
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_cpu_T87.log -journal output\vivado_cpu_T87.jou -tclargs XC7_CPU 8.7 1
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_cpu_T87X.log -journal output\vivado_cpu_T87X.jou -tclargs XC7_CPU 8.7 2
+goto :done
+
+:l2
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_l2_T87.log -journal output\vivado_l2_T87.jou -tclargs XC7_L2 8.7 1
 goto :done
 
 :rob

@@ -1,0 +1,149 @@
+`timescale 1ns/1ps
+//---------------------------------------------------------------------------
+// M4_CPU : mmRISC-4's core with its memory side (P1 S2.2): M4_CORE, the miss
+//          handlers of the I$ / ITLB (M4_IMISS) and of the D$ (M4_DMISS: the
+//          D$ written back), the L2 with the arbiter in front of it (M4_L2).
+//          Memory on AXI4 (64 bits, bursts of 8 words, one read and one
+//          write at a time). M mode, no translation yet; atomics, accesses
+//          that are not cacheable, fence / fence.i: S2.3.
+//---------------------------------------------------------------------------
+module M4_CPU
+    import M4_PKG::*;
+#(
+    parameter logic [VA-1:1] RESET_PC = 38'h4000_0000,    // 0x8000_0000
+    parameter int PAW     = 40,
+    parameter int L2_SIZE = 512 * 1024,
+    parameter int L2_WAYS = 8
+)(
+    input  logic               clk,
+    input  logic               rst_n,
+    // ---- memory (AXI4: INCR, 8 beats of 8 bytes, every byte written)
+    output logic               m_arvalid,
+    input  logic               m_arready,
+    output logic [PAW-1:0]     m_araddr,
+    input  logic               m_rvalid,
+    output logic               m_rready,
+    input  logic [63:0]        m_rdata,
+    output logic               m_awvalid,
+    input  logic               m_awready,
+    output logic [PAW-1:0]     m_awaddr,
+    output logic               m_wvalid,
+    input  logic               m_wready,
+    output logic [63:0]        m_wdata,
+    output logic               m_wlast,
+    input  logic               m_bvalid,
+    output logic               m_bready,
+    // ---- events (the PMU's: S3)
+    output logic               ev_l2_req,
+    output logic               ev_l2_miss,
+    output logic               ev_l2_evict,
+    // ---- observation (M4_CORE's)
+    output logic [2:0]         obs_cmt_v,
+    output logic [2:0][VA-1:1] obs_cmt_pc,
+    output logic [2:0]         obs_wb_v,
+    output logic [2:0][63:0]   obs_wb_d
+`ifdef M4_TRACE
+    ,
+    // ---- the commit-trace port (3 slots, program order, a prefix)
+    output logic [2:0]         tr_v,
+    output logic [2:0][63:0]   tr_pc,
+    output logic [2:0][31:0]   tr_insn,
+    output logic [2:0]         tr_trap,
+    output logic [2:0][63:0]   tr_cause,
+    output logic [2:0]         tr_wr,
+    output logic [2:0][4:0]    tr_rd,
+    output logic [2:0][63:0]   tr_val,
+    output logic [2:0]         tr_st,         // a store: its address, data (low bytes), size
+    output logic [2:0][63:0]   tr_st_addr,
+    output logic [2:0][63:0]   tr_st_data,
+    output logic [2:0][1:0]    tr_st_size,
+    output logic               tr_kv,         // a take-back (a load not a hit)
+    output logic               tr_dmiss,      // a miss requested
+    output logic               tr_restore,    // a misprediction's restore (counted by the bench)
+    output logic               tr_train,      // a training (TAGE or the BTB)
+    output logic [1:0]         tr_tdrop,      // branches not trained (the queue full)
+    output logic               tr_xcap,       // an x0 µop into M4_X0
+    output logic               tr_xmdu,       // ... into M4_MDU
+    output logic [2:0]         tr_xkill,      // x0 µops dropped (a restore or flush)
+    output logic               tr_xwait       // M4_MDU's write held back by a fixed-latency µop
+`endif
+);
+    logic               miss_v, miss_tlb, miss_done;
+    logic [VA-1:1]      miss_pc;
+    logic               icf_v, rt_v, tl_v;
+    logic [1:0]         icf_way, rt_way;
+    logic [8:0]         icf_addr;
+    logic [127:0]       icf_d;
+    logic [6:0]         rt_idx;
+    logic [28:0]        rt_d;
+    logic [4:0]         tl_idx;
+    logic [55:0]        tl_d;
+    logic               dm_v, dm_done;
+    logic [39:6]        dm_pa;
+    logic               dcw_v, dtw_v, dtw_valid;
+    logic [2:0]         dcw_way, dtw_way;
+    logic [8:0]         dcw_addr;
+    logic [7:0]         dcw_be;
+    logic [63:0]        dcw_data;
+    logic [5:0]         dtw_set;
+    logic [27:0]        dtw_ppn;
+    logic               dr_v, dr_take, dr_done;
+    logic [39:3]        dr_pa;
+    logic [7:0]         dr_be;
+    logic [63:0]        dr_data;
+
+    M4_CORE #(.RESET_PC(RESET_PC)) u_core (
+        .clk(clk), .rst_n(rst_n),
+        .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_done(miss_done),
+        .icf_v(icf_v), .icf_way(icf_way), .icf_addr(icf_addr), .icf_d(icf_d),
+        .rt_v(rt_v), .rt_way(rt_way), .rt_idx(rt_idx), .rt_d(rt_d), .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d),
+        .dm_v(dm_v), .dm_pa(dm_pa), .dm_done(dm_done),
+        .dcw_v(dcw_v), .dcw_way(dcw_way), .dcw_addr(dcw_addr), .dcw_be(dcw_be), .dcw_data(dcw_data),
+        .dtw_v(dtw_v), .dtw_valid(dtw_valid), .dtw_way(dtw_way), .dtw_set(dtw_set), .dtw_ppn(dtw_ppn),
+        .dr_v(dr_v), .dr_pa(dr_pa), .dr_be(dr_be), .dr_data(dr_data), .dr_take(dr_take), .dr_done(dr_done),
+        .obs_cmt_v(obs_cmt_v), .obs_cmt_pc(obs_cmt_pc), .obs_wb_v(obs_wb_v), .obs_wb_d(obs_wb_d)
+`ifdef M4_TRACE
+        ,
+        .tr_v(tr_v), .tr_pc(tr_pc), .tr_insn(tr_insn), .tr_trap(tr_trap), .tr_cause(tr_cause), .tr_wr(tr_wr),
+        .tr_rd(tr_rd), .tr_val(tr_val), .tr_st(tr_st), .tr_st_addr(tr_st_addr), .tr_st_data(tr_st_data), .tr_st_size(tr_st_size),
+        .tr_kv(tr_kv), .tr_dmiss(tr_dmiss), .tr_restore(tr_restore), .tr_train(tr_train), .tr_tdrop(tr_tdrop), .tr_xcap(tr_xcap),
+        .tr_xmdu(tr_xmdu), .tr_xkill(tr_xkill), .tr_xwait(tr_xwait)
+`endif
+    );
+
+    logic               i_v, i_rdy, d_v, d_rdy, w_v, w_done, r_v, r_d;
+    logic [PAW-1:6]     i_line, d_line, w_line;
+    logic [2:0]         w_word;
+    logic [63:0]        w_data, r_data;
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic [2:0]         r_word;                   // (both take the words in order)
+    /* verilator lint_on UNUSEDSIGNAL */
+    M4_IMISS #(.VA(VA), .PAW(PAW)) u_imiss (
+        .clk(clk), .rst_n(rst_n),
+        .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_done(miss_done),
+        .icf_v(icf_v), .icf_way(icf_way), .icf_addr(icf_addr), .icf_d(icf_d),
+        .rt_v(rt_v), .rt_way(rt_way), .rt_idx(rt_idx), .rt_d(rt_d), .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d),
+        .rd_v(i_v), .rd_line(i_line), .rd_rdy(i_rdy), .r_v(r_v && !r_d), .r_data(r_data)
+    );
+    M4_DMISS #(.PAW(PAW)) u_dmiss (
+        .clk(clk), .rst_n(rst_n),
+        .ld_v(dm_v), .ld_line(dm_pa), .ld_done(dm_done),
+        .dr_v(dr_v), .dr_pa(dr_pa), .dr_be(dr_be), .dr_data(dr_data), .dr_take(dr_take), .st_done(dr_done),
+        .cw_v(dcw_v), .cw_way(dcw_way), .cw_addr(dcw_addr), .cw_be(dcw_be), .cw_data(dcw_data),
+        .tw_v(dtw_v), .tw_valid(dtw_valid), .tw_way(dtw_way), .tw_set(dtw_set), .tw_ppn(dtw_ppn),
+        .rd_v(d_v), .rd_line(d_line), .rd_rdy(d_rdy), .r_v(r_v && r_d), .r_data(r_data),
+        .wr_v(w_v), .wr_line(w_line), .wr_word(w_word), .wr_data(w_data), .wr_done(w_done)
+    );
+    M4_L2 #(.PAW(PAW), .SIZE(L2_SIZE), .WAYS(L2_WAYS)) u_l2 (
+        .clk(clk), .rst_n(rst_n),
+        .i_v(i_v), .i_line(i_line), .i_rdy(i_rdy), .d_v(d_v), .d_line(d_line), .d_rdy(d_rdy),
+        .w_v(w_v), .w_line(w_line), .w_word(w_word), .w_data(w_data), .w_done(w_done),
+        .r_v(r_v), .r_d(r_d), .r_word(r_word), .r_data(r_data),
+        .ev_req(ev_l2_req), .ev_miss(ev_l2_miss), .ev_evict(ev_l2_evict),
+        .m_arvalid(m_arvalid), .m_arready(m_arready), .m_araddr(m_araddr),
+        .m_rvalid(m_rvalid), .m_rready(m_rready), .m_rdata(m_rdata),
+        .m_awvalid(m_awvalid), .m_awready(m_awready), .m_awaddr(m_awaddr),
+        .m_wvalid(m_wvalid), .m_wready(m_wready), .m_wdata(m_wdata), .m_wlast(m_wlast),
+        .m_bvalid(m_bvalid), .m_bready(m_bready)
+    );
+endmodule

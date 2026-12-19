@@ -50,9 +50,21 @@
 #            values, and branches on loaded data with memory µops behind them
 #            (killed when mispredicted). x20 .. x24 and x27 (the loop count)
 #            are kept
+#     wb     (S2.2) a loop of n instructions run 4 to 10 times over lines that
+#            share 4 sets of the D$: 40 lines a set, 4 KB apart (they share a
+#            set of a small L2 too), so that lines, dirty or not, are evicted
+#            all the time: loads and stores through pointers from a table
+#            (x24, moved on at each pass) and through indices made from loaded
+#            data, copies of a line to another, lines filled by stores (with a
+#            load of the same line or of another of its set between), a store
+#            and a load of 2 lines of a set, branches on loaded data with
+#            memory µops behind them. At the end every word of the lines is
+#            read (what a write out lost or mixed up is seen). x20 .. x24 and
+#            x27 are kept
 #---------------------------------------------------------------------------
 import random, sys
 
+WBS, WBL = 4, 40                         # the wb kind's sets, lines a set
 NPTR = 64                                # the mem kind's pointer table
 R3 = ['add', 'sub', 'slt', 'sltu', 'xor', 'or', 'and', 'addw', 'subw',
       'sh1add', 'sh2add', 'sh3add', 'add.uw', 'sh1add.uw', 'sh2add.uw', 'sh3add.uw',
@@ -335,6 +347,75 @@ def main():
         for b in bases:
             out.append('    addi %s, %s, %d' % (b, b, rnd.choice([8, 64, 520, 1032])))
         out += ['    addi x27, x27, -1', '    bnez x27, loop']
+    elif kind == 'wb':
+        keep = {'x20', 'x21', 'x22', 'x23', 'x24', 'x27'}
+        free = [r for r in regs if r not in keep and r != 'x0']
+        bases = ['x20', 'x21', 'x22', 'x23']
+        lab = [0]
+        def new():
+            lab[0] += 1
+            return 'L%d' % lab[0]
+        LD = [('lb', 1), ('lbu', 1), ('lh', 2), ('lhu', 2), ('lw', 4), ('lwu', 4), ('ld', 8)]
+        ST = [('sb', 1), ('sh', 2), ('sw', 4), ('sd', 8)]
+        BR = ['beq', 'bne', 'blt', 'bge', 'bltu', 'bgeu']
+        sets = rnd.sample(range(64), WBS)
+        def ld(b, d=None):
+            op, z = rnd.choice(LD)
+            return '    %s %s, %d(%s)' % (op, d or rnd.choice(free), rnd.randrange(64 // z) * z, b)
+        def st(b):
+            op, z = rnd.choice(ST + [('sd', 8)] * 3)
+            return '    %s %s, %d(%s)' % (op, rnd.choice(regs), rnd.randrange(64 // z) * z, b)
+        def ptr(r):                                        # a line into r: from the table, or by an index from data
+            if rnd.random() < 0.6:
+                return ['    ld %s, %d(x24)' % (r, 8 * rnd.randrange(128))]
+            return ['    andi %s, %s, 31' % (r, rnd.choice(free)), '    slli %s, %s, 12' % (r, r),
+                    '    add %s, %s, %s' % (r, r, rnd.choice(bases))]
+        for b, x in zip(bases, sets):
+            out.append('    la %s, buf + %d' % (b, 64 * x))
+        out.append('    la x24, ptr')
+        out.append('    li x27, %d' % rnd.randint(4, 10))
+        out.append('loop:')
+        i = 0
+        while i < n:
+            k = rnd.random()
+            p, q, t = rnd.sample(free, 3)
+            if k < 0.30:                                   # a line or two, a few accesses each
+                o = ptr(p) + ptr(q)
+                for _ in range(rnd.randint(2, 8)):
+                    b = rnd.choice([p, q])
+                    o.append(ld(b, t) if rnd.random() < 0.5 else st(b))
+            elif k < 0.45:                                 # a line copied to another
+                o = ptr(p) + ptr(q)
+                for w in range(8):
+                    o += ['    ld %s, %d(%s)' % (t, 8 * w, p), '    sd %s, %d(%s)' % (t, 8 * w, q)]
+            elif k < 0.60:                                 # a line filled by stores, a load between
+                o = ptr(p) + ptr(q)
+                c = rnd.randrange(8)
+                for w in range(8):
+                    o.append('    sd %s, %d(%s)' % (rnd.choice(regs), 8 * w, p))
+                    if w == c:
+                        o.append(ld(rnd.choice([p, q]), t))
+            elif k < 0.80:                                 # one store a line, many lines
+                o = []
+                for _ in range(rnd.randint(3, 10)):
+                    o += ptr(p)
+                    o.append(st(p))
+                    if rnd.random() < 0.3:
+                        o.append(ld(p, t))
+            else:                                          # a branch on loaded data, memory µops behind it
+                l = new()
+                o = ptr(p) + [ld(p, t), '    %s %s, %s, %s' % (rnd.choice(BR), t, rnd.choice(free), l)]
+                for _ in range(rnd.randint(1, 6)):
+                    c = rnd.random()
+                    o.append(ld(p, t) if c < 0.3 else st(p) if c < 0.7 else '    ' + alu(rnd, [x for x in free if x != p]))
+                o.append(l + ':')
+            out += o; i += len(o)
+        out += ['    addi x24, x24, %d' % (8 * rnd.randint(1, 60)), '    addi x27, x27, -1', '    bnez x27, loop']
+        for b in bases:                                    # every word of the lines
+            l = new()
+            out += ['    mv x5, %s' % b, '    li x6, %d' % WBL, '    lui x7, 1', l + ':']
+            out += ['    ld x%d, %d(x5)' % (8 + w, 8 * w) for w in range(8)]
+            out += ['    add x5, x5, x7', '    addi x6, x6, -1', '    bnez x6, ' + l]
     else:
         sys.exit('unknown kind ' + kind)
     out += ['pass:', '    j pass']
@@ -345,6 +426,13 @@ def main():
         out.append('ptr:')                                 # (out of the bases' reach: never stored to)
         for _ in range(NPTR):
             out.append('    .dword buf + %d' % (0x800 + 8 * rnd.randrange((80 * 1024 - 0x1000) // 8)))
+    if kind == 'wb':
+        out += ['', '    .section .data', '    .align 12', 'buf:']
+        for _ in range(WBL * 4096 // 32):
+            out.append('    .dword ' + ', '.join('0x%016x' % rnd.getrandbits(64) for _ in range(4)))
+        out.append('ptr:')
+        for _ in range(128 + 60 * 10):
+            out.append('    .dword buf + %d' % (4096 * rnd.randrange(WBL) + 64 * rnd.choice(sets)))
     if kind == 'br':
         def fbody(fi, inner):                              # a function: ALU runs, data branches, a call of g
             o = []

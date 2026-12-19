@@ -1,0 +1,44 @@
+//---------------------------------------------------------------------------
+// XC7_CPU : M4_CPU (P1 S2.2: M4_CORE, M4_IMISS, M4_DMISS, M4_L2) with three
+//           pins, for Vivado and openXC7 alike (as XC7_CORE): the memory's
+//           answers from a 64-bit LFSR through a register, the outputs
+//           registered and XORed into one pin.
+//---------------------------------------------------------------------------
+module XC7_CPU (
+    input  logic clk,
+    input  logic rst_n,
+    output logic o
+);
+    localparam int IW = 69, OW = 465;
+    logic [63:0]   lfsr;
+    logic [IW-1:0] in, inq;
+    logic [OW-1:0] out, outq;
+    logic [15:0]   mid;
+
+    always_ff @(posedge clk or negedge rst_n) begin
+        if (!rst_n) lfsr <= 64'h1;
+        else        lfsr <= {lfsr[62:0], lfsr[63] ^ lfsr[62] ^ lfsr[60] ^ lfsr[59]};
+    end
+    always_comb for (int b = 0; b < IW; b++) in[b] = lfsr[b % 64] ^ lfsr[(b % 64 + 1 + b / 64) % 64];
+    always_ff @(posedge clk) inq <= in;
+
+    M4_CPU u_cpu (
+        .clk(clk), .rst_n(rst_n),
+        .m_arready(inq[0]), .m_rvalid(inq[1]), .m_rdata(inq[2 +: 64]), .m_awready(inq[66]),
+        .m_wready(inq[67]), .m_bvalid(inq[68]), .m_arvalid(out[0]), .m_araddr(out[1 +: 40]),
+        .m_rready(out[41]), .m_awvalid(out[42]), .m_awaddr(out[43 +: 40]), .m_wvalid(out[83]),
+        .m_wdata(out[84 +: 64]), .m_wlast(out[148]), .m_bready(out[149]), .ev_l2_req(out[150]),
+        .ev_l2_miss(out[151]), .ev_l2_evict(out[152]), .obs_cmt_v(out[153 +: 3]), .obs_cmt_pc(out[156 +: 114]),
+        .obs_wb_v(out[270 +: 3]), .obs_wb_d(out[273 +: 192])
+    );
+
+    always_ff @(posedge clk) begin
+        outq <= out;
+        for (int g = 0; g < 16; g++) begin
+            logic x; x = 1'b0;
+            for (int b = g; b < OW; b += 16) x ^= outq[b];
+            mid[g] <= x;
+        end
+        o <= ^mid;
+    end
+endmodule

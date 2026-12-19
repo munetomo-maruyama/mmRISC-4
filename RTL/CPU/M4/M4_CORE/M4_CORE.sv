@@ -90,9 +90,9 @@
 //   - a miss: one register (dm_*); the D$ is refilled from outside (the
 //     bench, S2.1: M4_LDP's cw / tw ports), dm_done frees it
 //   - commit: the ROB's cmt_st_n moves the committed pointer; the oldest
-//     committed store drains (dr_*, write-through: the bench writes its
-//     memory and the D$'s word if the line is there, in that cycle) and is
-//     freed a cycle after the ack (a load's D$ read then sees the write)
+//     committed store drains (dr_*; S2.2: taken by dr_take, written into the
+//     D$ in the cycle of dr_done, in order) and is freed a cycle after
+//     dr_done (a load's D$ read then sees the write)
 //   - a restore frees the SQ entries younger than the branch (by ROB index,
 //     M4_LDP's sqf), a flush every uncommitted one; the loads and stores in
 //     the pipes younger than it are dropped at every stage
@@ -128,7 +128,7 @@ module M4_CORE
     input  logic [55:0]        tl_d,
 
     // ---- the D$ (P1 S2.1): a load's miss, refilled from outside (M4_LDP's
-    //      cw / tw ports); the committed stores drained (write-through)
+    //      cw / tw ports); the committed stores drained (S2.2: M4_DMISS)
     output logic               dm_v,          // a miss: the line, until dm_done
     output logic [39:6]        dm_pa,
     input  logic               dm_done,
@@ -142,11 +142,12 @@ module M4_CORE
     input  logic [2:0]         dtw_way,
     input  logic [5:0]         dtw_set,
     input  logic [27:0]        dtw_ppn,
-    output logic               dr_v,          // the oldest committed store
+    output logic               dr_v,          // the oldest committed store not yet taken
     output logic [39:3]        dr_pa,
     output logic [7:0]         dr_be,
     output logic [63:0]        dr_data,
-    input  logic               dr_ack,        // taken (its D$ word written in this cycle)
+    input  logic               dr_take,       // taken
+    input  logic               dr_done,       // one taken (in order) is written: its D$ word in this cycle
 
     // ---- observation (registers of M4_ROB and M4_EXU): the commits and the
     //      values written; nothing else leaves the core before S2's memory, so
@@ -607,7 +608,8 @@ module M4_CORE
     // the memory queue's payload and the store queue (P1 S2.1)
     //-----------------------------------------------------------------------
     // the store queue: head (the oldest, drained next once committed), committed, tail
-    logic [SQW-1:0]       sq_head, sq_cmt, sq_tail;
+    // (S2.2: and the next one to drain, sq_rd: from the head on, up to the committed)
+    logic [SQW-1:0]       sq_head, sq_rd, sq_cmt, sq_tail;
     logic [W-1:0][SQW-1:0] d_sqt;                 // each slot's: the tail after the group's older stores
     always_comb begin
         logic [SQW-1:0] t;
@@ -638,7 +640,7 @@ module M4_CORE
     logic [PAW-1:3]       sw_pa;
     logic [7:0]           sw_be;
     logic [63:0]          sw_data;
-    logic                 sqc_v, dr_p;            // a drained store freed (a cycle after its ack)
+    logic                 sqc_v, dr_p;            // a drained store freed (a cycle after its write)
     logic [1:0]           cst_n;
     assign sqa_v  = ds_take && (|d_isst);
     assign sqa2_v = ds_take && (d_isst[0] + d_isst[1] + d_isst[2]) == 2'd2;
@@ -659,7 +661,7 @@ module M4_CORE
     end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            sq_head <= '0; sq_cmt <= '0; sq_tail <= '0; sq_ok <= 1'b1; dr_p <= 1'b0; sqf_q <= '0;
+            sq_head <= '0; sq_rd <= '0; sq_cmt <= '0; sq_tail <= '0; sq_ok <= 1'b1; dr_p <= 1'b0; sqf_q <= '0;
         end else begin
             logic [SQW-1:0] h, c, t, tn;
             h  = sq_head + SQW'(sqc_v);
@@ -679,14 +681,15 @@ module M4_CORE
             // sqf -> popcount -> t -> sq_ok was the worst path; run 11: still, with t's mux
             // written after the choice, so the choice is made between tn and sq_tail alone)
             sq_ok   <= ((restore || flush) ? sq_tail : tn) - h <= SQW'(SQN - 2);
-            dr_p    <= dr_v && dr_ack;
+            sq_rd   <= sq_rd + SQW'(dr_v && dr_take);
+            dr_p    <= dr_done;
         end
     assign cst_n   = cmt_st_n;
     assign sqc_v   = dr_p;
-    assign dr_v    = sq_head != sq_cmt && !dr_p;
-    assign dr_pa   = sq_pa[sq_head[SQW-2:0]];
-    assign dr_be   = sq_be[sq_head[SQW-2:0]];
-    assign dr_data = sq_data[sq_head[SQW-2:0]];
+    assign dr_v    = sq_rd != sq_cmt;
+    assign dr_pa   = sq_pa[sq_rd[SQW-2:0]];
+    assign dr_be   = sq_be[sq_rd[SQW-2:0]];
+    assign dr_data = sq_data[sq_rd[SQW-2:0]];
 
     //-----------------------------------------------------------------------
     // issue: the grants' payload into M4_EXU's RF stage registers

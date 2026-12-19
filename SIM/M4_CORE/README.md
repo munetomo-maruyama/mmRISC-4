@@ -14,7 +14,9 @@ P1 step S1 (`Plan/P1.md`). This is the C++ side of the test bench of the mmRISC-
 | `tb_core.cpp` / `build_core.sh` | The core (`RTL/CPU/M4/M4_CORE`) under Verilator on the bench, with models of the I$ / ITLB miss handler and of the D$ (S2.1) → `obj/core/VM4_CORE` |
 | `run_core.sh` | S1's programs on the core in lock-step, 3 seeds, two refill settings → `results/core.txt` |
 | `mutate_core.py` | Bug injection into the core's glue → `results/mutate_core.txt` |
-| `s1/` | S1's random programs: `gen_s1.py` (kinds `alu`, `chain`, `br`, `x0`, `mem`), `build.sh`, `link.ld`; the programs in `s1/work` |
+| `run_cpu.sh` | The same for S2.2's `M4_CPU` (the core, its miss handlers, the L2) → `results/cpu.txt` |
+| `mutate_cpu.py` | Bug injection into the miss handlers and the L2 → `results/mutate_cpu.txt` |
+| `s1/` | S1's random programs: `gen_s1.py` (kinds `alu`, `chain`, `br`, `x0`, `mem`, `wb`), `build.sh`, `link.ld`; the programs in `s1/work` |
 
 The programs come from the other repositories: riscv-tests from mmRISC-2's `SIM/SIM_CORE/rvtests`, and CoreMark from mmRISC-3's `Plan/trace/work` (g14 -O2 and sf + -flto). Spike is `~/RISCV/toolchain/spike-install` (`SPIKE=` for another).
 
@@ -224,3 +226,35 @@ The bench found one bug: with 2 x0 µops a group, queue 0 can be full while a gr
 The bench found two bugs:
 - A full memory queue gives `d_idx` 0 (as a full ALU queue did before S1.3), and the core wrote the payload at the index's low 3 bits: memory entry 0, in use. The core now writes only at an index inside the memory queue.
 - With the core's shadow (SHADOW 3, against 2 in S1), every entry stayed a cycle longer and the IPC of `alu` with a warm I$ fell from 2.72 to 2.47. `M4_SCHED` now keeps only the entries granted in a load's shadow (`rk`); the others leave at 2, and the IPC is back.
+
+## The miss handlers and the L2: `M4_CPU` and `wb` (S2.2, 2026-12-19)
+
+`./build_core.sh cpu` builds the same `tb_core.cpp` on the top `M4_CPU` (the core, `M4_IMISS`, `M4_DMISS`, `M4_L2`) into `obj/cpu/VM4_CPU`. `L2=<bytes>` and `L2W=<ways>` change the L2's size. The build on `M4_CORE` alone stays; `run_core.sh` and `mutate_core.py` use it.
+
+- **The memory's model** (`Axi`): AXI4, 64 bits, bursts of 8 words.
+  - Ready at random. The first word comes 0 to n cycles late (`-mwait n`, 40 by default; 0: no wait at all), with gaps between the words. A write reaches the memory only with its answer.
+  - It checks that a burst is 8 words from the line's base, where `wlast` is, and that no line is read while it is being written out.
+- **`wb` programs**: 40 lines, 4 KB apart, in each of 4 sets of the D$. They share a set of a small L2 too, so lines, dirty or not, are evicted all the time.
+  - Loads and stores through pointers from a table and through indices made from loaded values, lines copied, lines filled by stores alone, one store a line over many lines, branches on loaded data with memory µops behind them.
+  - At the end every word of the 160 lines is read: the lock-step finds a word lost or mixed up by a write out.
+- **`-v`** prints the L2's requests, misses and dirty victims, and the lines read from and written to the memory.
+
+`./run_cpu.sh`: **all 3,600 runs PASS** (6 kinds of 50 programs, seeds 1 to 3, `-mwait 40` and `0`, an L2 of 512 KB and of 16 KB). IPC from the first commit:
+
+| Kind | Instructions | 512 KB, `-mwait 40` | 512 KB, `-mwait 0` | 16 KB, `-mwait 40` | 16 KB, `-mwait 0` |
+|---|---|---|---|---|---|
+| `alu` | 98,835 | 0.378 | 0.713 | 0.366 | 0.713 |
+| `chain` | 267,486 | 0.382 | 0.720 | 0.376 | 0.720 |
+| `br` | 649,848 | 0.725 | 0.803 | 0.723 | 0.803 |
+| `x0` | 200,202 | 0.319 | 0.345 | 0.316 | 0.345 |
+| `mem` | 272,415 | 0.182 | 0.335 | 0.183 | 0.335 |
+| `wb` | 530,463 | 0.185 | 0.252 | 0.155 | 0.239 |
+
+`alu` and `chain` are straight-line programs: every line of instructions misses in the L2 too.
+
+Two unit benches (both `./run.sh [seed [cycles]]`):
+
+- `SIM/M4_UNIT/M4_L2`: the three ports ask at random, checked against a reference memory. It is reset once half way (old tags must not hit), and the last 2 lines used in a set must not be evicted.
+- `SIM/M4_UNIT/M4_DMISS`: the bench is the core, the D$'s arrays and the L2. Half of the stores go to lines in the D$, so they race with the eviction of their line. The L2 sometimes takes a dirty line at once.
+
+`./mutate_cpu.py`: **40 of 40 detected**, in the L2, the D$'s and the I$'s miss handlers and the stores' drain. The programs do not find 5 of them; the unit benches do (`[the unit bench]` in `results/mutate_cpu.txt`). What is left out is in the script's header. `./mutate_core.py`: 128 of 128. Both use `s1/work`: do not run them beside `run_core.sh` or `run_cpu.sh`.

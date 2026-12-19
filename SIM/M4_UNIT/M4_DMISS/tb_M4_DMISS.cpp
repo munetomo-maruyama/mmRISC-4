@@ -1,0 +1,137 @@
+//---------------------------------------------------------------------------
+// tb_M4_DMISS.cpp : M4_DMISS against a reference (P1 S2.2)
+//
+//   VM4_DMISS [seed [cycles]]
+//
+// The bench is the core (the loads' misses, the committed stores), the D$'s
+// arrays (as cw_* and tw_* write them) and the L2 (a line's words from 7
+// cycles after the request on, with or without gaps; a dirty line taken 0 to 30
+// cycles late, its words one a cycle at once). 12 lines in each of 3 sets: a
+// store often goes to the line that is being evicted.
+// The reference is the program's memory: each store applied when it is done.
+// Checked: a store is written into a way that holds its line, in order, its
+// bytes alone; a line asked for has the program's words in the L2 when it is
+// read (nothing left or lost on the way out); a dirty line written out is the
+// program's; a line becoming valid too, and it is in no other way; a load's
+// line is there when it is answered; at the end (every line asked for again)
+// the L2 and the D$ hold the program's memory.
+//---------------------------------------------------------------------------
+#include "VM4_DMISS.h"
+#include "verilated.h"
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <deque>
+#include <map>
+#include <random>
+#include <vector>
+typedef std::array<uint64_t, 8> Line;
+
+int main(int argc, char** argv)
+{
+    uint64_t seed = argc > 1 ? strtoull(argv[1], 0, 0) : 1, N = argc > 2 ? strtoull(argv[2], 0, 0) : 1000000;
+    std::mt19937_64 rng(seed);
+    VerilatedContext ctx; ctx.randReset(2); ctx.randSeed((int)seed);
+    VM4_DMISS t(&ctx);
+    std::vector<uint64_t> lines;
+    std::map<uint64_t, Line> ref, l2;
+    for (int s = 0; s < 3; s++) { uint64_t x = rng() % 64; for (int k = 0; k < 12; k++) lines.push_back(((rng() & 0xfffffff) << 6) | x); }
+    for (uint64_t l : lines) { for (auto& x : l2[l]) x = rng(); ref[l] = l2[l]; }
+    struct Way { bool v = false; uint64_t l = 0; Line d{}; } dc[64][8];
+    struct St { uint64_t pa; uint8_t be; uint64_t d; };
+    std::deque<St> sq;                                  // taken, not done
+    St cur{}; bool have = false;
+    bool ld = false; uint64_t ldl = 0;
+    bool rq = false; uint64_t rl = 0; int rk = 0, rw = 0;
+    int ww = -1, wk = 0; Line wx{};                     // a dirty line being taken
+    int err = 0; uint64_t cyc = 0, nld = 0, nst = 0, nwr = 0, nrd = 0, idle = 0;
+    auto bad = [&](const char* s) { if (err++ < 10) printf("cycle %llu: %s\n", (unsigned long long)cyc, s); };
+    auto find = [&](uint64_t l) { for (int w = 0; w < 8; w++) if (dc[l & 63][w].v && dc[l & 63][w].l == l) return w; return -1; };
+    t.clk = 0; t.rst_n = 1; t.ld_v = t.dr_v = t.rd_rdy = t.r_v = t.wr_done = 0; t.wr_word = 0; t.eval();
+    t.rst_n = 0; t.eval(); for (int i = 0; i < 3; i++) { t.clk = 1; t.eval(); t.clk = 0; t.eval(); }
+    t.rst_n = 1; t.eval();
+    std::deque<uint64_t> fin; bool ending = false;
+    for (; cyc < 2 * N; cyc++) {
+        int ph = (cyc >> 11) & 3;
+        if (cyc >= N && !ending && !have) { ending = true; for (int r = 0; r < 2; r++) for (uint64_t l : lines) fin.push_back(l); }
+        if (!ld) {
+            if (!ending) { uint64_t l = lines[rng() % lines.size()]; if (rng() % (ph & 1 ? 40 : 6) == 0 && find(l) < 0) { ld = true; ldl = l; } }
+            else if (fin.size()) { ldl = fin.front(); fin.pop_front(); ld = true; }
+            else if (sq.empty() && !rq && !t.wr_v) break;
+        }
+        if (!have && !ending && rng() % (ph & 2 ? 12 : 2) == 0) {
+            have = true;
+            uint64_t l = lines[rng() % lines.size()];
+            // half of them to a line that is there (a hit, or a race with its eviction)
+            if (rng() & 1) { int s = lines[rng() % lines.size()] & 63, w = rng() % 8; if (dc[s][w].v) l = dc[s][w].l; }
+            cur = {(l << 3) | (rng() & 7), (uint8_t)(rng() & 1 ? 0xff : rng()), rng()};
+        }
+        t.ld_v = ld; t.ld_line = ldl; t.dr_v = have; t.dr_pa = cur.pa; t.dr_be = cur.be; t.dr_data = cur.d;
+        t.rd_rdy = !rq && rng() % 4 != 0;
+        t.r_v = 0;
+        if (rq) { if (rw > 0) rw--; else if (ph != 1 || rng() % 3) { t.r_v = 1; t.r_data = l2[rl][rk]; } }
+        t.eval();
+        // a dirty line: its words one a cycle
+        t.wr_done = 0;
+        bool wread = false;
+        if (t.wr_v) {
+            if (ww < 0) { ww = rng() & 1 ? 0 : rng() % 31; wk = 0; }
+            if (ww > 0) ww--;
+            else { t.wr_word = wk; t.eval(); wx[wk] = t.wr_data; wread = true; if (wk == 7) t.wr_done = 1; }
+        }
+        t.eval();
+        bool wdone = t.wr_done;
+        uint64_t wl = t.wr_line;
+        if (t.dr_take) { if (!have) bad("a store taken that was not there"); sq.push_back(cur); have = false; }
+        if (t.ld_done) {
+            if (!ld) bad("a load answered that did not ask");
+            else if (find(ldl) < 0) bad("a load answered without its line");
+            ld = false; nld++; idle = 0;
+        }
+        if (t.rd_v && t.rd_rdy) {
+            rq = true; rl = t.rd_line; rk = 0; rw = 6 + (rng() & 1 ? 0 : rng() % 40); nrd++;
+            if (!l2.count(rl)) { bad("a line nobody asked for"); l2[rl] = Line{}; ref[rl] = Line{}; }
+            if (l2[rl] != ref[rl]) bad("a line read while the L2 does not have the program's words");
+        }
+        if (t.r_v && ++rk == 8) rq = false;
+        // the arrays (the edge)
+        if (t.cw_v) {
+            int s = t.cw_addr >> 3, w = t.cw_way, k = t.cw_addr & 7;
+            if (t.st_done) {
+                if (sq.empty()) bad("a store done that was not taken");
+                else {
+                    St x = sq.front(); sq.pop_front(); nst++; idle = 0;
+                    if (!dc[s][w].v || dc[s][w].l != x.pa >> 3 || k != (int)(x.pa & 7)) bad("a store not into its line");
+                    if (t.cw_be != x.be || t.cw_data != x.d) bad("a store's bytes");
+                    if (ref.count(x.pa >> 3)) for (int b = 0; b < 8; b++) if ((x.be >> b) & 1) {
+                        uint64_t m = 0xffull << (8 * b); uint64_t& r = ref[x.pa >> 3][x.pa & 7]; r = (r & ~m) | (x.d & m);
+                    }
+                }
+            } else if (dc[s][w].v) bad("a fill's word into a valid way");
+            for (int b = 0; b < 8; b++) if ((t.cw_be >> b) & 1) { uint64_t m = 0xffull << (8 * b); dc[s][w].d[k] = (dc[s][w].d[k] & ~m) | (t.cw_data & m); }
+        } else if (t.st_done) bad("a store done without its write");
+        if (t.tw_v) {
+            Way& x = dc[t.tw_set][t.tw_way];
+            if (t.tw_valid) {
+                x.l = ((uint64_t)t.tw_ppn << 6) | t.tw_set;
+                if (find(x.l) >= 0) bad("a line in two ways");
+                x.v = true;
+                if (!ref.count(x.l) || x.d != ref[x.l]) bad("a line valid without the program's words");
+            } else x.v = false;
+        }
+        if (wdone) {
+            nwr++;
+            if (!ref.count(wl) || wx != ref[wl]) bad("a line written out that is not the program's");
+            l2[wl] = wx; ww = -1;
+        } else if (wread) wk++;
+        if (++idle > 2000 && !ending) { bad("stuck"); break; }
+        t.clk = 1; t.eval(); t.clk = 0; t.eval();
+        if (err > 20) break;
+    }
+    if (cyc >= 2 * N) bad("the end not reached");
+    for (uint64_t l : lines) { int w = find(l); if ((w >= 0 ? dc[l & 63][w].d : l2[l]) != ref[l]) { bad("at the end: not the program's memory"); break; } }
+    printf("tb_M4_DMISS: %llu cycles, loads %llu, stores %llu, lines read %llu, written out %llu: %s\n", (unsigned long long)cyc,
+           (unsigned long long)nld, (unsigned long long)nst, (unsigned long long)nrd, (unsigned long long)nwr, err ? "FAIL" : "PASS");
+    t.final();
+    return err ? 1 : 0;
+}

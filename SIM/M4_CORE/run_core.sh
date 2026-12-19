@@ -3,6 +3,7 @@
 # run_core.sh : the skeleton core (M4_CORE) in lock-step with Spike on S1's
 # programs (S2.1: and the memory kind) -> results/core.txt
 #
+#   (S2.2: M4_CORE alone, the bench refills; M4_CPU: run_cpu.sh)
 #   ./run_core.sh [n]   n programs of each kind (default 50), seeds 1 to 3,
 #                       misses served 0 to 8 cycles late, then a warm I$
 #                       (-preload -rwait 0: the queues full)
@@ -17,7 +18,7 @@ F=0
     for o in "-rwait 8" "-rwait 0 -preload"; do
         for sd in 1 2 3; do
             echo "== -seed $sd $o"
-            ./obj/core/VM4_CORE -seed $sd $o -exit pass -v s1/work/*.elf || F=1
+            ./obj/core/VM4_CORE -seed $sd $o -exit pass -v $(ls s1/work/*.elf | grep -v /wb-) || F=1
         done
     done
 } > results/core.txt

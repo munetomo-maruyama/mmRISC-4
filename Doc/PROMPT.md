@@ -2490,3 +2490,68 @@ Run Vivado run 14 on version 10, or go on to S2.2?
 ```text
 Run done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The drafts of the documents are done. Now waiting for the regression and openXC7.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+Waiting for the bug injection (128) and openXC7.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+openXC7's worst path is from the fetch's `f_st` to the decoder, which version 11 does not touch. Most of it is routing, so I read it as placement variation (version 8 was at 44.2 MHz too). Only the bug injection is left.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: the turn after background work)**
+
+In Vivado run 14 (version 10), impl 2 came to −0.100 ns (113.6 MHz). That is the best since S2.1, 0.1 ns from the target of 8.7 ns (115 MHz). Version 11 fixes 3 of the paths left, but it has not been checked in Vivado yet.
+
+**Run 14**
+
+| | Normal | impl 2 |
+|---|---|---|
+| Worst slack | −0.552 ns, 108.1 MHz (TNS −35.3 ns, 247 endpoints) | −0.100 ns, 113.6 MHz (TNS −0.9 ns, 19 endpoints) |
+| Worst path | A load's `o_tag` → the compare with a restore → `M4_EXU`'s operand mux | `M4_SCHED`'s grant index → `rf_src` (84 % routing) |
+| LUTs | 46.5k | 47.1k |
+
+The 2 paths version 10 fixed are gone.
+
+**What version 11 fixes**
+- **`sq_tail`**: taken back a cycle after a restore, from registers. The simulation confirmed that nothing is dispatched in that cycle.
+- **A load's kill**: the compare with the last cycle's restore is done while the load is in M2.
+- **`rf_const`**: no synchronous reset. It was 29 of the 50 violating paths reported in the normal run.
+
+**Checked**
+- **Regression**: all 1,500 runs PASS, with the same cycle counts.
+- **Bug injection**: 128 of 128 detected.
+  - I also tried a mutation that leaves the new kill out of `o_ld`; it was not detected. All 1,500 runs still pass and only the cycles change (0.15 % at most), so the reason is written in `mutate_core.py` and the mutation is not in the list.
+- **openXC7**: down to 41.7 MHz (50.0 for version 10). The worst path is from the fetch to the decoder, which version 11 does not touch, so I read it as placement variation. 64.5k LUTs.
+
+Run 14's reports are kept in `core14_20261218`. P1 8.8 and chapter 9 and PROMPT 52 to 53 are updated in both languages. Pushed to dev as 6d9f49b.
+
+**Next**
+
+I recommend going on to S2.2 (the miss handler, the L2, the arbiter). The violations left are small, within what placement moves. S2.2 will change the placement a lot, so version 11 can be checked in the Vivado run at S2.2's end.
+
+To check version 11 alone first, do run 15 with the same steps as before.
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat core
+```
+
+Go on to S2.2, or run 15 first?
+<!-- /answer -->
+
+## 54. 2026-12-19 20:42:17 JST
+
+```text
+Go on to S2.2
+```

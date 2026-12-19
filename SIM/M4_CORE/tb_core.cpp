@@ -3,7 +3,7 @@
 // (bench.h), its commit trace in lock-step with Spike at every instruction
 // (Plan/P1.md S1)
 //
-//   tb_core [-seed <n>] [-exit <symbol>] [-max <cycles>] [-hang <cycles>] [-rwait <n>] [-dwait <n>] [-preload] [-v] <elf> ...
+//   tb_core [-seed <n>] [-exit <symbol>] [-max <cycles>] [-hang <cycles>] [-rwait <n>] [-dwait <n>] [-mwait <n>] [-preload] [-v] <elf> ...
 //
 // The I$ and the ITLB are refilled by a model of a miss handler here, on
 // the bench's Memory (as M4_FETCH's unit bench): a miss is served 0 to n
@@ -24,10 +24,23 @@
 // (dr_v) when no refill is under way, acked at random (-dwait n: up to n
 // cycles, 2 by default): the bench's memory written, and the D$'s word in the
 // same cycle if the line is there (the model's tags).
+// S2.2 (built with -DM4_CPU, the top M4_CPU: ./build_core.sh cpu): the core
+// with its own miss handlers and the L2; the bench is the memory on AXI4
+// (Axi): ready at random, the first word 0 to n cycles after the address
+// (-mwait n, 40 by default; 0: always ready at once), gaps between the words,
+// the write's answer 0 to n / 2 cycles late and the memory written only then.
+// It checks the bursts (the line's base, 8 words, wlast) and that no line is
+// read while its write out is under way. (-rwait, -dwait, -preload: not used)
 // -v: the cycles with 0 .. 3 commits, the refills, the cycles and IPC from
 // the first commit (without the start's misses: -preload's page takes ~250).
 //---------------------------------------------------------------------------
+#ifdef M4_CPU
+#include "VM4_CPU.h"
+typedef VM4_CPU Top;
+#else
 #include "VM4_CORE.h"
+typedef VM4_CORE Top;
+#endif
 #include "verilated.h"
 
 #include "bench.h"
@@ -42,6 +55,7 @@
 // a 64-bit field k of a VlWide of 64-bit elements
 template <class Wd> static uint64_t w64(const Wd& w, int k) { return (uint64_t)w[2 * k] | ((uint64_t)w[2 * k + 1] << 32); }
 
+#ifndef M4_CPU
 // the miss handler's model
 struct Refill {
     std::mt19937_64 rng;
@@ -52,7 +66,7 @@ struct Refill {
     int maxw = 8;
     explicit Refill(uint64_t seed, int w) : rng(seed), maxw(w) {}
     // before the edge: drive the refill inputs from the outputs as they are
-    void drive(VM4_CORE* t, Memory& m)
+    void drive(Top* t, Memory& m)
     {
         t->icf_v = 0; t->rt_v = 0; t->tl_v = 0; t->miss_done = 0;
         uint64_t mpc = (uint64_t)t->miss_pc << 1;
@@ -109,6 +123,7 @@ struct Refill {
 struct Dcache {
     std::mt19937_64 rng;
     int st = 0, wait = 0, way = 0, k = 0, maxw = 8, maxd = 2, dw = 0;
+    bool acked = false;                 // a store taken last cycle (S2.1's core showed none then: one every 2 cycles)
     uint64_t line = 0;
     bool tv[64][8] = {};
     uint64_t tp[64][8] = {};
@@ -120,9 +135,11 @@ struct Dcache {
         for (int w = 0; w < 8; w++) if (tv[s][w] && tp[s][w] == (a >> 12)) return w;
         return -1;
     }
-    void drive(VM4_CORE* t, Memory& m)
+    void drive(Top* t, Memory& m)
     {
-        t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_ack = 0;
+        t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_take = 0; t->dr_done = 0;
+        bool rest = acked;
+        acked = false;
         int set = (line >> 6) & 63;
         switch (st) {
         case 0:
@@ -156,7 +173,7 @@ struct Dcache {
             break;
         }
         // a drain: not while a refill is under way
-        if (t->dr_v && st <= 1) {
+        if (t->dr_v && !rest && st <= 1) {
             if (dw > 0) dw--;
             else {
                 uint64_t a = (uint64_t)t->dr_pa << 3;
@@ -167,7 +184,7 @@ struct Dcache {
                     t->dcw_v = 1; t->dcw_way = w; t->dcw_addr = (a >> 3) & 511; t->dcw_be = be; t->dcw_data = t->dr_data;
                     n_drh++;
                 }
-                t->dr_ack = 1;
+                t->dr_take = 1; t->dr_done = 1; acked = true;
                 n_dr++;
                 dw = rng() % (maxd + 1);
             }
@@ -175,7 +192,59 @@ struct Dcache {
     }
 };
 
-static int run(const std::string& elf, const std::string& exit_sym, uint64_t seed, uint64_t max, uint64_t hang, int rwait, int dwait, bool preload, bool v)
+#else
+// the memory on AXI4
+struct Axi {
+    std::mt19937_64 rng;
+    int maxw;
+    bool rd = false, ar = false, aw = false, wr = false, b = false;
+    uint64_t ra = 0, wa = 0, wd[8] = {};
+    int rk = 0, rwait = 0, wk = 0, bwait = 0;
+    uint64_t n_rd = 0, n_wr = 0;
+    std::string err;
+    explicit Axi(uint64_t seed, int w) : rng(seed * 11 + 5), maxw(w) {}
+    bool luck() { return maxw == 0 || rng() % 4 != 0; }
+    // before the edge: what the edge takes is decided with the outputs as they are
+    void drive(Top* t, Memory& m)
+    {
+        // the read
+        t->m_arready = !rd && luck();
+        t->m_rvalid = 0;
+        if (rd) {
+            if (rwait > 0) rwait--;
+            else if (hold || luck()) { t->m_rvalid = 1; t->m_rdata = m.read64(ra + 8 * rk); }
+        }
+        // the write
+        t->m_awready = !aw && luck();
+        t->m_wready = aw && !wr && luck();
+        t->m_bvalid = 0;
+        if (wr) { if (bwait > 0) bwait--; else t->m_bvalid = 1; }
+        t->eval();                          // (m_wdata, m_rready: what the edge sees)
+        hold = false;
+        if (t->m_arvalid && t->m_arready) {
+            rd = true; ra = t->m_araddr; rk = 0; rwait = maxw ? rng() % (maxw + 1) : 0; n_rd++;
+            if (ra & 63) err = "a read not of a line";
+            if (aw && ra == wa) err = "a line read while it is written out";
+        } else if (t->m_rvalid) {
+            if (t->m_rready) { if (++rk == 8) rd = false; } else hold = true;
+        }
+        if (t->m_bvalid && t->m_bready) {
+            for (int i = 0; i < 8; i++) m.write64(wa + 8 * i, wd[i], 0xff);
+            aw = wr = false; n_wr++;
+        } else if (t->m_awvalid && t->m_awready) {
+            aw = true; wa = t->m_awaddr; wk = 0;
+            if (wa & 63) err = "a write not of a line";
+        } else if (t->m_wvalid && t->m_wready) {
+            wd[wk] = t->m_wdata;
+            if (t->m_wlast != (wk == 7)) err = "wlast not at the 8th word";
+            if (++wk == 8) { wr = true; bwait = maxw ? rng() % (maxw / 2 + 1) : 0; }
+        }
+    }
+    bool hold = false;
+};
+#endif
+
+static int run(const std::string& elf, const std::string& exit_sym, uint64_t seed, uint64_t max, uint64_t hang, int rwait, int dwait, int mwait, bool preload, bool v)
 {
     BenchCfg bc;
     bc.elf = elf;
@@ -187,22 +256,33 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     VerilatedContext ctx;
     ctx.randReset(2);
     ctx.randSeed((int)seed);
-    VM4_CORE* t = new VM4_CORE(&ctx);
+    Top* t = new Top(&ctx);
+#ifdef M4_CPU
+    Axi ax(seed, mwait);
+    uint64_t l2r = 0, l2m = 0, l2e = 0;
+#else
     Refill rf(seed, rwait);
     Dcache dc(seed, rwait, dwait);
     uint64_t pend = preload ? b.symbol("pass") + 64 : 0;
-    t->clk = 0; t->rst_n = 1;
     t->miss_done = 0; t->icf_v = 0; t->rt_v = 0; t->tl_v = 0;
-    t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_ack = 0;
+    t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_take = 0; t->dr_done = 0;
+#endif
+    t->clk = 0; t->rst_n = 1;
     t->eval();
     t->rst_n = 0; t->eval();            // the asynchronous resets' edge before any clock edge
     for (int i = 0; i < 4; i++) { t->clk = 1; t->eval(); t->clk = 0; t->eval(); }
     t->rst_n = 1; t->eval();
     uint64_t by_n[4] = {0, 0, 0, 0}, cyc = 0, first = 0, insns = 0, restores = 0, trains = 0, tdrops = 0, xcap = 0, xmdu = 0, xkill = 0, xwait = 0, kvs = 0, dmiss = 0;
     while (!b.done()) {
+#ifdef M4_CPU
+        ax.drive(t, b.mem());
+        l2r += t->ev_l2_req; l2m += t->ev_l2_miss; l2e += t->ev_l2_evict;
+        if (ax.err.size()) { printf("%s: cycle %llu: the memory: %s\n", elf.c_str(), (unsigned long long)cyc, ax.err.c_str()); delete t; return 1; }
+#else
         if (rf.st == 0 && t->miss_v && pend) rf.end = pend;     // (every miss: a page at a time)
         rf.drive(t, b.mem());
         dc.drive(t, b.mem());
+#endif
         t->clk = 1; t->eval();
         // the trace after the edge
         TraceSlot s[TRACE_W];
@@ -242,17 +322,23 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     }
     printf("%s\n", b.summary(elf.substr(elf.find_last_of('/') + 1)).c_str());
     if (v)
-        printf("    cycles with 0 / 1 / 2 / 3 commits: %llu / %llu / %llu / %llu; ITLB refills %llu, I$ refills %llu;"
-               " from the first commit: %llu cycles, IPC %.3f; restores %llu, trainings %llu, not trained %llu;"
-               " x0 %llu (M4_MDU %llu), x0 killed %llu, M4_MDU's write held %llu;"
-               " take-backs %llu, misses %llu, D$ refills %llu (%llu there already), stores drained %llu (%llu into the D$)\n",
-               (unsigned long long)by_n[0], (unsigned long long)by_n[1], (unsigned long long)by_n[2],
-               (unsigned long long)by_n[3], (unsigned long long)rf.n_tlb, (unsigned long long)rf.n_ic,
-               (unsigned long long)(cyc - first + 1), (double)insns / (double)(cyc - first + 1),
-               (unsigned long long)restores, (unsigned long long)trains, (unsigned long long)tdrops,
-               (unsigned long long)xcap, (unsigned long long)xmdu, (unsigned long long)xkill, (unsigned long long)xwait,
-               (unsigned long long)kvs, (unsigned long long)dmiss, (unsigned long long)dc.n_ref, (unsigned long long)dc.n_hit,
-               (unsigned long long)dc.n_dr, (unsigned long long)dc.n_drh);
+    {
+#define U (unsigned long long)
+        printf("    cycles with 0 / 1 / 2 / 3 commits: %llu / %llu / %llu / %llu;", U by_n[0], U by_n[1], U by_n[2], U by_n[3]);
+#ifndef M4_CPU
+        printf(" ITLB refills %llu, I$ refills %llu;", U rf.n_tlb, U rf.n_ic);
+#endif
+        printf(" from the first commit: %llu cycles, IPC %.3f; restores %llu, trainings %llu, not trained %llu;"
+               " x0 %llu (M4_MDU %llu), x0 killed %llu, M4_MDU's write held %llu; take-backs %llu, misses %llu,",
+               U(cyc - first + 1), (double)insns / (double)(cyc - first + 1), U restores, U trains, U tdrops,
+               U xcap, U xmdu, U xkill, U xwait, U kvs, U dmiss);
+#ifdef M4_CPU
+        printf(" L2 requests %llu, misses %llu, dirty victims %llu; memory reads %llu, writes %llu\n", U l2r, U l2m, U l2e, U ax.n_rd, U ax.n_wr);
+#else
+        printf(" D$ refills %llu (%llu there already), stores drained %llu (%llu into the D$)\n", U dc.n_ref, U dc.n_hit, U dc.n_dr, U dc.n_drh);
+#endif
+#undef U
+    }
     t->final();
     delete t;
     return b.passed() ? 0 : 1;
@@ -260,9 +346,9 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
 
 int main(int argc, char** argv)
 {
-    uint64_t seed = 1, max = 2000000, hang = 2000;
+    uint64_t seed = 1, max = 4000000, hang = 4000;
     std::string exit_sym;
-    int rwait = 8, dwait = 2;
+    int rwait = 8, dwait = 2, mwait = 40;
     bool preload = false;
     bool v = false;
     std::vector<std::string> elfs;
@@ -274,6 +360,7 @@ int main(int argc, char** argv)
         else if (a == "-hang" && i + 1 < argc) hang = strtoull(argv[++i], nullptr, 0);
         else if (a == "-rwait" && i + 1 < argc) rwait = atoi(argv[++i]);
         else if (a == "-dwait" && i + 1 < argc) dwait = atoi(argv[++i]);
+        else if (a == "-mwait" && i + 1 < argc) mwait = atoi(argv[++i]);
         else if (a == "-preload") preload = true;
         else if (a == "-v") v = true;
         else if (a.size() && a[0] == '+') continue;       // (Verilator's)
@@ -281,7 +368,7 @@ int main(int argc, char** argv)
     }
     int fails = 0;
     for (auto& e : elfs) {
-        try { fails += run(e, exit_sym, seed, max, hang, rwait, dwait, preload, v); }
+        try { fails += run(e, exit_sym, seed, max, hang, rwait, dwait, mwait, preload, v); }
         catch (std::exception& ex) { printf("%s: ERROR %s\n", e.c_str(), ex.what()); fails++; }
     }
     printf("tb_core: %zu programs, %d failures: %s\n", elfs.size(), fails, fails ? "FAIL" : "PASS");
