@@ -2884,3 +2884,50 @@ openXC7 is lower than before the changes, and the cause is not found yet.
 
 Vivado run 17 will show whether it is lower there too.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (the last one of entry 58)**
+
+The changes after Vivado run 16 are committed and pushed to dev (`d05b637`). Whether they reach 115 MHz is not known yet, so please start the next Vivado run (run 17).
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+**Final checks**
+
+| Item | Result |
+|---|---|
+| Regression (100 programs of each kind) | `M4_CPU` 10,800 runs, `M4_CORE` alone 3,000 runs, all PASS |
+| CoreMark | 5.600 CoreMark/MHz, the same cycles |
+| Bug injection | all detected: 145 in `mutate_core.py`, 123 in `mutate_cpu.py` |
+| openXC7 | 37.3 MHz (S2.4: 45.5 MHz), the cause not found |
+
+The regression with 100 programs and `mutate_cpu.py` ran before the simulation-only check was added. After it, the regression with 50 programs of each kind and `mutate_core.py` were run again, and all passed.
+
+**What to look at in run 17**
+- **impl 2's gap**: 0.33 ns in run 16. The worst path is shorter, but the other violations are spread out, so this alone may not be enough.
+- **openXC7's drop**: whether Vivado is lower too.
+
+**Cutting LUTs (P1-5)**
+
+`M4_CPU`, with the core in it, takes 56.7k LUTs. The whole chip is estimated at about 118k (88 %), about 17k over the limit of 75 %.
+
+| Option | Gain | Cost |
+|---|---|---|
+| Decide before P2 (the vector unit) | 0 now | the expected excess stays during S3 |
+| Vectors of 128 bits | about -8k (the specification's estimate) | vector performance |
+| 2-wide | about -10k (the same) | scalar performance, a large rework |
+| Fewer read ports of the register file | not estimated (`M4_EXU`, where it is, takes 13.5k) | conflicts on the ports may cost cycles |
+
+I recommend **no cuts now: go on to S3 and decide before P2**. Much of the excess depends on the design of the vector unit, which does not exist yet. I would leave fusion (P1-2) out for now too, as the decoder has no timing to spare.
+
+Do you decide on the LUT cuts before P2, or cut now?
+<!-- /answer -->
+
+## 59. 2026-12-20 18:22:03 JST
+
+```text
+Decide before P2.
+```
