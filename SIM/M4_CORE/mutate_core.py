@@ -67,11 +67,12 @@ PROGS = [os.path.join(HERE, 's1/work/%s-%d.elf' % (k, i)) for k in ('alu', 'chai
         [os.path.join(HERE, 's1/work/x0-%d.elf' % i) for i in range(1, 21)] + \
         [os.path.join(HERE, 's1/work/mem-%d.elf' % i) for i in range(1, 11)]     # (kills are rarer)
 
+MEM2 = [os.path.join(HERE, 's1/work/mem-%d.elf' % i) for i in (1, 2, 3, 30)]
 C, E, D, F = 'M4_CORE/M4_CORE.sv', 'M4_EXU/M4_EXU.sv', 'M4_DECODE/M4_DECODE.sv', 'M4_FETCH/M4_FETCH.sv'
 X, M, S = 'M4_X0/M4_X0.sv', 'M4_MDU/M4_MDU.sv', 'M4_SCHED/M4_SCHED.sv'
 A = 'M4_ALU/M4_ALU.sv'
 N, B, P = 'M4_TRAIN/M4_TRAIN.sv', 'M4_ROB/M4_ROB.sv', 'M4_LDP/M4_LDP.sv'
-UNIT = {S: ['M4_SCHED/run.sh', '1', 'core'], B: ['M4_ROB/run.sh'], P: ['M4_LDP/run.sh']}   # tried when the programs find nothing
+UNIT = {D: ['M4_DECODE/run.sh'], S: ['M4_SCHED/run.sh', '1', 'core'], B: ['M4_ROB/run.sh'], P: ['M4_LDP/run.sh']}   # tried when the programs find nothing
 PERF = 'perf'
 BRP = [os.path.join(HERE, 's1/work/br-%d.elf' % i) for i in range(1, 21)]
 MUT = [
@@ -340,7 +341,7 @@ MUT = [
     (C, "st_q <= nx_go ? steer(nx_v, nx_pay, q_lt)", "st_q <= nx_go ? steer(ds_v, ds_pay, q_lt)", 'steering: the group before\'s'),
     (B, "ckd_n[cmp_ck[p]] = 1'b1;", "ckd_n[cmp_ck[p] + CW'(1)] = 1'b1;", 'ROB: the next checkpoint freed'),
     (B, "if (|(dv & disp_ck)) ckd_n[ck_head + ck_open[CW-1:0]] = 1'b0;", "", 'ROB: a checkpoint given out already free'),
-    (S, "if (kr && !k_f) kmask[kr_idx] = 1'b1;", "if (kr) kmask[kr_idx] = 1'b1;", 'scheduler: a forwarded load blocked too (done twice)'),
+    (S, "kmask[j] = kr && !k_f && kr_idx", "kmask[j] = kr && kr_idx", 'scheduler: a forwarded load blocked too (done twice)'),
     (P, "cov[i] = ((q_be[i] & lm) == lm) & q_dv[i];", "cov[i] = ((q_be[i] & lm) == lm);", 'split store: forwarded before its data is there'),
     (S, "conv[e] = SPLIT & freee[MB + e] & ~isld[MB + e] & ~gd[e];", "conv[e] = 1'b0;", 'split store: its data never sent'),
     (S, "dok_n[e] = ~(|(Dd[e] & nst)) & ~(|(Dd[e] & nlg & ~gnt)) & ~alloc[MB + e];", "dok_n[e] = ~alloc[MB + e];", 'split store: its data taken before it is there'),
@@ -354,6 +355,11 @@ MUT = [
     (S, "bid[j] <= k_id;", "bid[j] <= '0;", 'scheduler: every load waits for line 0'),
     (C, "assign sqc_v   = dr_p;", "assign sqc_v   = dr_done;",
      'drain: the entry freed with its D$ write (a load reads the old word)'),
+    # after Vivado run 17
+    (D, "assign r1_w = (r1_n == 2'd0) || (in_adv && in_n != 2'd0);", "assign r1_w = in_adv && in_n != 2'd0;", 'decode: an empty R1 not filled'),
+    (D, "assign r1_w = (r1_n == 2'd0) || (in_adv && in_n != 2'd0);", "assign r1_w = (r1_n == 2'd0) || in_n != 2'd0;", 'decode: R1 moves on without renaming'),
+    (D, "r1_u[0] <= in_n[1] ? r1_u[2] : r1_u[1];", "r1_u[0] <= r1_u[1];", 'decode: two taken, one moved up'),
+    (D, "if (acc) g_u <= dg;", "if (acc && !r1_w) g_u <= dg;", 'decode: G not written while R1 moves on'),
 ]
 
 
@@ -385,6 +391,11 @@ def run(i, m):
         rc = 0
         for o in (['-rwait', '8'], ['-rwait', '0', '-preload']):   # misses served late; a warm I$ (the queues full)
             rc |= subprocess.run([os.path.join(d, 'obj/VM4_CORE'), '-exit', 'pass'] + o + PROGS,
+                                 capture_output=True, timeout=900).returncode
+        if not rc and not perf:                      # another seed, and a program with more lines asked for
+            rc = subprocess.run([os.path.join(d, 'obj/VM4_CORE'), '-exit', 'pass', '-seed', '2', '-rwait', '0'] + MEM2,
+                                capture_output=True, timeout=900).returncode
+            rc |= subprocess.run([os.path.join(d, 'obj/VM4_CORE'), '-exit', 'pass', '-rwait', '8'] + MEM2,
                                  capture_output=True, timeout=900).returncode
         if perf and not rc:
             rc, n = restores(os.path.join(d, 'obj/VM4_CORE'))

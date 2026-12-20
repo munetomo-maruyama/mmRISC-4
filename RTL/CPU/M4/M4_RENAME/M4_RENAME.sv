@@ -66,6 +66,8 @@ module M4_RENAME #(
     input  logic [W-1:0]               in_ck,     // a checkpoint after this µop
     input  logic                       ck_ok,     // a checkpoint may be taken
     output logic [1:0]                 in_take,   // µops taken at this edge, 0 .. 3
+    output logic [1:0]                 in_n,      // ... if R1 moves on: early, from R1 and ck_ok
+    output logic                       in_adv,    // R1 moves on: late (in_take = in_adv ? in_n : 0)
     input  logic [W-1:0][PAYW-1:0]     in_pay,    // carried to ds_pay unchanged
 
     // ---- DS
@@ -208,9 +210,11 @@ module M4_RENAME #(
     assign nx_go = go; assign nx_v = r2_v; assign nx_pay = r2_pay;
     assign adv1 = go & free_ok & ~init_b & ~restore & ~flush_all;
     always_comb begin
-        in_take = 2'd0;
-        for (int k = 0; k < W; k++) in_take = in_take + 2'(adv1 & take[k]);
+        in_n = 2'd0;
+        for (int k = 0; k < W; k++) in_n = in_n + 2'(take[k]);
+        in_take = adv1 ? in_n : 2'd0;
     end
+    assign in_adv = adv1;
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n)                    r2_v <= '0;

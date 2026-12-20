@@ -260,7 +260,9 @@ module M4_SCHED #(
     logic [N-1:0] wake, unis, rearm, freee, kmask;
     always_comb begin
         kmask = '0;
-        if (kr && !k_f) kmask[kr_idx] = 1'b1;
+        // (a load is in the memory queue: the ALU queues' entries do not see k_f. Vivado run 17:
+        // o2_ok -> kmask -> freee -> an ALU queue's q_f1)
+        for (int j = MB; j < N; j++) kmask[j] = kr && !k_f && kr_idx == IDXW'(j);
         for (int j = 0; j < N; j++) begin
             wake[j]  = (gnt[j] & lat1[j]) | wq[j];
             unis[j]  = kr & ((iss[j] & (age[j] <= 3'(SHADOW))) | kmask[j]);

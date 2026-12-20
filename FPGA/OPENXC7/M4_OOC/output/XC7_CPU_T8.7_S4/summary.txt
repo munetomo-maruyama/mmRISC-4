@@ -1,0 +1,33 @@
+top XC7_CPU   frontend slang  period 8.7 ns (target 114.9425287356322 MHz)  seed 4  openXC7 (yosys + nextpnr-xilinx), xc7a200tsbg484-1
+time: synthesis 191 s, place and route 1330 s
+Info: Max frequency for clock 'u_cpu.clk': 41.70 MHz (FAIL at 114.94 MHz)
+Info: Max frequency for clock 'u_cpu.clk': 42.71 MHz (FAIL at 114.94 MHz)
+--- yosys cells
+11440   LUT6
+1279   RAM64M
+1311   CARRY4
+14   MUXF8
+167   RAMB36E1
+20342   LUT5
+227   FDPE
+23432   FDRE
+26   DSP48E1
+26   FDSE
+36   MUXF7
+4708   FDCE
+6   LUT1
+6250   LUT3
+7   RAMB18E1
+7528   LUT2
+8792   LUT4
+931   RAM32M
+--- nextpnr utilization
+	          SLICE_LUTX: 76221/269200    28%
+	           SLICE_FFX: 28393/269200    10%
+	              CARRY4:  1414/33650     4%
+	            RAMB18E1:     7/  730     0%
+	        RAMBFIFO36E1:     0/  365     0%
+	            RAMB36E1:   167/  365    45%
+	             DSP48E1:    26/  740     3%
+	            BUFGCTRL:     1/   32     3%
+	                BUFG:     0/   32     0%

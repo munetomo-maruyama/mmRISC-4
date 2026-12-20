@@ -37,7 +37,8 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     logic                fq_ok;
     logic                rd_v = 0, flush = 0;
     logic [4:0]          rd_ftq = '0, rq_id = '0;
-    logic [1:0]          rel_n = '0, in_take = '0;
+    logic [1:0]          rel_n = '0, in_n = '0;
+    logic                in_adv = 1'b0;
     logic [VA-1:4]       rq_base;
     logic                rq_taken;
     logic [VA-1:1]       rq_next;
@@ -371,7 +372,10 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             if (tk > 0 && tk < (int'(r1_v[0]) + int'(r1_v[1]) + int'(r1_v[2]))) n_part++;
             if (tk == 3) n_g3++;
             for (int k = 0; k < tk; k++) chk(k);
-            in_take = 2'(tk);
+            // (nothing taken: in_adv low with any prefix offered, or in_n 0)
+            in_n = 2'(tk); in_adv = tk > 0;
+            if (tk == 0 && $urandom_range(0, 1) != 0) in_n = 2'($urandom_range(0, int'(r1_v[0]) + int'(r1_v[1]) + int'(r1_v[2])));
+            else if (tk == 0) in_adv = 1'b1;
 
             // fetch: the block due now, then a new one
             f_v = 0;

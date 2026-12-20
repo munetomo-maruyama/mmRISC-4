@@ -166,7 +166,7 @@ module M4_DMISS
     logic [PAW-1:6]   e_line;            // the line being written out
 
     // the next store
-    logic             p_v, p_go, p_sel;
+    logic             p_v, p_go, x_sel;
     logic [PAW-1:3]   p_pa;
     logic [7:0]       p_be;
     logic [63:0]      p_d;
@@ -187,6 +187,8 @@ module M4_DMISS
     // the copy of the tags: one read port
     //-----------------------------------------------------------------------
     logic             look;              // the port is the line's
+    logic             x_end;             // the store in hand ends
+    logic             at_take;           // an atomic taken (the store queue is empty: dr_v is 0)
     logic [63:0]      vq;                // the copy of the data, read
     logic [PAW-1:6]   kl;                // the line looked up
     logic [WAYS-1:0][TW:0] tg;
@@ -200,9 +202,14 @@ module M4_DMISS
         if (!rst_n) look <= 1'b0;
         else        look <= st_n == F_LOOK || st_n == F_CS || st_n == F_CW || ns_n == N_LOOK || ns_n == N_DEC;  // (N_DEC: no store looked up beside it)
     always_ff @(posedge clk) l_line <= (st == F_RUN || st == F_TAG) ? n_line_n : f_line_n;
-    assign kl   = look ? l_line : p_sel ? p_pa[PAW-1:6] : x_pa[PAW-1:6];
-    // the next store's, when the one in hand can be written now (or none is: from registers)
-    assign p_sel = !x_v || (x_hit && !x_at);
+    assign kl   = look ? l_line : x_sel ? x_pa[PAW-1:6] : p_pa[PAW-1:6];
+    // the next store's, when the one in hand can be written now (or none is), a register: the one in
+    // hand's if it came in without a look-up or stays; after each of its look-ups the next one's
+    // again, as if it hit (so a store a cycle goes on after a wait), but for an atomic. (Vivado run
+    // 17: x_v, x_hit -> the choice -> kl -> the tags -> f_hit)
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) x_sel <= 1'b0;
+        else        x_sel <= at_take || (x_v && !x_end && !(x_sel && !look && !tw_v && !x_at)) || (p_go && (x_sel || look || tw_v));
     for (genvar w = 0; w < WAYS; w++) begin : g_tag
         (* ram_style = "distributed" *) logic [TW:0] tm [SETS];
         always_ff @(posedge clk)
@@ -238,7 +245,6 @@ module M4_DMISS
     // the store
     //-----------------------------------------------------------------------
     logic x_lk;                          // looked up in this cycle, for the next one
-    logic x_end;                         // what is in hand ends
     logic sim_uc;
 `ifdef M4_TRACE
     assign sim_uc = p_pa[PAW-1:6] == sim_uc_line;
@@ -249,11 +255,10 @@ module M4_DMISS
     assign w_go    = x_wr || a_wr;
     logic p_uc;
     assign p_uc    = uncached(p_pa[39:31]) || sim_uc;
-    assign x_lk    = (p_sel ? p_go && !p_uc : !x_uc && !x_end) && !look && !tw_v && st != F_INIT;
+    assign x_lk    = (x_sel ? !x_uc && !x_end : p_go && !p_uc) && !look && !tw_v && st != F_INIT;
     assign x_end   = x_wr || (x_uc && us_done) || (x_at && ph == A_END);
     assign p_go    = p_v && (!x_v || x_end);        // into x_*
     assign dr_take = dr_v && (!p_v || p_go);
-    logic at_take;                       // (the store queue is empty: dr_v is 0)
     assign at_take = at_v && !x_v && !p_v && !dr_v;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin p_v <= 1'b0; x_v <= 1'b0; x_hit <= 1'b0; x_miss <= 1'b0; x_at <= 1'b0; x_uc <= 1'b0; us_v <= 1'b0; end

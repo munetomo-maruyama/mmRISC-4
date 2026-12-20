@@ -276,7 +276,8 @@ module M4_CORE
     //-----------------------------------------------------------------------
     logic [W-1:0]       r1_v;
     uop_t [W-1:0]       r1_u;
-    logic [1:0]         in_take;
+    logic [1:0]         in_n;
+    logic               in_adv;
     logic [1:0]         rel_n, rel_d;             // the ROB's, and held back for the training
     logic [FW-1:0]      q_head;
     logic [HL-1:0]      rs_hist, tq_hist;
@@ -299,7 +300,7 @@ module M4_CORE
         .rs_hist(rs_hist), .rs_rptr(rs_rptr), .rs_rtop(rs_rtop), .rs_rsec(rs_rsec),
         .tq_id(tq_id), .tq_hist(tq_hist), .q_head(q_head),
         .rq_id(rq_id), .rq_base(rq_base), .rq_taken(rq_taken), .rq_next(rq_next),
-        .r1_v(r1_v), .r1_u(r1_u), .in_take(in_take)
+        .r1_v(r1_v), .r1_u(r1_u), .in_n(in_n), .in_adv(in_adv)
     );
 
     //-----------------------------------------------------------------------
@@ -355,7 +356,10 @@ module M4_CORE
     M4_RENAME #(.NREG(NREG), .TAGW(TAGW), .NCK(NCK), .W(W), .PAYW(PAYW)) u_ren (
         .clk(clk), .rst_n(rst_n),
         .in_v(r1_v), .in_src(in_src), .in_wr(in_wr), .in_dst(in_dst), .in_ck(in_ck), .ck_ok(ck_ok),
-        .in_take(in_take), .in_pay(in_pay),
+        /* verilator lint_off PINCONNECTEMPTY */
+        .in_take(),
+        /* verilator lint_on PINCONNECTEMPTY */
+        .in_n(in_n), .in_adv(in_adv), .in_pay(in_pay),
         .ds_v(ds_v), .ds_src(ds_src), .ds_wr(ds_wr), .ds_dst(ds_dst), .ds_old(ds_old), .ds_ck(ds_ck),
         .ds_ckid(ds_ckid), .ds_pay(ds_pay), .ds_take(ds_take), .nx_v(nx_v), .nx_pay(nx_pay), .nx_go(nx_go),
         .cmt_wr(cmt_v & cmt_wr), .cmt_arch(cmt_arch), .cmt_new(cmt_new), .cmt_old(cmt_old),
@@ -439,7 +443,7 @@ module M4_CORE
         end
         ds_ser = d_isat[0] || (ds_v[0] && (dp[0].fence || dp[0].fencei));
         // registers only (the ROB's, the scheduler's, the redirect): ds_take goes on through
-        // M4_RENAME's go / adv1 / in_take to M4_DECODE's R1, so what the group needs of the
+        // M4_RENAME's go / adv1 (in_adv) to M4_DECODE's R1, so what the group needs of the
         // queues is a register too (st_q; the slots' classes here were openXC7's 46.8 MHz)
         ok = rob_ok && !restore && !flush && sq_ok;
         for (int q = 0; q <= NQA; q++) ok = ok && (!st_q.n1[q] || q_f1[q]) && (!st_q.n2[q] || q_ok[q]);
@@ -1037,7 +1041,10 @@ module M4_CORE
     assign o_ld  = o_v && !(flush || rp_f || o_rk || (restore && (o_tag.rob - restore_rob - RW'(1)) < knb));
     assign o_wv  = o_v && o_ok && o_tag.wr && !(flush || rp_f || o_rk);      // (yk_r: its write, its bypass)
     assign ok_v  = o_ld && o_ok;
-    assign k_v   = o_ld && !o_ok;
+    // (without this cycle's restore: the load dropped now takes back the grants of its shadow all
+    // the same, and they go again; its entry is freed by fl now, and nothing enters the queues in
+    // the next cycle. Vivado run 17: restore_rob -> o_ld -> k_v -> nr)
+    assign k_v   = o_v && !o_ok && !(flush || rp_f || o_rk);
     assign k_idx = o_tag.idx;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) lc_v <= 1'b0;
@@ -1073,7 +1080,7 @@ module M4_CORE
         .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
         .cl_v(cl_v), .cl_done(cl_done), .iv_v(iv_v), .iv_done(iv_done),
         .c_fi(fi_v), .c_rob(fi_rob), .c_next(fi_next), .c_ck(fi_ck), .c_ftq(fi_ftq),
-        .u_req(k_v && o_miss && o_uc), .u_rob(o_tag.rob), .u_pa(o_pa), .u_size(o_sz), .u_sgn(o_sg),
+        .u_req(o_ld && !o_ok && o_miss && o_uc), .u_rob(o_tag.rob), .u_pa(o_pa), .u_size(o_sz), .u_sgn(o_sg),
         .l1_v(l_stv[1]), .l1_rob(l_stt[1].rob), .lo_v(ok_v), .lo_rob(o_tag.rob), .u_rel(u_rel),
         .ul_v(ul_v), .ul_pa(ul_pa), .ul_size(ul_size), .ul_done(ul_done), .ul_data(ul_data),
         .in_v(in_v), .in_l(in_l), .in_d(in_d), .in_tag(in_tag), .done(ser_d)

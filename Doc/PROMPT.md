@@ -2951,3 +2951,45 @@ Shall I go on to S3, or wait for run 17's result?
 ```text
 Go on to S3.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+S3 has begun. The first block, `M4_SYS`, which holds the CSRs and the traps, is done. Its own tests pass; it is not in the core yet.
+
+**What `M4_SYS` is**
+- **Inside**: mmRISC-3's CSR unit, which has run on the board, with registers before and after it for 115 MHz.
+- **It covers**: the CSR instructions, mret / sret / wfi / sfence.vma, traps and interrupts, and the levels M / S / U.
+
+| Check | Result |
+|---|---|
+| Its own bench (against a reference model written from the specification) | 3 seeds of 1 million steps, PASS |
+| Bug injection | 40 of 40 detected |
+| openXC7 (alone) | 82.5 to 87.2 MHz, 2.9k LUTs |
+
+About 90 % of openXC7's worst path is routing. Vivado has to show whether it reaches 115 MHz.
+
+**The parts of S3** (in the plan)
+
+| Step | Contents |
+|---|---|
+| S3.1 | The CSRs, traps, privilege levels, Zcb and others. **We are here (the first half is done)** |
+| S3.2 | Sv39 (the TLBs, the walker, page faults) |
+| S3.3 | PMP, CLINT / PLIC, the PMU |
+| S3.4 | Debug and the triggers |
+| S3.5 | Linux boots in lock-step |
+
+The FPU comes in S4, so S3.5's Linux needs a userland without floating point. How to build it is decided in S3.5.
+
+**Where the work is**: the Vivado script reads every file of `RTL/`, so I worked in another tree to leave run 17 alone. The result is committed in the local branch `s3` (`ff98843`), not pushed yet. Only the record of the conversation went to dev.
+
+Next, `M4_SYS` goes into the core. That changes the existing RTL, so I plan to start after run 17. I could go on in `s3` without waiting, but if run 17 asks for fixes of long paths, bringing the two sets of changes together takes more work.
+
+Is Vivado run 17 done, or shall I start without waiting for it?
+<!-- /answer -->
+
+## 61. 2026-12-20 22:10:58 JST
+
+```text
+Vivado is done.
+```

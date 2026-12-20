@@ -31,8 +31,8 @@
 //        only, a cycle later)
 //   D2   each word (expanded already) decoded (CORE_DEC),
 //        into the group register R1 (r1_*: M4_RENAME's in_*), or into G when
-//        R1 is not taken whole. R1 takes a prefix (in_take, late from
-//        renaming): what is left moves to the front. D1 and D2 wait while G
+//        R1 is not taken whole. R1 takes a prefix (in_n, with in_adv,
+//        late from renaming): what is left moves to the front. D1 and D2 wait while G
 //        is full (a register: no late signal in their enables)
 //
 // fq_ok (to M4_FETCH): room for the blocks in F1 .. F4 and out.
@@ -91,7 +91,8 @@ module M4_DECODE
     // ---- R1 (M4_RENAME's in_*)
     output logic [2:0]          r1_v,            // a prefix
     output uop_t [2:0]          r1_u,
-    input  logic [1:0]          in_take
+    input  logic [1:0]          in_n,            // taken at this edge with in_adv (early)
+    input  logic                in_adv           // (late)
 );
 
     //-----------------------------------------------------------------------
@@ -562,38 +563,42 @@ module M4_DECODE
     uop_t [2:0]  g_u;
     logic [1:0]  r1_n;                           // |r1_v, as a count
     assign acc = ~|g_v;
+    // the late in_adv is R1's enable only, what goes in is chosen by registers and in_n
+    // (Vivado run 17: the steering's st_q -> ds_take -> go -> adv1 -> in_take -> R1's and G's enables)
+    logic        r1_w, all;
+    assign all  = in_n == r1_n;                  // (also when R1 is empty)
+    assign r1_w = (r1_n == 2'd0) || (in_adv && in_n != 2'd0);
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             r1_v <= '0; g_v <= '0; r1_n <= '0;
         end else if (fl) begin
             r1_v <= '0; g_v <= '0; r1_n <= '0;
-        end else if (in_take == r1_n) begin      // R1 empties: G, else D2
+        end else if (r1_w && all) begin          // R1 empties: G, else D2
             if (|g_v) begin r1_v <= g_v;  r1_n <= 2'(g_v[0]) + 2'(g_v[1]) + 2'(g_v[2]); g_v <= '0; end
             else      begin r1_v <= d1_v; r1_n <= 2'(d1_v[0]) + 2'(d1_v[1]) + 2'(d1_v[2]); end
         end else begin                           // a part (or nothing) taken: the rest to the front
-            r1_v <= r1_v >> in_take;
-            r1_n <= r1_n - in_take;
+            if (r1_w) begin
+                r1_v <= r1_v >> in_n;
+                r1_n <= r1_n - in_n;
+            end
             if (acc) g_v <= d1_v;
         end
     end
     always_ff @(posedge clk) begin
-        if (in_take == r1_n) begin
-            r1_u <= (|g_v) ? g_u : dg;
-        end else begin
-            case (in_take)
-                2'd1:    begin r1_u[0] <= r1_u[1]; r1_u[1] <= r1_u[2]; end
-                2'd2:          r1_u[0] <= r1_u[2];
-                default: ;
-            endcase
-            if (acc) g_u <= dg;
-        end
+        if (r1_w)
+            if (all) r1_u <= (|g_v) ? g_u : dg;
+            else begin
+                r1_u[0] <= in_n[1] ? r1_u[2] : r1_u[1];
+                r1_u[1] <= r1_u[2];
+            end
+        if (acc) g_u <= dg;                      // (whether it is needed or not: g_v says)
     end
 
 `ifndef SYNTHESIS
     always_ff @(posedge clk) if (rst_n && wr && (tail - head) == (FW+1)'(NF))
         $error("M4_DECODE: the FTQ overflows");
-    always_ff @(posedge clk) if (rst_n && !fl && in_take > r1_n)
+    always_ff @(posedge clk) if (rst_n && !fl && in_n > r1_n)
         $error("M4_DECODE: more taken than in R1");
 `endif
 

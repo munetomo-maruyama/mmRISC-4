@@ -64,8 +64,8 @@ MUT = [
     (D, "if ((d_clr || c_clr || n_go) ? tw_way == WI'(w) : (w_go && x_way == WI'(w)))", "if ((d_clr || c_clr || n_go) ? tw_way == WI'(w) : (w_go && x_way == WI'(w) && x_be[0]))", 'D$: a store without its low byte leaves the line clean'),
     (D, "assign pick    = st == F_IDLE && !e_on && !a_lock && (ld_v || x_miss);", "assign pick    = st == F_IDLE && !a_lock && (ld_v || x_miss);", 'D$: the next line before the write out is done'),
     (D, "assign tw_v     = d_clr || n_go || (st == F_TAG && !cw_f);", "assign tw_v     = d_clr || n_go || st == F_TAG;", 'D$: the tag valid in the cycle of the last word\'s write'),
-    (D, "assign x_lk    = (p_sel ? p_go && !p_uc : !x_uc && !x_end) && !look && !tw_v && st != F_INIT;", "assign x_lk    = (p_sel ? p_go && !p_uc : !x_uc && !x_end) && !tw_v && st != F_INIT;", 'D$: the store\'s look-up with the line\'s address'),
-    (D, "assign x_lk    = (p_sel ? p_go && !p_uc : !x_uc && !x_end) && !look && !tw_v && st != F_INIT;", "assign x_lk    = (p_sel ? p_go && !p_uc : !x_uc && !x_end) && !look && st != F_INIT;", 'D$: the store\'s look-up beside a tag\'s write'),
+    (D, "assign x_lk    = (x_sel ? !x_uc && !x_end : p_go && !p_uc) && !look && !tw_v && st != F_INIT;", "assign x_lk    = (x_sel ? !x_uc && !x_end : p_go && !p_uc) && !tw_v && st != F_INIT;", 'D$: the store\'s look-up with the line\'s address'),
+    (D, "assign x_lk    = (x_sel ? !x_uc && !x_end : p_go && !p_uc) && !look && !tw_v && st != F_INIT;", "assign x_lk    = (x_sel ? !x_uc && !x_end : p_go && !p_uc) && !look && st != F_INIT;", 'D$: the store\'s look-up beside a tag\'s write'),
     (D, "assign x_wr    = x_hit && !x_at && !r_v;", "assign x_wr    = x_hit && !x_at;", 'D$: a store beside a fill\'s word'),
     (D, "cw_be   <= (r_v || ph == A_ZERO) ? 8'hff : x_be;", "cw_be   <= 8'hff;", 'D$: a store writes the whole word'),
     (D, "assign tw_valid = st == F_TAG;", "assign tw_valid = 1'b1;", 'D$: the victim\'s way valid during the fill'),
@@ -146,7 +146,7 @@ MUT = [
     (S, "assign u_end = lo_v && u_rdy && lo_rob == u_r;", "assign u_end = lo_v && u_rdy;", 'device: freed by another load'),
     (S, "{{56{u_sg & s[7]}},  s[7:0]}", "{56'd0, s[7:0]}", 'device: lb as lbu'),
     (S, "s = u_w >> {ul_pa[2:0], 3'b000};", "s = u_w >> {ul_pa[2], 5'b00000};", 'device: a byte of the wrong place'),
-    (C, ".u_req(k_v && o_miss && o_uc)", ".u_req(k_v && o_miss)", 'device: every missing load taken for one'),
+    (C, "o_miss && o_uc), .u_rob", "o_miss), .u_rob", 'device: every missing load taken for one'),
     (P, "b_tgv <= tgv & ~{WAYS{in_v | in_l}};", "b_tgv <= tgv;", 'load pipe: a hit beside the value from outside'),
     # S2.4: the line beside another's fill, a store a cycle, the L2's words 4 cycles apart, the I$'s next line
     (D, "assign n_dty   = n_vv && dq[n_way];", "assign n_dty   = 1'b0;", 'next line: its dirty victim lost'),
@@ -158,7 +158,7 @@ MUT = [
     (D, "assign n_pick  = st == F_RUN && !rd_v && ns == N_NONE && (ld_v || x_nm);", "assign n_pick  = 1'b0;", 'next line: never beside a fill', MB),
     (D, "assign x_nm    = x_miss && x_pa[PAW-1:6] != f_line;", "assign x_nm    = x_miss;", 'next line: the line being filled, for a store', MB),
     (D, "f_ld <= n_ld; f_way <= n_way;", "f_ld <= n_ld;", 'next line: into the way of the one before'),
-    (D, "assign p_sel = !x_v || (x_hit && !x_at);", "assign p_sel = !x_v;", 'store: the next not looked up beside a write', MB),
+    (D, "(x_v && !x_end && !(x_sel && !look && !tw_v && !x_at)) ||", "(x_v && !x_end) ||", 'store: the next not looked up beside a write', MB),
     (D, "assign p_go    = p_v && (!x_v || x_end);", "assign p_go    = p_v;", 'store: the next over the one in hand'),
     (D, "if (p_go)         begin x_pa <= p_pa;  x_be <= p_be;", "if (p_go)         begin x_pa <= p_pa;  x_be <= dr_be;", 'store: another one\'s bytes'),
     (D, "assign ld_soon = st == F_RUN && r_v && f_ld && f_k == 3'd6;", "assign ld_soon = 1'b0;", 'fill: no early release', MB),
@@ -176,6 +176,9 @@ MUT = [
     (N, "wd[j][3*q +: 3] = tk[q] ? (k == 3'd7 ? k : k + 3'd1) : (k == 3'd0 ? k : k - 3'd1);", 'wd[j][3*q +: 3] = k;', 'training: a tagged counter not moved', CM),
     (C, 'rl_q[2] <= rl_q[1] || (swk && sw_2);', 'rl_q[2] <= rl_q[1];', 'split store: no release when its data comes', CM),
     (C, 'ml_w <= (mr_v && mr_f) || (ml_w && !dm_done);', "ml_w <= 1'b0;", 'misses: one turned away by a full ring never released', MB),
+    # after Vivado run 17
+    (D, "|| (p_go && (x_sel || look || tw_v));", "|| p_go;", 'store: the next one looked up a second time', MB),
+    (D, "&& !(x_sel && !look && !tw_v && !x_at)) ||", "&& !(x_sel && !look && !tw_v)) ||", 'an atomic: its line not looked up all the time'),
 ]
 
 
