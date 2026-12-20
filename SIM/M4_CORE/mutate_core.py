@@ -76,9 +76,9 @@ UNIT = {D: ['M4_DECODE/run.sh'], S: ['M4_SCHED/run.sh', '1', 'core'], B: ['M4_RO
 PERF = 'perf'
 BRP = [os.path.join(HERE, 's1/work/br-%d.elf' % i) for i in range(1, 21)]
 MUT = [
-    (C, "p.s1v = u.use_rs1 && u.rs1 != 5'd0 && u.a_sel == A_RS1;", "p.s1v = u.rs1 != 5'd0;",
+    (C, "p.s1v = u.use_rs1 && u.rs1 != 5'd0 && u.a_sel == A_RS1 && !u.is_csr;", "p.s1v = u.rs1 != 5'd0 && !u.is_csr;",
      'decode: rs1 read whenever its field is not 0 (lui / auipc)'),
-    (C, "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);", "p.s2v = u.rs2 != 5'd0;",
+    (C, ": u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);", ": u.rs2 != 5'd0;",
      'decode: rs2 read whenever its field is not 0 (an immediate\'s bits)'),
     (C, "ok = ok && (!st_q.n1[q] || q_f1[q]) && (!st_q.n2[q] || q_ok[q]);", "ok = ok;",
      'dispatch: the queues\' room not checked'),
@@ -143,10 +143,10 @@ MUT = [
      'resolution: the FTQ block 0'),
     (C, "e.ck    = ds_ckid;", "e.ck    = ds_ckid + 3'd1;",
      'payload: the next checkpoint id'),
-    (C, "for (int i = 0; i < NIA; i++) fl[i] = restore && ((iq[i].rob - restore_rob - RW'(1)) < knb);",
-     "for (int i = 0; i < NIA; i++) fl[i] = 1'b0;",
+    (C, "for (int i = 0; i < NIA; i++) fl[i] = flush || (restore && ((iq[i].rob - restore_rob - RW'(1)) < knb));",
+     "for (int i = 0; i < NIA; i++) fl[i] = flush;",
      'restore: the queues not flushed'),
-    (C, "((iq[i].rob - restore_rob - RW'(1)) < knb);", "((iq[i].rob - restore_rob) < knb);",
+    (C, "((iq[i].rob - restore_rob - RW'(1)) < knb));", "((iq[i].rob - restore_rob) < knb));",
      'restore: the branch flushed from its queue too (and the youngest kept)'),
     (E, "wn  = rf_v[p] & rf_wr[p] & ~rf_jmp[p];", "wn  = rf_v[p] & rf_wr[p];",
      'EXU: a jump\'s ALU units on (the link ORed with the sum)'),
@@ -281,8 +281,8 @@ MUT = [
     (A, "2'd2:    sw = g_slw && r1[63];", "2'd2:    sw = g_slw && r1[31];",
      'ALU: slliw\'s upper half from the wrong bit of r1 (a shift by 17 to 31)'),
     # S2.1
-    (C, "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);",
-     "p.s2v = u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch);",
+    (C, ": u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);",
+     ": u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch);",
      'decode: a store\'s data not a source (not woken by its producer)'),
     (C, "ok = rob_ok && !restore && !flush && sq_ok;", "ok = rob_ok && !restore && !flush;",
      'dispatch: the store queue\'s room not checked'),

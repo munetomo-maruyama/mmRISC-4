@@ -759,7 +759,12 @@ module CORE_DEC
                         if (sys_noarg && ((rs1 != 5'd0) || (rd != 5'd0)))
                             illegal = 1'b1;
                     end
-                    3'b100: illegal = 1'b1;
+                    3'b100: begin                    // Zimop (mmRISC-4, P1 S3.1): mop.r.n, mop.rr.n: rd = 0
+                        if (insn[31] && insn[29:28] == 2'b00 && (insn[25] || insn[24:22] == 3'b111)) begin
+                            we_rd = 1'b1;
+                            a_sel = A_ZERO;
+                        end else illegal = 1'b1;
+                    end
                     default: begin                   // CSRRW/S/C and the immediate forms
                         is_csr  = 1'b1;
                         we_rd   = 1'b1;

@@ -44,6 +44,12 @@ module M4_CPU
     output logic [63:0]        u_wdata,
     input  logic               u_done,
     input  logic [63:0]        u_rdata,
+    // ---- interrupts, the time (P1 S3.1)
+    input  logic               irq_m_soft,
+    input  logic               irq_m_timer,
+    input  logic               irq_m_ext,
+    input  logic               irq_s_ext,
+    input  logic [63:0]        mtime,
     // ---- events (the PMU's: S3)
     output logic               ev_l2_req,
     output logic               ev_l2_miss,
@@ -124,6 +130,7 @@ module M4_CPU
         .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
         .cl_v(cl_v), .cl_done(cl_done), .iv_v(iv_v), .iv_done(iv_done),
         .ul_v(ul_v), .ul_pa(ul_pa), .ul_size(ul_size), .ul_done(ul_done), .ul_data(ul_data),
+        .irq_m_soft(irq_m_soft), .irq_m_timer(irq_m_timer), .irq_m_ext(irq_m_ext), .irq_s_ext(irq_s_ext), .mtime(mtime),
         .obs_cmt_v(obs_cmt_v), .obs_cmt_pc(obs_cmt_pc), .obs_wb_v(obs_wb_v), .obs_wb_d(obs_wb_d)
 `ifdef M4_TRACE
         ,

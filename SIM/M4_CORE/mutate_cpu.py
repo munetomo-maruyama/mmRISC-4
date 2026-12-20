@@ -125,7 +125,7 @@ MUT = [
     (I, "assign rt_idx    = st == I_INV ? vi : a[12:6];", "assign rt_idx    = a[12:6];", 'fence.i: one set of the I$ only'),
     (F, "(rt_all || rt_way == 2'(w))", "(rt_way == 2'(w))", 'fence.i: the I$ without rt_all'),
     # the serial unit
-    (S, "S_HEAD: if (hq && sq_e) begin", "S_HEAD: if (sq_e) begin", 'serial: not at the head'),
+    (S, "go   = st == S_HEAD && hq && sq_e", "go   = st == S_HEAD && sq_e", 'serial: not at the head'),
     (S, "hq   <= head_v && head_rob == s_rob &&", "hq   <= head_v &&", 'serial: whatever is at the head'),
     (S, "if (kv || kf) begin st <= S_IDLE; hq <= 1'b0; end", "if (kf) begin st <= S_IDLE; hq <= 1'b0; end", 'serial: a restore does not kill it'),
     (S, "if (iv_done) begin iv_v <= 1'b0; st <= S_FI; end", "if (iv_done) begin iv_v <= 1'b0; st <= S_IN; end", 'fence.i: what was fetched behind it stays'),
@@ -140,7 +140,7 @@ MUT = [
     (S, "(!u_v || (u_rob - head_rob) < (u_r - head_rob));", "!u_v;", 'device: an older load does not take the place'),
     (S, "assign u_kl  = kf || (kv && (u_r - kr - RW'(1)) < knb);", "assign u_kl  = kf;", 'device: a load of a wrong path stays'),
     (S, "uhq   <= u_v && !u_bsy && head_v && head_rob == u_r && !u_kl;", "uhq   <= u_v && !u_bsy && !u_kl;", 'device: a load not at the head'),
-    (S, "if (uhq && sq_e && !u_bsy)", "if (uhq && !u_bsy)", 'device: a load before the stores before it'),
+    (S, "u_go  = uhq && sq_e && !u_bsy", "u_go  = uhq && !u_bsy", 'device: a load before the stores before it'),
     (S, "u_rel <= u_al || u_end;", "u_rel <= u_al;", 'device: no release for the loads not kept'),
     (S, "assign in_l = u_rdy && l1_v && l1_rob == u_r;", "assign in_l = u_rdy && l1_v;", 'device: the value to another load'),
     (S, "assign u_end = lo_v && u_rdy && lo_rob == u_r;", "assign u_end = lo_v && u_rdy;", 'device: freed by another load'),

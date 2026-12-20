@@ -40,7 +40,12 @@ module tb_M4_LDP;
     logic in_v = 1'b0, in_l = 1'b0;                // (P1 S2.3: the core's, tested there)
     logic [63:0] in_d = '0;
     logic [$bits(i_tag)-1:0] in_tag = '0;
+    logic [63:0] x_va, r_va; logic r_v = 1'b0;   // (P1 S3.1: the address in EX, for the misaligned ones)
     M4_LDP #(.LU(LU)) dut (.*);
+    always_ff @(posedge clk) begin
+        r_v <= i_v && rst_n; r_va <= i_base + {{52{i_imm[11]}}, i_imm};
+        if (r_v && x_va !== r_va) begin $display("x_va %h, not %h", x_va, r_va); $fatal; end
+    end
 
     // reference
     longint unsigned mem [longint unsigned];      // by PA >> 3

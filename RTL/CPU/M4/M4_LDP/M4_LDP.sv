@@ -90,6 +90,7 @@ module M4_LDP #(
     input  logic [SQN-1:0]   i_sqold,    // the store queue entries older than the load
     input  logic [TAGW-1:0]  i_tag,
     input  logic [63:0]      i_bex,      // EXB: the base, in EX
+    output logic [63:0]      x_va,       // the address, in EX
     input  logic             bare,       // no translation
     // the loads of each stage, and their kill
     output logic [2:0]       st_v,       // EX, M1, M2
@@ -210,6 +211,7 @@ module M4_LDP #(
         ex_base <= i_base; ex_imm <= i_imm; ex_size <= i_size; ex_sgn <= i_sgn;
         ex_sqold <= i_sqold; ex_tag <= i_tag;
     end
+    assign x_va  = ex_va;
     assign ex_va = (EXB ? i_bex : ex_base) + {{52{ex_imm[11]}}, ex_imm};
 
     //-----------------------------------------------------------------------

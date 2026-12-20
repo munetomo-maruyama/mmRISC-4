@@ -1,5 +1,5 @@
 //---------------------------------------------------------------------------
-// XC7_CPU : M4_CPU (P1 S2.3: M4_CORE, M4_IMISS, M4_DMISS, M4_L2, M4_UC) with three
+// XC7_CPU : M4_CPU (P1 S2.3: M4_CORE, M4_IMISS, M4_DMISS, M4_L2, M4_UC; S3.1: the interrupts, mtime) with three
 //           pins, for Vivado and openXC7 alike (as XC7_CORE): the memory's
 //           and the devices' answers from a 64-bit LFSR through a register, the outputs
 //           registered and XORed into one pin.
@@ -9,7 +9,7 @@ module XC7_CPU (
     input  logic rst_n,
     output logic o
 );
-    localparam int IW = 69 + 65, OW = 465 + 116;
+    localparam int IW = 69 + 65 + 68, OW = 465 + 116;
     logic [63:0]   lfsr;
     logic [IW-1:0] in, inq;
     logic [OW-1:0] out, outq;
@@ -24,6 +24,7 @@ module XC7_CPU (
 
     M4_CPU u_cpu (
         .clk(clk), .rst_n(rst_n),
+        .irq_m_soft(inq[134]), .irq_m_timer(inq[135]), .irq_m_ext(inq[136]), .irq_s_ext(inq[137]), .mtime(inq[138 +: 64]),
         .m_arready(inq[0]), .m_rvalid(inq[1]), .m_rdata(inq[2 +: 64]), .m_awready(inq[66]),
         .m_wready(inq[67]), .m_bvalid(inq[68]), .m_arvalid(out[0]), .m_araddr(out[1 +: 40]),
         .m_rready(out[41]), .m_awvalid(out[42]), .m_awaddr(out[43 +: 40]), .m_wvalid(out[83]),

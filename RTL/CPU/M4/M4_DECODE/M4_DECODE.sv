@@ -506,7 +506,7 @@ module M4_DECODE
         always_comb begin
             logic ill, ld, st, amo, sysm;
             uop_t u;
-            ill  = d_ill || (rvc && c_ill);
+            ill  = d_ill || (rvc && c_ill) || l_fp || is_fp_load || is_fp_store;   // (no FPU until S4: misa has no F, D)
             ld   = is_load  && !is_store && l_mem_cmd == CMD_LOAD;
             st   = is_store && !is_load  && l_mem_cmd == CMD_STORE;
             amo  = is_load && (is_store || l_mem_cmd != CMD_LOAD);
@@ -521,6 +521,7 @@ module M4_DECODE
             u.ill     = ill;
             if (ill || ecall || ebreak)          u.cls = C_NONE;
             else if (cbo || amo)                 u.cls = C_AMO;
+            else if (S0 && l_csr && !l_csr_imm_sel) u.cls = C_AMO;       // (rs1 comes as an atomic's data: P1 S3.1)
             else if (ld)                         u.cls = C_LD;
             else if (st)                         u.cls = C_ST;
             else if (is_branch || is_jal || is_jalr) u.cls = C_BR;
@@ -529,10 +530,10 @@ module M4_DECODE
             else                                 u.cls = C_ALU;
             u.x0k     = (u.cls != C_X0 || sysm) ? X_NONE : !is_mdu ? X_ALUR :
                         (mdu_op == 4'd0) ? X_MUL : X_MDU;
-            u.ck      = !ill && (is_branch || is_jalr || (S0 && fei));   // (fence.i: what is after it is fetched again)
+            u.ck      = !ill && (is_branch || is_jalr || (S0 && sysm && !fe));   // (the fences' and M4_SYS's: what is after may be fetched again)
             u.nonspec = S0 && !ill && (sysm || amo || cbo);
             u.rd      = (we_rd && !ill) ? d_rd : 5'd0;
-            u.rs1 = rs1; u.rs2 = rs2; u.use_rs1 = use_rs1; u.use_rs2 = use_rs2;
+            u.rs1 = rs1; u.rs2 = (S0 && l_csr) ? rs1 : rs2; u.use_rs1 = use_rs1; u.use_rs2 = use_rs2;
             u.imm     = imm_full[31:0];
             u.alu_op = alu_op; u.a_uw = a_uw; u.a_shift = a_shift; u.a_sel = a_sel; u.b_sel = b_sel;
             u.word_op = word_op;

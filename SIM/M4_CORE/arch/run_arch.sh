@@ -1,21 +1,21 @@
 #!/bin/bash
 #---------------------------------------------------------------------------
-# run_arch.sh : riscv-arch-test's unprivileged RV64 tests (I M A C B, Zicond, Zicboz,
-# Zifencei) on M4_CPU in lock-step with Spike (P1 S2.4) -> results/arch.txt
+# run_arch.sh : riscv-arch-test's unprivileged RV64 tests (I M A C B, Zcb, Zicond, Zicboz,
+# Zifencei, Zimop, Zcmop) on M4_CPU in lock-step with Spike (P1 S2.4) -> results/arch.txt
 #   ./arch/run_arch.sh [extension ...]     OBJ=<dir> another build
 #
 # The suite (ARCH, riscv/riscv-arch-test: the version with tests/rv64i) is built as for a
 # core with no M-mode CSRs (its RVI20U64 configuration: no trap handler). Its own
 # check is left out: tb_core compares every commit with Spike, the signature's stores
 # and the memory at the end with them. A newer assembler than /opt/riscv's is needed
-# (2.43 fills the suite's alignments with zeros, not nops). Not here: Zcb (in the specification, not decoded yet),
+# (2.43 fills the suite's alignments with zeros, not nops). Not here:
 # Zicclsm (misaligned accesses trap: S3), the privileged ones (S3), F and D (S4).
 #---------------------------------------------------------------------------
 cd "$(dirname "$0")"
 export OBJ=${OBJ:-$PWD/../obj/cpu}
 export ARCH=${ARCH:-$HOME/RISCV/riscv-arch-test}
 export CC=${CC:-$HOME/RISCV/toolchain/xpack-riscv-none-elf-gcc-15.2.0-1/bin/riscv-none-elf-gcc}
-E=${*:-I M Zmmul Zaamo Zalrsc Zca Zba Zbb Zbc Zbs Zicond Zicboz Zifencei}
+E=${*:-I M Zmmul Zaamo Zalrsc Zca Zcb Zba Zbb Zbc Zbs Zicond Zicboz Zifencei Zimop Zcmop}
 mkdir -p work ../results
 one() {
     t=$1; n=$(basename $t .S)

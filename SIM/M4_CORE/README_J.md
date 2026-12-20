@@ -296,11 +296,10 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
   - `-from 記号 -to 記号`: その間のサイクル数を出す。`-iter n` をつけると CoreMark/MHz も出す。
   - `-bypc ファイル`: どの命令のコミットに何サイクルかかったかを pc ごとに書き出す。
 - **`cm/mb`**: 順に読む、コピー、順に書く、ポインタをたどる、ばらばらに読む、長い直線のコード。1 回目(メモリから)と 2 回目(L2 から)のサイクル数を出す。
-- **riscv-arch-test**(`arch/run_arch.sh`): **170 本すべて PASS**(I、M、Zmmul、Zaamo、Zalrsc、Zca、Zba、Zbb、Zbc、Zbs、Zicond、Zicboz、Zifencei)。
+- **riscv-arch-test**(`arch/run_arch.sh`): **230 本すべて PASS**(S3.1 から。I、M、Zmmul、Zaamo、Zalrsc、Zca、Zcb、Zba、Zbb、Zbc、Zbs、Zicond、Zicboz、Zifencei、Zimop、Zcmop)。
   - 試験の本体は `~/RISCV/riscv-arch-test`(`ARCH=` で変更)。CSR のないコア向けの設定で作る。
   - 試験自身の答え合わせは使わず、全命令を Spike と照合する。
   - `/opt/riscv` のアセンブラ(2.43)は整列のすき間を 0 で埋めてしまうので、xPack の GCC 15.2 で作る(`CC=` で変更)。
-  - Zcb はコアがまだ展開しないので入れていない。
 - **`M4_CORE` だけの形**: D$ のミスは 1 本ずつで、`dm_take` は埋め始めに返す。ミスの並行処理は `M4_CPU` で試す。
 
 `./run_core.sh` は **1,500 回**、`./run_cpu.sh` は **5,400 回すべて PASS**。サイクル数は S2.3 から変わった(`results/`)。
@@ -312,3 +311,13 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 - どちらも番号を渡すと、その変異だけを流す(例: `./mutate_cpu.py 98 99`)。
 - `mutate_cpu.py` の新しい種類 `MB` は、値は変わらず遅くなるだけの変異を `cm/mb` のサイクル数(プログラムごと)で見つける(先に `cm/mb/run_mb.sh`)。`CM` は CoreMark のサイクル数で見つける(先に `cm/run_cm.sh`)。
 - `mutate_core.py` は、プログラムで見つからないスケジューラ、ROB、`M4_LDP` の変異を単体ベンチでも試す。
+
+## 特権の部分: `priv`(S3.1、2026-12-21)
+
+- **`priv/build.sh`** が riscv-tests の -p- の 156 本とランダムプログラムを作り、**`priv/run_priv.sh [n]`** が `M4_CPU` で流す(`results/priv.txt`)。
+- **`priv/gen_sy.py`**: M、S、U で動くランダムプログラム。CSR(権利のないものも)、ecall、ebreak、不正な語と予約済みの語、ミスアライン、アトミック、fence、wfi、場違いの mret と sret、デバイスへのアクセスを混ぜ、誤った経路にも置く。M と S の 2 つのハンドラがトラップの CSR を読んで先へ進む。
+- **`tb_core -irq n`**: 4 本の割り込み線のどれかを約 n サイクルに 1 回上げ、ランダムに下げる。4 回に 1 回は 1〜3 サイクルだけ上げる。プログラムは 4 本に 1 本がデバイスへのアクセス中心。上げるのは 4,096 サイクルごとに 1 区間おき。休みがないと、ハンドラの処理より割り込みが多いときにプログラムが終わらない。いつ取るかは DUT が決め、Spike が従う。
+- **結果**: 906 回すべて PASS。-p- の 153 本を 2 回ずつと、ランダム 50 本をシード 3 つ、割り込みの頻度 2 通り(40、300)、メモリ 2 通りで。トラップ 637,811 回、うち割り込み 235,988 回。外したもの: `rv64mi-p-breakpoint`(S3.4)、`rv64si-p-dirty` と `rv64si-p-icache-alias`(S3.2)。
+- **バグ注入**(`priv/mutate_sys.py`、配線が対象。`M4_SYS` 自身の分は `SIM/M4_UNIT/M4_SYS`): **42 件すべて検出**。
+- 参照モデルの ISA に Zcb、Zimop、Zcmop を足し、F と D を外した(S4 まで)。
+- `mutate_core.py` は、見逃した変異を別のシードと `mem` 1 本の追加、デコーダの単体ベンチでも試すようになった。Vivado run 17 を受けた直しのあと、4 件を見逃していたため。

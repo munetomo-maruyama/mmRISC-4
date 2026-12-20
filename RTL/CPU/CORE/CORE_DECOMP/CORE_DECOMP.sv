@@ -12,6 +12,9 @@
 //
 //   The floating point forms (C.FLD, C.FSD, C.FLDSP, C.FSDSP) expand into
 //   the ordinary FLD and FSD; RV64C has no single precision forms.
+//
+//   mmRISC-4 (P1 S3.1) adds Zcb (c.lbu, c.lhu, c.lh, c.sb, c.sh, c.zext.b / .h / .w,
+//   c.sext.b / .h, c.not, c.mul) and Zcmop (c.mop.1 to .15: nothing done).
 //---------------------------------------------------------------------------
 
 `timescale 1ns/1ps
@@ -130,7 +133,17 @@ module CORE_DECOMP
                 3'b101: insn = s_type_fp(imm_ld, rs2p, rs1p);                // C.FSD
                 3'b110: insn = s_type(imm_lw, rs2p, rs1p, 3'b010);           // C.SW
                 3'b111: insn = s_type(imm_ld, rs2p, rs1p, 3'b011);           // C.SD
-                default: illegal = 1'b1;    // 100 is reserved
+                default:                                                     // Zcb
+                    case (insn_c[12:10])
+                        3'b000: insn = i_type({10'd0, insn_c[5], insn_c[6]}, rs1p, 3'b100, rdp, OP_LOAD);          // C.LBU
+                        3'b001: insn = i_type({10'd0, insn_c[5], 1'b0}, rs1p, {~insn_c[6], 2'b01}, rdp, OP_LOAD);  // C.LHU, C.LH
+                        3'b010: insn = s_type({10'd0, insn_c[5], insn_c[6]}, rs2p, rs1p, 3'b000);                  // C.SB
+                        3'b011: begin
+                            insn = s_type({10'd0, insn_c[5], 1'b0}, rs2p, rs1p, 3'b001);                           // C.SH
+                            if (insn_c[6]) illegal = 1'b1;
+                        end
+                        default: illegal = 1'b1;
+                    endcase
             endcase
         end
         //-------------------------------------------------------------
@@ -148,7 +161,10 @@ module CORE_DECOMP
                         if ({insn_c[12], insn_c[6:2]} == 6'd0) illegal = 1'b1;
                     end else begin                                           // C.LUI
                         insn = {imm_lui[31:12], rd, OP_LUI};
-                        if ({insn_c[12], insn_c[6:2]} == 6'd0) illegal = 1'b1;
+                        if ({insn_c[12], insn_c[6:2]} == 6'd0) begin
+                            if (rd[0] && !rd[4]) insn = 32'h00000013;        // C.MOP.1 to .15 (Zcmop)
+                            else                 illegal = 1'b1;
+                        end
                     end
                 end
                 3'b100: begin
@@ -164,7 +180,17 @@ module CORE_DECOMP
                                 3'b011: insn = r_type(7'b0000000, rs2p, rs1p, 3'b111, rs1p, OP_REG);   // C.AND
                                 3'b100: insn = r_type(7'b0100000, rs2p, rs1p, 3'b000, rs1p, OP_REG32); // C.SUBW
                                 3'b101: insn = r_type(7'b0000000, rs2p, rs1p, 3'b000, rs1p, OP_REG32); // C.ADDW
-                                default: illegal = 1'b1;
+                                3'b110: insn = r_type(7'b0000001, rs2p, rs1p, 3'b000, rs1p, OP_REG);   // C.MUL (Zcb)
+                                default:
+                                    case (insn_c[4:2])                                                 // (Zcb)
+                                        3'b000: insn = i_type(12'h0FF, rs1p, 3'b111, rs1p, OP_IMM);              // C.ZEXT.B
+                                        3'b001: insn = i_type(12'h604, rs1p, 3'b001, rs1p, OP_IMM);              // C.SEXT.B
+                                        3'b010: insn = r_type(7'b0000100, 5'd0, rs1p, 3'b100, rs1p, OP_REG32);   // C.ZEXT.H
+                                        3'b011: insn = i_type(12'h605, rs1p, 3'b001, rs1p, OP_IMM);              // C.SEXT.H
+                                        3'b100: insn = r_type(7'b0000100, 5'd0, rs1p, 3'b000, rs1p, OP_REG32);   // C.ZEXT.W
+                                        3'b101: insn = i_type(12'hFFF, rs1p, 3'b100, rs1p, OP_IMM);              // C.NOT
+                                        default: illegal = 1'b1;
+                                    endcase
                             endcase
                         end
                     endcase

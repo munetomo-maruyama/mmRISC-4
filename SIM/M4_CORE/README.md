@@ -295,11 +295,10 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
   - `-from symbol -to symbol`: the cycles between the two. With `-iter n` also CoreMark/MHz.
   - `-bypc file`: writes, for each pc, the cycles spent waiting for that instruction to commit.
 - **`cm/mb`**: reads in order, a copy, writes in order, pointers followed, reads at random, long straight code. It prints the cycles of the first pass (from memory) and the second (from the L2).
-- **riscv-arch-test** (`arch/run_arch.sh`): **all 170 tests PASS** (I, M, Zmmul, Zaamo, Zalrsc, Zca, Zba, Zbb, Zbc, Zbs, Zicond, Zicboz, Zifencei).
+- **riscv-arch-test** (`arch/run_arch.sh`): **all 230 tests PASS** (since S3.1: I, M, Zmmul, Zaamo, Zalrsc, Zca, Zcb, Zba, Zbb, Zbc, Zbs, Zicond, Zicboz, Zifencei, Zimop, Zcmop).
   - The suite is in `~/RISCV/riscv-arch-test` (`ARCH=` for another place), built for a core without CSRs.
   - The suite's own check is not used: every instruction is compared with Spike.
   - The assembler in `/opt/riscv` (2.43) fills the alignment gaps with zeros, so xPack's GCC 15.2 builds the tests (`CC=` for another one).
-  - Zcb is left out: the core does not expand it yet.
 - **`M4_CORE` alone**: the bench fills one D$ line at a time and gives `dm_take` as it starts. Several misses at once are tested on `M4_CPU`.
 
 **All 1,500 runs** of `./run_core.sh` and **all 5,400 runs** of `./run_cpu.sh` PASS. The cycles differ from S2.3's (`results/`).
@@ -311,3 +310,13 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - Both scripts take numbers to run only those mutations (for example `./mutate_cpu.py 98 99`).
 - `mutate_cpu.py` has a new kind, `MB`: mutations that only cost time, found by the cycles of each `cm/mb` program (run `cm/mb/run_mb.sh` first). `CM` does the same with CoreMark (run `cm/run_cm.sh` first).
 - `mutate_core.py` also tries the mutations of the scheduler, the ROB and `M4_LDP` that the programs do not find on their unit benches.
+
+## The privileged part: `priv` (S3.1, 2026-12-21)
+
+- **`priv/build.sh`** builds riscv-tests' -p- programs (156) and the random ones; **`priv/run_priv.sh [n]`** runs them on `M4_CPU` (`results/priv.txt`).
+- **`priv/gen_sy.py`**: random programs in M, S and U: CSRs (with and without the right), ecall, ebreak, illegal and reserved words, misaligned accesses, atomics, fences, wfi, mret and sret out of place, device accesses, all of these on wrong paths too. Two handlers, M's and S's, read the trap's CSRs and go on.
+- **`tb_core -irq n`**: raises one of the four interrupt lines every n cycles or so, in every other 4,096 cycles, and drops them at random; one in four is up for 1 to 3 cycles only. Every fourth program is mostly device accesses. Without the pauses a program with more interrupts than its handler can take would not end. The DUT decides when an interrupt is taken and Spike follows.
+- **Result**: 906 runs, all PASS: 153 -p- programs twice, 50 random programs with 3 seeds, 2 rates of interrupts (40, 300) and 2 memories. 637,811 traps, of them 235,988 interrupts. Left out: `rv64mi-p-breakpoint` (S3.4), `rv64si-p-dirty` and `rv64si-p-icache-alias` (S3.2).
+- **Bug injection** (`priv/mutate_sys.py`, the wiring; `M4_SYS` itself has its own in `SIM/M4_UNIT/M4_SYS`): **42 of 42 detected**.
+- The reference's ISA has Zcb, Zimop and Zcmop now, and no F and D (until S4).
+- `mutate_core.py` now tries a missed mutation with another seed and one more `mem` program, and on the decoder's own bench: after the changes for Vivado run 17 four had been missed.

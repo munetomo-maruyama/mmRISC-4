@@ -153,6 +153,10 @@ package M4_PKG;
         logic [3:0]    at_op;      // C_AMO: the operation (P1 S2.3)
         logic          fence;      // fence; fence.i
         logic          fencei;
+        logic          sy;         // a system µop for M4_SYS (P1 S3.1), which one (Y_*)
+        logic [2:0]    yop;
+        logic          ecall;      // C_NONE: else an illegal instruction
+        logic          ebreak;
     } dsp_t;
 
 // TAGE (M4_FETCH's tables, M4_TRAIN's copies; P1 S2.4): a base table and 3 tagged ones of

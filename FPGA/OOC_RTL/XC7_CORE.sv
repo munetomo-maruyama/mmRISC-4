@@ -17,7 +17,7 @@ module XC7_CORE (
                    I6 = I5 + 1,  I7 = I6 + 2,   I8 = I7 + 7,   I9 = I8 + 29,  IA = I9 + 1,   IB = IA + 5,
                    IC = IB + 56, ID = IC + 1,   IE = ID + 1,   IF = IE + 3,   IG = IF + 9,   IH = IG + 8,
                    II = IH + 64, IJ = II + 1,   IK = IJ + 1,   IL = IK + 3,   IM = IL + 6,   IN = IM + 28,
-                   IP = IN + 2, IQ = IP + 133, IW = IQ + 2;       // (S2.3: the serial unit's answers)
+                   IP = IN + 2, IQ = IP + 133, IR = IQ + 2, IW = IR + 68;       // (S2.3: the serial unit's answers; S3.1: interrupts, mtime)
     localparam int O0 = 0,       O1 = O0 + 1,   O2 = O1 + 1,   O3 = O2 + (VA-1), O4 = O3 + 3, O5 = O4 + 3*(VA-1),
                    O6 = O5 + 3,  O7 = O6 + 3*64, O8 = O7 + 1,   O9 = O8 + 34,  OA = O9 + 1,   OB = OA + 37,
                    OC = OB + 8,  OD = OC + 64, OW = OD + 160;
@@ -36,6 +36,7 @@ module XC7_CORE (
 
     M4_CORE u_core (
         .clk(clk), .rst_n(rst_n),
+        .irq_m_soft(inq[IR]), .irq_m_timer(inq[IR+1]), .irq_m_ext(inq[IR+2]), .irq_s_ext(inq[IR+3]), .mtime(inq[IR+4 +: 64]),
         .miss_v(out[O0]), .miss_tlb(out[O1]), .miss_pc(out[O2 +: VA-1]), .miss_done(inq[I0]),
         .icf_v(inq[I1]), .icf_way(inq[I2 +: 2]), .icf_addr(inq[I3 +: 9]), .icf_d(inq[I4 +: 128]),
         .rt_v(inq[I5]), .rt_way(inq[I6 +: 2]), .rt_all(inq[IP]), .rt_idx(inq[I7 +: 7]), .rt_d(inq[I8 +: 29]),

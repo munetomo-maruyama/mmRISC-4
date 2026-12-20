@@ -313,13 +313,16 @@ struct Uc {
 // -from / -to (P1 S2.4: CoreMark): the cycles between the commits at two symbols;
 // -bypc: the cycles charged to the instruction whose commit ends them (as the model's OOO_BYPC)
 static std::string g_from, g_to, g_bypc;
-static int g_iter = 0, g_argc;
+static int g_iter = 0, g_irq = 0, g_argc;       // -irq n (P1 S3.1): an interrupt line raised every n cycles or so
 static char** g_argv;
 
 static int run(const std::string& elf, const std::string& exit_sym, uint64_t seed, uint64_t max, uint64_t hang, int rwait, int dwait, int mwait, bool preload, bool v)
 {
     BenchCfg bc;
     bc.elf = elf;
+    // (no F and D until S4: misa says so, and the reference has none either)
+    bc.ref.isa  = "rv64imac_zcb_zcmop_zimop_zicboz_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zba_zbb_zbc_zbs_smcntrpmf_sscofpmf_sstc";
+    bc.ref.misa = 0x8000000000141105ull;
     bc.exit_sym = exit_sym;
     bc.max_cycles = max;
     bc.hang_cycles = hang;
@@ -344,6 +347,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     t->miss_done = 0; t->icf_v = 0; t->rt_v = 0; t->tl_v = 0;
     t->dm_take = 0; t->dm_soon = 0; t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_take = 0; t->dr_done = 0;
 #endif
+    t->irq_m_soft = 0; t->irq_m_timer = 0; t->irq_m_ext = 0; t->irq_s_ext = 0; t->mtime = 0;
     t->sim_uc_line = b.symbol("tohost") >> 6;
     t->clk = 0; t->rst_n = 1;
     t->eval();
@@ -354,6 +358,9 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     uint64_t a_from = g_from.size() ? b.symbol(g_from) : 0, a_to = g_to.size() ? b.symbol(g_to) : 0;
     uint64_t t_from = 0, t_to = 0, i_from = 0, i_to = 0, lastc = 0;
     std::map<uint64_t, uint64_t> bypc;
+    std::mt19937_64 irng(seed * 31 + 7);
+    unsigned ilines = 0, ipulse[3] = {};
+    uint64_t traps = 0, irqs = 0;
     while (!b.done()) {
 #ifdef M4_CPU
         uc.drive(t, b.mem());
@@ -366,6 +373,20 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
         rf.drive(t, b.mem());
         dc.drive(t, b.mem());
 #endif
+        t->mtime = cyc;
+        if (g_irq) {
+            // a line goes up at random, down when its interrupt is taken (below), or just so
+            // (in every other 4096 cycles only: more often than a handler takes, the program would not go on)
+            // (one in four for 1 to 3 cycles: gone about when the ROB takes it)
+            ilines &= ~ipulse[0]; ipulse[0] = ipulse[1]; ipulse[1] = ipulse[2]; ipulse[2] = 0;
+            if (irng() % g_irq == 0 && (cyc >> 12 & 1)) {
+                uint64_t x = irng();
+                ilines |= 1u << (x & 3);
+                if ((x >> 2 & 3) == 0) ipulse[(x >> 4) % 3] |= 1u << (x & 3);
+            }
+            if (irng() % (2 * g_irq) == 0) ilines &= ~(1u << (irng() % 4));
+            t->irq_m_soft = ilines & 1; t->irq_m_timer = ilines >> 1 & 1; t->irq_m_ext = ilines >> 2 & 1; t->irq_s_ext = ilines >> 3 & 1;
+        }
         t->clk = 1; t->eval();
         // the trace after the edge
         TraceSlot s[TRACE_W];
@@ -377,6 +398,10 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
             x.insn = t->tr_insn[k];
             x.trap = (t->tr_trap >> k) & 1;
             x.cause = w64(t->tr_cause, k);
+            if (x.trap) {
+                traps++;
+                if (x.cause >> 63) { unsigned c = x.cause & 63; irqs++; ilines &= ~(c == 3 ? 1u : c == 7 ? 2u : c == 11 ? 4u : c == 9 ? 8u : 0u); }
+            }
             x.rd = ((t->tr_wr >> k) & 1) ? (int)((t->tr_rd >> (5 * k)) & 31) : -1;
             x.rd_val = w64(t->tr_val, k);
             if ((t->tr_st >> k) & 1) {
@@ -415,6 +440,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     if (v)
     {
 #define U (unsigned long long)
+        if (traps) printf("    traps %llu, of them interrupts %llu\n", U traps, U irqs);
         printf("    cycles with 0 / 1 / 2 / 3 commits: %llu / %llu / %llu / %llu;", U by_n[0], U by_n[1], U by_n[2], U by_n[3]);
 #ifndef M4_CPU
         printf(" ITLB refills %llu, I$ refills %llu;", U rf.n_tlb, U rf.n_ic);
@@ -468,6 +494,7 @@ int main(int argc, char** argv)
         else if (a == "-to" && i + 1 < argc) g_to = argv[++i];
         else if (a == "-bypc" && i + 1 < argc) g_bypc = argv[++i];
         else if (a == "-iter" && i + 1 < argc) g_iter = atoi(argv[++i]);
+        else if (a == "-irq" && i + 1 < argc) g_irq = atoi(argv[++i]);
         else if (a == "-preload") preload = true;
         else if (a == "-v") v = true;
         else if (a.size() && a[0] == '+') continue;       // (Verilator's)

@@ -15,7 +15,13 @@
 //     fence.i          the D$ written back (cl_*), the I$ emptied (iv_*), then
 //                      c_fi: completed as a mispredicted jump to the pc after
 //                      it, so that what was fetched behind it is dropped
-//   Done (not fence.i): in_v, a result through the load pipe (M4_LDP's M2), as
+//     the system µops  go to M4_SYS (x_*, P1 S3.1; a CSR's rs1 came as an atomic's data),
+//                      then in_v for rd (it completes nothing), and c_fi with c_mp: whether
+//                      what follows is fetched again
+//   An exception (a misaligned atomic, cbo.zero without the right, what M4_SYS says): c_exc,
+//   the cause and mtval; nothing was done. act: from the cycle it began until its commit (also
+//   a device's load's): no interrupt is taken then; hold: an interrupt waits, nothing begins
+//   Done (not those with c_fi): in_v, a result through the load pipe (M4_LDP's M2), as
 //   a load's hit: the register written, the µop completed. Nothing else is in
 //   the load pipe then.
 //
@@ -45,6 +51,9 @@ module M4_SER
     input  logic             d_v,
     input  logic             d_mem,              // an atomic or cbo.zero (its operands come later)
     input  logic             d_fi,               // fence.i (else, without d_mem, fence)
+    input  logic             d_sy,               // a system µop (M4_SYS's)
+    input  logic [2:0]       d_yop,
+    input  logic [31:0]      d_inst,
     input  logic [3:0]       d_op,
     input  logic             d_w,                // a word
     input  logic [RW-1:0]    d_rob,
@@ -54,6 +63,8 @@ module M4_SER
     input  logic [FW-1:0]    d_ftq,
     // the operands, as a store's
     input  logic             m_v,
+    input  logic             m_ma,               // misaligned
+    input  logic [63:0]      m_va,
     input  logic [PAW-1:3]   m_pa,
     input  logic [7:0]       m_be,
     input  logic [63:0]      m_data,
@@ -75,14 +86,34 @@ module M4_SER
     output logic [63:0]      at_data,
     input  logic             at_done,
     input  logic [63:0]      at_q,               // (with at_done) the old value, or an SC's 0 / 1
+    // the system µops: M4_SYS (rs1 in at_data)
+    output logic             x_v,                // until x_done
+    output logic [2:0]       x_op,
+    output logic [31:0]      x_inst,
+    input  logic             x_done,
+    input  logic [63:0]      x_q,
+    input  logic             x_exc,
+    input  logic             x_rf,
+    input  logic [VA-1:1]    x_pc,
+    input  logic             cbze,               // cbo.zero is allowed
+    // interrupts
+    input  logic             hold,
+    input  logic             cmt,                // a commit
+    output logic             act,
+    // an exception
+    output logic             c_exc,
+    output logic [4:0]       c_cause,
+    output logic [63:0]      c_tv,
     // fence.i
     output logic             cl_v,               // the D$ written back, until cl_done
     input  logic             cl_done,
     output logic             iv_v,               // the I$ emptied, until iv_done
     input  logic             iv_done,
     output logic             c_fi,
+    output logic             c_mp,               // fetched again, from c_next
     output logic [RW-1:0]    c_rob,
     output logic [VA-1:1]    c_next,
+    output logic [VA-1:1]    c_nx,               // the pc after it
     output logic [CW-1:0]    c_ck,
     output logic [FW-1:0]    c_ftq,
     // the uncached loads
@@ -111,44 +142,55 @@ module M4_SER
     //-----------------------------------------------------------------------
     // the serial µop
     //-----------------------------------------------------------------------
-    typedef enum logic [2:0] { S_IDLE, S_OPND, S_HEAD, S_AT, S_CL, S_IV, S_IN, S_FI } st_t;
+    typedef enum logic [3:0] { S_IDLE, S_OPND, S_HEAD, S_AT, S_CL, S_IV, S_SYS, S_IN, S_FI, S_EX } st_t;
     st_t            st;
-    logic           s_fi, s_mem, hq, d1;
+    logic           s_fi, s_mem, s_sy, s_ma, hq, d1, go, u_go, s_zb;
+    assign s_zb = at_op == AT_ZERO && !cbze;
+    // (not in a flush's cycle: the line may have fallen right after the ROB took its interrupt)
+    assign go   = st == S_HEAD && hq && sq_e && !hold && !kf;
     logic [RW-1:0]  s_rob;
     logic [63:0]    s_q;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            st <= S_IDLE; hq <= 1'b0; at_v <= 1'b0; cl_v <= 1'b0; iv_v <= 1'b0; d1 <= 1'b0; done <= 1'b0;
+            st <= S_IDLE; hq <= 1'b0; at_v <= 1'b0; cl_v <= 1'b0; iv_v <= 1'b0; d1 <= 1'b0; done <= 1'b0; x_v <= 1'b0; act <= 1'b0;
         end else begin
             // (a cycle behind the head: sq_e then counts the stores committed with it)
             hq   <= head_v && head_rob == s_rob && (st == S_HEAD || st == S_OPND);
-            d1   <= in_v;
+            act  <= (act && !cmt && !kf) || go || u_go;
+            d1   <= in_v && !(s_sy && c_mp);     // (fetched again: the restore lets the dispatch go on)
             done <= d1;
             case (st)
                 S_IDLE: if (d_v) st <= d_mem ? S_OPND : S_HEAD;
                 S_OPND: if (m_v) st <= S_HEAD;
-                S_HEAD: if (hq && sq_e) begin
-                            st   <= s_mem ? S_AT : s_fi ? S_CL : S_IN;
-                            at_v <= s_mem;
+                S_HEAD: if (go) begin
+                            st   <= s_sy ? S_SYS : s_mem ? ((s_zb || s_ma) ? S_EX : S_AT) : s_fi ? S_CL : S_IN;
+                            x_v  <= s_sy;
+                            at_v <= s_mem && !s_sy && !s_zb && !s_ma;
                             cl_v <= s_fi;
                         end
+                S_SYS:  if (x_done) begin x_v <= 1'b0; st <= x_exc ? S_EX : S_IN; end
+                S_IN:   st <= s_sy ? S_FI : S_IDLE;
                 S_AT:   if (at_done) begin at_v <= 1'b0; st <= S_IN; end
                 S_CL:   if (cl_done) begin cl_v <= 1'b0; iv_v <= 1'b1; st <= S_IV; end
                 S_IV:   if (iv_done) begin iv_v <= 1'b0; st <= S_FI; end
-                default: st <= S_IDLE;                                   // S_IN, S_FI
+                default: st <= S_IDLE;                                   // S_FI, S_EX
             endcase
             if (kv || kf) begin st <= S_IDLE; hq <= 1'b0; end
         end
     always_ff @(posedge clk) begin
         if (st == S_IDLE) begin
             s_mem <= d_mem; s_fi <= d_fi; s_rob <= d_rob; at_op <= d_op; at_w <= d_w; in_tag <= d_tag;
-            c_next <= d_next; c_ck <= d_ck; c_ftq <= d_ftq;
+            s_sy <= d_sy; x_op <= d_yop; x_inst <= d_inst; c_mp <= d_fi; c_next <= d_next; c_nx <= d_next; c_ck <= d_ck; c_ftq <= d_ftq;
         end
-        if (st == S_OPND) begin at_pa <= m_pa; at_be <= m_be; at_data <= m_data; end
-        s_q <= at_done ? at_q : 64'd0;
+        if (st == S_OPND) begin c_tv <= m_va; s_ma <= m_ma && at_op != AT_ZERO && !s_sy; at_pa <= m_pa; at_be <= m_be; at_data <= m_data; end
+        s_q <= at_done ? at_q : x_done ? x_q : 64'd0;
+        if (x_done) begin c_mp <= x_rf; c_next <= x_pc; end
+        if (st == S_HEAD) c_cause <= (s_sy || s_zb) ? 5'd2 : at_op == AT_LR ? 5'd4 : 5'd6;
+        if (st == S_HEAD && (s_sy || s_zb)) c_tv <= {32'd0, x_inst};
     end
     assign in_v  = st == S_IN;
     assign c_fi  = st == S_FI;
+    assign c_exc = st == S_EX;
     assign c_rob = s_rob;
 
     //-----------------------------------------------------------------------
@@ -162,6 +204,7 @@ module M4_SER
     assign u_new = u_req && !u_bsy && (!u_v || (u_rob - head_rob) < (u_r - head_rob));
     logic u_kl, u_end;
     assign u_kl  = kf || (kv && (u_r - kr - RW'(1)) < knb);
+    assign u_go  = uhq && sq_e && !u_bsy && !hold && !kf;
     assign u_end = lo_v && u_rdy && lo_rob == u_r;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin u_v <= 1'b0; u_bsy <= 1'b0; u_rdy <= 1'b0; uhq <= 1'b0; ul_v <= 1'b0; u_al <= 1'b0; u_rel <= 1'b0; end
@@ -171,7 +214,7 @@ module M4_SER
             u_rel <= u_al || u_end;
             if (u_new)                         u_v <= 1'b1;
             else if (u_end || (u_v && u_kl))   u_v <= 1'b0;
-            if (uhq && sq_e && !u_bsy) begin u_bsy <= 1'b1; ul_v <= 1'b1; end
+            if (u_go) begin u_bsy <= 1'b1; ul_v <= 1'b1; end
             else begin
                 if (ul_done) ul_v  <= 1'b0;
                 if (u_end)   u_bsy <= 1'b0;
