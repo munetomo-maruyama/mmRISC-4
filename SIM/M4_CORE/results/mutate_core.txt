@@ -40,7 +40,7 @@
 39 DETECTED      recovery: a jalr call not pushed (restores 1480, the design 1473)
 40 DETECTED      recovery: a return's top not popped (restores 1729, the design 1473)
 41 DETECTED      recovery: the RAS's top as before the block (restores 1883, the design 1473)
-42 DETECTED      training: the FTQ read at another entry (restores 3016, the design 1473)
+42 DETECTED      training: the FTQ read at another entry (restores 2992, the design 1473)
 43 DETECTED      recovery (version 10): the RAS's second a cycle after a redirect off by one (restores 1500, the design 1473)
 44 DETECTED      fetch: F1's history not put right after an override (restores 1973, the design 1473)
 45 DETECTED      fetch: F1's history without the uBTB's bits (restores 2018, the design 1473)
@@ -118,28 +118,29 @@
 117 DETECTED      load: the older stores not checked (no o_late)
 118 DETECTED      store queue: a restore's younger stores kept
 119 DETECTED      store queue (version 11): its tail not taken back a cycle after a restore
-120 DETECTED      store: a halfword's upper byte lost
-121 DETECTED      store: its data not aligned to its bytes
-122 DETECTED      load: its result not announced (EX's bypass not set for it)
-123 DETECTED      miss: not requested
-124 DETECTED      ROB: a store not counted at commit (never drained)
-125 DETECTED      release: a cycle late only (a load that looked before the change is not blocked yet)
-126 DETECTED      scheduler: an entry granted in a load's shadow leaves before its take-back
-127 DETECTED      steering: 2 x0 uops into queue 0 with room for 1
-128 DETECTED      steering: 2 memory uops with room for 1
-129 DETECTED      steering: the group before's
-130 DETECTED      ROB: the next checkpoint freed
-131 DETECTED      ROB: a checkpoint given out already free
-132 DETECTED      scheduler: a forwarded load blocked too (done twice) [the unit bench]
-133 DETECTED      split store: forwarded before its data is there
-134 DETECTED      split store: its data never sent
-135 DETECTED      split store: its data taken before it is there
-136 DETECTED      split store: its data from the same group not waited for
-137 DETECTED      split store: completed on its address
-138 DETECTED      misses: a new line's load waits for another
-139 DETECTED      misses: a line gone from the ring still found
-140 DETECTED      misses: no release for a line
-141 DETECTED      misses: the same line asked for again
-142 DETECTED      scheduler: every load waits for line 0
-143 DETECTED      drain: the entry freed with its D$ write (a load reads the old word)
-144 mutations, 144 detected
+120 DETECTED      store queue (run 16): a restore's stores not freed in M4_LDP
+121 DETECTED      store: a halfword's upper byte lost
+122 DETECTED      store: its data not aligned to its bytes
+123 DETECTED      load: its result not announced (EX's bypass not set for it)
+124 DETECTED      miss: not requested
+125 DETECTED      ROB: a store not counted at commit (never drained)
+126 DETECTED      release: a cycle late only (a load that looked before the change is not blocked yet)
+127 DETECTED      scheduler: an entry granted in a load's shadow leaves before its take-back
+128 DETECTED      steering: 2 x0 uops into queue 0 with room for 1
+129 DETECTED      steering: 2 memory uops with room for 1
+130 DETECTED      steering: the group before's
+131 DETECTED      ROB: the next checkpoint freed
+132 DETECTED      ROB: a checkpoint given out already free
+133 DETECTED      scheduler: a forwarded load blocked too (done twice) [the unit bench]
+134 DETECTED      split store: forwarded before its data is there
+135 DETECTED      split store: its data never sent
+136 DETECTED      split store: its data taken before it is there
+137 DETECTED      split store: its data from the same group not waited for
+138 DETECTED      split store: completed on its address
+139 DETECTED      misses: a new line's load waits for another
+140 DETECTED      misses: a line gone from the ring still found
+141 DETECTED      misses: no release for a line
+142 DETECTED      misses: the same line asked for again
+143 DETECTED      scheduler: every load waits for line 0
+144 DETECTED      drain: the entry freed with its D$ write (a load reads the old word)
+145 mutations, 145 detected

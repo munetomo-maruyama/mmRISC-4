@@ -1,0 +1,32 @@
+top XC7_CPU  generics {}  period 8.7 ns  impl 2  part xc7a200tsbg484-1
+worst reg2reg: slack -0.329 ns  data path 8.974 ns (logic 2.474, route 6.500)  levels 11
+  from u_cpu/u_dmiss/st_reg[1]/C
+  to   u_cpu/u_dmiss/x_hit_reg/D
+fmax (reg2reg) 110.8 MHz
+20 worst paths: slack levels endpoint
+   -0.329  11  u_cpu/u_dmiss/x_hit_reg/D
+   -0.328   9  u_cpu/u_core/u_exu/r_dx_reg[2][39]/D
+   -0.327   8  u_cpu/u_core/u_dec/r1_u_reg[0][x0k][0]/D
+   -0.325   9  u_cpu/u_core/u_ldp/q_y_reg[8][10]/D
+   -0.325   9  u_cpu/u_core/u_exu/r_dx_reg[2][46]/D
+   -0.323  12  u_cpu/u_core/u_exu/r_d_reg[1][47]/D
+   -0.323  10  u_cpu/u_core/u_ldp/q_y_reg[6][0]/D
+   -0.322   9  u_cpu/u_core/u_sch/nr_reg[32]/D
+   -0.314  12  u_cpu/u_core/u_exu/r_d_reg[0][6]/D
+   -0.312   8  u_cpu/u_core/u_dec/r1_u_reg[0][x0k][1]/D
+   -0.311   7  u_cpu/u_core/u_sch/q_f1_reg[0]_replica/D
+   -0.311  10  u_cpu/u_core/u_ldp/q_y_reg[8][0]/D
+   -0.311   7  u_cpu/u_core/u_dec/r1_u_reg[1][pc][6]/D
+   -0.310   9  u_cpu/u_core/u_sch/nr_reg[24]/D
+   -0.303   8  u_cpu/u_core/u_sch/Dm_reg[21][9]/D
+   -0.302   7  u_cpu/u_core/u_exu/r_dx_reg[2][58]/D
+   -0.302   5  u_cpu/u_core/rf_lpc_reg[1][33]/D
+   -0.298   7  u_cpu/u_core/u_dec/r1_u_reg[1][is_branch]/D
+   -0.298   7  u_cpu/u_core/u_exu/r_dx_reg[1][15]/D
+   -0.297   9  u_cpu/u_core/u_ldp/q_y_reg[5][10]/D
+| Slice LUTs                 | 56683 |     0 |        800 |    133800 | 42.36 |
+| LUT as Logic                               | 48134 |     0 |        800 |    133800 | 35.97 |
+| LUT as Memory                              |  8549 |     0 |          0 |     46200 | 18.50 |
+| Slice Registers            | 28893 |     0 |       1600 |    267600 | 10.80 |
+| Block RAM Tile    | 170.5 |     0 |          0 |       365 | 46.71 |
+| DSPs           |   26 |     0 |          0 |       740 |  3.51 |

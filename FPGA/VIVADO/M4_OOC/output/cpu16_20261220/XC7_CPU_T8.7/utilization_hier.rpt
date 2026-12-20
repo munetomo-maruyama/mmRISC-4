@@ -1,0 +1,47 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+---------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.1 (win64) Build 6140274 Thu May 22 00:12:29 MDT 2025
+| Date         : Sun Dec 20 14:18:37 2026
+| Host         : ARM-Windows running 64-bit major release  (build 9200)
+| Command      : report_utilization -hierarchical -hierarchical_depth 3 -file ./output/XC7_CPU_T8.7/utilization_hier.rpt
+| Design       : XC7_CPU
+| Device       : xc7a200tsbg484-1
+| Speed File   : -1
+| Design State : Routed
+---------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++----------------+-----------+------------+------------+---------+------+-------+--------+--------+------------+
+|    Instance    |   Module  | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs  | RAMB36 | RAMB18 | DSP Blocks |
++----------------+-----------+------------+------------+---------+------+-------+--------+--------+------------+
+| XC7_CPU        |     (top) |      56080 |      47531 |    8411 |  138 | 28790 |    167 |      7 |         26 |
+|   (XC7_CPU)    |     (top) |        190 |        190 |       0 |    0 |   784 |      0 |      0 |          0 |
+|   u_cpu        |    M4_CPU |      55890 |      47341 |    8411 |  138 | 28006 |    167 |      7 |         26 |
+|     u_core     |   M4_CORE |      52866 |      44838 |    7895 |  133 | 26223 |     23 |      6 |         26 |
+|       (u_core) |   M4_CORE |       1806 |       1289 |     476 |   41 |  7927 |      0 |      0 |          0 |
+|       u_dec    | M4_DECODE |       4516 |       3732 |     784 |    0 |  1157 |      0 |      0 |          0 |
+|       u_exu    |    M4_EXU |      13508 |       7652 |    5856 |    0 |  1789 |      0 |      0 |          0 |
+|       u_fetch  |  M4_FETCH |       5929 |       5777 |     109 |   43 |  3434 |     12 |      5 |          0 |
+|       u_ldp    |    M4_LDP |       3426 |       3111 |     304 |   11 |  3920 |      8 |      0 |          0 |
+|       u_ren    | M4_RENAME |       6369 |       6195 |     174 |    0 |  1485 |      0 |      0 |          0 |
+|       u_rob    |    M4_ROB |       3755 |       3563 |     192 |    0 |   602 |      0 |      0 |          0 |
+|       u_sch    |  M4_SCHED |       8774 |       8774 |       0 |    0 |  2815 |      0 |      0 |          0 |
+|       u_ser    |    M4_SER |        426 |        426 |       0 |    0 |   438 |      0 |      0 |          0 |
+|       u_train  |  M4_TRAIN |        521 |        483 |       0 |   38 |   563 |      3 |      1 |          0 |
+|       u_x0     |     M4_X0 |       3862 |       3862 |       0 |    0 |  2093 |      0 |      0 |         26 |
+|     u_dmiss    |  M4_DMISS |       2181 |       1797 |     384 |    0 |   728 |      8 |      0 |          0 |
+|     u_imiss    |  M4_IMISS |        272 |        184 |      88 |    0 |   282 |      0 |      0 |          0 |
+|     u_l2       |     M4_L2 |        571 |        522 |      44 |    5 |   589 |    136 |      1 |          0 |
+|     u_uc       |     M4_UC |          5 |          5 |       0 |    0 |   184 |      0 |      0 |          0 |
++----------------+-----------+------------+------------+---------+------+-------+--------+--------+------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+

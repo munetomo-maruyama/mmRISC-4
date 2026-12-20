@@ -469,7 +469,10 @@ def main():
         def ld(d=None, b=None, o=None):
             op, z = rnd.choice(LD)
             b = b or rnd.choice(bases)
-            return '    %s %s, %d(%s)' % (op, d or rnd.choice(free), off(z, rnd.random() < 0.2) if o is None else o // z * z, b)
+            if d is None:                                  # (not over its own pointer: it may be used again)
+                d = rnd.choice(free)
+                if d == b: d = free[(free.index(d) + 1) % len(free)]
+            return '    %s %s, %d(%s)' % (op, d, off(z, rnd.random() < 0.2) if o is None else o // z * z, b)
         def st(b=None, o=None):
             op, z = rnd.choice(ST)
             b = b or rnd.choice(bases)

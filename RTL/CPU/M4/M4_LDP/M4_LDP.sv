@@ -492,4 +492,12 @@ module M4_LDP #(
         if (sqw_v)  begin q_pa[sqw_idx] <= sqw_pa; q_be[sqw_idx] <= sqw_be; q_d[sqw_idx] <= sqw_data; q_dv[sqw_idx] <= sqw_dv; end
     end
 
+`ifndef SYNTHESIS
+    // an entry is free when it is given out: else q_y[i][i] is set and no load is ever forwarded its store
+    always_ff @(posedge clk) if (rst_n) begin
+        if (sqa_v  && q_v[sqa_idx])  $error("M4_LDP: the store queue's entry %0d given out while in use", sqa_idx);
+        if (sqa2_v && q_v[sqa2_idx]) $error("M4_LDP: the store queue's entry %0d given out while in use (the second)", sqa2_idx);
+    end
+`endif
+
 endmodule

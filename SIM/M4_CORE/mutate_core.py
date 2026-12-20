@@ -318,6 +318,8 @@ MUT = [
      'store queue: a restore\'s younger stores kept'),
     (C, "else if (rp_v) t = sq_tail - SQW'($countones(sqf_q));", "else if (rp_v) t = sq_tail;",
      'store queue (version 11): its tail not taken back a cycle after a restore'),
+    (C, ".sqf(sqf_l),", ".sqf('0),",
+     'store queue (run 16): a restore\'s stores not freed in M4_LDP'),
     (C, "2'd1:    sw_be <= 8'h03 << se_va[2:0];", "2'd1:    sw_be <= 8'h01 << se_va[2:0];",
      'store: a halfword\'s upper byte lost'),
     (C, "sw_data <= mop[2] << {se_va[2:0], 3'b000};", "sw_data <= mop[2];",

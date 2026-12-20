@@ -8,6 +8,7 @@ cd "$(dirname "$0")"
 N=${1:-10}
 CC=${CC:-/opt/riscv/bin/riscv64-unknown-elf-gcc}
 mkdir -p work
+rm -f work/*-[0-9]*.S work/*-[0-9]*.elf          # (no program of an earlier, larger n: the runs take all that is there)
 for kind in ${KINDS:-alu chain br x0 mem wb at uc fi}; do
     for s in $(seq 1 $N); do
         ./gen_s1.py $kind $s $([ $kind = chain ] && echo 1500 || ([ $kind = br ] && echo 150 || ([ $kind = x0 ] && echo 120 || ([ $kind = mem ] || [ $kind = wb ] && echo 200 || echo 400)))) > work/$kind-$s.S || exit 1

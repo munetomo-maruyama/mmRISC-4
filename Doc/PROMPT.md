@@ -2773,3 +2773,114 @@ The deepest path has 14 levels (S2.3: 13). It is in the decoder, where S2.3's de
 
 All unit benches PASS on the changed RTL. The whole regression, openXC7's place and route, and the bug injection on the RTL before the change are running. I will repeat the bug injection on the changed RTL. When all of it is in, I put the numbers into the documents and push to dev.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (the last one of entry 57)**
+
+S2.4 (performance) is done and pushed to dev (`cf6dd29`). CoreMark (`-O2`) goes from 3.82 to **5.60 CoreMark/MHz**, above P1's target of 5.5. Whether it reaches 115 MHz is not checked in Vivado yet.
+
+**Checks on the final RTL**
+
+| Item | Result |
+|---|---|
+| `M4_CPU`'s regression | all 5,400 runs PASS |
+| `M4_CORE` alone | all 1,500 runs PASS |
+| riscv-arch-test (unprivileged) | all 170 PASS |
+| Bug injection | all detected: 144 in `mutate_core.py`, 122 in `mutate_cpu.py` |
+| openXC7 | 45.5 MHz (S2.3: 34.4 MHz) |
+| LUTs (openXC7) | 76.6k (S2.3: 67.6k) |
+
+- **Bug injection**: four holes in the tests, found by the first runs, are closed. Mutations that change no behaviour, or whose cost is lost in the noise, were taken off the lists; the reasons are mostly at the top of each script.
+- **openXC7**: 45.5 MHz is with placement seed 2. Seed 1 was stopped, as its routing did not get out of the congestion.
+- **Path lengths**: at most 14 logic levels, about the same as S2.3's 13.
+
+**What is left**
+- **LUTs**: about 9.1k more in openXC7. Please decide on cuts (P1-5) with Vivado's count.
+- **Zcb, Zimop / Zcmop**: in the specification, but the core does not handle them yet. They are planned for S3.
+
+**Next**
+
+I recommend a Vivado run before S3 (CSRs, traps, Sv39): if the timing or the LUTs need changes, they are easier before S3 is added. The shared tree now holds S2.4, so a run 16 of S2.3 alone is not needed; one run covers both.
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+Do you run Vivado first, or shall I go on to S3 in parallel?
+<!-- /answer -->
+
+## 58. 2026-12-20 15:22:26 JST
+
+```text
+The Vivado run is done.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Vivado run 16 does not reach 115 MHz. I have shortened three long paths and am checking the changes now. Nothing is committed yet.
+
+**Run 16** (`M4_CPU` with S2.3 and S2.4)
+
+| Item | Normal | impl 2 | For comparison: run 15, impl 2 (S2.2) |
+|---|---|---|---|
+| Worst slack | -1.087 ns (102.2 MHz) | **-0.329 ns (110.8 MHz)** | -0.007 ns (114.9 MHz) |
+| Failing endpoints | 1,816 | 1,327 | 4 |
+| LUTs | 56.1k | **56.7k** | 48.7k |
+
+- **The worst path**: the tag compare in the D$'s miss handler, `M4_DMISS`. S2.4's next line had put the state's decoding in series before the tags' read.
+- **The other violations** are spread over the ALUs' bypass, the decoder, the store queue and the scheduler. Routing is 70 to 80 % of the delay. These changes alone may not reach 115 MHz.
+- **LUTs**: 8.0k more, mainly the scheduler (+2.0k), the renamer (+1.9k) and the load pipe (+1.4k).
+
+**What changed**
+- **`M4_DMISS`**: the signals that choose the tags' index are registers now.
+- **The store queue**: a branch's restore frees its entries a cycle later. The write enable no longer compares with the cancel.
+
+The unit benches of `M4_DMISS` and `M4_LDP` PASS. The regression will show whether the cycles stay the same, as I expect.
+
+**An error in a test program**
+- The regression hung on `mem-56`, and so does the RTL of the last commit.
+- The cause is the generator of the test programs, not the RTL: a loaded value could overwrite a pointer and then be used as an address.
+- The generator is fixed, which also changes 3 of the programs 1 to 50.
+
+**Running now**: the regression with 100 programs of each kind, CoreMark and openXC7. The bug injection follows. If all of it passes, I finish the documents and push.
+
+**The decision on LUTs (P1-5)**: with only the integer core of the specification's budget replaced by the measured count, the whole chip comes to about 118k LUTs (88 %), about 17k over the limit of 75 %. I will propose ways to cut once the changes are checked. Please wait for my push before the next Vivado run.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after a background job)**
+
+I shortened the D$'s tag compare, the worst path in Vivado, one step further. The first change had taken the state's decoding out of the path, but openXC7's synthesis still gave 11 levels. The address of the line whose tags are read is now a register too.
+
+- **Unit bench**: `M4_DMISS` PASSes with the same 1,001,795 cycles as before.
+- **Regression**: `M4_CORE` alone PASSes all 3,000 runs (100 programs of each kind). `M4_CPU` is being run again on the latest RTL.
+- **openXC7**: 39.2 MHz with the first change (S2.4: 45.5 MHz). The worst path is in the fetch, which I did not touch, and about 90 % of it is routing. I take it for the placement's variation, and run the latest RTL with seeds 2 and 3 to check.
+
+The regression, CoreMark, the bug injection and openXC7 are running. If all of it passes, I finish the documents, commit and push to dev. Please wait for the push before the next Vivado run.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background jobs)**
+
+The regression and CoreMark pass, but the bug injection missed one mutation, so nothing was committed at that point.
+
+- **Regression** (100 programs of each kind): all 10,800 runs of `M4_CPU` and all 3,000 runs of `M4_CORE` alone PASS. CoreMark stays at 5.600 CoreMark/MHz with the same cycles.
+- **Bug injection**: `mutate_cpu.py` 123 of 123, `mutate_core.py` 144 of 145.
+- **The one missed**: the stores cancelled by a branch's restore are not freed in `M4_LDP`. The results stay right and the programs are about 1 % slower, so the programs' results cannot show it. `M4_LDP` now has a check for simulation only that stops when an entry is given out while in use.
+
+openXC7 is lower than before the changes, and the cause is not found yet.
+
+| Version | Seed | After routing |
+|---|---|---|
+| S2.4 (before) | 2 | 45.5 MHz |
+| Latest | 2 | 37.3 MHz |
+| Latest | 3 | failed, the routing did not converge |
+| Latest | 4 | 33.8 MHz |
+
+- The worst path is the same with seeds 2 and 4: from a register of `M4_ROB` to the write enable of the decoder's output register `r1_u`, through five nets of 300 to 680 loads. With seed 2, 25.5 of its 26.8 ns are routing.
+- It does not pass through what I changed, and is of the same kind as the worst of S2.2 and S2.3. But two seeds give the same path, so the placement's variation, which I named earlier, does not explain all of it.
+
+Vivado run 17 will show whether it is lower there too.
+<!-- /answer -->

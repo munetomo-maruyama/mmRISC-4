@@ -756,6 +756,9 @@ module M4_CORE
     logic                 rp_v, rp_f;             // the last cycle's restore, flush (below)
     logic [RW-1:0]        rp_rob, rp_nb;
     logic [SQN-1:0]       sqf, sqf_q;             // freed by a restore / flush; by the last cycle's restore
+    logic [SQN-1:0]       sqf_l;                  // sqf a cycle later, for M4_LDP's entries: nothing is dispatched
+                                                  // by then, and the loads left in M1 are older than what it frees
+                                                  // (Vivado run 16: restore_rob -> knb -> sqf -> q_y)
     logic                 sw_v;                   // the store pipe's EX + 1 (below)
     logic [SQW-1:0]       sw_idx;
     logic [PAW-1:3]       sw_pa;
@@ -784,7 +787,7 @@ module M4_CORE
     end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            sq_head <= '0; sq_rd <= '0; sq_cmt <= '0; sq_tail <= '0; sq_ok <= 1'b1; dr_p <= 1'b0; sqf_q <= '0; ser_b <= 1'b0; sq_e <= 1'b1;
+            sq_head <= '0; sq_rd <= '0; sq_cmt <= '0; sq_tail <= '0; sq_ok <= 1'b1; dr_p <= 1'b0; sqf_q <= '0; sqf_l <= '0; ser_b <= 1'b0; sq_e <= 1'b1;
         end else begin
             logic [SQW-1:0] h, c, t, tn;
             h  = sq_head + SQW'(sqc_v);
@@ -798,6 +801,7 @@ module M4_CORE
             else if (rp_v) t = sq_tail - SQW'($countones(sqf_q));
             else           t = tn;
             sqf_q <= (restore && !flush) ? sqf : '0;
+            sqf_l <= sqf;
             sq_head <= h; sq_cmt <= c; sq_tail <= t;
             // (on a restore or flush from the tail before it: never more than after, so the
             // room is at most under-counted for a cycle. Vivado run 10: restore_rob -> knb ->
@@ -1003,6 +1007,8 @@ module M4_CORE
     logic            fw_v, o_ucq, k_q;                // k_q: not dropped by then
     assign fw_ok = o2_ok && !o_ucq;
     assign fw_v  = k_q && fw_ok && !yk_r(o2_tag.rob);
+    // (sqw_v without this cycle's restore or flush: the entry of a store dropped now is written, freed
+    // a cycle later and empty when given again. Vivado run 16: knb -> swk -> q_dv)
     M4_LDP #(.LU(3), .PAW(PAW), .SQN(SQN), .TAGW(LTW), .EXB(1'b1)) u_ldp (
         .clk(clk), .rst_n(rst_n),
         .i_v(lr_v && !k_v && !yk(lr.rob)), .i_base(64'd0), .i_imm(lr.imm), .i_size(lr.size), .i_sgn(lr.sgn),
@@ -1016,8 +1022,8 @@ module M4_CORE
         .cw_v(dcw_v), .cw_way(dcw_way), .cw_addr(dcw_addr), .cw_be(dcw_be), .cw_data(dcw_data),
         .tw_v(dtw_v), .tw_way(dtw_way), .tw_set(dtw_set), .tw_ppn(dtw_ppn), .tw_valid(dtw_valid),
         .tlbw_v(1'b0), .tlbw_idx('0), .tlbw_vpn('0), .tlbw_ppn('0), .tlbw_valid(1'b0),
-        .sqa_v(sqa_v), .sqa_idx(sq_tail[SQW-2:0]), .sqa2_v(sqa2_v), .sqa2_idx(sq_tail[SQW-2:0] + 4'd1), .sqf(sqf),
-        .sqw_v(swk && !sw_at), .sqw_idx(sw_idx[SQW-2:0]), .sqw_pa(sw_pa), .sqw_be(sw_be), .sqw_data(sw_data), .sqw_dv(sw_d),
+        .sqa_v(sqa_v), .sqa_idx(sq_tail[SQW-2:0]), .sqa2_v(sqa2_v), .sqa2_idx(sq_tail[SQW-2:0] + 4'd1), .sqf(sqf_l),
+        .sqw_v(sw_v && !sw_at), .sqw_idx(sw_idx[SQW-2:0]), .sqw_pa(sw_pa), .sqw_be(sw_be), .sqw_data(sw_data), .sqw_dv(sw_d),
         .sqc_v(sqc_v), .sqc_idx(sq_head[SQW-2:0])
     );
     // the outcome: a hit (or a covering store: never, S2.1's o_late replays) is
@@ -1223,6 +1229,7 @@ module M4_CORE
 `ifndef SYNTHESIS
     always_ff @(posedge clk) if (rst_n) begin
         if (fw_v && (in_v || in_l || l_stv[1])) $error("M4_CORE: a forwarded load's result into M2 beside another (%b %b %b)", in_v, in_l, l_stv[1]);
+        if (ds_take && (|ds_v) && (rp_v || rp_f)) $error("M4_CORE: a dispatch right after a restore or a flush");
         if (ds_ser && |ds_v[W-1:1])  $error("M4_CORE: a serial uop not alone in its group");
         if (fi_v && |rx_v)          $error("M4_CORE: fence.i completes beside an ALU uop");
     end
