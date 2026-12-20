@@ -2931,3 +2931,23 @@ Do you decide on the LUT cuts before P2, or cut now?
 ```text
 Decide before P2.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The plan now says, in both languages, that LUT cuts are decided before P2, and it is pushed to dev (`bee00c2`). Nothing is cut now. Fusion (P1-2) is still open.
+
+The next stage is S3 (privileged): the CSRs, traps and Sv39. Zcb and Zimop / Zcmop, found missing in S2.4, are added here too.
+
+There are two ways to go on.
+- **Go on to S3 (recommended)**: it starts with the design and with new files such as the CSR unit. The existing RTL is not changed until run 17 is over. If run 17 leaves long paths, they are fixed during S3.
+- **Wait for run 17**: look at the gap to 115 MHz and finish what it needs before S3.
+
+Shall I go on to S3, or wait for run 17's result?
+<!-- /answer -->
+
+## 60. 2026-12-20 19:40:36 JST
+
+```text
+Go on to S3.
+```
