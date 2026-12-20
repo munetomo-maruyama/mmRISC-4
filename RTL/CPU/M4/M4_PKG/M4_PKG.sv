@@ -61,6 +61,8 @@ package M4_PKG;
 
     localparam logic [2:0] C_ALU = 3'd0, C_BR = 3'd1, C_X0 = 3'd2, C_LD = 3'd3,
                            C_ST  = 3'd4, C_AMO = 3'd5, C_FP = 3'd6, C_NONE = 3'd7;
+    // the system µops (M4_SYS; P1 S3.1)
+    localparam logic [2:0] Y_CSR = 3'd0, Y_MRET = 3'd1, Y_SRET = 3'd2, Y_WFI = 3'd3, Y_SFENCE = 3'd4;
     localparam logic [1:0] X_NONE = 2'd0, X_ALUR = 2'd1, X_MUL = 2'd2, X_MDU = 2'd3;
 
     typedef struct packed {
