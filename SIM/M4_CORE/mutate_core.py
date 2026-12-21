@@ -70,7 +70,7 @@ PROGS = [os.path.join(HERE, 's1/work/%s-%d.elf' % (k, i)) for k in ('alu', 'chai
 MEM2 = [os.path.join(HERE, 's1/work/mem-%d.elf' % i) for i in (1, 2, 3, 30)]
 C, E, D, F = 'M4_CORE/M4_CORE.sv', 'M4_EXU/M4_EXU.sv', 'M4_DECODE/M4_DECODE.sv', 'M4_FETCH/M4_FETCH.sv'
 X, M, S = 'M4_X0/M4_X0.sv', 'M4_MDU/M4_MDU.sv', 'M4_SCHED/M4_SCHED.sv'
-A = 'M4_ALU/M4_ALU.sv'
+A, R = 'M4_ALU/M4_ALU.sv', 'M4_RENAME/M4_RENAME.sv'
 N, B, P = 'M4_TRAIN/M4_TRAIN.sv', 'M4_ROB/M4_ROB.sv', 'M4_LDP/M4_LDP.sv'
 UNIT = {D: ['M4_DECODE/run.sh'], S: ['M4_SCHED/run.sh', '1', 'core'], B: ['M4_ROB/run.sh'], P: ['M4_LDP/run.sh']}   # tried when the programs find nothing
 PERF = 'perf'
@@ -143,10 +143,10 @@ MUT = [
      'resolution: the FTQ block 0'),
     (C, "e.ck    = ds_ckid;", "e.ck    = ds_ckid + 3'd1;",
      'payload: the next checkpoint id'),
-    (C, "for (int i = 0; i < NIA; i++) fl[i] = flush || (restore && ((iq[i].rob - restore_rob - RW'(1)) < knb));",
-     "for (int i = 0; i < NIA; i++) fl[i] = flush;",
+    (C, "fl[i] = restore && ((iq[i].rob - restore_rob - RW'(1)) < knb);",
+     "fl[i] = 1'b0;",
      'restore: the queues not flushed'),
-    (C, "((iq[i].rob - restore_rob - RW'(1)) < knb));", "((iq[i].rob - restore_rob) < knb));",
+    (C, "fl[i] = restore && ((iq[i].rob - restore_rob - RW'(1)) < knb);", "fl[i] = restore && ((iq[i].rob - restore_rob) < knb);",
      'restore: the branch flushed from its queue too (and the youngest kept)'),
     (E, "wn  = rf_v[p] & rf_wr[p] & ~rf_jmp[p];", "wn  = rf_v[p] & rf_wr[p];",
      'EXU: a jump\'s ALU units on (the link ORed with the sum)'),
@@ -284,7 +284,7 @@ MUT = [
     (C, ": u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);",
      ": u.use_rs2 && u.rs2 != 5'd0 && (!u.b_sel || u.is_branch);",
      'decode: a store\'s data not a source (not woken by its producer)'),
-    (C, "ok = rob_ok && !restore && !flush && sq_ok;", "ok = rob_ok && !restore && !flush;",
+    (C, "ok = rob_ok && sq_ok;", "ok = rob_ok;",
      'dispatch: the store queue\'s room not checked'),
     (C, "for (int q = 0; q <= NQA; q++) ok = ok &&", "for (int q = 0; q < NQA; q++) ok = ok &&",
      'dispatch: the memory queue\'s room not checked'),
@@ -360,6 +360,11 @@ MUT = [
     (D, "assign r1_w = (r1_n == 2'd0) || (in_adv && in_n != 2'd0);", "assign r1_w = (r1_n == 2'd0) || in_n != 2'd0;", 'decode: R1 moves on without renaming'),
     (D, "r1_u[0] <= in_n[1] ? r1_u[2] : r1_u[1];", "r1_u[0] <= r1_u[1];", 'decode: two taken, one moved up'),
     (D, "if (acc) g_u <= dg;", "if (acc && !r1_w) g_u <= dg;", 'decode: G not written while R1 moves on'),
+    # after Vivado run 18
+    (C, "ds_take_d = ok;", "ds_take_d = 1'b1;", "rename: DS's data written while the group waits"),
+    (R, "assign go_d   = ~(|ds_v) | ds_take_d;", "assign go_d   = ~(|ds_v);", "rename: DS's data not written when the group leaves"),
+    (R, "assign adv1_d = go_d & free_ok & ~init_b;", "assign adv1_d = go_d & ~init_b;", "rename: R2's data written while short of registers"),
+    (D, "assign r1_wd = (r1_n == 2'd0) || (in_adv_d && in_n != 2'd0);", "assign r1_wd = (r1_n == 2'd0) || in_n != 2'd0;", "decode: R1's data moved without renaming"),
 ]
 
 
@@ -397,6 +402,8 @@ def run(i, m):
                                 capture_output=True, timeout=900).returncode
             rc |= subprocess.run([os.path.join(d, 'obj/VM4_CORE'), '-exit', 'pass', '-rwait', '8'] + MEM2,
                                  capture_output=True, timeout=900).returncode
+            rc |= subprocess.run([os.path.join(d, 'obj/VM4_CORE'), '-exit', 'pass', '-seed', '3', '-rwait', '0'] + MEM2,
+                                 capture_output=True, timeout=900).returncode   # (126 after Vivado run 18)
         if perf and not rc:
             rc, n = restores(os.path.join(d, 'obj/VM4_CORE'))
             desc += ' (restores %d, the design %d)' % (n, BASE)

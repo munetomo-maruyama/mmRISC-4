@@ -40,7 +40,7 @@
 39 DETECTED      recovery: a jalr call not pushed (restores 1480, the design 1473)
 40 DETECTED      recovery: a return's top not popped (restores 1729, the design 1473)
 41 DETECTED      recovery: the RAS's top as before the block (restores 1883, the design 1473)
-42 DETECTED      training: the FTQ read at another entry (restores 2980, the design 1473)
+42 DETECTED      training: the FTQ read at another entry (restores 2948, the design 1473)
 43 DETECTED      recovery (version 10): the RAS's second a cycle after a redirect off by one (restores 1500, the design 1473)
 44 DETECTED      fetch: F1's history not put right after an override (restores 1973, the design 1473)
 45 DETECTED      fetch: F1's history without the uBTB's bits (restores 2018, the design 1473)
@@ -53,7 +53,7 @@
 52 DETECTED      training: the index without the history (restores 3104, the design 1473)
 53 DETECTED      training: the tagged tables never found (restores 1924, the design 1473)
 54 DETECTED      training: the BTB not written (restores 3129, the design 1473)
-55 DETECTED      training: a mispredicted jalr's target its prediction (restores 3001, the design 1473)
+55 DETECTED      training: a mispredicted jalr's target its prediction (restores 3002, the design 1473)
 56 DETECTED      x0: not steered to queue 0
 57 DETECTED      x0: the fixed latency a cycle short
 58 DETECTED      x0: M4_MDU's µops woken at the fixed latency
@@ -131,7 +131,7 @@
 130 DETECTED      steering: the group before's
 131 DETECTED      ROB: the next checkpoint freed
 132 DETECTED      ROB: a checkpoint given out already free
-133 DETECTED      scheduler: a forwarded load blocked too (done twice) [the unit bench]
+133 DETECTED      scheduler: a forwarded load blocked too (done twice)
 134 DETECTED      split store: forwarded before its data is there
 135 DETECTED      split store: its data never sent
 136 DETECTED      split store: its data taken before it is there
@@ -147,4 +147,8 @@
 146 DETECTED      decode: R1 moves on without renaming
 147 DETECTED      decode: two taken, one moved up [the unit bench]
 148 DETECTED      decode: G not written while R1 moves on [the unit bench]
-149 mutations, 149 detected
+149 DETECTED      rename: DS's data written while the group waits
+150 DETECTED      rename: DS's data not written when the group leaves
+151 DETECTED      rename: R2's data written while short of registers
+152 DETECTED      decode: R1's data moved without renaming
+153 mutations, 153 detected

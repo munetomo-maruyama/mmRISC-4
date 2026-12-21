@@ -48,9 +48,9 @@ module XC7_RENAME (
     M4_RENAME #(.NREG(NREG), .TAGW(TAGW), .NCK(NCK), .W(W)) u_ren (
         .clk(clk), .rst_n(rst_n),
         .in_v(inq[A0 +: W]), .in_src(inq[A1 +: 2*W*5]), .in_wr(inq[A2 +: W]), .in_dst(inq[A3 +: W*5]),
-        .in_ck(inq[A4 +: W]), .ck_ok(inq[A5]), .in_take(out[0 +: 2]), .in_n(), .in_adv(), .in_pay('0), .ds_pay(), .nx_v(), .nx_pay(), .nx_go(),
+        .in_ck(inq[A4 +: W]), .ck_ok(inq[A5]), .in_take(out[0 +: 2]), .in_n(), .in_adv(), .in_adv_d(), .in_pay('0), .ds_pay(), .nx_v(), .nx_pay(), .nx_go(),
         .ds_v(out[B1 +: W]), .ds_src(out[B2 +: 2*W*TAGW]), .ds_wr(out[B3 +: W]), .ds_dst(out[B4 +: W*TAGW]),
-        .ds_old(out[B5 +: W*TAGW]), .ds_ck(out[B6 +: W]), .ds_ckid(out[B7 +: CW]), .ds_take(inq[A6]),
+        .ds_old(out[B5 +: W*TAGW]), .ds_ck(out[B6 +: W]), .ds_ckid(out[B7 +: CW]), .ds_take(inq[A6]), .ds_take_d(inq[A6]),
         .cmt_wr(inq[A7 +: W]), .cmt_arch(inq[A8 +: W*5]), .cmt_new(inq[A9 +: W*TAGW]), .cmt_old(inq[AA +: W*TAGW]),
         .restore(inq[AB]), .restore_id(inq[AC +: CW]), .flush_all(inq[AD]),
         .ready(out[B8])

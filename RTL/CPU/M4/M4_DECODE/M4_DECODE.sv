@@ -92,7 +92,8 @@ module M4_DECODE
     output logic [2:0]          r1_v,            // a prefix
     output uop_t [2:0]          r1_u,
     input  logic [1:0]          in_n,            // taken at this edge with in_adv (early)
-    input  logic                in_adv           // (late)
+    input  logic                in_adv,          // (late)
+    input  logic                in_adv_d         // in_adv unless a restore or a flush comes (R1's data)
 );
 
     //-----------------------------------------------------------------------
@@ -569,6 +570,9 @@ module M4_DECODE
     logic        r1_w, all;
     assign all  = in_n == r1_n;                  // (also when R1 is empty)
     assign r1_w = (r1_n == 2'd0) || (in_adv && in_n != 2'd0);
+    // (R1's data: also in a restore's or a flush's cycle, which empties R1 through r1_v. Vivado run 18)
+    logic        r1_wd;
+    assign r1_wd = (r1_n == 2'd0) || (in_adv_d && in_n != 2'd0);
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -587,7 +591,7 @@ module M4_DECODE
         end
     end
     always_ff @(posedge clk) begin
-        if (r1_w)
+        if (r1_wd)
             if (all) r1_u <= (|g_v) ? g_u : dg;
             else begin
                 r1_u[0] <= in_n[1] ? r1_u[2] : r1_u[1];

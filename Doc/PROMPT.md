@@ -2993,3 +2993,53 @@ Is Vivado run 17 done, or shall I start without waiting for it?
 ```text
 Vivado is done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I fixed the long paths left by run 17 and put S3.1 (the CSRs, traps, interrupts, M / S / U mode) into the core. All the tests pass, and it is pushed to dev (`8d6ed79`). Whether it is closer to 115 MHz, run 18 will show.
+
+#### Run 17's result
+
+| | Run 16 | Run 17 |
+|---|---|---|
+| Normal | 102.2 MHz | **108.1 MHz** |
+| impl 2 | 110.8 MHz | **108.2 MHz** |
+
+The normal run is better, impl 2 worse. How much of impl 2's loss is the placement's scatter is not known.
+
+Of the paths at the top, I fixed three: the decoder's write enables, the choice in the D$'s tags, and the taking back of a load. The path from an ALU's result back into an ALU I left alone, since 85 % of its delay is routing. CoreMark stays at 5.600 CoreMark/MHz.
+
+#### What S3.1 brings
+
+- **The privileged parts**: the CSRs, mret / sret / wfi, illegal instructions, ecall, ebreak, the misaligned exceptions and interrupts work.
+- **More instructions**: Zcb, Zimop and Zcmop, the gap found in S2.4, are in too.
+- **Bugs found and fixed**: two in the wiring. In one, when an interrupt line fell just after the ROB had taken its interrupt, the instruction to be dropped began all the same.
+
+| Check (the final version with S3.1) | Result |
+|---|---|
+| riscv-tests -p- | 153 of 156 PASS (the other 3 need S3.2's and S3.4's parts) |
+| Random programs with interrupts | 600 runs PASS, 638k traps |
+| riscv-arch-test | all 230 PASS |
+| Bug injection | all detected in the 3 sets (42, 149, 125) |
+| openXC7 | 43.5 MHz (41.3 before S3.1), 6.4k LUTs more |
+
+The LUTs grow by more than `M4_SYS` alone (2.9k). Run 18 will show this growth as well as the speed.
+
+#### Request: Vivado run 18
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+While it runs I do not touch dev's RTL. The next step, S3.2 (Sv39), can go on meanwhile in another work tree.
+
+Will you run run 18 and tell me "Vivado is done", or shall I go on to S3.2 without waiting?
+<!-- /answer -->
+
+## 62. 2026-12-21 14:30:30 JST
+
+```text
+Vivado is done.
+```

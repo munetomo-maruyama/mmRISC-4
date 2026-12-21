@@ -38,7 +38,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     logic                rd_v = 0, flush = 0;
     logic [4:0]          rd_ftq = '0, rq_id = '0;
     logic [1:0]          rel_n = '0, in_n = '0;
-    logic                in_adv = 1'b0;
+    logic                in_adv = 1'b0, in_adv_d = 1'b0;
     logic [VA-1:4]       rq_base;
     logic                rq_taken;
     logic [VA-1:1]       rq_next;
@@ -120,7 +120,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
                 else if (j < 79) put32(p, {12'($urandom), s1, 3'b000, d, 7'b1100111}, C_BR, d, s1, 0, 1, 0, 1, 0, 1); // jalr
                 else if (j < 83) put32(p, {7'b0000001, s2, s1, 3'b000, d, 7'b0110011}, C_X0, d, s1, s2, 1, 1);       // mul
                 else if (j < 85) put32(p, {7'b0000001, s2, s1, 3'b100, d, 7'b0110011}, C_X0, d, s1, s2, 1, 1);       // div
-                else if (j < 88) put32(p, {12'h340, s1, 3'b001, d, 7'b1110011}, C_X0, d, s1, 0, 1, 0, 0, 1, 0, 0, 1); // csrrw mscratch
+                else if (j < 88) put32(p, {12'h340, s1, 3'b001, d, 7'b1110011}, C_AMO, d, s1, s1, 1, 0, 0, 1, 1, 0, 1); // csrrw mscratch (P1 S3.1: rs1 as an atomic's data, a checkpoint after it)
                 else if (j < 90) put32(p, {4'b0000, 4'b1111, 4'b1111, 5'd0, 3'b000, 5'd0, 7'b0001111}, C_X0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1); // fence
                 else if (j < 92) put32(p, {5'b00000, 2'b00, s2, s1, 3'b011, d, 7'b0101111}, C_AMO, d, s1, s2, 1, 1, 0, 1, 0, 0, 1); // amoadd.d
                 else if (j < 94) put32(p, 32'h00000073, C_NONE, 0, 0, 0, 0, 0, 0, 1);                                // ecall
@@ -264,6 +264,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
         if (u.rd !== i.rd)               err($sformatf("rd %0d, expected %0d (inst %h)", u.rd, i.rd, i.inst));
         if (i.u1 && (u.use_rs1 !== 1'b1 || u.rs1 !== i.rs1)) err($sformatf("rs1 (inst %h)", i.inst));
         if (i.u2 && (u.use_rs2 !== 1'b1 || u.rs2 !== i.rs2)) err($sformatf("rs2 (inst %h)", i.inst));
+        if (i.inst[6:0] == 7'b1110011 && i.inst[13:12] != 2'b00 && !i.inst[14] && u.rs2 !== i.rs1) err($sformatf("a CSR's rs2 (inst %h)", i.inst));
         if (u.nonspec !== i.nonspec)     err($sformatf("nonspec (inst %h)", i.inst));
         begin
             logic [1:0] xk;                       // the x0 port's unit expected
@@ -376,6 +377,8 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             in_n = 2'(tk); in_adv = tk > 0;
             if (tk == 0 && $urandom_range(0, 1) != 0) in_n = 2'($urandom_range(0, int'(r1_v[0]) + int'(r1_v[1]) + int'(r1_v[2])));
             else if (tk == 0) in_adv = 1'b1;
+            // (R1's data may be written in a redirect's or a flush's cycle too, as M4_RENAME's adv1_d)
+            in_adv_d = in_adv || ((red || fl) && $urandom_range(0, 1) != 0);
 
             // fetch: the block due now, then a new one
             f_v = 0;

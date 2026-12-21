@@ -162,8 +162,9 @@ module M4_SCHED #(
     input  logic                 refill,      // releases the loads that wait for no line
     input  logic [1:0]           rf_v,        // ... for line rf_id
     input  logic [1:0][2:0]      rf_id,
-    // flush
+    // flush: some entries (a restore), all of them (a trap)
     input  logic [N-1:0]         fl,
+    input  logic                 fa,
     // the x0 port (queue 0)
     input  logic                 b0,          // no ew entry of queue 0 selected next cycle
     input  logic                 xw_v,        // an entry of d_lat 0 woken: its dependents in 2 cycles
@@ -568,6 +569,9 @@ module M4_SCHED #(
             cnt <= cnt_n; latr <= latr_n; age <= age_n; dtag <= dtag_n;
             Oa <= Oa_n; Om <= Om_n;
             q_ok <= q_ok_n; q_f1 <= q_f1_n;
+            // (fa: as a reset, beside the next-state logic; nothing is allocated then. Vivado run 18:
+            // the queues' flush -> v_n -> q_ok)
+            if (fa) begin v <= '0; nr <= '1; q_ok <= '1; q_f1 <= '1; end
             // (from the state, not from the next one: a cycle behind, for the steering's choice only)
             q_lt <= {qn[2] < qn[1], qn[2] < qn[0], qn[1] < qn[0]};
         end

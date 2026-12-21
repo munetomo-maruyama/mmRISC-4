@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 RTL = os.path.normpath(os.path.join(HERE, '../../../RTL/CPU/M4'))
 C, S, D = 'M4_CORE/M4_CORE.sv', 'M4_SER/M4_SER.sv', 'M4_DECODE/M4_DECODE.sv'
+Q = 'M4_SCHED/M4_SCHED.sv'
 MUT = [
     (C, "dp[k].ecall ? {3'b010, priv} :", "dp[k].ecall ? 5'd11 :", 'ecall: always from M'),
     (C, ": dp[k].ebreak ? 5'd3 : 5'd2;", ": 5'd2;", 'ebreak: an illegal instruction'),
@@ -24,8 +25,9 @@ MUT = [
     (C, "assign irq_t = irq && !ser_act && head_v;", "assign irq_t = irq && !ser_act;", 'an interrupt with the ROB empty'),
     (C, "always_ff @(posedge clk) t_icode <= irq_code;", "assign t_icode = irq_code;", "the interrupt's cause a cycle later"),
     (C, ".be_redirect(restore || flush || v_v)", ".be_redirect(restore || flush)", 'the vector not fetched'),
-    (C, "fl[i] = flush || (restore", "fl[i] = (restore", 'a trap leaves the ALU queues'),
-    (C, "fl[NIA + e] = flush || (restore", "fl[NIA + e] = (restore", 'a trap leaves the memory queue'),
+    (C, ".fl(fl), .fa(flush),", ".fl(fl), .fa(1'b0),", 'a trap leaves the queues (fa: Vivado run 18)'),
+    (Q, "if (fa) begin v <= '0; nr <= '1;", "if (fa) begin nr <= '1;", "a trap: the queues' entries stay valid"),
+    (Q, "if (fa) begin v <= '0; nr <= '1;", "if (fa) begin v <= '0;", "a trap: the queues' entries left ready"),
     (C, "if (flush)     t = c;", "if (1'b0)      t = c;", 'a trap leaves the store queue'),
     (C, "cmp_exc[NA+1] = lc_ma;", "cmp_exc[NA+1] = 1'b0;", 'a misaligned load: no exception'),
     (C, "cmp_exc[NA+2] = sc_ma;", "cmp_exc[NA+2] = 1'b0;", 'a misaligned store: no exception'),

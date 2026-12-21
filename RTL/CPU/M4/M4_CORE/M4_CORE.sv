@@ -290,7 +290,7 @@ module M4_CORE
     logic [W-1:0]       r1_v;
     uop_t [W-1:0]       r1_u;
     logic [1:0]         in_n;
-    logic               in_adv;
+    logic               in_adv, in_adv_d;
     logic [1:0]         rel_n, rel_d;             // the ROB's, and held back for the training
     logic [FW-1:0]      q_head;
     logic [HL-1:0]      rs_hist, tq_hist;
@@ -313,7 +313,7 @@ module M4_CORE
         .rs_hist(rs_hist), .rs_rptr(rs_rptr), .rs_rtop(rs_rtop), .rs_rsec(rs_rsec),
         .tq_id(tq_id), .tq_hist(tq_hist), .q_head(q_head),
         .rq_id(rq_id), .rq_base(rq_base), .rq_taken(rq_taken), .rq_next(rq_next),
-        .r1_v(r1_v), .r1_u(r1_u), .in_n(in_n), .in_adv(in_adv)
+        .r1_v(r1_v), .r1_u(r1_u), .in_n(in_n), .in_adv(in_adv), .in_adv_d(in_adv_d)
     );
 
     //-----------------------------------------------------------------------
@@ -358,7 +358,7 @@ module M4_CORE
     logic [W-1:0][TAGW-1:0]      ds_dst, ds_old;
     logic [CW-1:0]               ds_ckid;
     logic [W-1:0][PAYW-1:0]      ds_pay;
-    logic                        ds_take, ck_ok, nx_go;
+    logic                        ds_take, ds_take_d, ck_ok, nx_go;
     logic [W-1:0]                nx_v;
     logic [W-1:0][PAYW-1:0]      nx_pay;
     logic [W-1:0]                cmt_v, cmt_wr;
@@ -376,9 +376,9 @@ module M4_CORE
         /* verilator lint_off PINCONNECTEMPTY */
         .in_take(),
         /* verilator lint_on PINCONNECTEMPTY */
-        .in_n(in_n), .in_adv(in_adv), .in_pay(in_pay),
+        .in_n(in_n), .in_adv(in_adv), .in_adv_d(in_adv_d), .in_pay(in_pay),
         .ds_v(ds_v), .ds_src(ds_src), .ds_wr(ds_wr), .ds_dst(ds_dst), .ds_old(ds_old), .ds_ck(ds_ck),
-        .ds_ckid(ds_ckid), .ds_pay(ds_pay), .ds_take(ds_take), .nx_v(nx_v), .nx_pay(nx_pay), .nx_go(nx_go),
+        .ds_ckid(ds_ckid), .ds_pay(ds_pay), .ds_take(ds_take), .ds_take_d(ds_take_d), .nx_v(nx_v), .nx_pay(nx_pay), .nx_go(nx_go),
         .cmt_wr(cmt_v & cmt_wr), .cmt_arch(cmt_arch), .cmt_new(cmt_new), .cmt_old(cmt_old),
         .restore(restore), .restore_id(restore_ck), .flush_all(flush),
         .ready(ren_ready)
@@ -462,9 +462,10 @@ module M4_CORE
         // registers only (the ROB's, the scheduler's, the redirect): ds_take goes on through
         // M4_RENAME's go / adv1 (in_adv) to M4_DECODE's R1, so what the group needs of the
         // queues is a register too (st_q; the slots' classes here were openXC7's 46.8 MHz)
-        ok = rob_ok && !restore && !flush && sq_ok;
+        ok = rob_ok && sq_ok;
         for (int q = 0; q <= NQA; q++) ok = ok && (!st_q.n1[q] || q_f1[q]) && (!st_q.n2[q] || q_ok[q]);
-        ds_take = ok;
+        ds_take_d = ok;                          // (the data's enables in M4_RENAME, M4_DECODE: Vivado run 18)
+        ds_take   = ok && !restore && !flush;
     end
 
     // the checkpoint's block (at most one in a group): its predicted next pc
@@ -587,7 +588,7 @@ module M4_CORE
         .d_v(d_v), .d_q(d_q), .d_hi(st_q.hi), .d_ld(d_ld), .d_lat(d_lat), .d_s1v(d_s1v), .d_s1(d_s1), .d_s2v(d_s2v), .d_s2(d_s2),
         .d_dv(d_dv), .d_d(d_d), .d_ser(d_ser), .d_ew(d_ew), .d_sp(d_sp), .d_idx(d_idx), .d_lo(q_lo), .d_hi_(q_hi), .q_ok(q_ok), .q_f1(q_f1), .q_lt(q_lt),
         .g_v(g_v), .g_idx(g_idx), .g_oh(g_oh), .g_sd(g_sd), .g_s2(g_s2),
-        .k_v(k_v), .k_idx(k_idx), .k_f(fw_ok), .k_ln(mr_v && !mr_f), .k_id(mr_id), .refill(rl), .rf_v(rl_lv), .rf_id(rl_li), .fl(fl),
+        .k_v(k_v), .k_idx(k_idx), .k_f(fw_ok), .k_ln(mr_v && !mr_f), .k_id(mr_id), .refill(rl), .rf_v(rl_lv), .rf_id(rl_li), .fl(fl), .fa(flush),
         .b0(x_b0), .xw_v(x_wv), .xw_idx(x_widx)
     );
 
@@ -734,8 +735,8 @@ module M4_CORE
     always_comb begin
         knb = tq - restore_rob - RW'(1);                       // how many are younger
         fl = '0;
-        for (int i = 0; i < NIA; i++) fl[i] = flush || (restore && ((iq[i].rob - restore_rob - RW'(1)) < knb));
-        for (int e = 0; e < EM; e++)  fl[NIA + e] = flush || (restore && ((mq[e].rob - restore_rob - RW'(1)) < knb));
+        for (int i = 0; i < NIA; i++) fl[i] = restore && ((iq[i].rob - restore_rob - RW'(1)) < knb);   // (a flush: fa)
+        for (int e = 0; e < EM; e++)  fl[NIA + e] = restore && ((mq[e].rob - restore_rob - RW'(1)) < knb);
     end
 
     //-----------------------------------------------------------------------

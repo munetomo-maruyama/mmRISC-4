@@ -179,6 +179,9 @@ MUT = [
     # after Vivado run 17
     (D, "|| (p_go && (x_sel || look || tw_v));", "|| p_go;", 'store: the next one looked up a second time', MB),
     (D, "&& !(x_sel && !look && !tw_v && !x_at)) ||", "&& !(x_sel && !look && !tw_v)) ||", 'an atomic: its line not looked up all the time'),
+    # after Vivado run 18
+    (D, "x_sel_w <= {WAYS{x_sel_n}};", "x_sel_w <= {WAYS{x_sel}};", "the tags' copy of x_sel a cycle late", MB),
+    (D, "look_w <= {WAYS{look_n}};", "look_w <= {WAYS{look}};", "the tags' copy of look a cycle late"),
 ]
 
 

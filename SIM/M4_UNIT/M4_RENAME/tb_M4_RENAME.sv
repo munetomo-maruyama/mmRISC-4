@@ -29,13 +29,13 @@ module tb_M4_RENAME;
     logic [W-1:0][4:0]          in_dst;
     logic                       ck_ok;
     logic [1:0]                 in_take, in_n;
-    logic                       in_adv;
+    logic                       in_adv, in_adv_d;
     always @(posedge clk) if (in_take != (in_adv ? in_n : 2'd0)) begin $display("in_take"); $fatal; end
     logic [W-1:0]               ds_v, ds_wr, ds_ck;
     logic [W-1:0][1:0][TAGW-1:0] ds_src;
     logic [W-1:0][TAGW-1:0]     ds_dst, ds_old;
     logic [CW-1:0]              ds_ckid;
-    logic                       ds_take;
+    logic                       ds_take, ds_take_d;
     logic [W-1:0][0:0]          in_pay, ds_pay;    // (the payload: carried, not checked here)
     logic [W-1:0]               nx_v;              // the group that enters DS next, its payload
     logic [W-1:0][0:0]          nx_pay;
@@ -105,7 +105,7 @@ module tb_M4_RENAME;
     initial begin
         int cyc;
         in_v = '0; in_wr = '0; in_ck = '0; in_src = '0; in_dst = '0; ck_ok = 1'b1;
-        ds_take = 1'b0; cmt_wr = '0; cmt_arch = '0; cmt_new = '0; cmt_old = '0;
+        ds_take = 1'b0; ds_take_d = 1'b0; cmt_wr = '0; cmt_arch = '0; cmt_new = '0; cmt_old = '0;
         restore = 1'b0; flush_all = 1'b0; restore_id = '0;
         for (int a = 0; a < 32; a++) begin M[a] = TAGW'(a); A[a] = TAGW'(a); end
         for (int t = 0; t < NREG; t++) busy[t] = t < 32;
@@ -166,6 +166,8 @@ module tb_M4_RENAME;
             end
             if (!restore && ncm == 0 && $urandom % 400 == 0) flush_all = 1'b1;
             ds_take = !restore && !flush_all && ($urandom % 4 != 0) && rob_n + W <= ROBL;
+            // (the data's enables: also in a restore's or a flush's cycle, as M4_CORE's)
+            ds_take_d = ds_take || ((restore || flush_all) && $urandom % 2 == 0);
             #1;
             // ---- what happens at the coming edge
             // commits

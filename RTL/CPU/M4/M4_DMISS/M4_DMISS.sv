@@ -198,9 +198,11 @@ module M4_DMISS
     // registers, from the next states (st_n, ns_n) and the next lines: the line's look-up starts
     // from flip-flops (Vivado run 16: ns -> nl -> look -> kl -> the tags -> x_hit). The next line
     // (n_line) is looked up beside F_RUN and F_TAG alone, the line in hand never then
+    logic look_n, x_sel_n;
+    assign look_n = st_n == F_LOOK || st_n == F_CS || st_n == F_CW || ns_n == N_LOOK || ns_n == N_DEC;  // (N_DEC: no store looked up beside it)
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) look <= 1'b0;
-        else        look <= st_n == F_LOOK || st_n == F_CS || st_n == F_CW || ns_n == N_LOOK || ns_n == N_DEC;  // (N_DEC: no store looked up beside it)
+        else        look <= look_n;
     always_ff @(posedge clk) l_line <= (st == F_RUN || st == F_TAG) ? n_line_n : f_line_n;
     assign kl   = look ? l_line : x_sel ? x_pa[PAW-1:6] : p_pa[PAW-1:6];
     // the next store's, when the one in hand can be written now (or none is), a register: the one in
@@ -209,14 +211,23 @@ module M4_DMISS
     // 17: x_v, x_hit -> the choice -> kl -> the tags -> f_hit)
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) x_sel <= 1'b0;
-        else        x_sel <= at_take || (x_v && !x_end && !(x_sel && !look && !tw_v && !x_at)) || (p_go && (x_sel || look || tw_v));
+        else        x_sel <= x_sel_n;
+    assign x_sel_n = at_take || (x_v && !x_end && !(x_sel && !look && !tw_v && !x_at)) || (p_go && (x_sel || look || tw_v));
+    // a copy of look and x_sel for each way's index (Vivado run 18: x_sel -> 243 address pins of the
+    // tags -> x_hit); the other users take the one above
+    (* dont_touch = "true" *) logic [WAYS-1:0] look_w, x_sel_w;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin look_w <= '0; x_sel_w <= '0; end
+        else        begin look_w <= {WAYS{look_n}}; x_sel_w <= {WAYS{x_sel_n}}; end
     for (genvar w = 0; w < WAYS; w++) begin : g_tag
         (* ram_style = "distributed" *) logic [TW:0] tm [SETS];
         always_ff @(posedge clk)
             if (st == F_INIT || (tw_v && tw_way == WI'(w)))
                 tm[st == F_INIT ? ini : tw_set] <= {tw_valid, f_line[PAW-1:12]};
-        assign tg[w] = tm[kl[6 +: SI]];
-        assign kh[w] = tg[w][TW] && tg[w][TW-1:0] == kl[PAW-1:12];
+        logic [PAW-1:6] klw;
+        assign klw   = look_w[w] ? l_line : x_sel_w[w] ? x_pa[PAW-1:6] : p_pa[PAW-1:6];   // (= kl)
+        assign tg[w] = tm[klw[6 +: SI]];
+        assign kh[w] = tg[w][TW] && tg[w][TW-1:0] == klw[PAW-1:12];
     end
     always_comb begin
         kw = '0;

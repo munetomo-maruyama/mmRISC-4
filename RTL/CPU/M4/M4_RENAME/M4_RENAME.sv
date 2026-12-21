@@ -68,6 +68,7 @@ module M4_RENAME #(
     output logic [1:0]                 in_take,   // µops taken at this edge, 0 .. 3
     output logic [1:0]                 in_n,      // ... if R1 moves on: early, from R1 and ck_ok
     output logic                       in_adv,    // R1 moves on: late (in_take = in_adv ? in_n : 0)
+    output logic                       in_adv_d,  // ... unless a restore or a flush comes (R1's data)
     input  logic [W-1:0][PAYW-1:0]     in_pay,    // carried to ds_pay unchanged
 
     // ---- DS
@@ -80,6 +81,7 @@ module M4_RENAME #(
     output logic [CW-1:0]              ds_ckid,   // the group's checkpoint id
     output logic [W-1:0][PAYW-1:0]     ds_pay,
     input  logic                       ds_take,   // the group in DS leaves at this edge
+    input  logic                       ds_take_d, // ... unless a restore or a flush comes (the data's enables)
     output logic [W-1:0]               nx_v,      // the group in R2 (it enters DS at this edge with nx_go,
     output logic [W-1:0][PAYW-1:0]     nx_pay,    //  unless a restore or a flush empties DS)
     output logic                       nx_go,
@@ -205,10 +207,15 @@ module M4_RENAME #(
         for (int k = 1; k < W; k++) off_n[k] = off_n[k-1] + 2'(wr1[k-1]);
     end
 
-    logic go, adv1;
+    logic go, adv1, go_d, adv1_d;
     assign go   = ~(|ds_v) | ds_take;
-    assign nx_go = go; assign nx_v = r2_v; assign nx_pay = r2_pay;
     assign adv1 = go & free_ok & ~init_b & ~restore & ~flush_all;
+    // the data's enables: as go and adv1, without the restore and the flush, which empty R2 and DS
+    // (and R1) through their valid bits (Vivado run 18: the flush -> ds_take -> go -> adv1 -> R1's enables)
+    assign go_d   = ~(|ds_v) | ds_take_d;
+    assign adv1_d = go_d & free_ok & ~init_b;
+    assign nx_go = go_d; assign nx_v = r2_v; assign nx_pay = r2_pay;
+    assign in_adv_d = adv1_d;
     always_comb begin
         in_n = 2'd0;
         for (int k = 0; k < W; k++) in_n = in_n + 2'(take[k]);
@@ -223,7 +230,7 @@ module M4_RENAME #(
         else if (go)                   r2_v <= '0;
     end
     always_ff @(posedge clk) begin
-        if (adv1) begin
+        if (adv1_d) begin
             r2_wr   <= wr1;
             r2_ck   <= take & in_ck;
             r2_adst <= in_dst;
@@ -295,7 +302,7 @@ module M4_RENAME #(
         end
     end
     always_ff @(posedge clk) begin
-        if (go) begin
+        if (go_d) begin
             ds_src  <= src_n;
             ds_old  <= old_n;
             ds_dst  <= tag;

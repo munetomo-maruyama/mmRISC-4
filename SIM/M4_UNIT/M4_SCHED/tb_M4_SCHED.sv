@@ -38,6 +38,7 @@ module tb_M4_SCHED;
     logic [NP-1:0]   g_v;
     logic [IDXW-1:0] g_idx [NP];
     logic [N-1:0]    g_oh, fl;
+    logic            fa = 1'b0;                  // (no flush here: M4_CORE's runs)
     logic            k_v, refill, k_f = 1'b0, k_ln = 1'b0;
     logic [2:0]      k_id = '0;
     logic [1:0]      rf_v = '0;

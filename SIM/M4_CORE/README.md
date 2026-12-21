@@ -305,7 +305,7 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 
 `fi` has one new pattern: a line fetched ahead, still in `M4_IMISS`'s buffer, is stored over, then comes fence.i, then the line runs.
 
-**Bug injection**: `mutate_core.py` **149 of 149 detected**, `mutate_cpu.py` **125 of 125 detected** (after the changes that followed Vivado run 17). What was left out, and why, is at the top of each script.
+**Bug injection**: `mutate_core.py` **153 of 153 detected**, `mutate_cpu.py` **127 of 127 detected** (after the changes that followed Vivado run 18). What was left out, and why, is at the top of each script.
 
 - Both scripts take numbers to run only those mutations (for example `./mutate_cpu.py 98 99`).
 - `mutate_cpu.py` has a new kind, `MB`: mutations that only cost time, found by the cycles of each `cm/mb` program (run `cm/mb/run_mb.sh` first). `CM` does the same with CoreMark (run `cm/run_cm.sh` first).
@@ -317,6 +317,6 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - **`priv/gen_sy.py`**: random programs in M, S and U: CSRs (with and without the right), ecall, ebreak, illegal and reserved words, misaligned accesses, atomics, fences, wfi, mret and sret out of place, device accesses, all of these on wrong paths too. Two handlers, M's and S's, read the trap's CSRs and go on.
 - **`tb_core -irq n`**: raises one of the four interrupt lines every n cycles or so, in every other 4,096 cycles, and drops them at random; one in four is up for 1 to 3 cycles only. Every fourth program is mostly device accesses. Without the pauses a program with more interrupts than its handler can take would not end. The DUT decides when an interrupt is taken and Spike follows.
 - **Result**: 906 runs, all PASS: 153 -p- programs twice, 50 random programs with 3 seeds, 2 rates of interrupts (40, 300) and 2 memories. 637,811 traps, of them 235,988 interrupts. Left out: `rv64mi-p-breakpoint` (S3.4), `rv64si-p-dirty` and `rv64si-p-icache-alias` (S3.2).
-- **Bug injection** (`priv/mutate_sys.py`, the wiring; `M4_SYS` itself has its own in `SIM/M4_UNIT/M4_SYS`): **42 of 42 detected**.
+- **Bug injection** (`priv/mutate_sys.py`, the wiring; `M4_SYS` itself has its own in `SIM/M4_UNIT/M4_SYS`): **43 of 43 detected**.
 - The reference's ISA has Zcb, Zimop and Zcmop now, and no F and D (until S4).
 - `mutate_core.py` now tries a missed mutation with another seed and one more `mem` program, and on the decoder's own bench: after the changes for Vivado run 17 four had been missed.
