@@ -3206,3 +3206,43 @@ Please tell me "Vivado done" when run 20 has finished.
 ```text
 Vivado is done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In run 20 the two paths I fixed after run 19 (the scheduler's matrices and the EXU's write addresses) dropped out of the 50 worst. But in the normal run other paths, which were not near the top in run 19, came up, and it fell from 105.4 MHz to 102.7 MHz. impl 2 is about the same. The results are pushed to dev (`37089a1`). The RTL is not changed.
+
+| Item | Run 20 normal | Run 19 normal | Run 20 impl 2 | Run 19 impl 2 |
+|---|---|---|---|---|
+| WNS | -1.035 ns (102.7 MHz) | -0.792 ns (105.4 MHz) | -0.156 ns (112.9 MHz) | -0.123 ns (113.3 MHz) |
+| TNS, failing endpoints | -700.7 ns, 3,105 | -214.6 ns, 1,394 | **-2.5 ns, 44** | -4.0 ns, 79 |
+| LUTs | 61.4k | 61.6k | 61.9k | 62.0k |
+
+**The 50 worst paths of the normal run**
+
+Over runs 18 to 20 the normal WNS has moved between -0.79 and -1.04 ns, and its top paths changed each time. One normal run says little about one change.
+
+- **28: the restore of the return stack `ras`.**
+  - The branch table (distributed RAM, its address with fan-out 118) → `be_hist4` → `be_ras_ptr` → the restore's copies (fan-out 38) → every `ras` entry.
+  - Only 5 levels, but 88 % routing.
+- **9: the ALU and bypass loop.** The worst, -1.035 ns, is here. There is also a path from the `x0` multiplier's high half to `r_d` (14 levels).
+- **8: the L2 banks' block-RAM addresses.** The fan-out-32 net alone misses timing.
+- **4: the ROB.** 3 from the ROB's restore (`tq`, fan-out 130) to the scheduler's `nr` and `q_ok`; 1 the ROB's `head_v`.
+
+**The 50 worst paths of impl 2**
+
+- 26 are the ALU and bypass loop.
+- 13 go from the scheduler's age choice (`Oa` → `age` → `rf_lrvc`, fan-out 143) to `rf_const`.
+- The rest go from the ROB's `tq` to the scheduler, and the decoder's `wx0`.
+- It is 0.16 ns from 115 MHz.
+
+The record is in Plan/P1.md and Plan/P1_J.md 8.16 and chapter 9, and in PROMPT entries 65 and 66.
+
+Shall I fix the run-20 paths and run 21, or go on to S3.2 (Sv39)?
+<!-- /answer -->
+
+## 67. 2026-12-22 00:28:13 JST
+
+```text
+Fix the paths, then run 21.
+```

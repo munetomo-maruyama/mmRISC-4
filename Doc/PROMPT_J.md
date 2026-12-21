@@ -3476,3 +3476,67 @@ run 20 を回し終えたら「Vivado 完了」と知らせてください。
 ```text
 Vivado 完了
 ```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+run 20 で、run 19 のあとに直した 2 つの経路（スケジューラの行列と EXU の書き込みアドレス）は上位 50 本から消えました。ただし通常の実装は、run 19 では上位になかった別の経路が出てきて、105.4 MHz から 102.7 MHz に下がりました。impl 2 はほぼ同じです。結果は dev に push しました（`37089a1`）。RTL は変えていません。
+
+| 項目 | run 20 通常 | run 19 通常 | run 20 impl 2 | run 19 impl 2 |
+|---|---|---|---|---|
+| WNS | -1.035 ns（102.7 MHz） | -0.792 ns（105.4 MHz） | -0.156 ns（112.9 MHz） | -0.123 ns（113.3 MHz） |
+| TNS、違反した終点 | -700.7 ns、3,105 | -214.6 ns、1,394 | **-2.5 ns、44** | -4.0 ns、79 |
+| LUT | 61.4k | 61.6k | 61.9k | 62.0k |
+
+**通常の上位 50 本**
+
+通常の WNS は run 18〜20 で -0.79〜-1.04 ns の間を動き、上位の経路も毎回変わっています。通常の 1 回の run から、1 つの直しの効果はほとんど読めません。
+
+- **28 本: リターンスタック `ras` の復元。**
+  - 分岐表（分散 RAM、アドレスのファンアウト 118）→ `be_hist4` → `be_ras_ptr` → 復元の写し（ファンアウト 38）→ `ras` の全項目、と進みます。
+  - 5 段しかありませんが、88 % が配線です。
+- **9 本: ALU とバイパスのループ。** 最悪の -1.035 ns はここです。ほかに `x0` の乗算器の上位半分から `r_d` へ行く経路（14 段）があります。
+- **8 本: L2 のバンクのブロック RAM のアドレス。** ファンアウト 32 のネットだけで違反しています。
+- **4 本: ROB。** ROB の restore（`tq`、ファンアウト 130）からスケジューラの `nr` と `q_ok` へ行く経路が 3 本、ROB の `head_v` が 1 本です。
+
+**impl 2 の上位 50 本**
+
+- 26 本は ALU とバイパスのループです。
+- 13 本は、スケジューラが年齢で選んだ結果（`Oa` → `age` → `rf_lrvc`、ファンアウト 143）から `rf_const` へ行く経路です。
+- 残りは ROB の `tq` からスケジューラへ行く経路と、デコーダの `wx0` です。
+- 115 MHz まであと 0.16 ns です。
+
+記録は [Plan/P1.md](../Plan/P1.md) と [Plan/P1_J.md](../Plan/P1_J.md) の 8.16 と 9 章、PROMPT の 65〜66 に書きました。
+
+run 20 の経路を直して run 21 を回すか、S3.2（Sv39）に進むか、どちらにしますか？
+<!-- /answer -->
+
+## 67. 2026-12-22 00:28:13 JST
+
+```text
+経路を直して run 21
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+The regressions are still running; I'll continue when they finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The checks are still running; I'll write the rest of the record once they finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The new mutations are running; I'll continue when they finish.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+記録は書き終えました。全体のバグ注入が終わるのを待っています。
+<!-- /answer -->

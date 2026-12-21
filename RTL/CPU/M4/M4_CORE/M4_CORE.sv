@@ -881,10 +881,17 @@ module M4_CORE
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) rf_v <= '0;
         else        rf_v <= g_v[NA-1:0] & ~{NA{k_v}};           // (k_v: the take-back's grants squashed)
+    // port p reads its own queue's 8 entries only (g_idx[p] = p*EA + i): an 8:1 mux, not
+    // one over all of iq (Vivado run 20, impl 2: the age choice -> the grant's index,
+    // fan-out 143 -> rf_const)
+    localparam int EAW = $clog2(EA);
+    function automatic logic [IDXW-1:0] gq(input int p, input logic [IDXW-1:0] i);
+        return IDXW'(p*EA) + IDXW'(i[EAW-1:0]);
+    endfunction
     always_ff @(posedge clk)
         for (int p = 0; p < NA; p++) begin
             iqp_t e;
-            e = iq[g_idx[p]];
+            e = iq[gq(p, g_idx[p])];
             rf_op[p]       <= e.jmp ? 6'd0 : e.op;          // (a jump: add, ALU_ADD)
             rf_word[p]     <= e.word;
             rf_uw[p]       <= e.uw;
@@ -913,7 +920,7 @@ module M4_CORE
     logic [TAGW-1:0]   ex0_dst;
     always_ff @(posedge clk) begin
         iqp_t e;
-        e = iq[g_idx[0]];
+        e = iq[gq(0, g_idx[0])];
         rf0_xk  <= e.xk;
         rf0_mop <= e.mop;
         rf0_xwr <= e.wr;
@@ -1345,6 +1352,8 @@ module M4_CORE
         if (fw_v && (in_v || in_l || l_stv[1])) $error("M4_CORE: a forwarded load's result into M2 beside another (%b %b %b)", in_v, in_l, l_stv[1]);
         if (ds_take && (|ds_v) && (rp_v || rp_f)) $error("M4_CORE: a dispatch right after a restore or a flush");
         if (ds_ser && |ds_v[W-1:1])  $error("M4_CORE: a serial uop not alone in its group");
+        for (int p = 0; p < NA; p++)
+            if (g_v[p] && gq(p, g_idx[p]) != g_idx[p]) $error("M4_CORE: ALU port %0d granted outside its queue", p);
         if (fi_v && |rx_v)          $error("M4_CORE: fence.i completes beside an ALU uop");
     end
     // the kill's check: an x0 µop that announces its write (X - 1, the kill's

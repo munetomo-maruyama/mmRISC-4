@@ -182,6 +182,13 @@ MUT = [
     # after Vivado run 18
     (D, "x_sel_w <= {WAYS{x_sel_n}};", "x_sel_w <= {WAYS{x_sel}};", "the tags' copy of x_sel a cycle late", MB),
     (D, "look_w <= {WAYS{look_n}};", "look_w <= {WAYS{look}};", "the tags' copy of look a cycle late"),
+    # after Vivado run 20
+    (L, "always_ff @(posedge clk) begin q1 <= dm[ra[b][c]]; bq[b][c*16 +: 16] <= q1; end",
+     "always_ff @(posedge clk) begin q1 <= dm[ra[b][c]]; bq[b][(c ^ 1)*16 +: 16] <= q1; end",
+     'L2: a slice\'s data read into another slice'),
+    (L, "always_ff @(posedge clk) if (we[b]) dm[wa[b][c]] <= wd[b][c*16 +: 16];",
+     "always_ff @(posedge clk) if (we[b] && c != 3) dm[wa[b][c]] <= wd[b][c*16 +: 16];",
+     'L2: the top slice never written'),
 ]
 
 

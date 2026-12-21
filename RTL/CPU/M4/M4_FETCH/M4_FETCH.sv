@@ -550,12 +550,25 @@ module M4_FETCH
     assign out_ovr   = ovr_q;
     assign ovr_pc    = d_next;
 
-    // the RAS (flip-flops): F5's push or pop, then the back end's restore
+    // the RAS (flip-flops): F5's push or pop, then the back end's restore.
+    // The restore's entry is written a cycle later, from registers (rw_*): Vivado
+    // run 20's normal top paths were restore_rob -> the ROB's branch info ->
+    // be_ras_ptr -> the decoded write of all 16 entries. Nothing reads that entry
+    // in the cycle between: F4 and F5 are empty after a redirect (no d_call, no
+    // d_ret), and sec_q reads ras[ras_ptr - 1] then, not ras[ras_ptr]. A second
+    // redirect in that cycle is written a cycle after the first.
+    logic          rw_v;
+    logic [3:0]    rw_ptr;
+    logic [VA-1:1] rw_top;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) rw_v <= 1'b0;
+        else        rw_v <= be_redirect;
+    always_ff @(posedge clk) begin rw_ptr <= be_ras_ptr; rw_top <= be_ras_top; end
     logic [VA-1:1] ras_n [16];
     always_comb begin
         ras_n = ras;
-        if (d_call)       ras_n[ras_ptr + 4'd1] = d_ra;      // F5's block is older than a redirect
-        if (be_redirect)  ras_n[be_ras_ptr] = be_ras_top;
+        if (rw_v)         ras_n[rw_ptr] = rw_top;            // (the last cycle's redirect)
+        if (d_call)       ras_n[ras_ptr + 4'd1] = d_ra;      // (never in the cycle after a redirect)
     end
     initial for (int i = 0; i < 16; i++) ras[i] = '0;
     always_ff @(posedge clk) ras <= ras_n;

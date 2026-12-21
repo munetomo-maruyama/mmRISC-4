@@ -232,16 +232,21 @@ module M4_L2 #(
     //-----------------------------------------------------------------------
     // the data: 4 banks by the word's low 2 bits; the address {way, set, word[2]}
     //-----------------------------------------------------------------------
+    // Each bank in 4 slices of 16 bits, each with its own copy of the addresses
+    // (Vivado run 20: a bank's address register drove its 32 block RAMs, fan-out 32
+    // across the die, the net alone over the period)
     localparam int AW = WI + SI + 1;
-    (* keep = "true" *) logic [3:0][AW-1:0] ra, wa;                // (a copy a bank)
+    (* keep = "true" *) logic [3:0][3:0][AW-1:0] ra, wa;           // (a copy a bank and slice)
     logic [3:0]         we;
     (* keep = "true" *) logic [3:0][63:0]   wd;
     logic [3:0][63:0]   bq;
     for (genvar b = 0; b < 4; b++) begin : g_bank
-        (* ram_style = "block" *) logic [63:0] dm [2**AW];
-        logic [63:0] q1;
-        always_ff @(posedge clk) if (we[b]) dm[wa[b]] <= wd[b];
-        always_ff @(posedge clk) begin q1 <= dm[ra[b]]; bq[b] <= q1; end
+        for (genvar c = 0; c < 4; c++) begin : g_sl
+            (* ram_style = "block" *) logic [15:0] dm [2**AW];
+            logic [15:0] q1;
+            always_ff @(posedge clk) if (we[b]) dm[wa[b][c]] <= wd[b][c*16 +: 16];
+            always_ff @(posedge clk) begin q1 <= dm[ra[b][c]]; bq[b][c*16 +: 16] <= q1; end
+        end
     end
     // the read pipe: p1 the address registers, p2 the block RAMs, p3 their
     // output registers, then r_* (a read) or the evict buffer (a victim)
@@ -250,12 +255,12 @@ module M4_L2 #(
         if (!rst_n) ps_v <= '0;
         else        ps_v <= {ps_v[1:0], rd_on};
     always_ff @(posedge clk) begin
-        ra   <= {4{way, cur[6 +: SI], cnt[2]}};
+        ra   <= {16{way, cur[6 +: SI], cnt[2]}};
         ps_e <= {ps_e[1:0], st == S_COPY};
         ps_s <= {ps_s[1:0], src};
         ps_w <= {ps_w[1:0], cnt};
         for (int b = 0; b < 4; b++) we[b] <= f_beat && cnt[1:0] == 2'(b);
-        wa   <= {4{way, cur[6 +: SI], cnt[2]}};
+        wa   <= {16{way, cur[6 +: SI], cnt[2]}};
         wd   <= {4{wr ? w_data : m_rdata}};
     end
     assign w_word = cnt;

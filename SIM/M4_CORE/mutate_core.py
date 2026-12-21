@@ -378,6 +378,16 @@ MUT = [
      "EXU: a read group's bank written at another port's register"),
     (E, ": mem_l[wg_t[NG][w][k][5:0]];", ": mem_l[wg_t[NG][w][w][5:0]];",
      "EXU: the write group reads another bank at its own port's register"),
+    # after Vivado run 20
+    (F, "if (rw_v)         ras_n[rw_ptr] = rw_top;", "if (1'b0)         ras_n[rw_ptr] = rw_top;",
+     'fetch: the restore\'s RAS entry not written', PERF),
+    (F, "always_ff @(posedge clk) begin rw_ptr <= be_ras_ptr; rw_top <= be_ras_top; end",
+     "always_ff @(posedge clk) begin rw_ptr <= be_ras_ptr + 4'd1; rw_top <= be_ras_top; end",
+     'fetch: the restore\'s RAS entry written above the pointer', PERF),
+    (C, "return IDXW'(p*EA) + IDXW'(i[EAW-1:0]);", "return IDXW'(i[EAW-1:0]);",
+     "RF: every ALU port reads queue 0's payload"),
+    (S, "nr_n[i] = nr_n[i] | k_v | fl[i];", "nr_n[i] = nr_n[i] | k_v;",
+     "scheduler: a flushed entry may be selected in the next cycle"),
 ]
 
 

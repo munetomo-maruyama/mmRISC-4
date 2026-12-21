@@ -403,11 +403,13 @@ module M4_SCHED #(
     logic [EA-1:0]   Oa_n [NQA][EA];
     logic [EM-1:0]   Om_n [EM];
     logic [NQA:0]    q_ok_n, q_f1_n;
+    logic [N-1:0]    vq_n;              // v_n without the restore's flush (q_ok, q_f1)
     logic [EM-1:0]   om_row;
     logic [EA-1:0]   oa_row;
 
     always_comb begin
-        v_n = ((v & ~freee) & ~fl) | alloc;
+        v_n  = ((v & ~freee) & ~fl) | alloc;
+        vq_n = (v & ~freee) | alloc;
         // dependency matrix: a new row from the CAM and the group, a new
         // entry's column cleared in the old rows. Both by seld / allocd, without
         // the dispatch decision: a free entry's row is read by nothing (its nr is
@@ -522,7 +524,7 @@ module M4_SCHED #(
             nlg[j] = ~rearm[j] & ~avl[j] & ~wq[j] & lat1[j];
         end
         for (int i = 0; i < N; i++) begin
-            nr_n[i] = ~v[i] | freee[i] | fl[i]
+            nr_n[i] = ~v[i] | freee[i]
                     | (~unis[i] & (iss[i] | gnt[i]))
                     | kmask[i] | (~rls[i] & blk[i])
                     | (|(Dm[i] & nst))
@@ -536,20 +538,25 @@ module M4_SCHED #(
                     for (int k = 0; k < W; k++)
                         if (sel[k][i]) nr_n[i] = nr_n[i] | snr[k];
             end
-            nr_n[i] = nr_n[i] | k_v;
+            // (a restore's flush last: no allocation in a restore's cycle. Vivado run 20:
+            // restore_rob -> knb -> fl -> the OR tree -> nr)
+            nr_n[i] = nr_n[i] | k_v | fl[i];
         end
         // the stores' data there next cycle, as nr's (a store not selected for other reasons: no matter)
         for (int e = 0; e < EM; e++)
             dok_n[e] = ~(|(Dd[e] & nst)) & ~(|(Dd[e] & nlg & ~gnt)) & ~alloc[MB + e];
-        // at least 2 free entries next cycle (a pair of free bits: no adder)
+        // at least 2 free entries next cycle (a pair of free bits: no adder). Without the
+        // restore's flush (vq_n): its entries count as free a cycle later. Nothing is
+        // dispatched in the cycle after a restore, so no decision sees the difference
+        // (Vivado run 20: restore_rob -> knb -> fl -> v_n -> q_ok, q_f1)
         q_ok_n = '0; q_f1_n = '0;
         for (int q = 0; q <= NQA; q++) begin
             logic seen, two;
             seen = 1'b0; two = 1'b0;
             for (int e = 0; e < EM; e++)
                 if (e < ((q < NQA) ? EA : EM)) begin
-                    two  = two  | (seen & ~v_n[((q < NQA) ? q*EA : MB) + e]);
-                    seen = seen | ~v_n[((q < NQA) ? q*EA : MB) + e];
+                    two  = two  | (seen & ~vq_n[((q < NQA) ? q*EA : MB) + e]);
+                    seen = seen | ~vq_n[((q < NQA) ? q*EA : MB) + e];
                 end
             q_ok_n[q] = two; q_f1_n[q] = seen;
         end
