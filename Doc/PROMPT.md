@@ -3127,3 +3127,38 @@ I will look above all at whether these 3 paths, the ones that stood out in run 1
 ```text
 Vivado is done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+In run 19 the fixes after run 18 worked. impl 2 is 0.12 ns from 115 MHz. The results are pushed to dev (`95ba1fa`). The RTL is not changed yet.
+
+**Run 19**
+
+| | Run 18 | Run 19 |
+|---|---|---|
+| Normal | 103.0 MHz (-1.009 ns, 3,091 failing endpoints) | **105.4 MHz** (-0.792 ns, 1,394 failing endpoints) |
+| impl 2 | 107.4 MHz (-0.607 ns, 2,103 failing endpoints) | **113.3 MHz** (-0.123 ns, **79** failing endpoints) |
+| LUTs / FFs | 62.0k / 32.7k | 61.6k / 32.8k |
+
+- **The 3 paths that stood out in run 18**: the flush → R1's enables, the D$'s tags' `x_sel` and the scheduler's `q_ok` are gone from the 50 worst paths of both runs.
+- **Normal's worst paths**: 33 of the 50 end in the scheduler's entries (`Dm`, `Dd`, `Oa`, 8 levels). They start at `q_f1` and go through `ds_take`, `d_v` and `sel` to the entries' data. The entries' data is written with the same `d_v` as their valid bits, so `ds_take` is still on the data's path.
+- **impl 2's worst paths**: half are the ALU and its bypass loop (`r_dx` → ALU → `r_dx`, 12 levels with CARRY4). That is the core's own cycle; little can be taken out.
+
+**If fixed (for the normal run)**
+
+- The scheduler's entry data written without `ds_take`. R1 to DS are written that way since the changes after run 18.
+- `M4_EXU`'s register-file write addresses (fan-out 588) copied per bank.
+
+If fixed, the same regressions and bug injection as last time are run again, and then I ask for run 20.
+
+The record is in Plan/P1.md and Plan/P1_J.md 8.15 and chapter 9, and in PROMPT entries 62 to 64.
+
+Shall I fix the run-19 paths and ask for run 20, or go on to S3.2 (Sv39)?
+<!-- /answer -->
+
+## 65. 2026-12-21 19:10:35 JST
+
+```text
+Fix the paths, then run 20.
+```

@@ -28,6 +28,7 @@ module tb_M4_SCHED;
 
     logic [W-1:0]    d_hi;
     logic [W-1:0]    d_v, d_ld, d_s1v, d_s2v, d_dv;
+    logic [W-1:0]    d_vd;                       // d_v, or (no group dispatched) slots that were not
     logic [QW-1:0]   d_q [W];
     logic [LATW-1:0] d_lat [W];
     logic [TAGW-1:0] d_s1 [W], d_s2 [W], d_d [W];
@@ -200,6 +201,18 @@ module tb_M4_SCHED;
                 end else d_d[k] = '0;
                 nd++;
             end
+            // d_vd: as d_v if a group is dispatched; if not, the core's slots that were not
+            // dispatched (their rows and columns written in free entries: Vivado run 19)
+            d_vd = d_v;
+            if (d_v == '0 && $urandom_range(0, 1) == 0)
+                for (int k = 0; k < W; k++) begin
+                    d_vd[k] = $urandom_range(0, 1);
+                    if (!d_vd[k]) continue;
+                    d_q[k] = QW'($urandom_range(0, NQA)); d_ld[k] = $urandom_range(0, 1); d_hi[k] = $urandom_range(0, 1);
+                    d_s1v[k] = $urandom_range(0, 1); d_s1[k] = TAGW'($urandom);
+                    d_s2v[k] = $urandom_range(0, 1); d_s2[k] = TAGW'($urandom);
+                    d_dv[k] = $urandom_range(0, 1);  d_d[k]  = TAGW'($urandom); d_sp[k] = $urandom_range(0, 1);
+                end
             // a destination given in this cycle was read by a later slot of the group: fine
             #1;
             // record the allocations and the grants of this cycle (before the edge)

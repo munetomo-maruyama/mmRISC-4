@@ -40,7 +40,7 @@
 39 DETECTED      recovery: a jalr call not pushed (restores 1480, the design 1473)
 40 DETECTED      recovery: a return's top not popped (restores 1729, the design 1473)
 41 DETECTED      recovery: the RAS's top as before the block (restores 1883, the design 1473)
-42 DETECTED      training: the FTQ read at another entry (restores 2948, the design 1473)
+42 DETECTED      training: the FTQ read at another entry (restores 3026, the design 1473)
 43 DETECTED      recovery (version 10): the RAS's second a cycle after a redirect off by one (restores 1500, the design 1473)
 44 DETECTED      fetch: F1's history not put right after an override (restores 1973, the design 1473)
 45 DETECTED      fetch: F1's history without the uBTB's bits (restores 2018, the design 1473)
@@ -151,4 +151,11 @@
 150 DETECTED      rename: DS's data not written when the group leaves
 151 DETECTED      rename: R2's data written while short of registers
 152 DETECTED      decode: R1's data moved without renaming
-153 mutations, 153 detected
+153 DETECTED      scheduler: the memory queue's matrix rows not written
+154 DETECTED      scheduler: the matrices take the empty slots of a dispatched group too
+155 DETECTED      scheduler: a high slot's matrix rows written in the low entry
+156 DETECTED      scheduler: a new entry's column not cleared in the old rows
+157 DETECTED      scheduler: a new ALU entry's column not cleared in the age matrix
+158 DETECTED      EXU: a read group's bank written at another port's register
+159 DETECTED      EXU: the write group reads another bank at its own port's register
+160 mutations, 160 detected

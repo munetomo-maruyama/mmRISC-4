@@ -184,20 +184,31 @@ module M4_EXU #(
     end
 
     // the write addresses: a copy per group of read ports and one for the
-    // write group (the reads that make the written values)
+    // write group (the reads that make the written values), and in each group
+    // a copy per bank (Vivado run 19: one address bit drove 588 pins of the
+    // LUT RAMs). wg_t[g][b]: the addresses bank b of group g uses; in a read
+    // group only its own write port's ([b]), in the write group all
     logic [NW-1:0][TAGW-1:0] nw_tp;
     always_comb for (int w = 0; w < NW; w++) nw_tp[w] = nw_t[w];
     logic [NW-1:0]           wg_v [NG + 1];
-    logic [NW-1:0][TAGW-1:0] wg_t [NG + 1];
+    logic [NW-1:0][TAGW-1:0] wg_t [NG + 1][NW];
     for (genvar g = 0; g <= NG; g++) begin : g_wa
         (* keep = "true" *) logic [NW-1:0]           v_q;
-        (* keep = "true" *) logic [NW-1:0][TAGW-1:0] t_q;
         always_ff @(posedge clk or negedge rst_n)
             if (!rst_n) v_q <= '0;
             else        v_q <= nw_v;
-        always_ff @(posedge clk) t_q <= nw_tp;
         assign wg_v[g] = v_q;
-        assign wg_t[g] = t_q;
+        for (genvar b = 0; b < NW; b++) begin : g_b
+            if (g < NG) begin : g_rg
+                (* keep = "true" *) logic [TAGW-1:0] t_q;
+                always_ff @(posedge clk) t_q <= nw_tp[b];
+                assign wg_t[g][b] = (NW*TAGW)'(t_q) << (b*TAGW);
+            end else begin : g_wg
+                (* keep = "true" *) logic [NW-1:0][TAGW-1:0] t_q;
+                always_ff @(posedge clk) t_q <= nw_tp;
+                assign wg_t[g][b] = t_q;
+            end
+        end
     end
 
     //-----------------------------------------------------------------------
@@ -226,8 +237,8 @@ module M4_EXU #(
                 for (int i = 0; i < NH; i++) mem_h[i] = '0;
             end
             always_ff @(posedge clk) begin
-                if (wg_v[g][w] && !wg_t[g][w][TAGW-1]) mem_l[wg_t[g][w][5:0]]   <= wdat[w];
-                if (wg_v[g][w] &&  wg_t[g][w][TAGW-1]) mem_h[wg_t[g][w][HW-1:0]] <= wdat[w];
+                if (wg_v[g][w] && !wg_t[g][w][w][TAGW-1]) mem_l[wg_t[g][w][w][5:0]]   <= wdat[w];
+                if (wg_v[g][w] &&  wg_t[g][w][w][TAGW-1]) mem_h[wg_t[g][w][w][HW-1:0]] <= wdat[w];
             end
             if (g < NG) begin : g_rgrp
                 for (genvar j = 0; j < 3; j++) begin : g_rd
@@ -239,8 +250,8 @@ module M4_EXU #(
             end else begin : g_wgrp
                 for (genvar k = 0; k < NW; k++) begin : g_rd
                     if (k != w) begin : g_on
-                        assign wb[w][k] = wg_t[NG][k][TAGW-1] ? mem_h[wg_t[NG][k][HW-1:0]]
-                                                               : mem_l[wg_t[NG][k][5:0]];
+                        assign wb[w][k] = wg_t[NG][w][k][TAGW-1] ? mem_h[wg_t[NG][w][k][HW-1:0]]
+                                                                  : mem_l[wg_t[NG][w][k][5:0]];
                     end else begin : g_off
                         assign wb[w][k] = '0;
                     end

@@ -128,6 +128,8 @@ module M4_SCHED #(
     input  logic                 rst_n,
     // dispatch
     input  logic [W-1:0]         d_v,
+    input  logic [W-1:0]         d_vd,        // d_v without the dispatch decision (d_v implies it): the
+                                              // enables of the matrices' rows and columns (Vivado run 19)
     input  logic [QW-1:0]        d_q   [W],
     input  logic [W-1:0]         d_hi,        // an ALU queue: takes its highest free entry, not its lowest
     input  logic [W-1:0]         d_ld,        // memory queue: 1 load port, 0 store port
@@ -204,6 +206,8 @@ module M4_SCHED #(
     logic [N-1:0]      alloc;           // entries allocated in this cycle
     logic [IDXW-1:0]   aidx [W];        // only for d_idx: inside, the one-hot sel
     logic [N-1:0]      sel [W];         // sel[k][i]: slot k takes entry i
+    logic [N-1:0]      seld [W];        // ... if it is dispatched (d_vd): the matrices' enables
+    logic [N-1:0]      allocd;          // entries allocated if the group is dispatched
     logic [W-1:0]      a_v;
     logic [N-1:0]      nr;              // not ready: ~v | iss | blk | (|P[i]), registered
 
@@ -306,7 +310,7 @@ module M4_SCHED #(
             for (int e = EM - 1; e >= 0; e--)
                 if (e < n) begin hi_oh[b + e] = ~v[b + e] & ~seen; seen = seen | ~v[b + e]; end
         end
-        alloc = '0;
+        alloc = '0; allocd = '0;
         for (int k = 0; k < W; k++) begin
             logic first;
             if (d_q[k] == QW'(NQA)) begin              // the memory queue: in slot order
@@ -321,10 +325,12 @@ module M4_SCHED #(
             for (int i = 0; i < N; i++) begin
                 logic inq;
                 inq = (i >= MB) ? (d_q[k] == QW'(NQA)) : (d_q[k] == QW'(i / EA));
-                sel[k][i] = d_v[k] & inq & (first ? lo_oh[i] : hi_oh[i]);
+                sel[k][i]  = d_v[k]  & inq & (first ? lo_oh[i] : hi_oh[i]);
+                seld[k][i] = d_vd[k] & inq & (first ? lo_oh[i] : hi_oh[i]);
             end
             a_v[k] = d_v[k];
             alloc  = alloc | sel[k];
+            allocd = allocd | seld[k];
             // d_idx: the entry slot k takes if it is dispatched, without d_v[k] itself (each queue's
             // lowest / highest free index from the state, then the slot's mux). The core writes its
             // payload by d_lo / d_hi_ (S2.4); d_idx is for the traces and the bench
@@ -366,18 +372,18 @@ module M4_SCHED #(
             for (int j = 0; j < N; j++)
                 crow[k][j] = SPLIT & d_sp[k] & d_s2v[k] & v[j] & dvld[j] & (dtag[j] == d_s2[k]);
             for (int m = 0; m < k; m++)
-                if (SPLIT && d_v[m] && d_dv[m] && d_sp[k] && d_s2v[k] && d_d[m] == d_s2[k]) crow[k] = crow[k] | sel[m];
+                if (SPLIT && d_vd[m] && d_dv[m] && d_sp[k] && d_s2v[k] && d_d[m] == d_s2[k]) crow[k] = crow[k] | seld[m];
             if (d_ser[k]) cam[k] = cam[k] | (v & ser);
             if (MCONS && d_q[k] == QW'(NQA) && d_ld[k])
                 for (int j = MB; j < N; j++) cam[k][j] = cam[k][j] | (v[j] & ~isld[j]);
             nrow[k]  = cam[k];
             intra[k] = 1'b0;
             for (int m = 0; m < k; m++)
-                if ((d_v[m] && d_dv[m] &&
+                if ((d_vd[m] && d_dv[m] &&
                      ((d_s1v[k] && d_d[m] == d_s1[k]) || (d_s2v[k] && !(SPLIT && d_sp[k]) && d_d[m] == d_s2[k]))) ||
-                    (d_v[m] && d_ser[m] && d_ser[k]) ||
-                    (MCONS && d_v[m] && d_q[m] == QW'(NQA) && !d_ld[m] && d_q[k] == QW'(NQA) && d_ld[k])) begin
-                    nrow[k]  = nrow[k] | sel[m];
+                    (d_vd[m] && d_ser[m] && d_ser[k]) ||
+                    (MCONS && d_vd[m] && d_q[m] == QW'(NQA) && !d_ld[m] && d_q[k] == QW'(NQA) && d_ld[k])) begin
+                    nrow[k]  = nrow[k] | seld[m];
                     intra[k] = 1'b1;
                 end
             snr[k] = intra[k] | (|(cam[k] & ~(avl & ~rearm)));
@@ -403,23 +409,28 @@ module M4_SCHED #(
     always_comb begin
         v_n = ((v & ~freee) & ~fl) | alloc;
         // dependency matrix: a new row from the CAM and the group, a new
-        // entry's column cleared in the old rows
+        // entry's column cleared in the old rows. Both by seld / allocd, without
+        // the dispatch decision: a free entry's row is read by nothing (its nr is
+        // 1, and the real allocation writes the row again), and a free entry's
+        // column holds nothing a valid row waits for (an entry leaves after its
+        // wake; a restore takes its consumers too), so the column may be cleared
+        // early (Vivado run 19: q_f1 -> ds_take -> d_v -> sel -> Dm, Dd, Oa)
         for (int i = 0; i < N; i++) begin
             logic [N-1:0] ns;
             ns = '0;
             for (int k = 0; k < W; k++)
-                if (sel[k][i]) ns = ns | nrow[k];
+                if (seld[k][i]) ns = ns | nrow[k];
             for (int j = 0; j < N; j++)
-                Dm_n[i][j] = alloc[i] ? ns[j] : (alloc[j] ? 1'b0 :
+                Dm_n[i][j] = allocd[i] ? ns[j] : (allocd[j] ? 1'b0 :
                              (i >= MB && conv[(i - MB) & (2**$clog2(EM) - 1)]) ? Dd[(i - MB) & (2**$clog2(EM) - 1)][j] : Dm[i][j]);
         end
         for (int e = 0; e < EM; e++) begin
             logic [N-1:0] ns;
             ns = '0;
             for (int k = 0; k < W; k++)
-                if (sel[k][MB + e]) ns = ns | crow[k];
+                if (seld[k][MB + e]) ns = ns | crow[k];
             for (int j = 0; j < N; j++)
-                Dd_n[e][j] = SPLIT & (alloc[MB + e] ? ns[j] : (alloc[j] ? 1'b0 : Dd[e][j]));
+                Dd_n[e][j] = SPLIT & (allocd[MB + e] ? ns[j] : (allocd[j] ? 1'b0 : Dd[e][j]));
             sd_n[e] = ~alloc[MB + e] & (sd[e] | conv[e]);
             gd_n[e] = gnt[MB + e] ? (dok[e] | sd[e]) : gd[e];
         end
@@ -470,31 +481,32 @@ module M4_SCHED #(
             end
         end
         // age matrices: a new entry is younger than every valid one and the
-        // older µops of its group; it leaves the old rows
+        // older µops of its group; it leaves the old rows (seld / allocd, as Dm:
+        // a free entry's row is not read, its column is masked by rdy)
         for (int q = 0; q < NQA; q++)
             for (int i = 0; i < EA; i++)
                 for (int jj = 0; jj < EA; jj++)
-                    Oa_n[q][i][jj] = alloc[q*EA + jj] ? 1'b0 : Oa[q][i][jj];
+                    Oa_n[q][i][jj] = allocd[q*EA + jj] ? 1'b0 : Oa[q][i][jj];
         for (int i = 0; i < EM; i++)
             for (int jj = 0; jj < EM; jj++)
-                Om_n[i][jj] = alloc[MB + jj] ? 1'b0 : Om[i][jj];
+                Om_n[i][jj] = allocd[MB + jj] ? 1'b0 : Om[i][jj];
         for (int k = 0; k < W; k++) begin
             // the new row of the age matrix (computed for every slot, written if it allocates)
             for (int jj = 0; jj < EM; jj++) om_row[jj] = v[MB + jj] & (isld[MB + jj] == d_ld[k]);
             for (int m = 0; m < k; m++)
-                if (d_v[m] && d_q[m] == d_q[k] && d_ld[m] == d_ld[k]) om_row = om_row | sel[m][MB +: EM];
+                if (d_vd[m] && d_q[m] == d_q[k] && d_ld[m] == d_ld[k]) om_row = om_row | seld[m][MB +: EM];
             oa_row = '0;
             for (int q = 0; q < NQA; q++)
                 if (d_q[k] == QW'(q)) oa_row = v[q*EA +: EA];
             for (int m = 0; m < k; m++)
-                if (d_v[m] && d_q[m] == d_q[k] && d_q[k] != QW'(NQA))
+                if (d_vd[m] && d_q[m] == d_q[k] && d_q[k] != QW'(NQA))
                     for (int q = 0; q < NQA; q++)
-                        if (d_q[k] == QW'(q)) oa_row = oa_row | sel[m][q*EA +: EA];
+                        if (d_q[k] == QW'(q)) oa_row = oa_row | seld[m][q*EA +: EA];
             for (int i = 0; i < EM; i++)
-                if (sel[k][MB + i]) Om_n[i] = om_row;
+                if (seld[k][MB + i]) Om_n[i] = om_row;
             for (int q = 0; q < NQA; q++)
                 for (int i = 0; i < EA; i++)
-                    if (sel[k][q*EA + i]) Oa_n[q][i] = oa_row;
+                    if (seld[k][q*EA + i]) Oa_n[q][i] = oa_row;
         end
         // not ready next cycle. An old entry: written from the registered state
         // only (not from the next-state muxes above, which also carry the new

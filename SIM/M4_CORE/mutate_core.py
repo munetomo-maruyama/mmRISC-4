@@ -294,7 +294,7 @@ MUT = [
      'scheduler: a load does not wait for the older stores'),
     (S, "cam[k][j] = cam[k][j] | (v[j] & ~isld[j]);", "cam[k][j] = cam[k][j];",
      'scheduler (MCONS): a load does not wait for the stores in the queue'),
-    (S, " ||\n                    (MCONS && d_v[m] && d_q[m] == QW'(NQA) && !d_ld[m] && d_q[k] == QW'(NQA) && d_ld[k])) begin",
+    (S, " ||\n                    (MCONS && d_vd[m] && d_q[m] == QW'(NQA) && !d_ld[m] && d_q[k] == QW'(NQA) && d_ld[k])) begin",
      ") begin",
      'scheduler (MCONS): a load does not wait for an older store of its group'),
     (C, "d_lat[k] = d_isld[k] ? 3'(LLAT) :", "d_lat[k] = d_isld[k] ? 3'(LLAT - 1) :",
@@ -345,7 +345,7 @@ MUT = [
     (P, "cov[i] = ((q_be[i] & lm) == lm) & q_dv[i];", "cov[i] = ((q_be[i] & lm) == lm);", 'split store: forwarded before its data is there'),
     (S, "conv[e] = SPLIT & freee[MB + e] & ~isld[MB + e] & ~gd[e];", "conv[e] = 1'b0;", 'split store: its data never sent'),
     (S, "dok_n[e] = ~(|(Dd[e] & nst)) & ~(|(Dd[e] & nlg & ~gnt)) & ~alloc[MB + e];", "dok_n[e] = ~alloc[MB + e];", 'split store: its data taken before it is there'),
-    (S, "if (SPLIT && d_v[m] && d_dv[m] && d_sp[k] && d_s2v[k] && d_d[m] == d_s2[k]) crow[k] = crow[k] | sel[m];", "",
+    (S, "if (SPLIT && d_vd[m] && d_dv[m] && d_sp[k] && d_s2v[k] && d_d[m] == d_s2[k]) crow[k] = crow[k] | seld[m];", "",
      'split store: its data from the same group not waited for'),
     (C, "sc_v <= swk && !sw_at && sw_d;", "sc_v <= swk && !sw_at;", 'split store: completed on its address'),
     (C, "if (!hit) mr_id = ml_t;", "", 'misses: a new line\'s load waits for another'),
@@ -365,6 +365,19 @@ MUT = [
     (R, "assign go_d   = ~(|ds_v) | ds_take_d;", "assign go_d   = ~(|ds_v);", "rename: DS's data not written when the group leaves"),
     (R, "assign adv1_d = go_d & free_ok & ~init_b;", "assign adv1_d = go_d & ~init_b;", "rename: R2's data written while short of registers"),
     (D, "assign r1_wd = (r1_n == 2'd0) || (in_adv_d && in_n != 2'd0);", "assign r1_wd = (r1_n == 2'd0) || in_n != 2'd0;", "decode: R1's data moved without renaming"),
+    # after Vivado run 19
+    (C, "d_vd[k]  = d_iq[k] || d_mq[k];", "d_vd[k]  = d_iq[k];", "scheduler: the memory queue's matrix rows not written"),
+    (C, "d_vd[k]  = d_iq[k] || d_mq[k];", "d_vd[k]  = 1'b1;", "scheduler: the matrices take the empty slots of a dispatched group too"),
+    (S, "seld[k][i] = d_vd[k] & inq & (first ? lo_oh[i] : hi_oh[i]);", "seld[k][i] = d_vd[k] & inq & lo_oh[i];",
+     "scheduler: a high slot's matrix rows written in the low entry"),
+    (S, "Dm_n[i][j] = allocd[i] ? ns[j] : (allocd[j] ? 1'b0 :", "Dm_n[i][j] = allocd[i] ? ns[j] : (alloc[j] & 1'b0 ? 1'b0 :",
+     "scheduler: a new entry's column not cleared in the old rows"),
+    (S, "Oa_n[q][i][jj] = allocd[q*EA + jj] ? 1'b0 : Oa[q][i][jj];", "Oa_n[q][i][jj] = Oa[q][i][jj];",
+     "scheduler: a new ALU entry's column not cleared in the age matrix"),
+    (E, "always_ff @(posedge clk) t_q <= nw_tp[b];", "always_ff @(posedge clk) t_q <= nw_tp[(b + 1) % NW];",
+     "EXU: a read group's bank written at another port's register"),
+    (E, ": mem_l[wg_t[NG][w][k][5:0]];", ": mem_l[wg_t[NG][w][w][5:0]];",
+     "EXU: the write group reads another bank at its own port's register"),
 ]
 
 

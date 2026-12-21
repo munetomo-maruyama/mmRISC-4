@@ -543,7 +543,7 @@ module M4_CORE
     //-----------------------------------------------------------------------
     logic [W-1:0]        d_sp;
     logic                g_sd, g_s2;                 // the store's grant: with its data; the second one
-    logic [W-1:0]        d_v, d_ld, d_s1v, d_s2v, d_dv, d_ser, d_ew, d_x0;
+    logic [W-1:0]        d_v, d_vd, d_ld, d_s1v, d_s2v, d_dv, d_ser, d_ew, d_x0;
     logic [QW-1:0]       d_q   [W];
     logic [2:0]          d_lat [W];
     logic [TAGW-1:0]     d_s1  [W], d_s2 [W], d_d [W];
@@ -561,6 +561,7 @@ module M4_CORE
         for (int k = 0; k < W; k++) begin
             d_x0[k]  = dp[k].cls == C_X0;
             d_v[k]   = (d_iq[k] || d_mq[k]) && ds_take;
+            d_vd[k]  = d_iq[k] || d_mq[k];          // (the matrices' enables: Vivado run 19)
             d_q[k]   = d_mq[k] ? QW'(NQA) : st_q.q[k];
             d_ld[k]  = d_isld[k];
             d_lat[k] = d_isld[k] ? 3'(LLAT) : !d_x0[k] ? 3'd1 : (dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX);
@@ -585,7 +586,7 @@ module M4_CORE
     M4_SCHED #(.NQA(NQA), .EA(EA), .EM(EM), .W(W), .TAGW(TAGW), .KD(KD), .LLAT(LLAT), .SHADOW(SHADOW),
                .MCONS(1'b1), .SPLIT(1'b1)) u_sch (
         .clk(clk), .rst_n(rst_n),
-        .d_v(d_v), .d_q(d_q), .d_hi(st_q.hi), .d_ld(d_ld), .d_lat(d_lat), .d_s1v(d_s1v), .d_s1(d_s1), .d_s2v(d_s2v), .d_s2(d_s2),
+        .d_v(d_v), .d_vd(d_vd), .d_q(d_q), .d_hi(st_q.hi), .d_ld(d_ld), .d_lat(d_lat), .d_s1v(d_s1v), .d_s1(d_s1), .d_s2v(d_s2v), .d_s2(d_s2),
         .d_dv(d_dv), .d_d(d_d), .d_ser(d_ser), .d_ew(d_ew), .d_sp(d_sp), .d_idx(d_idx), .d_lo(q_lo), .d_hi_(q_hi), .q_ok(q_ok), .q_f1(q_f1), .q_lt(q_lt),
         .g_v(g_v), .g_idx(g_idx), .g_oh(g_oh), .g_sd(g_sd), .g_s2(g_s2),
         .k_v(k_v), .k_idx(k_idx), .k_f(fw_ok), .k_ln(mr_v && !mr_f), .k_id(mr_id), .refill(rl), .rf_v(rl_lv), .rf_id(rl_li), .fl(fl), .fa(flush),

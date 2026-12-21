@@ -305,7 +305,7 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 
 `fi` has one new pattern: a line fetched ahead, still in `M4_IMISS`'s buffer, is stored over, then comes fence.i, then the line runs.
 
-**Bug injection**: `mutate_core.py` **153 of 153 detected**, `mutate_cpu.py` **127 of 127 detected** (after the changes that followed Vivado run 18). What was left out, and why, is at the top of each script.
+**Bug injection**: `mutate_core.py` **160 of 160 detected**, `mutate_cpu.py` **127 of 127 detected** (after the changes that followed Vivado run 19). What was left out, and why, is at the top of each script.
 
 - Both scripts take numbers to run only those mutations (for example `./mutate_cpu.py 98 99`).
 - `mutate_cpu.py` has a new kind, `MB`: mutations that only cost time, found by the cycles of each `cm/mb` program (run `cm/mb/run_mb.sh` first). `CM` does the same with CoreMark (run `cm/run_cm.sh` first).

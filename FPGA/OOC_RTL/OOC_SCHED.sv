@@ -41,6 +41,8 @@ module OOC_SCHED #(
     input  logic [N-1:0]         i_fl
 );
     logic [W-1:0]    d_v, d_ld, d_s1v, d_s2v, d_dv;
+    logic [W-1:0]    d_vd;
+    assign d_vd = d_v;
     logic [QW-1:0]   d_q [W];
     logic [LATW-1:0] d_lat [W];
     logic [TAGW-1:0] d_s1 [W], d_s2 [W], d_d [W];
