@@ -3162,3 +3162,47 @@ Shall I fix the run-19 paths and ask for run 20, or go on to S3.2 (Sv39)?
 ```text
 Fix the paths, then run 20.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I fixed two of the paths at the top of run 19 and pushed to dev (`9882c0d`). The values are the same to the cycle, and bug injection still detects everything. Whether Vivado is faster is known only after run 20.
+
+**What changed**
+
+- **The scheduler's matrices (the worst normal path)**:
+  - The rows of the dependency matrices `Dm`, `Dd` and the age matrices `Oa`, `Om` are written, and their columns cleared, with `d_vd`, which does not look at `ds_take`.
+  - When a group is not dispatched, free entries get rows, but no one reads a free entry's row. No valid entry waits on a free entry's column, so clearing a column early is safe.
+  - The valid bits, the issue state and `nr` are decided by `ds_take` as before.
+- **`M4_EXU`'s write addresses (fan-out 588)**: a copy per bank. 84 flip-flops more.
+
+**Checks**
+
+| Check | Result |
+|---|---|
+| `M4_CPU` / `M4_CORE` | 5,400 / 1,500 runs PASS, results files unchanged |
+| priv | 906 runs, 0 failures (the same 637,811 traps) |
+| riscv-arch-test | 230 of 230 PASS |
+| CoreMark / mb | 1,822,349 / 1,698,849 cycles, mb unchanged |
+| Unit benches | `M4_SCHED`, `M4_EXU` PASS |
+| Bug injection | core 160/160 (7 new), sys 43/43, cpu 127/127 |
+
+The scheduler's unit bench now gives random `d_vd` in cycles with no dispatch. openXC7 was not run this time.
+
+The record is in Plan/P1.md and Plan/P1_J.md 8.15 and chapter 9, and in PROMPT entries 64 and 65. Run 20:
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+I will not touch `RTL/` or `FPGA/OOC_RTL/` until the run ends.
+
+Please tell me "Vivado done" when run 20 has finished.
+<!-- /answer -->
+
+## 66. 2026-12-22 00:20:24 JST
+
+```text
+Vivado is done.
+```

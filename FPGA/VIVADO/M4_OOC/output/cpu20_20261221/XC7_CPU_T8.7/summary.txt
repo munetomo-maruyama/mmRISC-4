@@ -1,0 +1,32 @@
+top XC7_CPU  generics {}  period 8.7 ns  impl 1  part xc7a200tsbg484-1
+worst reg2reg: slack -1.035 ns  data path 9.590 ns (logic 2.436, route 7.154)  levels 11
+  from u_cpu/u_core/u_exu/g_selq[0].q_reg[1][0]/C
+  to   u_cpu/u_core/u_exu/r_dx_reg[0][10]/D
+fmax (reg2reg) 102.7 MHz
+20 worst paths: slack levels endpoint
+   -1.035  11  u_cpu/u_core/u_exu/r_dx_reg[0][10]/D
+   -0.992  10  u_cpu/u_core/u_rob/head_v_reg/D
+   -0.890  12  u_cpu/u_core/u_sch/nr_reg[12]/D
+   -0.810  11  u_cpu/u_core/u_sch/q_ok_reg[3]/D
+   -0.805   5  u_cpu/u_core/u_fetch/ras_reg[15][17]/D
+   -0.803   5  u_cpu/u_core/u_fetch/ras_reg[15][10]/D
+   -0.792   5  u_cpu/u_core/u_fetch/ras_reg[13][15]/D
+   -0.782   5  u_cpu/u_core/u_fetch/ras_reg[15][8]/D
+   -0.779  14  u_cpu/u_core/u_exu/r_d_reg[0][63]/D
+   -0.763   5  u_cpu/u_core/u_fetch/ras_reg[9][16]/D
+   -0.760   5  u_cpu/u_core/u_fetch/ras_reg[9][24]/D
+   -0.750   5  u_cpu/u_core/u_fetch/ras_reg[6][17]/D
+   -0.749   5  u_cpu/u_core/u_fetch/ras_reg[6][25]/D
+   -0.738   5  u_cpu/u_core/u_fetch/ras_reg[9][36]/D
+   -0.728   0  u_cpu/u_l2/g_bank[1].dm_reg_25/ADDRARDADDR[10]
+   -0.728  13  u_cpu/u_core/u_exu/r_dx_reg[0][58]/D
+   -0.725   5  u_cpu/u_core/u_fetch/ras_reg[2][22]/D
+   -0.721   5  u_cpu/u_core/u_fetch/ras_reg[9][8]/D
+   -0.712  12  u_cpu/u_core/u_sch/nr_reg[11]/D
+   -0.707   5  u_cpu/u_core/u_fetch/ras_reg[6][33]/D
+| Slice LUTs                 | 61390 |     0 |        800 |    133800 | 45.88 |
+| LUT as Logic                               | 52286 |     0 |        800 |    133800 | 39.08 |
+| LUT as Memory                              |  9104 |     0 |          0 |     46200 | 19.71 |
+| Slice Registers            | 32817 |     0 |       1600 |    267600 | 12.26 |
+| Block RAM Tile    | 170.5 |     0 |          0 |       365 | 46.71 |
+| DSPs           |   26 |     0 |          0 |       740 |  3.51 |
