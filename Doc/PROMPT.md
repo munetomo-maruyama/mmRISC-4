@@ -3043,3 +3043,87 @@ Will you run run 18 and tell me "Vivado is done", or shall I go on to S3.2 witho
 ```text
 Vivado is done.
 ```
+
+<!-- answer -->
+**Claude Code's answer (the last one of entry 62)**
+
+Run 18 was slower than run 17 in both runs. I fixed the 3 places that came out on top and pushed to dev (`768675c` is run 18's reports, `28ca1db` the fixes). Whether the fixes make Vivado faster will be known only from run 19.
+
+**Run 18** (`M4_CPU` with S3.1)
+
+| | Run 17 | Run 18 |
+|---|---|---|
+| Normal | 108.1 MHz | **103.0 MHz** (-1.009 ns, 3,091 failing endpoints) |
+| impl 2 | 108.2 MHz | **107.4 MHz** (-0.607 ns, 2,103 failing endpoints) |
+| LUTs / FFs | 57.0k / 28.8k | 62.0k / 32.7k |
+
+- **What S3.1 adds**: 5.1k LUTs and 3.9k FFs. `M4_SYS` is 2.0k LUTs and 2.6k FFs of it; the rest is spread over the decoder, the renamer, the EXU and others.
+- **The paths fixed after run 17**: gone from the top.
+- **Normal's worst path**: from the ROB's flush / restore through dispatch to the decoder's R1 enables (332 of them).
+- **impl 2's worst path**: the D$'s tags' `x_sel` drives 243 address pins of LUT RAMs. Next is the scheduler's flush → `q_ok`.
+
+**The fixes**
+
+- **Enables**: R1's, R2's and DS's data enables no longer see the flush and the restore. The valid bits are cleared as before.
+- **Scheduler**: a trap's flush of everything is now outside each entry's next-state logic.
+- **The D$'s tags**: each way has its own copy of `look` and `x_sel`.
+
+**Found while fixing**
+
+- **The decoder's unit bench**: it had been failing since S3.1. Its reference model had not caught up with the new handling of CSR instructions; it is fixed and PASSes. Before, `mutate_core.py` could have counted a decoder mutation that the programs missed as detected.
+- **Mutation 126**: it had been found only by chance. A run with seed 3 at rwait 0 now finds it for sure.
+
+**Checks** (after the fixes)
+
+| Check | Result |
+|---|---|
+| `M4_CPU` / `M4_CORE` | 5,400 / 1,500 runs PASS, results files the same as before |
+| priv | 906 runs, 0 failures |
+| riscv-arch-test | all 230 PASS |
+| CoreMark | 1,822,349 cycles (5.600 CoreMark/MHz), not one cycle different |
+| mb | the same (`set` 1,065 cycles) |
+| Bug injection | core 153/153, cpu 127/127, sys 43/43 |
+| openXC7 (seed 2) | 43.5 → **46.2 MHz** |
+
+The record is in Plan/P1(_J).md 8.14 and in PROMPT entries 61 to 62.
+
+To run run 19:
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+Will you run Vivado run 19, or shall I go on to S3.2 (Sv39) without waiting?
+<!-- /answer -->
+
+## 63. 2026-12-21 17:14:39 JST
+
+```text
+Run run 19.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Please run run 19. dev's RTL stays at `28ca1db`; I do not touch `RTL/` or `FPGA/OOC_RTL/` until the run is done.
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+When it is done, tell me "Vivado is done". I will move the results to `output/cpu19_YYYYMMDD/`, compare them with run 18, and record them in the documents in both languages.
+
+I will look above all at whether these 3 paths, the ones that stood out in run 18, got shorter:
+
+- **Normal**: the flush → R1's enables
+- **impl 2**: the D$'s tags' `x_sel`
+- **impl 2**: the scheduler's `q_ok`
+<!-- /answer -->
+
+## 64. 2026-12-21 19:08:04 JST
+
+```text
+Vivado is done.
+```
