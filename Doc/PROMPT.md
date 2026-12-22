@@ -3246,3 +3246,65 @@ Shall I fix the run-20 paths and run 21, or go on to S3.2 (Sv39)?
 ```text
 Fix the paths, then run 21.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I fixed four of the paths at the top of run 20 and pushed to dev (`2856440`). The values are the same to the cycle, and the mutations are all detected. Whether Vivado is faster is known only after run 21.
+
+**What changed**
+
+- **The return stack's restore (28 of the normal top)**: a redirect's entry is kept in registers and written into `ras` a cycle later.
+  - Nothing reads that entry in that cycle: right after a redirect F4 and F5 are empty, and `sec_q` reads the entry below it.
+  - `ras_ptr` and `top_q` are updated at once, as before.
+- **The L2's addresses (8, fan-out 32)**: each bank is 4 slices of 16 bits, each with its own copy of the addresses.
+  - The fan-out is 8; the block RAMs are the same.
+  - 336 flip-flops more.
+- **The restore's flush (`tq` → the scheduler)**:
+  - `fl` is ORed last into `nr`.
+  - `q_ok` and `q_f1` are counted without `fl`: a restore's flushed entries count as free a cycle later.
+  - Nothing is dispatched in the cycle after a restore, so no decision changes. The existing `$error` checks this in every simulation.
+- **The path to `rf_const` (13 of impl 2)**: each ALU port reads only its own queue's 8 entries, not all 24. A check stops the simulation if a port is granted outside its queue.
+
+The ALU and bypass loop is left as it is again.
+
+**Checks**
+
+| Check | Result |
+|---|---|
+| `M4_CPU` / `M4_CORE` | 5,400 / 1,500 runs PASS, results files unchanged |
+| priv | 906 runs, 0 failures (the same 637,811 traps) |
+| riscv-arch-test | 230 of 230 PASS |
+| CoreMark / mb | 1,822,349 / 1,698,849 cycles, mb unchanged |
+| Unit benches | `M4_SCHED`, `M4_FETCH`, `M4_L2` all PASS |
+| Bug injection | core 164/164 (4 new), sys 43/43, cpu 129/129 (2 new) |
+
+- The 2 RAS mutations change no value and are found by the restores (1,485 against the design's 1,473). The margin is small.
+- The scheduler's unit bench gives no `fl`, so the change to `fl` is checked by the whole-core simulations.
+- openXC7 was not run this time.
+
+The record is in Plan/P1.md and Plan/P1_J.md 8.16 and chapter 9, and in PROMPT entries 66 and 67. Run 21:
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+I will not touch `RTL/` or `FPGA/OOC_RTL/` until the run ends.
+
+Please tell me "Vivado done" when run 21 has finished.
+<!-- /answer -->
+
+## 68. 2026-12-22 17:25:57 JST
+
+```text
+Vivado has finished.
+With this result too, I'd like to talk before going on to the next work.
+Timing is not converging easily. Each time, I change the RTL a little, verify it again and synthesize again, over and over. I'd like to discuss the way of working here.
+In this project, for the CPU core I want to build RTL that can aim at the GHz order in a few-nm process. At the same time I want benchmark performance at the same level as other CPU cores. For this, don't the points below need a review?
+(1) Should the FPGA constraint be 100 MHz?
+(2) Units with many logic levels, such as the multiplier, use the FPGA's macro IP, the DSPs. In real silicon, a 64x64 multiply cannot be done in 1 cycle and generally takes about 3 cycles. DSPs should be used to keep the FPGA's LUTs down, but with real silicon in view, should the microarchitecture and the timing design take this into account?
+(3) If there are other timing-critical places, isn't it necessary to rethink the microarchitecture, adding pipeline stages or inserting registers, while keeping performance in mind?
+
+I'd like to hear your opinion.
+```
