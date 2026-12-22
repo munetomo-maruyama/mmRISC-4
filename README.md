@@ -23,7 +23,7 @@ would reach about **2 GHz in a 2 nm-class process**, and spends the logic freed 
 | ISA | RV64GC + B + Zicond | **RV64GC + B + V (RVV 1.0, VLEN 256)**, aiming at RVA23U64; Zvqdotq (int8 dot product, draft) and a custom DSP matrix unit |
 | Width | rename 4, issue 6 | **decode / rename / commit 3**, integer issue 5 + FP + vector |
 | Logic in a stage | 13 to 25 LUT levels | **6 or fewer (8 at most)** |
-| FPGA clock | 50 MHz | **115 MHz** (100 MHz at the least; first 125 MHz) |
+| FPGA clock | 50 MHz | **100 MHz** (first 125, then 115 MHz; since 2026-12-22 the speed in silicon is measured in ASAP7) |
 | Estimate in TSMC N2 | about 0.6 GHz | **about 2 GHz** |
 | CoreMark (`-O2`) | 8.409 /MHz, 420 /s | **5.5 or more /MHz, 630 or more /s** (model at the freeze: about 6.5 /MHz as RTL, about 750 /s) |
 | AI (int8) | — | vector 32 MAC/cycle, matrix 256 MAC/cycle |
@@ -43,7 +43,8 @@ Next: P1, the scalar OoO core (`Plan/P1.md`). Vivado decides timing; openXC7 is 
 |---|---|
 | `Doc/TARGET_SPEC.md` / `Doc/TARGET_SPEC_J.md` | The target specification (second edition, frozen): frequency, ISA, microarchitecture, AI extensions, resources, decisions |
 | `Plan/P0.md` / `Plan/P0_J.md` | P0: the performance model, the loop prototypes, their timing in Vivado and openXC7 |
-| `Plan/P1.md` / `Plan/P1_J.md` | P1 plan: the scalar OoO core at 115 MHz, steps S1 to S5 |
+| `Plan/P1.md` / `Plan/P1_J.md` | P1 plan: the scalar OoO core, steps S1 to S5 |
+| `ASAP7/README.md` / `ASAP7/README_J.md` | The core synthesized and timed in an open 7 nm PDK: the flow and the results |
 | `Doc/PROMPT_J.md` / `Doc/PROMPT.md` | Every prompt of the author to Claude Code and Claude Code's answer (Japanese original and English translation) |
 
 ## Branches

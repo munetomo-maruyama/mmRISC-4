@@ -21,7 +21,7 @@ mmRISC-3 は 9.13 CoreMark/MHz に達したが、50 MHz で、1 サイクルに�
 | ISA | RV64GC + B + Zicond | **RV64GC + B + V(RVV 1.0、VLEN 256)**、RVA23U64 を目指す。Zvqdotq(int8 内積、草案)と DSP のカスタム行列ユニット |
 | 命令幅 | リネーム 4、6 発行 | **デコード / リネーム / コミット 3**、整数 5 発行 + FP + ベクトル |
 | 1 段の論理 | LUT 13〜25 段 | **6 段以下(最大 8)** |
-| FPGA のクロック | 50 MHz | **115 MHz**(下限 100 MHz。当初 125 MHz) |
+| FPGA のクロック | 50 MHz | **100 MHz**(当初 125、次に 115 MHz。2026-12-22 から、シリコンでの速さは ASAP7 で測る) |
 | TSMC N2 での推定 | 約 0.6 GHz | **約 2 GHz** |
 | CoreMark(`-O2`) | 8.409 /MHz、420 /秒 | **5.5 /MHz 以上、630 /秒以上**(凍結時のモデル: RTL 換算約 6.5 /MHz、約 750 /秒) |
 | AI(int8) | — | ベクトル 32 MAC/サイクル、行列 256 MAC/サイクル |
@@ -41,7 +41,8 @@ mmRISC-3 は 9.13 CoreMark/MHz に達したが、50 MHz で、1 サイクルに�
 |---|---|
 | `Doc/TARGET_SPEC_J.md` / `Doc/TARGET_SPEC.md` | 目標仕様(第 2 版、凍結): 周波数、ISA、マイクロアーキテクチャ、AI 拡張、資源、決定事項 |
 | `Plan/P0_J.md` / `Plan/P0.md` | P0: 性能モデル、ループの試作、Vivado と openXC7 でのタイミング |
-| `Plan/P1_J.md` / `Plan/P1.md` | P1 の計画: スカラーの OoO コアを 115 MHz で、ステップ S1〜S5 |
+| `Plan/P1_J.md` / `Plan/P1.md` | P1 の計画: スカラーの OoO コア、ステップ S1〜S5 |
+| `ASAP7/README_J.md` / `ASAP7/README.md` | オープンな 7 nm PDK でのコアの合成と STA: 流れと結果 |
 | `Doc/PROMPT_J.md` / `Doc/PROMPT.md` | 作者が Claude Code に入力したプロンプトと Claude Code の回答のすべて(日本語の原文と英訳) |
 
 ## ブランチ
