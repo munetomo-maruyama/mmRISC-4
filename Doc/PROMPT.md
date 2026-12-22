@@ -3308,3 +3308,116 @@ In this project, for the CPU core I want to build RTL that can aim at the GHz or
 
 I'd like to hear your opinion.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+My opinion is to put the FPGA constraint back to 100 MHz and to check the speed in silicon by another measure than the FPGA's MHz. At present we are chasing numbers that change with every placement.
+
+The result of run 21 is recorded and pushed to dev (`2ce78a2`). The RTL is unchanged.
+
+| Item | Normal | impl 2 |
+|---|---|---|
+| WNS (8.7 ns constraint) | -0.668 ns (106.7 MHz), the best so far | -0.218 ns (112.1 MHz) |
+| Worst data path | 9.22 ns | 8.58 ns |
+| 100 MHz (10 ns) | **met** | **met** |
+
+**Why it does not converge**
+
+- **The numbers move with the placement.**
+  - The normal WNS moved between -0.67 and -1.04 ns over runs 18 to 21, with different paths at the top each time.
+  - Fixing one only brings out the next slowest. Most of a difference of 0.1 to 0.3 ns is decided by the placement.
+- **70 to 90 % of the FPGA's delay is wire.** Of the 9.2 ns of run 21's worst path 6.8 ns are wire; the logic is 11 levels.
+  - The FPGA's MHz is too coarse a stand-in for "how many GHz in N2".
+  - On the other hand, 127 of the 1,000 worst paths (10 to 23 levels) are over the budget of `Doc/TARGET_SPEC.md` (6 levels a stage, 8 at most). All of them meet 8.7 ns.
+- So we do not see the paths that meet the timing in the FPGA but are over the level budget, and we spend time on paths with few levels that are slow by the FPGA's wires (such as the LUT RAMs' fan-out of 588).
+
+**(1) Should the FPGA constraint be 100 MHz?**
+
+I agree. The goal you first set was "over 100 MHz" (115 MHz was raised on 2026-12-09). In run 21 both implementations already meet 10 ns.
+
+- The constraint goes back to 10 ns. The FPGA's role is only to show that the design runs at 100 MHz.
+- We stop fixing paths that are slow only by the FPGA's wires for the sake of 115 MHz.
+- After new features (S3.2 on), we fix timing only when 100 MHz is missed.
+
+**(2) The parts left to the DSPs, such as the multiplier**
+
+I think your view is right. The integer multiplication already has that form, though.
+
+- `M4_X0`'s mul / mulw have a fixed latency of 4 from issue to result, split into two DSP stages and an adder stage. That is about the same as 3 cycles for a 64×64 in silicon. Division runs a bit at a time in `M4_MDU`, so it is no problem.
+- What I would like to write down as a rule: **parts made of DSPs or block RAMs are pipelined to the stages silicon needs, and mapped to the macros in the FPGA.**
+  - Stages inside a DSP are not counted as LUT levels, so a part can look like one stage in the FPGA and be long in silicon.
+  - The units still to come, the FPU's FMA (S4), the vector multiply and multiply-accumulate (Zvqdotq) and the matrix unit, should be designed with silicon's latency (about 4 cycles for an FMA) from the start.
+- For the same reason I would like to review:
+  - the L1 D$'s load-to-use (3 cycles now; 4 to 5 in many GHz-class cores)
+  - the L2's latency
+
+**(3) Other critical places and the microarchitecture**
+
+I think it is necessary, but as **one review of everything** instead of one place per run. The paths fall into three kinds:
+
+| Kind | Examples | Policy |
+|---|---|---|
+| Particular to the FPGA | the write addresses of the LUT RAM register files (fan-out 588), block RAM addresses | custom macros in silicon: a workaround on the FPGA side only, or accepted as they are |
+| Loops that must turn in one cycle | the ALU and its bypass, wakeup and select, the next pc's prediction | they decide the performance: no added stage. Accept that the FPGA's fmax is decided here |
+| Places where a stage can be added | fetch → the decoder's queue (7 to 11 levels), the spread of a restore or a dispatch over the core, the load pipe | candidates for a register or a stage, decided after measuring CoreMark and mb |
+
+Signals that spread to many places, such as the restore's and the dispatch's decisions, are dominated by wires in N2 too, so most of what we fixed so far is not wasted.
+
+**How I propose to go on**
+
+1. **A separate measure for silicon**: synthesis and STA with the open 7 nm PDK (ASAP7), planned in `TARGET_SPEC`, become the main measure. 1.3 GHz or more in ASAP7 is about 2 GHz in N2.
+   - It has no noise from placement, and compares the stages by a depth close to FO4.
+   - Yosys is not on this machine at present. It would need a download of the ASAP7 PDK and OpenROAD (or Yosys and OpenSTA).
+2. **The FPGA runs with a 10 ns constraint**, and a list of the paths of more than 8 levels (with their levels) is added to the reports. It is a small addition to `synth_m4.bat`.
+3. **One review**: a list in the three kinds above. For the places where a stage could be added, the loss of IPC is measured on CoreMark and mb first.
+4. **Set the benchmark goal again**: decide which cores "at the same level as other cores" means (names, CoreMark/MHz). It is 5.600 CoreMark/MHz now; `TARGET_SPEC`'s goal is 5.5 or more. Whether frequency or IPC comes first depends on it too.
+
+Shall we go on with this policy, or discuss it a little more?
+<!-- /answer -->
+
+## 69. 2026-12-22 20:48:18 JST
+
+```text
+Let's go on with the policy you proposed. Please go on balancing it with STA so that performance does not drop. You may install the tools needed for the ASAP7 trial. Please make an independent directory at the top of this repository and keep the results of the ASAP7 trials there.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I stopped here. Nothing is running in the background; it is safe to update.
+
+The ASAP7 trial is under way. Nothing is committed yet.
+
+**What is there**
+- **OpenSTA**: built natively from a copy of the source on this machine (`~/tools/opensta`).
+- **ASAP7's libraries**: RVT, TT corner, unpacked in `~/tools/asap7/lib`.
+- **Synthesis**: the yosys with slang that openXC7 uses, as it is.
+- **`ASAP7/` at the top of the repository**:
+  - `run_asap7.sh`: from synthesis to STA
+  - `sram.py`: replaces the block RAMs by SRAM macros and a timing model
+  - `summary.py`: the results in one file
+
+**What I found**
+- yosys's default ABC script rebuilds a 64-bit parallel-prefix adder into a ripple of carries (1,926 ps). The plain mapping, the same as OpenROAD's flow, gives 327 ps (12 gates).
+
+**Where it stopped**
+- I was fixing the way the ABC script is given to yosys; it is an error as written now.
+- Only `M4_ALU` has been tried, not the whole `M4_CORE`.
+- On restart I will fix this first, check the flow with `M4_ALU`, then go on to `M4_CORE`.
+- This message, sent during the work, is not in the PROMPT record yet (it has to be added by hand); I will add it on restart.
+
+When the update is done, please send "resume".
+<!-- /answer -->
+
+## 70. 2026-12-22 21:01:33 JST
+
+```text
+Could you pause? I'll update claude-desktop so that Opus 5.6 can be used.
+```
+
+## 71. 2026-12-22 21:07:41 JST
+
+```text
+I've updated it. Please resume.
+```

@@ -228,7 +228,7 @@ MUT = [
      'x0: M4_MDU\'s write a cycle early'),
     (X, "d_neg   <= ex_op == ALU_SLL || ex_op == ALU_ROL;", "d_neg   <= ex_op == ALU_SLL;",
      'slow ALU: rol rotates right'),
-    (X, "if (d_clz) tz = ctz64(rev64(d_word ? {a32, 32'hFFFF_FFFF} : xa));", "if (d_clz) tz = ctz64(rev64(d_word ? {a32, 32'd0} : xa));",
+    (X, "if (d_clz) tz = ctz64_1(rev64(d_word ? {a32, 32'hFFFF_FFFF} : xa));", "if (d_clz) tz = ctz64_1(rev64(d_word ? {a32, 32'd0} : xa));",
      'slow ALU: clzw counts past the word'),
     (X, "xr     <= f2_ok ? sres : mres;", "xr     <= mres;",
      'slow ALU: its result lost'),
@@ -236,8 +236,16 @@ MUT = [
      'mul: mulw not sign-extended'),
     (X, "hi   = m2_ll[63:32] + m2_lh + m2_hl;", "hi   = m2_ll[63:32] + m2_lh;",
      'mul: a cross product left out'),
-    (M, "S_M5: result <= neg ? ~prod[127:64] + 64'(prod[63:0] == 64'd0) : prod[127:64];", "S_M5: result <= neg ? ~prod[127:64] : prod[127:64];",
-     'MDU: mulh\'s negative high half without its carry'),
+    (M, "base <= {q_hh, q_ll} - 128'(neg);", "base <= {q_hh, q_ll};",
+     'MDU: mulh\'s negative high half without the 1 taken off before'),
+    (X, "for (int i = 7; i >= 0; i--) if (c.nz[i]) sel = 3'(i);", "for (int i = 0; i < 8; i++) if (c.nz[i]) sel = 3'(i);",
+     'slow ALU: ctz takes the last byte with a one'),
+    (X, "return 7'(6'(c[0]) + 6'(c[1])) + 7'(6'(c[2]) + 6'(c[3]));", "return 7'(6'(c[0]) + 6'(c[1])) + 7'(6'(c[2]));",
+     'slow ALU: cpop without the top 16 bits'),
+    (X, "{57'd0, ({7{q_cz}} & ctz64_2(q_tz)) |", "{57'd0, ctz64_2(q_tz) |",
+     'slow ALU: the counts in every result'),
+    ('M4_MUL32/M4_MUL32.sv', "        p <= m;", "        p <= OW'(a * b);",
+     'mul: a product a cycle early'),
     (M, "r = rneg ? 64'd0 - r : r;", "r = r;",
      'MDU: the remainder\'s sign'),
     (M, "qa  <= ma << lz[5:0];", "qa  <= ma;",
@@ -427,6 +435,10 @@ def run(i, m):
                                  capture_output=True, timeout=900).returncode
             rc |= subprocess.run([os.path.join(d, 'obj/VM4_CORE'), '-exit', 'pass', '-seed', '3', '-rwait', '0'] + MEM2,
                                  capture_output=True, timeout=900).returncode   # (126 after Vivado run 18)
+            for sd in range(4, 9):                   # (130 depends on the random initial values: found by 5 or 6
+                if rc: break                         # seeds of 8, which ones changes with every change of the RTL)
+                rc |= subprocess.run([os.path.join(d, 'obj/VM4_CORE'), '-exit', 'pass', '-seed', str(sd), '-rwait', '0'] + MEM2,
+                                     capture_output=True, timeout=900).returncode
         if perf and not rc:
             rc, n = restores(os.path.join(d, 'obj/VM4_CORE'))
             desc += ' (restores %d, the design %d)' % (n, BASE)

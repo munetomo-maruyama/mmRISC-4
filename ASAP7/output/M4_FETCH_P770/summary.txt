@@ -1,0 +1,86 @@
+top M4_FETCH  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 27 s, STA 2 s
+cells 40117, area 5797.124640 um2, flip-flops 6958, 5 SRAM shapes
+buffer trees: 181 trees, 700 buffers; the largest fan-outs: 435 415 320 219 203 133 86 78 75 72
+endpoints over the period: 1847, total -53.8 ns
+  the tightest registers (slack under 20 % of the period; the worst 9199 endpoints read): worst slack, endpoints, name
+    -161.9    38  pc_q[]
+    -114.6    38  f2_pn[]
+     -91.2   293  f5_tq[]
+     -78.3     1  out_ovr
+     -54.4    32  g_uw[].q_st[]
+     -49.1     1  u_wt[]
+     -48.8     1  f5_call
+     -47.3   203  f4_D[][]
+     -43.0     1  hin
+     -34.7  1216  g_uw[].p_d[][]
+     -34.7   266  g_uw[].q_t[][]
+     -32.1     1  f4_seq
+     -31.9    16  p_b[]
+     -31.8     1  f2_pt
+     -28.3   182  g_uw[].p_t[][]
+     -23.7    16  g_uw[].p_a[]
+      -6.4    16  g_uw[].q_a[]
+      -5.6    39  hist[]
+       6.3     3  f5_first[]
+      10.3     3  f2_po[]
+      14.9     1  fh[]
+      18.8   516  g_icw[].dm
+      48.1     2  f2_ps[]
+      85.9     1  bm
+      85.9     1  t0m
+      93.2    31  out_next[]
+      93.4    26  out_rtop[]
+     105.0    38  out_rsec[]
+     111.6     1  f2_pc[]
+     114.7     2  f5_inc[]
+     115.0     1  out_end[]
+     120.5   199  ras[]
+     151.1    19  f3_ppn[]
+     151.3     7  miss_pc[]
+all paths: worst slack -161.9 ps -> fmax 1073 MHz (932 ps), 24 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -161.9  24  pc_q[4]$_DFF_PN0_ -> pc_q[10]$_DFF_PN0_
+    -161.8  24  pc_q[4]$_DFF_PN0_ -> pc_q[33]$_DFF_PN0_
+    -161.6  24  pc_q[4]$_DFF_PN0_ -> pc_q[12]$_DFF_PN0_
+    -161.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[16]$_DFF_PN0_
+    -161.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[18]$_DFF_PN0_
+    -161.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[25]$_DFF_PN0_
+    -161.1  24  pc_q[4]$_DFF_PN0_ -> pc_q[8]$_DFF_PN0_
+    -161.0  24  pc_q[4]$_DFF_PN0_ -> pc_q[20]$_DFF_PN0_
+    -161.0  24  pc_q[4]$_DFF_PN0_ -> pc_q[24]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[15]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[21]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[9]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[23]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[11]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[13]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[19]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[31]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[22]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[17]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[14]$_DFF_PN0_
+  failing endpoints of these by name: pc_q$_DFF_PN0_ 35, f2_pn$_DFF_P_ 15
+reg2reg: worst slack -161.9 ps -> fmax 1073 MHz (932 ps), 24 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -161.9  24  pc_q[4]$_DFF_PN0_ -> pc_q[10]$_DFF_PN0_
+    -161.8  24  pc_q[4]$_DFF_PN0_ -> pc_q[33]$_DFF_PN0_
+    -161.6  24  pc_q[4]$_DFF_PN0_ -> pc_q[12]$_DFF_PN0_
+    -161.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[16]$_DFF_PN0_
+    -161.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[18]$_DFF_PN0_
+    -161.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[25]$_DFF_PN0_
+    -161.1  24  pc_q[4]$_DFF_PN0_ -> pc_q[8]$_DFF_PN0_
+    -161.0  24  pc_q[4]$_DFF_PN0_ -> pc_q[20]$_DFF_PN0_
+    -161.0  24  pc_q[4]$_DFF_PN0_ -> pc_q[24]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[15]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[21]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[9]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[23]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[11]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[13]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[19]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[31]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[22]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[17]$_DFF_PN0_
+    -160.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[14]$_DFF_PN0_
+  failing endpoints of these by name: pc_q$_DFF_PN0_ 35, f2_pn$_DFF_P_ 15

@@ -15,7 +15,9 @@
 # Outputs in ./output/<top>_T<period>[_<generics>]/ :
 #   utilization_synth.rpt, utilization.rpt, utilization_hier.rpt (by block), timing_summary.rpt,
 #   timing_reg2reg.rpt (the 50 worst register-to-register paths),
-#   levels.rpt (logic levels of the 1000 worst paths), summary.txt
+#   levels.rpt (logic levels of the 1000 worst paths), summary.txt,
+#   deep.rpt (the endpoints with more than 8 levels among the 20000 worst, whether they meet
+#   the clock or not: counts by register, then the paths)
 #
 # The rule of Doc/TARGET_SPEC_J.md 2.1: at most 6 LUT levels (8 at worst)
 # a stage. summary.txt gives WNS, LUT / FF / LUTRAM / BRAM / DSP and the
@@ -79,6 +81,28 @@ report_timing_summary -max_paths 20 -file $outdir/timing_summary.rpt
 set r2r [get_timing_paths -from [all_registers] -to [all_registers] -max_paths 1000 -nworst 1 -setup]
 report_timing -of_objects [lrange $r2r 0 49] -file $outdir/timing_reg2reg.rpt
 report_design_analysis -logic_level_distribution -of_timing_paths $r2r -file $outdir/levels.rpt
+
+# the paths over the budget of 8 levels, by slack met or not (Plan/P1.md 8.18: the FPGA has to
+# keep 100 MHz only; this list is what the stages' review reads)
+set f [open $outdir/deep.rpt w]
+array set cnt {}; array set maxl {}; set rows {}
+foreach p [get_timing_paths -from [all_registers] -to [all_registers] -max_paths 20000 -nworst 1 -setup] {
+    set l [get_property LOGIC_LEVELS $p]
+    if {$l <= 8} { continue }
+    set e [get_property ENDPOINT_PIN $p]
+    # the register's name without its indices
+    regsub -all {\[[0-9]+\]} $e {[]} k
+    if {![info exists cnt($k)]} { set cnt($k) 0; set maxl($k) 0 }
+    incr cnt($k); if {$l > $maxl($k)} { set maxl($k) $l }
+    lappend rows [list $l [get_property SLACK $p] [get_property STARTPOINT_PIN $p] $e]
+}
+puts $f "[llength $rows] endpoints over 8 levels among the 20000 worst: the most levels, endpoints, register"
+set g {}
+foreach k [array names cnt] { lappend g [list $maxl($k) $cnt($k) $k] }
+foreach x [lsort -integer -decreasing -index 0 $g] { puts $f [format "%4d %6d  %s" {*}$x] }
+puts $f "\nthe 500 deepest: levels slack start -> end"
+foreach x [lrange [lsort -integer -decreasing -index 0 $rows] 0 499] { puts $f [format "%4d %8.3f  %s -> %s" {*}$x] }
+close $f
 
 # summary
 set f [open $outdir/summary.txt w]

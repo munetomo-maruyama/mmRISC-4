@@ -13,11 +13,11 @@
 //
 //   fixed latency (the scheduler's wake: d_lat = LX = 4, X = t + 5)
 //     slow ALU   t + 3 stage 1 (mmRISC-3's OOO_ALUR: the rotation and its
-//                mask, the counts, the bit operations, the comparison) from
-//                the captured operands; t + 4 stage 2 (the AND-OR, the word
-//                form) into xr; x0_d = xr
+//                mask, the counts' first half, the bit operations, the comparison) from
+//                the captured operands; t + 4 stage 2 (the counts' second
+//                half, the AND-OR, the word form) into xr; x0_d = xr
 //     mul, mulw  t + 3 and t + 4 the products (a_lo b_lo, and the low
-//                halves of a_lo b_hi, a_hi b_lo: DSP, two stages); in X the
+//                halves of a_lo b_hi, a_hi b_lo: M4_MUL32, two stages); in X the
 //                sum of the high half (a 32-bit add of 3) or mulw's sign
 //                extension, combinational into x0_d
 //   M4_MDU (d_lat = 0: woken from outside, xw_*): started in t + 3; when it
@@ -130,30 +130,32 @@ module M4_X0
     function automatic logic [63:0] rev64(input logic [63:0] x);
         for (int i = 0; i < 64; i++) rev64[i] = x[63-i];
     endfunction
-    function automatic logic [6:0] ctz64(input logic [63:0] x);
-        logic [7:0] nz;
-        logic [2:0] bz [8];
-        logic [2:0] sel;
+    // the counts in two halves, one a stage (ASAP7, 2026-12-22: whole in stage 1 they were
+    // the core's worst path, 1.19 ns, with stage 2 nearly empty)
+    typedef struct packed { logic [7:0] nz; logic [7:0][2:0] bz; } ctz_t;
+    function automatic ctz_t ctz64_1(input logic [63:0] x);          // by byte: any one, the first one
         for (int i = 0; i < 8; i++) begin
-            nz[i] = |x[8*i +: 8];
-            bz[i] = 3'd0;
-            for (int j = 7; j >= 0; j--) if (x[8*i+j]) bz[i] = 3'(j);
+            ctz64_1.nz[i] = |x[8*i +: 8];
+            ctz64_1.bz[i] = 3'd0;
+            for (int j = 7; j >= 0; j--) if (x[8*i+j]) ctz64_1.bz[i] = 3'(j);
         end
-        sel = 3'd0;
-        for (int i = 7; i >= 0; i--) if (nz[i]) sel = 3'(i);
-        return (nz == 8'd0) ? 7'd64 : {1'b0, sel, bz[sel]};
     endfunction
-    function automatic logic [6:0] pop64(input logic [63:0] x);
+    function automatic logic [6:0] ctz64_2(input ctz_t c);
+        logic [2:0] sel;
+        sel = 3'd0;
+        for (int i = 7; i >= 0; i--) if (c.nz[i]) sel = 3'(i);
+        return (c.nz == 8'd0) ? 7'd64 : {1'b0, sel, c.bz[sel]};
+    endfunction
+    function automatic logic [3:0][4:0] pop64_1(input logic [63:0] x);   // the ones of each 16 bits
         logic [2:0] p4  [16];
         logic [3:0] p8  [8];
-        logic [4:0] p16 [4];
-        logic [5:0] p32 [2];
         for (int i = 0; i < 16; i++)
             p4[i] = 3'(x[4*i]) + 3'(x[4*i+1]) + 3'(x[4*i+2]) + 3'(x[4*i+3]);
         for (int i = 0; i < 8; i++) p8[i]  = 4'(p4[2*i])  + 4'(p4[2*i+1]);
-        for (int i = 0; i < 4; i++) p16[i] = 5'(p8[2*i])  + 5'(p8[2*i+1]);
-        for (int i = 0; i < 2; i++) p32[i] = 6'(p16[2*i]) + 6'(p16[2*i+1]);
-        return 7'(p32[0]) + 7'(p32[1]);
+        for (int i = 0; i < 4; i++) pop64_1[i] = 5'(p8[2*i])  + 5'(p8[2*i+1]);
+    endfunction
+    function automatic logic [6:0] pop64_2(input logic [3:0][4:0] c);
+        return 7'(6'(c[0]) + 6'(c[1])) + 7'(6'(c[2]) + 6'(c[3]));
     endfunction
 
     // the operation, decoded at the capture
@@ -186,7 +188,8 @@ module M4_X0
     logic [31:0] a32;
     logic [5:0]  n, amt;
     logic [63:0] sx, r0, r1, rot, mask, bm, other, orc, rv8;
-    logic [6:0]  tz, pc;
+    ctz_t        tz;
+    logic [3:0][4:0] pc;
     logic        fill, lt;
     always_comb begin
         a32 = xa[31:0];
@@ -223,21 +226,22 @@ module M4_X0
         fill = d_sra && sx[63];
         // the counts: clz is ctz of the reversed operand (a word form puts its
         // half where the count sees it, with ones behind it)
-        if (d_clz) tz = ctz64(rev64(d_word ? {a32, 32'hFFFF_FFFF} : xa));
-        else       tz = ctz64(d_word ? {32'hFFFF_FFFF, a32} : xa);
-        pc = pop64(d_word ? {32'd0, a32} : xa);
+        if (d_clz) tz = ctz64_1(rev64(d_word ? {a32, 32'hFFFF_FFFF} : xa));
+        else       tz = ctz64_1(d_word ? {32'hFFFF_FFFF, a32} : xa);
+        pc = pop64_1(d_word ? {32'd0, a32} : xa);
         for (int i = 0; i < 8; i++) begin
             orc[8*i +: 8] = {8{|xa[8*i +: 8]}};
             rv8[8*i +: 8] = xa[8*(7-i) +: 8];
         end
         bm = 64'd1 << xb[5:0];
-        other = ({64{d_clz || d_ctz}} & {57'd0, tz}) | ({64{d_pop}} & {57'd0, pc}) |
-                ({64{d_orcb}} & orc) | ({64{d_rev8}} & rv8) |
+        other = ({64{d_orcb}} & orc) | ({64{d_rev8}} & rv8) |
                 ({64{d_bset}} & (xa | bm)) | ({64{d_bclr}} & (xa & ~bm)) | ({64{d_binv}} & (xa ^ bm));
         lt = {xa[63] ^ d_sgn, xa[62:0]} < {xb[63] ^ d_sgn, xb[62:0]};
     end
     logic [63:0] q_rot, q_mask, q_other, q_a, q_b, sres;
-    logic        q_fill, q_mm, q_pa, q_word;
+    logic        q_fill, q_mm, q_pa, q_word, q_cz, q_pop;
+    ctz_t        q_tz;
+    logic [3:0][4:0] q_pc;
     always_ff @(posedge clk) begin
         q_rot   <= rot;
         q_mask  <= mask;
@@ -248,27 +252,29 @@ module M4_X0
         q_mm    <= d_mm;
         q_pa    <= d_lpick ? lt : !lt;
         q_word  <= d_word;
+        q_cz    <= d_clz || d_ctz;
+        q_pop   <= d_pop;
+        q_tz    <= tz;
+        q_pc    <= pc;
     end
     // stage 2 (F2)
     always_comb begin
         logic [63:0] r;
         r = (q_mask & q_rot) | ({64{q_fill}} & ~q_mask) | q_other |
+            {57'd0, ({7{q_cz}} & ctz64_2(q_tz)) | ({7{q_pop}} & pop64_2(q_pc))} |
             ({64{q_mm && q_pa}} & q_a) | ({64{q_mm && !q_pa}} & q_b);
         sres = q_word ? {{32{r[31]}}, r[31:0]} : r;
     end
 
     // ---- the multiplier: the products in F1, F2 (DSP: the captured operands as
     //      its input registers, two stages); the sum in X
-    logic [63:0] m1_ll, m2_ll;
-    logic [31:0] m1_lh, m1_hl, m2_lh, m2_hl;
+    logic [63:0] m2_ll;
+    logic [31:0] m2_lh, m2_hl;
     logic        m1_w, m2_w;
-    always_ff @(posedge clk) begin
-        m1_ll <= xa[31:0] * xb[31:0];
-        m1_lh <= 32'(xa[31:0] * xb[63:32]);
-        m1_hl <= 32'(xa[63:32] * xb[31:0]);
-        m1_w  <= d_word;
-        m2_ll <= m1_ll; m2_lh <= m1_lh; m2_hl <= m1_hl; m2_w <= m1_w;
-    end
+    M4_MUL32 #(.OW(64)) u_ll (.clk(clk), .a(xa[31:0]),  .b(xb[31:0]),  .p(m2_ll));
+    M4_MUL32 #(.OW(32)) u_lh (.clk(clk), .a(xa[31:0]),  .b(xb[63:32]), .p(m2_lh));
+    M4_MUL32 #(.OW(32)) u_hl (.clk(clk), .a(xa[63:32]), .b(xb[31:0]),  .p(m2_hl));
+    always_ff @(posedge clk) begin m1_w <= d_word; m2_w <= m1_w; end
     logic [63:0] msum;
     always_comb begin
         logic [31:0] hi;

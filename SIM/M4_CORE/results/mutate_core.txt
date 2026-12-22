@@ -40,7 +40,7 @@
 39 DETECTED      recovery: a jalr call not pushed (restores 1480, the design 1473)
 40 DETECTED      recovery: a return's top not popped (restores 1729, the design 1473)
 41 DETECTED      recovery: the RAS's top as before the block (restores 1883, the design 1473)
-42 DETECTED      training: the FTQ read at another entry (restores 2944, the design 1473)
+42 DETECTED      training: the FTQ read at another entry (restores 2972, the design 1473)
 43 DETECTED      recovery (version 10): the RAS's second a cycle after a redirect off by one (restores 1501, the design 1473)
 44 DETECTED      fetch: F1's history not put right after an override (restores 1973, the design 1473)
 45 DETECTED      fetch: F1's history without the uBTB's bits (restores 2018, the design 1473)
@@ -78,88 +78,92 @@
 77 DETECTED      slow ALU: its result lost
 78 DETECTED      mul: mulw not sign-extended
 79 DETECTED      mul: a cross product left out
-80 DETECTED      MDU: mulh's negative high half without its carry
-81 DETECTED      MDU: the remainder's sign
-82 DETECTED      MDU: the dividend not shifted past its leading zeros
-83 DETECTED      MDU: remuw by zero not sign-extended
-84 DETECTED      MDU: clmulr as clmulh
-85 DETECTED      scheduler: ser not waited for
-86 DETECTED      scheduler: b0 ignored
-87 DETECTED      scheduler: the wake from outside lost
-88 DETECTED      payload: the second of a queue written at the first's entry
-89 DETECTED      decode: slli.uw on the fast ALU
-90 DETECTED      decode: mulh / div on the pipelined multiplier
-91 DETECTED      payload: the x0 µop of slot 2 with slot 1's fields
-92 DETECTED      payload: an x0 µop of slot 1 / 2 without its immediate
-93 DETECTED      payload: an x0 µop of slot 1 / 2 keeps the entry's branch bit
-94 DETECTED      issue: an x0 µop's immediate read whole (its upper bits stale)
-95 DETECTED      scheduler: the x0 µop of slot 1 / 2 takes queue 0's lowest entry (slot 0's)
-96 DETECTED      decode: x0 µops in slots 1 and 2 (3 into queue 0)
-97 DETECTED      ALU: czero.eqz and czero.nez swapped
-98 DETECTED      ALU: czero's upper 16 bits not cleared
-99 DETECTED      ALU: czero without its zero test
-100 DETECTED      ALU: slliw's bit 32 lost
-101 DETECTED      ALU: slliw's upper half from the wrong bit of r1 (a shift by 17 to 31)
-102 DETECTED      decode: a store's data not a source (not woken by its producer)
-103 DETECTED      dispatch: the store queue's room not checked
-104 DETECTED      dispatch: the memory queue's room not checked
-105 DETECTED      D1: 3 memory µops a group (the memory queue takes 2)
-106 DETECTED      scheduler: a load does not wait for the older stores
-107 DETECTED      scheduler (MCONS): a load does not wait for the stores in the queue
-108 DETECTED      scheduler (MCONS): a load does not wait for an older store of its group
-109 DETECTED      scheduler: a load's dependents a cycle early
-110 DETECTED      memory payload: the second always slot 2's
-111 DETECTED      take-back: the ALU grants of its cycle not squashed
-112 DETECTED      take-back: the ALU µops in EX not squashed (their completion, a branch's resolution)
-113 DETECTED      take-back: an x0 µop in RF not squashed
-114 DETECTED      take-back: an x0 µop in EX captured by M4_X0
-115 DETECTED      take-back: a load in RF not squashed
-116 DETECTED      take-back: a load in EX not squashed
-117 DETECTED      load: the older stores not checked (no o_late)
-118 DETECTED      store queue: a restore's younger stores kept
-119 DETECTED      store queue (version 11): its tail not taken back a cycle after a restore
-120 DETECTED      store queue (run 16): a restore's stores not freed in M4_LDP
-121 DETECTED      store: a halfword's upper byte lost
-122 DETECTED      store: its data not aligned to its bytes
-123 DETECTED      load: its result not announced (EX's bypass not set for it)
-124 DETECTED      miss: not requested
-125 DETECTED      ROB: a store not counted at commit (never drained)
-126 DETECTED      release: a cycle late only (a load that looked before the change is not blocked yet)
-127 DETECTED      scheduler: an entry granted in a load's shadow leaves before its take-back
-128 DETECTED      steering: 2 x0 uops into queue 0 with room for 1
-129 DETECTED      steering: 2 memory uops with room for 1
-130 DETECTED      steering: the group before's
-131 DETECTED      ROB: the next checkpoint freed
-132 DETECTED      ROB: a checkpoint given out already free
-133 DETECTED      scheduler: a forwarded load blocked too (done twice)
-134 DETECTED      split store: forwarded before its data is there
-135 DETECTED      split store: its data never sent
-136 DETECTED      split store: its data taken before it is there
-137 DETECTED      split store: its data from the same group not waited for
-138 DETECTED      split store: completed on its address
-139 DETECTED      misses: a new line's load waits for another
-140 DETECTED      misses: a line gone from the ring still found
-141 DETECTED      misses: no release for a line
-142 DETECTED      misses: the same line asked for again
-143 DETECTED      scheduler: every load waits for line 0
-144 DETECTED      drain: the entry freed with its D$ write (a load reads the old word)
-145 DETECTED      decode: an empty R1 not filled
-146 DETECTED      decode: R1 moves on without renaming
-147 DETECTED      decode: two taken, one moved up [the unit bench]
-148 DETECTED      decode: G not written while R1 moves on [the unit bench]
-149 DETECTED      rename: DS's data written while the group waits
-150 DETECTED      rename: DS's data not written when the group leaves
-151 DETECTED      rename: R2's data written while short of registers
-152 DETECTED      decode: R1's data moved without renaming
-153 DETECTED      scheduler: the memory queue's matrix rows not written
-154 DETECTED      scheduler: the matrices take the empty slots of a dispatched group too
-155 DETECTED      scheduler: a high slot's matrix rows written in the low entry
-156 DETECTED      scheduler: a new entry's column not cleared in the old rows
-157 DETECTED      scheduler: a new ALU entry's column not cleared in the age matrix
-158 DETECTED      EXU: a read group's bank written at another port's register
-159 DETECTED      EXU: the write group reads another bank at its own port's register
-160 DETECTED      fetch: the restore's RAS entry not written (restores 1485, the design 1473)
-161 DETECTED      fetch: the restore's RAS entry written above the pointer (restores 1485, the design 1473)
-162 DETECTED      RF: every ALU port reads queue 0's payload
-163 DETECTED      scheduler: a flushed entry may be selected in the next cycle
-164 mutations, 164 detected
+80 DETECTED      MDU: mulh's negative high half without the 1 taken off before
+81 DETECTED      slow ALU: ctz takes the last byte with a one
+82 DETECTED      slow ALU: cpop without the top 16 bits
+83 DETECTED      slow ALU: the counts in every result
+84 DETECTED      mul: a product a cycle early
+85 DETECTED      MDU: the remainder's sign
+86 DETECTED      MDU: the dividend not shifted past its leading zeros
+87 DETECTED      MDU: remuw by zero not sign-extended
+88 DETECTED      MDU: clmulr as clmulh
+89 DETECTED      scheduler: ser not waited for
+90 DETECTED      scheduler: b0 ignored
+91 DETECTED      scheduler: the wake from outside lost
+92 DETECTED      payload: the second of a queue written at the first's entry
+93 DETECTED      decode: slli.uw on the fast ALU
+94 DETECTED      decode: mulh / div on the pipelined multiplier
+95 DETECTED      payload: the x0 µop of slot 2 with slot 1's fields
+96 DETECTED      payload: an x0 µop of slot 1 / 2 without its immediate
+97 DETECTED      payload: an x0 µop of slot 1 / 2 keeps the entry's branch bit
+98 DETECTED      issue: an x0 µop's immediate read whole (its upper bits stale)
+99 DETECTED      scheduler: the x0 µop of slot 1 / 2 takes queue 0's lowest entry (slot 0's)
+100 DETECTED      decode: x0 µops in slots 1 and 2 (3 into queue 0)
+101 DETECTED      ALU: czero.eqz and czero.nez swapped
+102 DETECTED      ALU: czero's upper 16 bits not cleared
+103 DETECTED      ALU: czero without its zero test
+104 DETECTED      ALU: slliw's bit 32 lost
+105 DETECTED      ALU: slliw's upper half from the wrong bit of r1 (a shift by 17 to 31)
+106 DETECTED      decode: a store's data not a source (not woken by its producer)
+107 DETECTED      dispatch: the store queue's room not checked
+108 DETECTED      dispatch: the memory queue's room not checked
+109 DETECTED      D1: 3 memory µops a group (the memory queue takes 2)
+110 DETECTED      scheduler: a load does not wait for the older stores
+111 DETECTED      scheduler (MCONS): a load does not wait for the stores in the queue
+112 DETECTED      scheduler (MCONS): a load does not wait for an older store of its group
+113 DETECTED      scheduler: a load's dependents a cycle early
+114 DETECTED      memory payload: the second always slot 2's
+115 DETECTED      take-back: the ALU grants of its cycle not squashed
+116 DETECTED      take-back: the ALU µops in EX not squashed (their completion, a branch's resolution)
+117 DETECTED      take-back: an x0 µop in RF not squashed
+118 DETECTED      take-back: an x0 µop in EX captured by M4_X0
+119 DETECTED      take-back: a load in RF not squashed
+120 DETECTED      take-back: a load in EX not squashed
+121 DETECTED      load: the older stores not checked (no o_late)
+122 DETECTED      store queue: a restore's younger stores kept
+123 DETECTED      store queue (version 11): its tail not taken back a cycle after a restore
+124 DETECTED      store queue (run 16): a restore's stores not freed in M4_LDP
+125 DETECTED      store: a halfword's upper byte lost
+126 DETECTED      store: its data not aligned to its bytes
+127 DETECTED      load: its result not announced (EX's bypass not set for it)
+128 DETECTED      miss: not requested
+129 DETECTED      ROB: a store not counted at commit (never drained)
+130 DETECTED      release: a cycle late only (a load that looked before the change is not blocked yet)
+131 DETECTED      scheduler: an entry granted in a load's shadow leaves before its take-back
+132 DETECTED      steering: 2 x0 uops into queue 0 with room for 1
+133 DETECTED      steering: 2 memory uops with room for 1
+134 DETECTED      steering: the group before's
+135 DETECTED      ROB: the next checkpoint freed
+136 DETECTED      ROB: a checkpoint given out already free
+137 DETECTED      scheduler: a forwarded load blocked too (done twice)
+138 DETECTED      split store: forwarded before its data is there
+139 DETECTED      split store: its data never sent
+140 DETECTED      split store: its data taken before it is there
+141 DETECTED      split store: its data from the same group not waited for
+142 DETECTED      split store: completed on its address
+143 DETECTED      misses: a new line's load waits for another
+144 DETECTED      misses: a line gone from the ring still found
+145 DETECTED      misses: no release for a line
+146 DETECTED      misses: the same line asked for again
+147 DETECTED      scheduler: every load waits for line 0
+148 DETECTED      drain: the entry freed with its D$ write (a load reads the old word)
+149 DETECTED      decode: an empty R1 not filled
+150 DETECTED      decode: R1 moves on without renaming
+151 DETECTED      decode: two taken, one moved up [the unit bench]
+152 DETECTED      decode: G not written while R1 moves on [the unit bench]
+153 DETECTED      rename: DS's data written while the group waits
+154 DETECTED      rename: DS's data not written when the group leaves
+155 DETECTED      rename: R2's data written while short of registers
+156 DETECTED      decode: R1's data moved without renaming
+157 DETECTED      scheduler: the memory queue's matrix rows not written
+158 DETECTED      scheduler: the matrices take the empty slots of a dispatched group too
+159 DETECTED      scheduler: a high slot's matrix rows written in the low entry
+160 DETECTED      scheduler: a new entry's column not cleared in the old rows
+161 DETECTED      scheduler: a new ALU entry's column not cleared in the age matrix
+162 DETECTED      EXU: a read group's bank written at another port's register
+163 DETECTED      EXU: the write group reads another bank at its own port's register
+164 DETECTED      fetch: the restore's RAS entry not written (restores 1485, the design 1473)
+165 DETECTED      fetch: the restore's RAS entry written above the pointer (restores 1485, the design 1473)
+166 DETECTED      RF: every ALU port reads queue 0's payload
+167 DETECTED      scheduler: a flushed entry may be selected in the next cycle
+168 mutations, 168 detected

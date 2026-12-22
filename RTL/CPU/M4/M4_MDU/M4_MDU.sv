@@ -13,8 +13,8 @@
 //
 //   start   the operands (registers outside) prepared: the word forms
 //           extended, the signs, the magnitudes (one negate)
-//   mulh    the four 32 x 32 products of the magnitudes (2 cycles: DSP
-//           pipelined), the middle sum, the 128-bit sum, the sign:
+//   mulh    the four 32 x 32 products of the magnitudes (2 cycles:
+//           M4_MUL32), the middle sum, the 128-bit sum, the sign:
 //           result the high half (7 cycles from start to done)
 //   div     the dividend's leading zeros counted, then shifted out (those
 //           steps' quotient bits are 0), then one restoring step a cycle
@@ -62,7 +62,8 @@ module M4_MDU (
     logic [63:0]  ma, mb;         // the magnitudes
     logic         neg, rneg;
     // mulh
-    logic [63:0]  p_ll, p_lh, p_hl, p_hh, q_ll, q_lh, q_hl, q_hh;
+    logic [63:0]  q_ll, q_lh, q_hl, q_hh;          // the products (M4_MUL32: two stages, S_M1 and S_M2)
+    logic [127:0] base;                            // {q_hh, q_ll}, less 1 when the result is negated
     logic [64:0]  mid;
     logic [127:0] prod;
     // div
@@ -94,6 +95,11 @@ module M4_MDU (
         cstep = cacc;
         for (int j = 0; j < 16; j++) if (cb[j]) cstep = cstep ^ (ca << j);
     end
+
+    M4_MUL32 u_ll (.clk(clk), .a(ma[31:0]),  .b(mb[31:0]),  .p(q_ll));
+    M4_MUL32 u_lh (.clk(clk), .a(ma[31:0]),  .b(mb[63:32]), .p(q_lh));
+    M4_MUL32 u_hl (.clk(clk), .a(ma[63:32]), .b(mb[31:0]),  .p(q_hl));
+    M4_MUL32 u_hh (.clk(clk), .a(ma[63:32]), .b(mb[63:32]), .p(q_hh));
 
     assign done = st == S_DONE;
 
@@ -130,16 +136,16 @@ module M4_MDU (
                 cacc <= '0; ca <= {64'd0, a}; cb <= b; cnt <= 7'd4;
             end
             // mulh: the products (2 stages), the middle, the sum, the sign
-            S_M1: begin
-                p_ll <= ma[31:0]  * mb[31:0];
-                p_lh <= ma[31:0]  * mb[63:32];
-                p_hl <= ma[63:32] * mb[31:0];
-                p_hh <= ma[63:32] * mb[63:32];
+            // (ma, mb do not move: the multipliers run freely; q_* are read in S_M3)
+            S_M1: ;
+            S_M2: ;
+            S_M3: begin
+                mid  <= {1'b0, q_lh} + {1'b0, q_hl};
+                base <= {q_hh, q_ll} - 128'(neg);
             end
-            S_M2: begin q_ll <= p_ll; q_lh <= p_lh; q_hl <= p_hl; q_hh <= p_hh; end
-            S_M3: mid  <= {1'b0, q_lh} + {1'b0, q_hl};
-            S_M4: prod <= {q_hh, q_ll} + {31'd0, mid, 32'd0};
-            S_M5: result <= neg ? ~prod[127:64] + 64'(prod[63:0] == 64'd0) : prod[127:64];
+            S_M4: prod <= base + {31'd0, mid, 32'd0};
+            // -P = ~(P - 1): no carry after the sum (ASAP7: a zero test of 64 bits, then an add)
+            S_M5: result <= neg ? ~prod[127:64] : prod[127:64];
             // div: count, shift, steps, signs
             S_DZ: lz <= clz64(ma);
             S_DS: begin
