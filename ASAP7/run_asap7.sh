@@ -16,6 +16,8 @@
 #      (ABC's script: the plain map of OpenROAD's flow; yosys's own script for -D made a
 #      64-bit prefix adder a ripple chain, 1,926 ps against 327 ps)
 #   4. OpenSTA: clock period_ps on clk, inputs and outputs at 20 % of the period
+# RF_MIN=<bits>: LUT-RAM arrays of at least so many bits as register-file macros (sram.py); 1024 with
+#   the placement (place_asap7.sh)
 # Library: ASAP7 7.5-track RVT, TT corner (0.7 V, 25 C), NLDM;
 # WIRE=<fF> a sink added to the input pins as the wires' load (default 1.0; WIRE=0 none).
 # ~1.3 GHz here is taken as ~2 GHz in N2 (Doc/TARGET_SPEC.md 2).

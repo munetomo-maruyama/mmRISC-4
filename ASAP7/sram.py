@@ -12,11 +12,16 @@
 # for a small 7 nm SRAM (no ASAP7 SRAM compiler exists): a registered read gives its
 # data T_CQ after the clock, a read not registered (none in the RTL now) T_RD after
 # its address; every input needs T_SU before the clock. Other memories (LUT RAM)
-# are left to yosys (flip-flops).
+# are left to yosys (flip-flops), except with RF_MIN=<bits> in the environment: those of at
+# least so many bits, 32 words or more and at most 4 read ports become register-file macros RF_<words>x<width>_<r>r<w>w (a chip has them
+# as macros; in flip-flops M4_EXU's register file is 0.5 M cells and its wires the worst path).
+# Guessed too: a read T_RF after its address (or the clock), T_SURF before the clock
 #---------------------------------------------------------------------------
-import json, sys
+import json, os, sys
 
 T_CQ, T_RD, T_SU, T_HD = 250.0, 250.0, 50.0, 10.0      # ps
+T_RF, T_SURF = 150.0, 30.0
+RF_MIN = int(os.environ.get('RF_MIN', '0'))
 C_IN = 1.0                                              # fF, an input pin's load
 
 src, dst, lib, top = sys.argv[1:5]
@@ -27,17 +32,38 @@ shapes = {}
 def num(v):
     return int(v, 2) if isinstance(v, str) else int(v)
 
+# what drives a write enable's bit: the 64 bits of `if (c) mem[a] <= d` are 64 bits of a mux of ones
+# and zeros by c, the same function each
+muxes = {}
+for c in m['cells'].values():
+    if c['type'] == '$mux':
+        k = c['connections']
+        for i, y in enumerate(k['Y']): muxes[y] = (k['A'][i], k['B'][i], k['S'][0])
+def same(b, depth=0):
+    if b in muxes and depth < 50:
+        return ('mux',) + tuple(same(x, depth + 1) for x in muxes[b])
+    return b
+
 new_cells = {}
 for name, c in list(m['cells'].items()):
-    if c['type'] != '$mem_v2' or c.get('attributes', {}).get('ram_style', '') not in ('block', '"block"'):
+    if c['type'] != '$mem_v2':
         continue
     p = c['parameters']; k = c['connections']
+    rf = c.get('attributes', {}).get('ram_style', '') not in ('block', '"block"')
+    if rf and not (RF_MIN and num(p['SIZE']) >= 32 and num(p['SIZE']) * num(p['WIDTH']) >= RF_MIN and num(p['WR_PORTS']) and num(p['RD_PORTS']) <= 4):
+        continue                       # (more read ports: a queue read whole, flip-flops in a chip too)
     words, width, abits = num(p['SIZE']), num(p['WIDTH']), num(p['ABITS'])
     nr, nw = num(p['RD_PORTS']), num(p['WR_PORTS'])
     rclk = p['RD_CLK_ENABLE']; rclk = [int(b) for b in reversed(rclk)] if isinstance(rclk, str) else [rclk]
     sync = all(rclk[:nr]) if nr else True
-    t = 'SRAM_%dx%d_%dr%dw%s' % (words, width, nr, nw, '' if sync else '_a')
-    shapes[t] = (abits, width, nr, nw, sync)
+    if nr and any(rclk[:nr]) and not sync:
+        if not rf: sys.exit(name + ': reads of both kinds')
+        continue                       # (registered and direct reads in one array: flip-flops)
+    t = ('RF' if rf else 'SRAM') + '_%dx%d_%dr%dw%s' % (words, width, nr, nw, '' if sync else '_a')
+    # one write enable a port when all its bits have the same (no byte writes)
+    one = all(len(set(same(b) for b in k['WR_EN'][q*width:(q+1)*width])) == 1 for q in range(nw))
+    if not one: t += '_m'
+    shapes[t] = (abits, width, nr, nw, sync, one)
     conn = {'CLK': (k['RD_CLK'][:1] if nr and sync else k['WR_CLK'][:1])}
     for q in range(nr):
         for i in range(abits): conn['RA%d_%d' % (q, i)] = [k['RD_ADDR'][q*abits + i]]
@@ -47,7 +73,7 @@ for name, c in list(m['cells'].items()):
         for i in range(abits): conn['WA%d_%d' % (q, i)] = [k['WR_ADDR'][q*abits + i]]
         for i in range(width):
             conn['WD%d_%d' % (q, i)] = [k['WR_DATA'][q*width + i]]
-            conn['WE%d_%d' % (q, i)] = [k['WR_EN'][q*width + i]]
+            if i == 0 or not one: conn['WE%d_%d' % (q, i)] = [k['WR_EN'][q*width + i]]
     dirs = {n: ('output' if n.startswith('RD') else 'input') for n in conn}
     del m['cells'][name]
     new_cells[name] = {'hide_name': c.get('hide_name', 0), 'type': t, 'parameters': {}, 'attributes': {},
@@ -56,12 +82,12 @@ for name, c in list(m['cells'].items()):
 m['cells'].update(new_cells)
 
 def pins(s):
-    abits, width, nr, nw, sync = s
+    abits, width, nr, nw, sync, one = s
     o = ['CLK']
     for q in range(nr):
         o += ['RA%d_%d' % (q, i) for i in range(abits)] + ['RD%d_%d' % (q, i) for i in range(width)] + ['RE%d' % q]
     for q in range(nw):
-        o += ['WA%d_%d' % (q, i) for i in range(abits)] + ['WD%d_%d' % (q, i) for i in range(width)] + ['WE%d_%d' % (q, i) for i in range(width)]
+        o += ['WA%d_%d' % (q, i) for i in range(abits)] + ['WD%d_%d' % (q, i) for i in range(width)] + ['WE%d_%d' % (q, i) for i in range(1 if one else width)]
     return o
 
 for t, s in shapes.items():
@@ -80,7 +106,9 @@ with open(lib, 'w') as f:
             '  slew_lower_threshold_pct_fall : 10 ;\n  slew_upper_threshold_pct_rise : 90 ;\n  slew_upper_threshold_pct_fall : 90 ;\n'
             '  operating_conditions (tt) { process : 1 ; voltage : 0.7 ; temperature : 25 ; }\n  default_operating_conditions : tt ;\n')
     for t, s in shapes.items():
-        abits, width, nr, nw, sync = s
+        abits, width, nr, nw, sync, one = s
+        rf = t.startswith('RF_')
+        cq, rd, su = (T_RF, T_RF, T_SURF) if rf else (T_CQ, T_RD, T_SU)
         f.write('  cell (%s) {\n    is_macro_cell : true ;\n    dont_touch : true ;\n    area : %d ;\n' % (t, (1 << abits) * width * nr // 8 + 1))
         f.write('    pin (CLK) { direction : input ; clock : true ; capacitance : %.1f ; }\n' % C_IN)
         for n in pins(s)[1:]:
@@ -89,11 +117,11 @@ with open(lib, 'w') as f:
                 if sync:
                     arc = '      timing () { related_pin : "CLK" ; timing_type : rising_edge ;\n' \
                           '        cell_rise (scalar) { %s } cell_fall (scalar) { %s }\n' \
-                          '        rise_transition (scalar) { values ("20.0") ; } fall_transition (scalar) { values ("20.0") ; } }\n' % (table(T_CQ), table(T_CQ))
+                          '        rise_transition (scalar) { values ("20.0") ; } fall_transition (scalar) { values ("20.0") ; } }\n' % (table(cq), table(cq))
                 else:
                     arc = ''.join('      timing () { related_pin : "RA%s_%d" ;\n        cell_rise (scalar) { %s } cell_fall (scalar) { %s }\n'
                                   '        rise_transition (scalar) { values ("20.0") ; } fall_transition (scalar) { values ("20.0") ; } }\n'
-                                  % (q, i, table(T_RD), table(T_RD)) for i in range(abits))
+                                  % (q, i, table(rd), table(rd)) for i in range(abits))
                 f.write('    pin (%s) { direction : output ; max_capacitance : 200 ;\n%s    }\n' % (n, arc))
             else:
                 if not sync and n.startswith('RA'):
@@ -101,7 +129,7 @@ with open(lib, 'w') as f:
                     continue
                 f.write('    pin (%s) { direction : input ; capacitance : %.1f ;\n' % (n, C_IN) +
                         '      timing () { related_pin : "CLK" ; timing_type : setup_rising ;\n'
-                        '        rise_constraint (scalar) { %s } fall_constraint (scalar) { %s } }\n' % (table(T_SU), table(T_SU)) +
+                        '        rise_constraint (scalar) { %s } fall_constraint (scalar) { %s } }\n' % (table(su), table(su)) +
                         '      timing () { related_pin : "CLK" ; timing_type : hold_rising ;\n'
                         '        rise_constraint (scalar) { %s } fall_constraint (scalar) { %s } }\n    }\n' % (table(T_HD), table(T_HD)))
         f.write('  }\n')

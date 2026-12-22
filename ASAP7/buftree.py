@@ -13,7 +13,7 @@ src, dst, top = sys.argv[1:4]
 LEAF = 12
 j = json.load(open(src)); m = j['modules'][top]
 OUT = {'Y', 'Q', 'QN', 'H', 'L', 'CON', 'SN'}
-def is_out(t, p): return p.startswith('RD') if t.startswith('SRAM_') else p in OUT
+def is_out(t, p): return p.startswith('RD') if t.startswith(('SRAM_', 'RF_')) else p in OUT
 sinks, drv, nxt = collections.defaultdict(list), {}, 2
 for n, c in m['cells'].items():
     for p, b in c['connections'].items():
@@ -37,7 +37,7 @@ def buf(a, y, cell):
     return m['cells']['fobuf_%d' % (nb - 1)]['connections']
 for net, s in list(sinks.items()):
     t = drv.get(net, 'port')
-    if net in skip or t.startswith('TIE') or not (t == 'port' or t.startswith(('DFF', 'SRAM_'))): continue
+    if net in skip or t.startswith('TIE') or not (t == 'port' or t.startswith(('DFF', 'SRAM_', 'RF_'))): continue
     root = 4 if t.startswith('DFFASR') else LEAF       # (the x1 flip-flop with reset is weak)
     if len(s) <= root: continue
     ntree += 1; big.append(len(s)); level = 0

@@ -1,0 +1,64 @@
+top M4_EXU  period 770 ps (1299 MHz)  ASAP7 RVT TT, placed and sized (OpenROAD)
+netlist        9 s  worst slack     89.1 ps  tns       0.0 ns  cells 604816  area 66088 um2
+placed      1891 s  worst slack  -1022.3 ps  tns   -7338.1 ns  cells 559333  area 66477 um2
+repaired    1997 s  worst slack   -855.4 ps  tns   -5370.6 ns  cells 562314  area 71669 um2
+sized       2124 s  worst slack   -610.7 ps  tns   -5303.9 ns  cells 562689  area 71716 um2
+legal       2160 s  worst slack   -616.7 ps  tns   -5280.8 ns  cells 562689  area 71716 um2
+final       2220 s  worst slack   -611.9 ps  tns   -5344.4 ns  cells 562700  area 71718 um2
+time 2282 s
+endpoints over the period: 20000, total -4801.4 ns
+  the tightest registers (slack under 20 % of the period; the worst 20000 endpoints read): worst slack, endpoints, name
+    -611.9   576  opq[]
+    -523.9 13075  g_grp[].g_bank[].mem_l[][]
+    -447.9  6136  g_grp[].g_bank[].mem_h[][]
+    -385.7    21  selq[]
+    -306.1   169  r_d[]
+    -290.0     2  g_alu[].fl_lt
+    -193.3     1  g_alu[].fl_ltu
+    -192.9    20  br_s[]
+all paths: worst slack -611.9 ps -> fmax 724 MHz (1382 ps), 29 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -611.9  29  rf_src[1] -> opq[515]$_DFF_P_
+    -610.2  31  rf_src[35] -> opq[235]$_DFF_P_
+    -610.1  29  rf_src[1] -> opq[546]$_DFF_P_
+    -609.1  32  rf_src[35] -> opq[201]$_DFF_P_
+    -608.6  27  rf_src[28] -> opq[281]$_DFF_P_
+    -608.5  33  rf_src[35] -> opq[213]$_DFF_P_
+    -608.4  30  rf_src[35] -> opq[248]$_DFF_P_
+    -608.0  25  rf_src[17] -> opq[417]$_DFF_P_
+    -607.9  30  rf_msrc[14] -> opq[61]$_DFF_P_
+    -607.9  25  rf_msrc[14] -> opq[19]$_DFF_P_
+    -607.5  28  rf_src[14] -> opq[445]$_DFF_P_
+    -607.0  33  rf_src[35] -> opq[227]$_DFF_P_
+    -607.0  31  rf_src[1] -> opq[531]$_DFF_P_
+    -606.9  31  rf_src[1] -> opq[529]$_DFF_P_
+    -606.9  29  rf_src[1] -> opq[572]$_DFF_P_
+    -606.5  32  rf_src[1] -> opq[538]$_DFF_P_
+    -606.5  29  rf_src[0] -> opq[570]$_DFF_P_
+    -606.4  27  rf_src[0] -> opq[521]$_DFF_P_
+    -606.2  29  rf_src[21] -> opq[338]$_DFF_P_
+    -606.0  28  rf_src[1] -> opq[552]$_DFF_P_
+  failing endpoints of these by name: opq$_DFF_P_ 50
+reg2reg: worst slack -523.9 ps -> fmax 773 MHz (1294 ps), 24 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -523.9  24  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[7][6]$_DFF_P_
+    -517.6  24  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[7][3]$_DFF_P_
+    -513.7  23  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[1][25]$_DFF_P_
+    -512.9  23  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[1][16]$_DFF_P_
+    -512.1  23  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[1][27]$_DFF_P_
+    -509.9  23  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[1][8]$_DFF_P_
+    -508.7  24  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[7][17]$_DFF_P_
+    -502.7  22  r_t[14]$_DFF_P_ -> g_grp[2].g_bank[2].mem_l[0][26]$_DFF_P_
+    -499.7  22  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[2][25]$_DFF_P_
+    -498.8  22  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[7][25]$_DFF_P_
+    -498.3  22  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[2][16]$_DFF_P_
+    -498.2  23  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[1][33]$_DFF_P_
+    -497.8  22  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[2][27]$_DFF_P_
+    -497.8  22  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[7][16]$_DFF_P_
+    -497.2  21  r_t[14]$_DFF_P_ -> g_grp[2].g_bank[2].mem_l[0][5]$_DFF_P_
+    -496.4  22  r_t[14]$_DFF_P_ -> g_grp[2].g_bank[2].mem_l[0][19]$_DFF_P_
+    -495.9  22  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[7][27]$_DFF_P_
+    -494.8  22  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[2][8]$_DFF_P_
+    -493.8  22  r_t[14]$_DFF_P_ -> g_grp[2].g_bank[2].mem_l[0][17]$_DFF_P_
+    -493.2  23  wg_t[26]$_DFF_P_ -> g_grp[3].g_bank[3].mem_l[7][26]$_DFF_P_
+  failing endpoints of these by name: g_grp.g_bank.mem_l$_DFF_P_ 50

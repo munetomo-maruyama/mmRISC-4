@@ -1,0 +1,59 @@
+top M4_EXU  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 18 s, STA 2 s
+cells 31554, area 3781.323000 um2, flip-flops 1568, 4 SRAM shapes
+buffer trees: 439 trees, 1384 buffers; the largest fan-outs: 262 257 255 255 254 253 251 247 246 206
+endpoints over the period: 122, total -3.9 ns
+  the tightest registers (slack under 20 % of the period; the worst 4689 endpoints read): worst slack, endpoints, name
+     -59.3   192  r_d[]
+     -23.1   159  br_s[]
+      -9.6     3  g_alu[].fl_lt
+       3.2     3  g_alu[].fl_ltu
+      26.2   510  opq[]
+     108.6     3  g_alu[].fl_eq
+     112.7    19  g_alu[].u_alu.m[]
+all paths: worst slack -59.3 ps -> fmax 1206 MHz (829 ps), 19 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -59.3  19  ld_d[19] -> r_d[165]$_DFF_P_
+     -59.0  19  ld_d[19] -> r_d[161]$_DFF_P_
+     -56.8  19  ld_d[19] -> r_d[163]$_DFF_P_
+     -56.2  19  ld_d[19] -> r_d[173]$_DFF_P_
+     -56.2  19  ld_d[19] -> r_d[169]$_DFF_P_
+     -55.9  19  ld_d[19] -> r_d[171]$_DFF_P_
+     -55.8  17  ld_d[41] -> r_d[122]$_DFF_P_
+     -54.9  17  ld_d[41] -> r_d[114]$_DFF_P_
+     -54.4  17  ld_d[41] -> r_d[123]$_DFF_P_
+     -53.6  17  ld_d[41] -> r_d[115]$_DFF_P_
+     -50.8  18  ld_d[41] -> r_d[127]$_DFF_P_
+     -50.2  18  ld_d[41] -> r_d[117]$_DFF_P_
+     -49.4  16  ld_d[2] -> r_d[33]$_DFF_P_
+     -49.4  16  ld_d[2] -> r_d[35]$_DFF_P_
+     -49.4  16  ld_d[2] -> r_d[48]$_DFF_P_
+     -49.3  17  ld_d[35] -> r_d[100]$_DFF_P_
+     -49.2  16  ld_d[2] -> r_d[37]$_DFF_P_
+     -49.1  16  ld_d[2] -> r_d[39]$_DFF_P_
+     -48.1  17  ld_d[41] -> r_d[118]$_DFF_P_
+     -46.9  17  ld_d[41] -> r_d[119]$_DFF_P_
+  failing endpoints of these by name: r_d$_DFF_P_ 50
+reg2reg: worst slack -4.2 ps -> fmax 1292 MHz (774 ps), 19 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      -4.2  19  selq[10]$_DFF_P_ -> r_d[122]$_DFF_P_
+      -3.3  19  selq[10]$_DFF_P_ -> r_d[114]$_DFF_P_
+      -3.3  20  selq[26]$_DFF_P_ -> r_d[165]$_DFF_P_
+      -3.0  20  selq[26]$_DFF_P_ -> r_d[161]$_DFF_P_
+      -2.8  19  selq[10]$_DFF_P_ -> r_d[123]$_DFF_P_
+      -2.0  19  selq[10]$_DFF_P_ -> r_d[115]$_DFF_P_
+      -0.8  20  selq[26]$_DFF_P_ -> r_d[163]$_DFF_P_
+      -0.2  20  selq[26]$_DFF_P_ -> r_d[173]$_DFF_P_
+      -0.2  20  selq[26]$_DFF_P_ -> r_d[169]$_DFF_P_
+       0.1  20  selq[26]$_DFF_P_ -> r_d[171]$_DFF_P_
+       0.4  22  selq[20]$_DFF_P_ -> r_d[175]$_DFF_P_
+       0.8  20  selq[10]$_DFF_P_ -> r_d[127]$_DFF_P_
+       1.4  20  selq[10]$_DFF_P_ -> r_d[117]$_DFF_P_
+       3.5  19  selq[10]$_DFF_P_ -> r_d[118]$_DFF_P_
+       4.7  19  selq[10]$_DFF_P_ -> r_d[119]$_DFF_P_
+       8.1  19  selq[12]$_DFF_P_ -> r_d[100]$_DFF_P_
+       8.2  22  selq[22]$_DFF_P_ -> r_d[128]$_DFF_P_
+       8.7  20  selq[2]$_DFF_P_ -> r_d[60]$_DFF_P_
+       8.8  20  selq[10]$_DFF_P_ -> r_d[64]$_DFF_P_
+       9.4  18  selq[2]$_DFF_P_ -> r_d[35]$_DFF_P_
+  failing endpoints of these by name: r_d$_DFF_P_ 9

@@ -10,6 +10,40 @@ WIRE=0.5 STA_ONLY=1 ./run_asap7.sh M4_CORE 770   # the timing again with another
 ./gatesim.py M4_X0 P770 100000          # the netlist against the RTL, random inputs
 ```
 
+## Placed and sized (the main result since 2026-12-23)
+
+```bash
+RF_MIN=1024 ./run_asap7.sh   M4_CORE 770 rf      # synthesis, the big arrays as macros (about 7 minutes)
+RF_MIN=1024 ./place_asap7.sh M4_CORE 770 rf      # placement, sizing, buffers (30 minutes; a block 1 to 5)
+./endgroups.sh output/M4_CORE_P770_rf 45         # where the worst path of each register group starts
+```
+
+The goal is 1,299 MHz (770 ps). MHz, register to register unless said:
+
+| Block | Not placed, 1 fF a load | **Placed and sized** | ... with inputs and outputs at 20 % |
+|---|---|---|---|
+| `M4_SER` | 1,577 | 2,375 MHz | 1,979 MHz |
+| `M4_TRAIN` | 1,521 | 1,815 MHz | 1,815 MHz |
+| `M4_LDP` | 1,472 | 1,612 MHz | 1,612 MHz |
+| `M4_RENAME` | 1,354 | 1,433 MHz | 1,366 MHz |
+| **`M4_EXU`** | 1,292 | **1,421 MHz** | 1,292 MHz |
+| `M4_SYS` | 1,383 | 1,413 MHz | 1,413 MHz |
+| **`M4_SCHED`** | 1,333 | **1,408 MHz** | 1,298 MHz |
+| `M4_DMISS` | 1,160 | 1,293 MHz | 1,232 MHz |
+| `M4_ROB` | 1,230 | 1,285 MHz | 1,285 MHz |
+| **`M4_FETCH`** | 1,074 | **1,227 MHz** | 1,181 MHz |
+| `M4_DECODE` | 1,040 | 1,218 MHz | 1,142 MHz |
+| `M4_X0` | 876 | 1,118 MHz | 1,118 MHz |
+| **`M4_CORE`** | 823 | **936 MHz** | 936 MHz |
+
+- `place_asap7.sh` (OpenROAD): the pins and the SRAMs placed, a timing-driven global placement, buffers for slew and load, sizes, the detailed placement. The wires' R and C come from the placement.
+- **Not in it**: a clock tree (the clock is ideal), power stripes, routing. A finished chip would be slower.
+- **`RF_MIN=1024`**: LUT-RAM arrays of 1,024 bits or more, with 32 words or more and at most 4 read ports, are register-file macros, as in a chip. Their timing is a guess (150 ps to read, 30 ps set-up). In flip-flops, `M4_EXU`'s register file made 0.56 M cells, and the block fell to 773 MHz by its wires (`M4_DMISS` 974, `M4_DECODE` 1,016).
+- The same block moves by a few percent from run to run: `M4_FETCH` gave 1,272 and 1,227 MHz.
+- `M4_CORE` is mapped as one flat design, so ABC relaxes what is not on its slowest path. The ALU's loop shows -196 ps in the core and +66 ps in `M4_EXU` alone.
+- The public ASAP7 results of OpenROAD-flow-scripts use the fastest corner (FF, 0.77 V) by default; here it is TT, 0.70 V. They do not compare directly.
+- The placed netlist of `M4_X0` agrees with the RTL (`gatesim.py`, 50,000 cycles).
+
 ## The flow
 
 | Step | Tool | What |
@@ -24,7 +58,7 @@ WIRE=0.5 STA_ONLY=1 ./run_asap7.sh M4_CORE 770   # the timing again with another
 
 Each run is in `output/<top>_P<period>[_<tag>]/`. `summary.txt` comes first; `paths.rpt` and `reg2reg.rpt` have the 50 worst paths.
 
-## How far to trust it
+## How far to trust the figures without placement
 
 - **There is no placement and hardly any gate sizing.** The gates of the slow paths are nearly all of size x1 with fan-outs of 5 to 9. A real flow sizes and buffers them after placement, so with a wire load these figures are pessimistic.
 - **The wires are a guess**, and the result depends on it: the core is 1,092 MHz without them and 815 MHz at 1 fF a load. Long wires across the core are not in the model at all, which is optimistic.
@@ -34,7 +68,7 @@ Each run is in `output/<top>_P<period>[_<tag>]/`. `summary.txt` comes first; `pa
 - So: compare versions of the RTL and blocks with each other. Do not read a figure as the chip's frequency.
 - `gatesim.py` compared the netlists of `M4_ALU`, `M4_ROB`, `M4_RENAME`, `M4_X0` and `M4_SYS` with the RTL (30,000 to 100,000 cycles of random inputs): no mismatch. It does not handle blocks with SRAMs, nor `M4_SCHED`'s array ports.
 
-## Results: 2026-12-22, 770 ps, 1.0 fF a load
+## Results without placement: 2026-12-22, 770 ps, 1.0 fF a load
 
 | Block | Register to register | With inputs and outputs at 20 % |
 |---|---|---|
@@ -60,6 +94,7 @@ In bold: the core and the blocks with a loop that has to stay one cycle. `M4_COR
 |---|---|---|
 | yosys with slang | `~/tools/openxc7` | the openXC7 tool chain (`FPGA/OPENXC7`) |
 | OpenSTA 2.6.2 | `~/tools/opensta` | built from OpenROAD's `src/sta` |
+| OpenROAD (without its GUI) | `~/tools/openroad` | built from the OpenROAD source on this machine; with fmt 9 it needs `-DFMT_DEPRECATED_OSTREAM` |
 | ASAP7 libraries (RVT, TT, NLDM) | `~/tools/asap7/lib` | OpenROAD-flow-scripts, `flow/platforms/asap7/lib/NLDM`, unpacked |
 
-`YOSYS`, `STA` and `ASAP7_LIB` point to others.
+The LEF files, the tracks and the wires' R and C are read from OpenROAD-flow-scripts (`ASAP7_PLATFORM`). `YOSYS`, `STA`, `OPENROAD` and `ASAP7_LIB` point to others.

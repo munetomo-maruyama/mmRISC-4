@@ -3421,3 +3421,217 @@ Could you pause? I'll update claude-desktop so that Opus 5.6 can be used.
 ```text
 I've updated it. Please resume.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+On the Vivado side, `cpu` now runs at 10 ns with the normal implementation only (implementation 2 is split off into `cpux`), and there is a new list of the paths of more than 8 levels, `deep.rpt`. I am waiting for the ASAP7 results of the blocks.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The gate netlists agree with the RTL (`M4_ALU`, `M4_ROB`, `M4_RENAME`; 50,000 cycles each, no mismatch). I am waiting for the core's synthesis to end.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+I am waiting for the results of the synthesis and the regressions (both are running in the background).
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The regressions pass. Two things are running in the background now:
+
+- the synthesis of the whole core without area recovery
+- the core's mutation tests (all of them, with 4 new ones)
+
+When the synthesis is done I will go on to classify the critical paths.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+Leaving the area aside, the whole core is over 1.3 GHz in ASAP7. To find the range of a realistic figure, three things are running in the background; when they end I will write up the classification and the documents.
+
+- the synthesis with area recovery
+- STA with 2 and 3 times the wire load
+- all the mutation tests
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The error in the wire load is fixed. The ASAP7 figures are being measured again at 0, 0.5 and 1.0 fF. **I take back "over 1.3 GHz in ASAP7": that figure had no wire load in it.** I will go on to the classification and the documents when the right figures are there.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+`mutate_core.txt` was the old file of 22:24. The full mutation run is still going. I am waiting for the comparison of the ABC scripts.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+All mutations are detected now. The synthesis with the final settings and the arch and priv checks are running in the background. When they end I will classify the results, write the documents and commit.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The comparison of the ABC scripts has ended. The synthesis with the final settings was set to start after it, and is running now. I am waiting for its result.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+Synthesis and STA in ASAP7 work now. The whole `M4_CORE` is at **815 MHz**, not yet at the goal of about 1,300 MHz (about 2 GHz in N2). The results are in `ASAP7/` at the top of the repository, pushed to dev (`0d87394`). The README change is in main too.
+
+**How sure this figure is**
+- The wires' load is an assumption. Without it the figure is 1,092 MHz.
+- There is no placement, and the gates' sizing hardly works. How much of the gap to the goal is the RTL's is not known yet.
+- On the way I reported "over 1.3 GHz"; that was a wrong figure, with no wire load in the STA, and I took it back.
+
+**The critical paths by kind (each block alone)**
+
+| Kind | Where | Speed |
+|---|---|---|
+| Loop of one cycle | wakeup and select | 1,333 MHz (meets the goal) |
+| Loop of one cycle | the ALU and its bypass | 1,239 MHz |
+| Loop of one cycle | the next pc's prediction | 1,073 MHz (the slowest of the loops) |
+| A stage can be added | mulh and division (`M4_MDU`) | 876 MHz |
+| A stage can be added | the decoder's queue | 1,105 MHz |
+
+The loads' address calculation is a candidate for a stage too. No stage has been added yet, and the loss of IPC from adding one has not been measured.
+
+**RTL fixed**
+- The multipliers had the whole product in the first stage and an empty second one; clz, ctz and cpop leaned on the first stage too. Neither showed in the FPGA's reports. Both are split over the two stages now.
+- mulh's negative result is shorter too.
+- The latencies are the same, and so are the regressions' cycle counts.
+
+**Checks**
+- Lock-step with Spike, priv, arch and the core's mutation tests (168 of 168) all pass.
+- CoreMark, mb, `mutate_sys.py` and `mutate_cpu.py` were not run again.
+- Vivado's constraint is 10 ns again, with a new list of the paths of more than 8 levels, `deep.rpt`. Neither this setting nor the new RTL has been run in Vivado yet.
+
+**Which comes first?**
+1. **Install OpenROAD (recommended)**: go as far as placement and sizing, find the RTL's part of the gap, then fix it. The build takes some effort.
+2. **Fix the RTL first**: start with the next pc's loop and `M4_MDU`. Both are known to be slow, but the effect would be judged by today's coarse figures.
+<!-- /answer -->
+
+## 72. 2026-12-22 23:39:30 JST
+
+```text
+Let's install OpenROAD.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The build of OpenROAD is about 40 % through, with no errors. The placement script is ready, so once the build ends I start with `M4_SCHED`.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+OpenROAD is being built again, with fmt's compatibility macro. When it ends, I start with the placement of `M4_SCHED`.
+<!-- /answer -->
+
+## 73. 2026-12-22 23:43:28 JST
+
+```text
+When the build is done, try placing M4_SCHED.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The build is at 46 % with no errors (`utl`, where it failed last time, has passed). A notice comes when it ends; then I place `M4_SCHED` and report its frequency before and after sizing.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+`M4_SCHED` is placed. **With placement and sizing it all but reaches the goal of 770 ps (about 1.3 GHz)**: the worst slack is -0.4 ps. OpenROAD is built, and the flow is in `ASAP7/place_asap7.sh`.
+
+The worst slack of `M4_SCHED` by step, with 20 % of the period for inputs and for outputs:
+
+| Step | Worst slack |
+|---|---|
+| Placed | -60.0 ps |
+| Buffers and loads repaired | -42.8 ps |
+| Sized | -1.4 ps |
+| Final | **-0.4 ps** |
+
+Two more blocks through the same flow (register to register):
+
+| Block | Not placed (assumed wires) | Placed and sized |
+|---|---|---|
+| `M4_SCHED` (wakeup and select) | 1,333 MHz | **1,408 MHz** |
+| `M4_FETCH` (the next pc) | 1,073 MHz | **1,272 MHz** (16 ps short) |
+| `M4_X0` (multiply and divide) | 876 MHz | **1,118 MHz** (125 ps short) |
+
+- **Most of the gap to the goal was the synthesis flow's.** `M4_FETCH` comes near the goal without rebuilding its loop.
+- `M4_X0` still has a gap after sizing: a division step, and the entry and exit of `M4_MDU`. A stage in the RTL is a candidate there.
+- No clock tree, power wiring or routing yet, and the SRAMs' size and timing are guesses, so the real thing should be slower.
+
+The other 9 blocks' placement, and a check that a placed netlist behaves as the RTL, are running in the background. The whole core comes next; at about 1.18 M cells it takes much longer than a block.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The other 9 blocks are placed too, and the placed netlist of `M4_X0` agrees with the RTL (50,000 cycles, no mismatch).
+
+| Block (register to register) | Not placed | Placed and sized |
+|---|---|---|
+| `M4_LDP` (the load pipe) | 1,417 MHz | 1,304 MHz |
+| `M4_ROB` | 1,230 MHz | 1,285 MHz (8 ps short) |
+| `M4_RENAME` | 1,354 MHz | 1,433 MHz |
+| `M4_SYS` / `M4_SER` / `M4_TRAIN` | 1,383 / 1,577 / 1,521 MHz | 1,413 / 2,375 / 2,077 MHz |
+| `M4_DECODE` | 1,105 MHz | **1,016 MHz** |
+| `M4_DMISS` | 1,244 MHz | **974 MHz** |
+| `M4_EXU` | 1,239 MHz | **773 MHz** |
+
+The last three got worse when placed.
+
+- **`M4_EXU` and `M4_DMISS`** make the register file and the tag arrays of flip-flops and standard cells, so their wires are long. Silicon has macros there, so I am measuring again with the big arrays as assumed macros (running in the background).
+- **`M4_DECODE`**'s queue is an array of flip-flops to begin with, so that one is the RTL's.
+
+After that, the whole core is placed.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+With the register file as macros, `M4_EXU` is at 1,352 MHz (register to register): the loop of the ALU and its bypass meets the goal too. Joining the write enables into one helped as well.
+
+All 12 blocks are being synthesized and placed under the same conditions, with the core's synthesis alongside. The core's placement follows.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The core's synthesis had stopped at a check of mine, on an array with both kinds of read. That is fixed, and the core is running again from synthesis to placement.
+
+The blocks placed (register to register, the big arrays as macros). The goal is 1,299 MHz.
+
+| Block | Placed | Goal |
+|---|---|---|
+| `M4_EXU` (the ALU and its bypass) | 1,421 MHz | met |
+| `M4_SCHED` (wakeup and select) | 1,408 MHz | met |
+| `M4_LDP` | 1,612 MHz | met |
+| `M4_SYS` / `M4_SER` / `M4_TRAIN` | 1,413 / 2,375 / 1,815 MHz | met |
+| `M4_DMISS` | 1,293 MHz | 4 ps short |
+| `M4_FETCH` (the next pc) | 1,227 to 1,272 MHz | 16 to 45 ps short (with the placement's variation) |
+| `M4_DECODE` | 1,218 MHz | 51 ps short |
+| `M4_X0` (multiply and divide) | 1,118 MHz | 125 ps short |
+
+- `M4_ROB` and `M4_RENAME` are being measured again, as small arrays no longer become macros. Without macros they were at 1,285 and 1,433 MHz.
+- **The RTL to fix comes down to `M4_X0`, `M4_DECODE` and `M4_FETCH`.** Of the loops that must turn in one cycle, the ALU and the scheduler are good as they are.
+
+When the whole core's result is in, I write up the classification.
+<!-- /answer -->
