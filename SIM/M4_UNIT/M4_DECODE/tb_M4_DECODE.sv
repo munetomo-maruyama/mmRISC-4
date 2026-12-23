@@ -32,7 +32,6 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     logic [VA-1:1]       f_pc = '0, f_next = '0;
     logic [127:0]        f_data = '0;
     logic [7:0]          f_st = '0;
-    logic [2:0]          f_end = '0;
     logic [HL-1:0]       f_hist = '0;
     logic                fq_ok;
     logic                rd_v = 0, flush = 0;
@@ -383,7 +382,9 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             // fetch: the block due now, then a new one
             f_v = 0;
             if (due) begin
-                f_v = 1; f_pc = cb.pc[VA-1:1]; f_data = cb.data; f_st = cb.st; f_hin = cb.hin; f_end = cb.endp;
+                f_v = 1; f_pc = cb.pc[VA-1:1]; f_data = cb.data; f_hin = cb.hin;
+                f_st = (cb.st | 8'(cb.hin)) & (8'hFF >> (3'd7 - cb.endp));      // (as M4_FETCH gives it)
+                if (cb.data[113:112] == 2'b11) f_st[7] = 1'b0;
                 f_taken = cb.taken; f_next = cb.next[VA-1:1]; f_hist = hx(cb.hist);
                 if (red || fl) n_drop++;
                 else if (cb.ni > 0) begin

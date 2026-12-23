@@ -84,6 +84,7 @@ module M4_RENAME #(
     input  logic                       ds_take_d, // ... unless a restore or a flush comes (the data's enables)
     output logic [W-1:0]               nx_v,      // the group in R2 (it enters DS at this edge with nx_go,
     output logic [W-1:0][PAYW-1:0]     nx_pay,    //  unless a restore or a flush empties DS)
+    output logic [W-1:0]               nx_ck,
     output logic                       nx_go,
 
     // ---- commit, in order
@@ -214,7 +215,7 @@ module M4_RENAME #(
     // (and R1) through their valid bits (Vivado run 18: the flush -> ds_take -> go -> adv1 -> R1's enables)
     assign go_d   = ~(|ds_v) | ds_take_d;
     assign adv1_d = go_d & free_ok & ~init_b;
-    assign nx_go = go_d; assign nx_v = r2_v; assign nx_pay = r2_pay;
+    assign nx_go = go_d; assign nx_v = r2_v; assign nx_pay = r2_pay; assign nx_ck = r2_ck;
     assign in_adv_d = adv1_d;
     always_comb begin
         in_n = 2'd0;

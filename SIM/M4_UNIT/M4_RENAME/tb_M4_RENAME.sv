@@ -40,6 +40,7 @@ module tb_M4_RENAME;
     logic [W-1:0]               nx_v;              // the group that enters DS next, its payload
     logic [W-1:0][0:0]          nx_pay;
     logic                       nx_go;
+    logic [W-1:0]               nx_ck;
     logic [W-1:0]               x_v;
     logic [W-1:0][0:0]          x_pay;
     logic                       x_go;

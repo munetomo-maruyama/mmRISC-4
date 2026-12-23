@@ -127,9 +127,9 @@ module M4_SCHED #(
     input  logic                 clk,
     input  logic                 rst_n,
     // dispatch
-    input  logic [W-1:0]         d_v,
-    input  logic [W-1:0]         d_vd,        // d_v without the dispatch decision (d_v implies it): the
-                                              // enables of the matrices' rows and columns (Vivado run 19)
+    input  logic [W-1:0]         d_vd,        // the slots with a µop for a queue: the enables of all an entry holds
+                                              // but its valid bit (a free entry may be written: Vivado run 19, ASAP7)
+    input  logic                 d_tk,        // the dispatch decision (late): the group is taken
     input  logic [QW-1:0]        d_q   [W],
     input  logic [W-1:0]         d_hi,        // an ALU queue: takes its highest free entry, not its lowest
     input  logic [W-1:0]         d_ld,        // memory queue: 1 load port, 0 store port
@@ -143,7 +143,7 @@ module M4_SCHED #(
     input  logic [W-1:0]         d_ser,       // waits for every valid entry with ser (x0: M4_MDU's)
     input  logic [W-1:0]         d_ew,        // writes its own result in EX (b0 holds it back)
     input  logic [W-1:0]         d_sp,        // a store whose data may come later (SPLIT)
-    output logic [IDXW-1:0]      d_idx [W],   // the entry each µop takes (if dispatched: not gated by d_v)
+    output logic [IDXW-1:0]      d_idx [W],   // the entry each µop takes (if dispatched: not gated by d_tk)
     output logic [N-1:0]         d_lo,        // each queue's lowest and highest free entry, one-hot, from the
     output logic [N-1:0]         d_hi_,       // state alone (the enables of the core's payload write)
     output logic [NQA:0]         q_ok,        // registered: at least 2 free entries
@@ -203,12 +203,9 @@ module M4_SCHED #(
     logic [EM-1:0]     Om [EM];         // Om[i][j]: j older than i and of the same kind
     logic              kr;              // a miss of the last cycle
     logic [IDXW-1:0]   kr_idx;
-    logic [N-1:0]      alloc;           // entries allocated in this cycle
-    logic [IDXW-1:0]   aidx [W];        // only for d_idx: inside, the one-hot sel
-    logic [N-1:0]      sel [W];         // sel[k][i]: slot k takes entry i
-    logic [N-1:0]      seld [W];        // ... if it is dispatched (d_vd): the matrices' enables
+    logic [IDXW-1:0]   aidx [W];        // only for d_idx: inside, the one-hot seld
+    logic [N-1:0]      seld [W];        // seld[k][i]: slot k takes entry i, if the group is dispatched
     logic [N-1:0]      allocd;          // entries allocated if the group is dispatched
-    logic [W-1:0]      a_v;
     logic [N-1:0]      nr;              // not ready: ~v | iss | blk | (|P[i]), registered
 
     //-----------------------------------------------------------------------
@@ -286,7 +283,7 @@ module M4_SCHED #(
     logic [N-1:0] avl_n;
     always_comb begin
         for (int j = 0; j < N; j++)
-            avl_n[j] = (rearm[j] | alloc[j]) ? 1'b0 : (avl[j] | wake[j]);
+            avl_n[j] = (rearm[j] | allocd[j]) ? 1'b0 : (avl[j] | wake[j]);
     end
 
     //-----------------------------------------------------------------------
@@ -310,13 +307,13 @@ module M4_SCHED #(
             for (int e = EM - 1; e >= 0; e--)
                 if (e < n) begin hi_oh[b + e] = ~v[b + e] & ~seen; seen = seen | ~v[b + e]; end
         end
-        alloc = '0; allocd = '0;
+        allocd = '0;
         for (int k = 0; k < W; k++) begin
             logic first;
             if (d_q[k] == QW'(NQA)) begin              // the memory queue: in slot order
-                // (without d_v[m]: not on the dispatch decision; a slot not dispatched
+                // (a slot not dispatched
                 // must not name the memory queue: the core's d_q is NQA only for a load
-                // or a store in DS, and with d_v 0 no slot is taken)
+                // or a store in DS)
                 first = 1'b1;
                 for (int m = 0; m < k; m++)
                     if (d_q[m] == d_q[k]) first = 1'b0;
@@ -325,13 +322,10 @@ module M4_SCHED #(
             for (int i = 0; i < N; i++) begin
                 logic inq;
                 inq = (i >= MB) ? (d_q[k] == QW'(NQA)) : (d_q[k] == QW'(i / EA));
-                sel[k][i]  = d_v[k]  & inq & (first ? lo_oh[i] : hi_oh[i]);
                 seld[k][i] = d_vd[k] & inq & (first ? lo_oh[i] : hi_oh[i]);
             end
-            a_v[k] = d_v[k];
-            alloc  = alloc | sel[k];
             allocd = allocd | seld[k];
-            // d_idx: the entry slot k takes if it is dispatched, without d_v[k] itself (each queue's
+            // d_idx: the entry slot k takes if it is dispatched, without d_tk (each queue's
             // lowest / highest free index from the state, then the slot's mux). The core writes its
             // payload by d_lo / d_hi_ (S2.4); d_idx is for the traces and the bench
             aidx[k] = '0;
@@ -403,13 +397,14 @@ module M4_SCHED #(
     logic [EA-1:0]   Oa_n [NQA][EA];
     logic [EM-1:0]   Om_n [EM];
     logic [NQA:0]    q_ok_n, q_f1_n;
-    logic [N-1:0]    vq_n;              // v_n without the restore's flush (q_ok, q_f1)
+    logic [N-1:0]    vq_n [2];          // v_n without the restore's flush (q_ok, q_f1): nothing dispatched, the group
     logic [EM-1:0]   om_row;
     logic [EA-1:0]   oa_row;
 
     always_comb begin
-        v_n  = ((v & ~freee) & ~fl) | alloc;
-        vq_n = (v & ~freee) | alloc;
+        v_n  = ((v & ~freee) & ~fl) | (allocd & {N{d_tk}});
+        vq_n[0] = v & ~freee;
+        vq_n[1] = (v & ~freee) | allocd;
         // dependency matrix: a new row from the CAM and the group, a new
         // entry's column cleared in the old rows. Both by seld / allocd, without
         // the dispatch decision: a free entry's row is read by nothing (its nr is
@@ -433,7 +428,7 @@ module M4_SCHED #(
                 if (seld[k][MB + e]) ns = ns | crow[k];
             for (int j = 0; j < N; j++)
                 Dd_n[e][j] = SPLIT & (allocd[MB + e] ? ns[j] : (allocd[j] ? 1'b0 : Dd[e][j]));
-            sd_n[e] = ~alloc[MB + e] & (sd[e] | conv[e]);
+            sd_n[e] = ~allocd[MB + e] & (sd[e] | conv[e]);
             gd_n[e] = gnt[MB + e] ? (dok[e] | sd[e]) : gd[e];
         end
         // per entry
@@ -463,10 +458,11 @@ module M4_SCHED #(
             isld_n[j] = isld[j]; dvld_n[j] = dvld[j]; dtag_n[j] = dtag[j]; ser_n[j] = ser[j]; ew_n[j] = ew[j];
             latr_n[j] = latr[j]; lat1_n[j] = lat1[j];
         end
-        // new entries
+        // new entries (by seld: before the decision, as Dm above. What a free entry holds is masked
+        // by v, by nr or by the grant)
         for (int i = 0; i < N; i++) begin
             for (int k = 0; k < W; k++) begin
-                if (sel[k][i]) begin
+                if (seld[k][i]) begin
                     iss_n[i]  = 1'b0;
                     blk_n[i]  = 1'b0;
                     wq_n[i]   = 1'b0;
@@ -530,13 +526,13 @@ module M4_SCHED #(
                     | (|(Dm[i] & nst))
                     | (|(Dm[i] & nlg & ~gnt))
                     | (b0 & ew[i] & (i < EA));          // (queue 0: an x0 result on ALU 0's write)
-            if (alloc[i]) begin
+            if (allocd[i]) begin                       // (free: not ready anyway if the group is not taken)
                 // DRDY = 0 (v6): a new entry waits one cycle, its D row
                 // registered, so that no dispatch path (CAM) reaches nr
                 nr_n[i] = ~DRDY;
                 if (DRDY)
                     for (int k = 0; k < W; k++)
-                        if (sel[k][i]) nr_n[i] = nr_n[i] | snr[k];
+                        if (seld[k][i]) nr_n[i] = nr_n[i] | snr[k];
             end
             // (a restore's flush last: no allocation in a restore's cycle. Vivado run 20:
             // restore_rob -> knb -> fl -> the OR tree -> nr)
@@ -544,21 +540,22 @@ module M4_SCHED #(
         end
         // the stores' data there next cycle, as nr's (a store not selected for other reasons: no matter)
         for (int e = 0; e < EM; e++)
-            dok_n[e] = ~(|(Dd[e] & nst)) & ~(|(Dd[e] & nlg & ~gnt)) & ~alloc[MB + e];
+            dok_n[e] = ~(|(Dd[e] & nst)) & ~(|(Dd[e] & nlg & ~gnt)) & ~allocd[MB + e];
         // at least 2 free entries next cycle (a pair of free bits: no adder). Without the
         // restore's flush (vq_n): its entries count as free a cycle later. Nothing is
         // dispatched in the cycle after a restore, so no decision sees the difference
         // (Vivado run 20: restore_rob -> knb -> fl -> v_n -> q_ok, q_f1)
         q_ok_n = '0; q_f1_n = '0;
         for (int q = 0; q <= NQA; q++) begin
-            logic seen, two;
-            seen = 1'b0; two = 1'b0;
-            for (int e = 0; e < EM; e++)
-                if (e < ((q < NQA) ? EA : EM)) begin
-                    two  = two  | (seen & ~vq_n[((q < NQA) ? q*EA : MB) + e]);
-                    seen = seen | ~vq_n[((q < NQA) ? q*EA : MB) + e];
-                end
-            q_ok_n[q] = two; q_f1_n[q] = seen;
+            logic [1:0] seen, two;                         // (both, the decision choosing last)
+            seen = '0; two = '0;
+            for (int t = 0; t < 2; t++)
+                for (int e = 0; e < EM; e++)
+                    if (e < ((q < NQA) ? EA : EM)) begin
+                        two[t]  = two[t]  | (seen[t] & ~vq_n[t][((q < NQA) ? q*EA : MB) + e]);
+                        seen[t] = seen[t] | ~vq_n[t][((q < NQA) ? q*EA : MB) + e];
+                    end
+            q_ok_n[q] = two[d_tk]; q_f1_n[q] = seen[d_tk];
         end
     end
 

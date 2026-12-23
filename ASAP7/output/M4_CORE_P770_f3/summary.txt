@@ -1,0 +1,112 @@
+top M4_CORE  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 475 s, STA 24 s
+cells 367555, area 48645.280620 um2, flip-flops 49595, 17 SRAM shapes
+buffer trees: 2439 trees, 8463 buffers; the largest fan-outs: 1794 1220 897 891 843 697 634 614 593 553
+endpoints over the period: 14625, total -1839.1 ns
+  the tightest registers (slack under 20 % of the period; the worst 20000 endpoints read): worst slack, endpoints, name
+    -439.7    38  u_fetch.pc_q[]
+    -393.1     1  u_ser.head_v
+    -392.8    57  u_x0.u_mdu.result[]
+    -392.7    24  u_rob.hb[]
+    -389.3   279  u_fetch.f5_tq[]
+    -387.0    16  u_rob.hi[]
+    -384.4   703  iq[][]
+    -382.3   192  obs_wb_d[]
+    -375.5   211  u_fetch.f4_D[][]
+    -375.3    30  u_x0.u_mdu.u_hl.a[]
+    -374.1    25  u_ser.m_va[]
+    -372.2    46  l1_va[]
+    -368.2    64  u_x0.u_mdu.rs[]
+    -363.8    38  u_fetch.f2_pn[]
+    -362.9    32  u_sys.u_csr.mcycle[]
+    -362.2     4  u_x0.u_mdu.st[]
+    -360.6     7  u_rob.used[]
+    -358.8    33  pf_pa[]
+    -349.2     7  u_rob.head[]
+    -341.9     1  u_x0.u_mdu.qa[]
+    -338.3    14  u_dec.q_hbase
+    -332.4    16  u_exu.g_alu[].c_x[]
+    -331.3     3  u_exu.g_alu[].fl_lt
+    -329.7     5  u_dec.a2[]
+    -329.3     5  u_dec.a1[]
+    -326.5     5  u_dec.a0[]
+    -325.6     5  u_dec.a3[]
+    -319.7    30  u_exu.g_alu[].u_alu.extra[]
+    -319.2   114  obs_cmt_pc[]
+    -318.0    16  u_dec.wx0[]
+    -317.0    21  u_rob.cmt_old[]
+    -316.5    21  u_rob.cmt_new[]
+    -314.8    16  u_dec.wck[]
+    -312.4     1  u_fetch.ovr_q
+    -303.0    36  u_x0.u_mdu.u_ll.p[]
+    -302.5     3  u_exu.g_alu[].fl_ltu
+    -301.4    15  u_rob.cmt_arch[]
+    -298.8    16  u_dec.wra[]
+    -297.8     1  u_x0.u_mdu.neg
+    -297.5     2  u_rob.rel_n[]
+    -294.1     1  u_rob.rob_ok
+    -292.4     2  u_rob.cmt_st_n[]
+    -291.9    28  u_ser.m_pa[]
+    -290.4    26  u_x0.u_ll.p[]
+    -288.4     3  u_rob.cmt_wr[]
+    -280.1    32  u_x0.u_mdu.u_lh.b[]
+    -276.7    26  btg
+    -266.9     6  u_dec.nd[]
+    -265.8    16  u_dec.wmm[]
+    -261.6     1  u_fetch.u_wt[]
+    -260.8    34  u_x0.u_mdu.u_hh.p[]
+    -260.8    34  u_x0.u_mdu.u_hl.p[]
+    -259.1  1156  u_sch.Dm[]
+    -255.9   224  u_dec.q_ck[][]
+    -255.8    34  u_sch.nr[]
+    -255.6    35  u_x0.u_mdu.u_lh.p[]
+    -252.7   256  u_dec.q_x0[][]
+    -249.7     3  u_rob.cmt_ck[]
+    -249.6     3  u_rob.cmt_mp[]
+    -247.7    34  u_sch.lat1[]
+all paths: worst slack -439.7 ps -> fmax 827 MHz (1210 ps), 25 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -439.7  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[38]$_DFF_PN0_
+    -424.5  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[37]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[22]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[20]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[23]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[21]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[26]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[24]$_DFF_PN0_
+    -412.2  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[18]$_DFF_PN0_
+    -412.2  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[27]$_DFF_PN0_
+    -410.1  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[35]$_DFF_PN0_
+    -409.0  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[32]$_DFF_PN0_
+    -408.9  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[34]$_DFF_PN0_
+    -408.9  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[31]$_DFF_PN1_
+    -408.9  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[33]$_DFF_PN0_
+    -408.9  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[36]$_DFF_PN0_
+    -408.9  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[5]$_DFF_PN0_
+    -408.8  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[16]$_DFF_PN0_
+    -408.8  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[13]$_DFF_PN0_
+    -408.8  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[29]$_DFF_PN0_
+  failing endpoints of these by name: u_fetch.pc_q$_DFF_PN0_ 26, iq$_DFF_P_ 16, u_rob.hb$_DFF_PN1_ 2, u_fetch.pc_q$_DFF_PN1_ 1, u_ser.head_v$_DFF_PN0_ 1, u_x0.u_mdu.result$_DFF_P_ 1, u_fetch.f5_tq$_DFF_P_ 1, u_rob.hi$_DFF_PN0_ 1, u_rob.hb$_DFF_PN0_ 1
+reg2reg: worst slack -439.7 ps -> fmax 827 MHz (1210 ps), 25 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -439.7  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[38]$_DFF_PN0_
+    -424.5  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[37]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[22]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[20]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[23]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[21]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[26]$_DFF_PN0_
+    -412.3  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[24]$_DFF_PN0_
+    -412.2  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[18]$_DFF_PN0_
+    -412.2  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[27]$_DFF_PN0_
+    -410.1  25  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[35]$_DFF_PN0_
+    -409.0  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[32]$_DFF_PN0_
+    -408.9  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[34]$_DFF_PN0_
+    -408.9  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[31]$_DFF_PN1_
+    -408.9  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[33]$_DFF_PN0_
+    -408.9  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[36]$_DFF_PN0_
+    -408.9  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[5]$_DFF_PN0_
+    -408.8  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[16]$_DFF_PN0_
+    -408.8  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[13]$_DFF_PN0_
+    -408.8  24  u_fetch.pc_q[4]$_DFF_PN0_ -> u_fetch.pc_q[29]$_DFF_PN0_
+  failing endpoints of these by name: u_fetch.pc_q$_DFF_PN0_ 26, iq$_DFF_P_ 16, u_rob.hb$_DFF_PN1_ 2, u_fetch.pc_q$_DFF_PN1_ 1, u_ser.head_v$_DFF_PN0_ 1, u_x0.u_mdu.result$_DFF_P_ 1, u_fetch.f5_tq$_DFF_P_ 1, u_rob.hi$_DFF_PN0_ 1, u_rob.hb$_DFF_PN0_ 1

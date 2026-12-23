@@ -24,7 +24,7 @@ MUT = [
     (C, "assign irq_t = irq && !ser_act && head_v;", "assign irq_t = irq && head_v;", 'an interrupt although the uop at the head has begun'),
     (C, "assign irq_t = irq && !ser_act && head_v;", "assign irq_t = irq && !ser_act;", 'an interrupt with the ROB empty'),
     (C, "always_ff @(posedge clk) t_icode <= irq_code;", "assign t_icode = irq_code;", "the interrupt's cause a cycle later"),
-    (C, ".be_redirect(restore || flush || v_v)", ".be_redirect(restore || flush)", 'the vector not fetched'),
+    (C, ".be_redirect(redir || v_v)", ".be_redirect(redir)", 'the vector not fetched'),
     (C, ".fl(fl), .fa(flush),", ".fl(fl), .fa(1'b0),", 'a trap leaves the queues (fa: Vivado run 18)'),
     (Q, "if (fa) begin v <= '0; nr <= '1;", "if (fa) begin nr <= '1;", "a trap: the queues' entries stay valid"),
     (Q, "if (fa) begin v <= '0; nr <= '1;", "if (fa) begin v <= '0;", "a trap: the queues' entries left ready"),

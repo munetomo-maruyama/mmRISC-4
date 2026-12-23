@@ -73,6 +73,7 @@ module M4_ROB #(
     // ---- dispatch (a prefix of the slots)
     output logic                         rob_ok,     // 3 entries free
     input  logic [W-1:0]                 disp_v,
+    input  logic                         disp_take,  // the group is dispatched (late); without it nothing counts
     input  logic [W-1:0][VA-1:1]         disp_pc,
     input  logic [W-1:0]                 disp_wr,
     input  logic [W-1:0][4:0]            disp_arch,
@@ -126,6 +127,7 @@ module M4_ROB #(
     output logic [CW-1:0]                restore_ck,
     output logic [FW-1:0]                restore_ftq,
     output logic [VA-1:1]                restore_pc,
+    output logic                         redir,      // restore or flush, a register of its own (for fetch)
     output logic                         flush,      // flush_all: a trap or an interrupt
     output logic                         trap,
     output logic [4:0]                   trap_cause,
@@ -152,7 +154,14 @@ module M4_ROB #(
     } pay_t;
 
     logic [W-1:0] dv;                            // written now
-    assign dv = disp_v & {W{~(restore | flush)}};
+    logic         dt;
+    assign dt = disp_take & ~(restore | flush);
+    assign dv = disp_v & {W{dt}};
+    // the payload's and the status' enables: without the decision, by the room alone (the entries at
+    // tail are free then; the group writes them again in its last cycle).
+    // Not after a restore: rob_ok is the new tail's then, ti still the old one's
+    logic [W-1:0] dw;
+    assign dw = disp_v & {W{rob_ok & ~(restore | flush)}};
 
     // tail + k, head + k (registers: no adder before the status muxes) and the count
     logic [NB-1:0][RW-1:0] ti, hi;
@@ -169,7 +178,7 @@ module M4_ROB #(
             logic [1:0] o;
             bwe[b] = 1'b0; bwa[b] = '0; bwd[b] = '0;
             for (int k = 0; k < W; k++)
-                if (ti[k][1:0] == 2'(b)) begin bwe[b] = dv[k]; bwa[b] = ti[k][RW-1:2]; bwd[b] = {disp_pc[k], disp_wr[k], disp_arch[k], disp_new[k], disp_old[k], disp_ld[k], disp_st[k],
+                if (ti[k][1:0] == 2'(b)) begin bwe[b] = dw[k]; bwa[b] = ti[k][RW-1:2]; bwd[b] = {disp_pc[k], disp_wr[k], disp_arch[k], disp_new[k], disp_old[k], disp_ld[k], disp_st[k],
                                                                     disp_ns[k], disp_len[k], disp_ftq[k], disp_blast[k]}; end
             o      = 2'(b) - head[1:0];          // this bank holds head + o
             bra[b] = hi[o][RW-1:2];
@@ -254,15 +263,16 @@ module M4_ROB #(
         ptr_t [6:0]        hm;                   // head + m
         logic [6:0][RW-1:0] hx;                  // head + m - 1
         ptr_t [5:0]        tm;                   // tail + m
-        logic [3:0][RW:0]  un;                   // used + nd - nc, per nc
-        logic [3:0]        uo;                   // its rob_ok
+        // (each for nothing dispatched and for the group, the decision dt choosing last)
+        logic [1:0][3:0][RW:0] un;               // used + dispatched - nc, per nc
+        logic [1:0][3:0]   uo;                   // its rob_ok
         logic [NBR-1:0][RW:0]  ub [4];           // after a restore at port p, per nc
         logic [NBR-1:0]        bo [4];           // its rob_ok
         logic [NBR-1:0][RW:0]  bp;               // port p's branch as a pointer
-        logic [3:0][CW:0]  cn;                   // ck_open + dispatched - nck, per nck
+        logic [1:0][3:0][CW:0] cn;               // ck_open + dispatched - nck, per nck
         logic [NBR-1:0][3:0][CW-1:0] cx;         // after a restore at port p: open, per nck
         logic [3:0][CW-1:0] ch;                  // ck_head + nck, per nck
-        nd  = 2'(dv[0]) + 2'(dv[1]) + 2'(dv[2]);
+        nd  = 2'(disp_v[0]) + 2'(disp_v[1]) + 2'(disp_v[2]);
         for (int k = 0; k < W; k++) cck[k] = c[k] && ckv[hi[k]];
         nck = (ck_open != '0 && ckd[ck_head]) ? ((ck_open >= (CW+1)'(2) && ckd[ck_head + CW'(1)]) ? 2'd2 : 2'd1) : 2'd0;
         // set by its completion; cleared when the id is given out (a branch that was flushed may
@@ -274,8 +284,9 @@ module M4_ROB #(
         for (int m = 0; m < 7; m++) hx[m] = head[RW-1:0] + RW'(m) - RW'(1);
         for (int m = 0; m < 6; m++) tm[m] = tail + (RW+1)'(m);
         for (int n = 0; n < 4; n++) begin
-            un[n] = used + (RW+1)'(nd) - (RW+1)'(n);
-            uo[n] = un[n] <= (RW+1)'(NROB - W);
+            un[0][n] = used - (RW+1)'(n);
+            un[1][n] = used + (RW+1)'(nd) - (RW+1)'(n);
+            for (int t = 0; t < 2; t++) uo[t][n] = un[t][n] <= (RW+1)'(NROB - W);
         end
         for (int p = 0; p < NBR; p++) begin
             bp[p] = {(cmp_rob[p] >= head[RW-1:0]) ? head[RW] : ~head[RW], cmp_rob[p]};
@@ -288,7 +299,10 @@ module M4_ROB #(
             end
             for (int n = 0; n < 4; n++) cx[p][n] = cmp_ck[p] - ck_head - CW'(n);
         end
-        for (int n = 0; n < 4; n++) cn[n] = ck_open + (CW+1)'(|(dv & disp_ck)) - (CW+1)'(n);
+        for (int n = 0; n < 4; n++) begin
+            cn[0][n] = ck_open - (CW+1)'(n);
+            cn[1][n] = ck_open + (CW+1)'(|(disp_v & disp_ck)) - (CW+1)'(n);
+        end
 
         head_n    = hm[nc];
         for (int n = 0; n < 4; n++) ch[n] = ck_head + CW'(n);
@@ -296,7 +310,7 @@ module M4_ROB #(
         for (int k = 0; k < NB; k++) hi_n[k] = hm[2'(nc) + 3'(k)][RW-1:0];
         for (int n = 0; n < 4; n++) hb_n[n] = hx[2'(nc) + 3'(n)];
         // (after a restore or flush, dispatch waits a cycle, which sets ti from the new tail)
-        for (int k = 0; k < NB; k++) ti_n[k] = tm[3'(nd) + 3'(k)][RW-1:0];
+        for (int k = 0; k < NB; k++) ti_n[k] = dt ? tm[3'(nd) + 3'(k)][RW-1:0] : tm[k][RW-1:0];
         rr_x = '0;
         for (int p = 0; p < NBR; p++) if (win[p]) rr_x = bp[p];
         if (trp || irq) begin
@@ -313,11 +327,11 @@ module M4_ROB #(
                 ck_open_n = (CW+1)'(cx[p][nck]);
             end
         end else begin
-            tail_n = tm[nd];
-            used_n    = un[nc];
-            ok_n      = uo[nc];
-            ck_open_n = cn[nck];
-            ckok_n    = cn[nck] <= (CW+1)'(NCK - 3);
+            tail_n    = dt ? tm[nd] : tail;
+            used_n    = un[dt][nc];
+            ok_n      = uo[dt][nc];
+            ck_open_n = cn[dt][nck];
+            ckok_n    = cn[dt][nck] <= (CW+1)'(NCK - 3);
         end
     end
 
@@ -327,7 +341,7 @@ module M4_ROB #(
             for (int k = 0; k < NB; k++) begin hi[k] <= RW'(k); ti[k] <= RW'(k); hb[k] <= RW'(k) - RW'(1); end
             rob_ok <= 1'b0; ck_ok <= 1'b0; head_v <= 1'b0; head_ns <= 1'b0; head_rob <= '0;
             cmt_v <= '0; cmt_ck <= '0; cmt_mp <= '0; rel_n <= '0; cmt_ld_n <= '0; cmt_st_n <= '0;
-            restore <= 1'b0; flush <= 1'b0; trap <= 1'b0;
+            restore <= 1'b0; flush <= 1'b0; trap <= 1'b0; redir <= 1'b0;
         end else begin
             head    <= head_n;                   // (nothing commits in a trap or interrupt)
             tail    <= tail_n;
@@ -356,6 +370,7 @@ module M4_ROB #(
             cmt_st_n <= 2'(c[0] && hp[0].st) + 2'(c[1] && hp[1].st) + 2'(c[2] && hp[2].st);
             // recovery
             restore <= rs;
+            redir   <= rs || trp || irq;
             flush   <= trp || irq;
             trap    <= trp && !irq;
         end
@@ -384,7 +399,7 @@ module M4_ROB #(
         always_comb begin
             nw = 1'b0; sl = '0;
             for (int k = 0; k < W; k++)
-                if (dv[k] && ti[k] == RW'(i)) begin nw = 1'b1; sl = 2'(k); end
+                if (dw[k] && ti[k] == RW'(i)) begin nw = 1'b1; sl = 2'(k); end
         end
         always_ff @(posedge clk) begin
             if (nw) begin

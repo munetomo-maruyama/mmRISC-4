@@ -28,6 +28,8 @@ module tb_M4_ROB;
 
     logic                         rob_ok;
     logic [W-1:0]                 disp_v;
+    logic                         disp_take, redir;
+    always @(posedge clk) if (rst_n && redir !== (restore || flush)) begin $display("redir"); $fatal; end
     logic [W-1:0][VA-1:1]         disp_pc;
     logic [W-1:0]                 disp_wr;
     logic [W-1:0][4:0]            disp_arch;
@@ -171,7 +173,7 @@ module tb_M4_ROB;
             if (one) n_one++;
 
             // ---- dispatch
-            disp_v = '0; disp_ck = '0; disp_exc = '0; nd = 0;
+            disp_v = '0; disp_ck = '0; disp_exc = '0; nd = 0; disp_take = 1;
             t_v = '0; t_ck = '0; t_exc = '0;
             if (rsn || (rob_ok && $urandom % 5 != 0)) begin
                 int n;
@@ -208,7 +210,18 @@ module tb_M4_ROB;
                     end
                 end
                 if (rsn && n > 0) n_staledisp++;
-            end else if (!rob_ok) n_full++;
+            end else begin
+                if (!rob_ok) n_full++;
+                // a group that waits: offered, not taken
+                disp_take = 0;
+                disp_v = W'((1 << $urandom_range(0, 3)) - 1);
+                for (int k = 0; k < W; k++) begin
+                    disp_pc[k] = {$urandom, $urandom}; disp_arch[k] = $urandom; disp_new[k] = $urandom; disp_old[k] = $urandom;
+                    disp_ftq[k] = $urandom; disp_cause[k] = $urandom;
+                end
+                disp_wr = $urandom; disp_ld = $urandom; disp_st = $urandom; disp_ns = $urandom; disp_blast = $urandom;
+                disp_exc = $urandom; disp_ck = W'(1 << $urandom_range(0, 2)) & disp_v;
+            end
 
             // ---- completions: due µops of the ROB, on random ports
             cmp_v = '0; cmp_exc = '0; cmp_mp = '0; cmp_br = '0; used_p = '0;

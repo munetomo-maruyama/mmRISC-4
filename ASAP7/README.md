@@ -44,6 +44,33 @@ The goal is 1,299 MHz (770 ps). MHz, register to register unless said:
 - The public ASAP7 results of OpenROAD-flow-scripts use the fastest corner (FF, 0.77 V) by default; here it is TT, 0.70 V. They do not compare directly.
 - The placed netlist of `M4_X0` agrees with the RTL (`gatesim.py`, 50,000 cycles).
 
+### The core after the RTL changes of 2026-12-23 (`Plan/P1.md` 8.20)
+
+The same RTL is mapped in two ways, since the mapping alone moves the result by tens of ps. Placed, register to register:
+
+| `M4_CORE` | Flat | TNS | Block by block (`HIER=1`) | TNS |
+|---|---|---|---|---|
+| before (`rf`, `h0`) | 936 MHz (-299 ps) | -2,054 ns | 883 MHz (-362 ps) | -1,154 ns |
+| after round 1 (`f2`, `h2`) | 865 MHz (-386 ps) | -2,139 ns | 811 MHz (-463 ps) | -2,162 ns |
+| **after round 2** (`f3`, `h3`) | **1,009 MHz** (-221 ps) | **-451 ns** | **857 MHz** (-397 ps) | **-615 ns** |
+
+- **Flat: better in all respects**, the area too (137.7k µm² against 140.6k). **Block by block: the total violation is about half, but the worst path is 35 ps worse** than before. Its 3 worst groups are the ROB's `flush` to the scheduler's free counts and its order.
+- Options of `run_asap7.sh`: `HIER=1` maps the core's blocks one by one and flattens after ABC, so a block's paths are not relaxed to the core's worst; nothing is optimized or buffered across blocks before placement. `FAST=1` maps for speed alone (ABC `map -r`), with `HIER` also for named blocks (`FAST="X0 DECODE"`). `M4_RTL=<dir>` takes another copy of the RTL.
+- `h1` (round 1, `HIER=1` with `FAST` on every block): 925 MHz at 167.1k µm². It has no counterpart with the old RTL, so it is not in the table.
+
+**The blocks alone, mapped for speed (`FAST=1`, `_r`)**, all with the RTL before the changes:
+
+| Block | Before (`_rf`) | For speed (`_r`) |
+|---|---|---|
+| `M4_EXU` | 1,421 MHz | 1,328 MHz |
+| `M4_DMISS` | 1,293 MHz | 1,322 MHz |
+| `M4_X0` | 1,118 MHz | 1,303 MHz |
+| `M4_SCHED` | 1,408 MHz | 1,303 MHz |
+| `M4_FETCH` | 1,227 MHz | 1,291 MHz |
+| `M4_DECODE` | 1,218 MHz | 1,276 MHz |
+
+So these blocks are within 14 ps of the goal by themselves, or meet it. `M4_X0`'s area grows by about 1.65 times. For the blocks that already met the goal, mapping for speed gives no more.
+
 ## The flow
 
 | Step | Tool | What |

@@ -28,6 +28,8 @@ module tb_M4_SCHED;
 
     logic [W-1:0]    d_hi;
     logic [W-1:0]    d_v, d_ld, d_s1v, d_s2v, d_dv;
+    logic            d_tk;
+    assign d_tk = |d_v;
     logic [W-1:0]    d_vd;                       // d_v, or (no group dispatched) slots that were not
     logic [QW-1:0]   d_q [W];
     logic [LATW-1:0] d_lat [W];

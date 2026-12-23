@@ -1,0 +1,58 @@
+top M4_EXU  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 18 s, STA 3 s
+cells 55577, area 6649.558920 um2, flip-flops 1568, 4 SRAM shapes
+buffer trees: 455 trees, 1693 buffers; the largest fan-outs: 324 260 256 256 254 254 254 252 251 251
+endpoints over the period: 123, total -4.6 ns
+  the tightest registers (slack under 20 % of the period; the worst 4689 endpoints read): worst slack, endpoints, name
+     -67.7   192  r_d[]
+     -24.0   176  br_s[]
+      30.0     3  g_alu[].fl_ltu
+      36.4     3  g_alu[].fl_lt
+      92.5     7  selq[]
+     110.1   464  opq[]
+all paths: worst slack -67.7 ps -> fmax 1194 MHz (838 ps), 15 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -67.7  15  ld_d[4] -> r_d[122]$_DFF_P_
+     -67.7  15  ld_d[4] -> r_d[114]$_DFF_P_
+     -67.7  15  ld_d[4] -> r_d[116]$_DFF_P_
+     -67.7  15  ld_d[4] -> r_d[118]$_DFF_P_
+     -67.7  15  ld_d[4] -> r_d[115]$_DFF_P_
+     -67.7  15  ld_d[4] -> r_d[119]$_DFF_P_
+     -67.7  15  ld_d[4] -> r_d[117]$_DFF_P_
+     -67.7  15  ld_d[4] -> r_d[101]$_DFF_P_
+     -64.6  13  ld_d[1] -> r_d[97]$_DFF_P_
+     -63.7  16  ld_d[0] -> r_d[178]$_DFF_P_
+     -63.7  16  ld_d[0] -> r_d[180]$_DFF_P_
+     -63.7  16  ld_d[0] -> r_d[182]$_DFF_P_
+     -63.7  16  ld_d[0] -> r_d[186]$_DFF_P_
+     -63.6  16  ld_d[0] -> r_d[179]$_DFF_P_
+     -63.6  16  ld_d[0] -> r_d[181]$_DFF_P_
+     -63.6  16  ld_d[0] -> r_d[183]$_DFF_P_
+     -63.6  16  ld_d[0] -> r_d[187]$_DFF_P_
+     -60.4  18  ld_d[4] -> r_d[47]$_DFF_P_
+     -58.9  17  ld_d[12] -> r_d[123]$_DFF_P_
+     -58.7  15  ld_d[0] -> r_d[51]$_DFF_P_
+  failing endpoints of these by name: r_d$_DFF_P_ 50
+reg2reg: worst slack -27.5 ps -> fmax 1254 MHz (798 ps), 17 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -27.5  17  g_alu[1].u_alu.inv$_DFF_P_ -> r_d[97]$_DFF_P_
+     -26.2  21  g_alu[0].u_alu.inv$_DFF_P_ -> r_d[55]$_DFF_P_
+     -25.1  21  g_alu[0].u_alu.inv$_DFF_P_ -> r_d[57]$_DFF_P_
+     -22.1  19  g_alu[2].u_alu.inv$_DFF_P_ -> r_d[173]$_DFF_P_
+     -21.9  20  g_alu[0].u_alu.inv$_DFF_P_ -> r_d[33]$_DFF_P_
+     -21.6  20  g_alu[1].u_alu.inv$_DFF_P_ -> r_d[99]$_DFF_P_
+     -21.0  20  g_alu[1].u_alu.inv$_DFF_P_ -> r_d[107]$_DFF_P_
+     -20.2  20  g_alu[1].u_alu.inv$_DFF_P_ -> r_d[104]$_DFF_P_
+     -20.1  18  selq[2]$_DFF_P_ -> r_d[59]$_DFF_P_
+     -19.1  19  g_alu[2].u_alu.inv$_DFF_P_ -> r_d[163]$_DFF_P_
+     -19.1  19  g_alu[2].u_alu.inv$_DFF_P_ -> r_d[165]$_DFF_P_
+     -19.1  19  g_alu[2].u_alu.inv$_DFF_P_ -> r_d[169]$_DFF_P_
+     -19.1  21  g_alu[2].u_alu.inv$_DFF_P_ -> r_d[177]$_DFF_P_
+     -19.1  18  selq[12]$_DFF_P_ -> r_d[123]$_DFF_P_
+     -19.0  20  g_alu[1].u_alu.inv$_DFF_P_ -> r_d[102]$_DFF_P_
+     -18.9  21  g_alu[2].u_alu.inv$_DFF_P_ -> r_d[175]$_DFF_P_
+     -18.5  20  g_alu[1].u_alu.inv$_DFF_P_ -> r_d[109]$_DFF_P_
+     -18.0  20  g_alu[0].u_alu.inv$_DFF_P_ -> r_d[47]$_DFF_P_
+     -17.0  20  g_alu[1].u_alu.inv$_DFF_P_ -> r_d[100]$_DFF_P_
+     -17.0  20  g_alu[1].u_alu.inv$_DFF_P_ -> r_d[106]$_DFF_P_
+  failing endpoints of these by name: r_d$_DFF_P_ 50

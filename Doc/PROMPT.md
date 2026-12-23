@@ -3635,3 +3635,223 @@ The blocks placed (register to register, the big arrays as macros). The goal is 
 
 When the whole core's result is in, I write up the classification.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The whole core now goes through placement and sizing in OpenROAD: **`M4_CORE` is at 936 MHz**. The goal is 1,299 MHz (770 ps), so about 300 ps are missing. Of the blocks alone, 7 of 12 meet the goal.
+
+**The loops of one cycle (blocks alone, register to register)**
+
+| Loop | Placed | Verdict |
+|---|---|---|
+| ALU and bypass | 1,421 MHz | meets the goal |
+| Wakeup and select | 1,408 MHz | meets the goal |
+| The next PC | 1,227 to 1,272 MHz | 16 to 45 ps more; no new structure, a small cut should do |
+
+**Where the core's slow paths mainly start**
+
+| Start | Worst slack | Idea |
+|---|---|---|
+| The decoder queue's count and the flush | −299 ps | write the queue a cycle later |
+| The fetch queue's pointer | −298 ps | write a cycle later, keep the pointer decoded |
+| The dispatch decision | −281 ps | check the resources in the cycle before, a copy for each user |
+| The multiplier and divider `M4_MDU` | −228 ps | 1 or 2 cycles more for mulh and div |
+
+In the three other than `M4_MDU`, about 30 to 60 % of the delay is buffers: fan-out and distance count.
+
+**A correction of the last report:** I wrote that most of the gap to the goal comes from the synthesis flow. That does not hold for the whole core. The gap remains after placement and sizing, and the four places above have to be fixed in the RTL.
+
+**What the figures assume**
+- No clock tree, power wiring or real routing, so a finished chip would be slower.
+- The big arrays such as the register file are macros with assumed timing. In flip-flops `M4_EXU` is at 773 MHz.
+- The ALU's loop misses by 196 ps inside the core. I take it for synthesis relaxing what is off the worst path, but that is not settled until the four places are fixed.
+
+The RTL is unchanged. None of the ideas has been tried, nor their IPC cost measured. The results are in [ASAP7/README.md](../ASAP7/README.md) and 8.19 of [Plan/P1.md](../Plan/P1.md), pushed to dev (`437794d`).
+
+Shall I go on to fix the core's four slow places in the RTL?
+1. **Fix the RTL (recommended)**: one place at a time, measuring the IPC cost on CoreMark and mb.
+2. **Run Vivado first**: the RTL changed last time, such as the multiplier, has not been through Vivado. You would run `synth_m4.bat cpu`, and I would fix the paths after seeing that 100 MHz holds.
+<!-- /answer -->
+
+## 74. 2026-12-23 20:47:28 JST
+
+```text
+Fix the RTL
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+On the dispatch side, computing the next values for both cases (dispatched or not) first and choosing last makes the paths shorter without changing the cycles. I start once the blocks now running are done.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+Only the training queue was delayed by a cycle, and its effect on CoreMark was +0.5 % (5.600 → **5.627**). Three things now run in the background.
+
+- The whole regression on the new RTL (`run_core`, `run_cpu`, priv, arch), with CoreMark and mb
+- The core's placement with the old RTL (mapped block by block)
+- The core's placement with the new RTL (mapped block by block, speed first)
+
+**What came up on the way (with corrections of the last report)**
+
+- **What the blocks alone were missing came mainly from how they were synthesized.** Mapped again for speed first, the 6 blocks measured are all at 1,276 to 1,322 MHz (the goal: 1,299 MHz). `M4_X0`'s area grows by about 1.65 times.
+- **There was no need to make the multiplier and divider slower.** I reworked them, but the old RTL gives 1,303 MHz as well, so I put it back.
+- The path I called "the fetch queue's pointer" is really **the branch predictor's training queue**. I will correct the documents too.
+
+**The changes in the RTL**
+
+| Place | What | Cycles |
+|---|---|---|
+| Decoder | the flush taken out of the queue's data writes | the same |
+| Scheduler | the dispatch decision used only for the valid bits and the free counts | the same |
+| ROB and store queue | the next values for both cases first, chosen last | the same |
+| Training queue | written a cycle later | slightly different |
+
+For the three "the same" rows, CoreMark and mb give the same results as the old RTL. I will report how the whole core's frequency moved when the placement is done.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The core's placement stopped once on a mistake in my script (a line break split a command). It is fixed and running again. The regression and the old RTL's placement go on.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The new RTL's regressions all passed without a mismatch.
+
+| Test | Result |
+|---|---|
+| `run_core` (in lock-step with Spike) | 1,500 programs, 0 failures |
+| `run_cpu` | 5,400 programs, 0 failures |
+| priv | 906 programs, 0 failures |
+| arch | no failure |
+| CoreMark | 5.627 (was 5.600) |
+| CoreMark, `-flto` | 0.2 % slower |
+| mb | nearly the same (`rnd`'s first pass 0.4 % faster) |
+
+Next, the three suites that inject bugs and see whether they are detected run in the background, with 5 added for these changes. The core's two placements (old and new RTL) go on too.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The old RTL mapped block by block is done. Against the earlier flat mapping:
+
+| `M4_CORE`, old RTL | Worst slack | Frequency | Total violation (TNS) |
+|---|---|---|---|
+| Flat (before) | −299 ps | 936 MHz | −2,054 ns |
+| Block by block | −362 ps | 883 MHz | −1,154 ns |
+
+The worst value is a little worse, but the total violation is over 40 % smaller, and the slow paths are different ones.
+
+- **Now near the top**: the record of the next PC (`btg`), the hold from dispatch back to the decoder's output stage, the ROB's head to commit, the restore to fetch and the load pipe
+- **Lower**: the training queue, −298 ps before, is at −205 ps; dispatch to the scheduler's free counts went from −281 to −122 ps
+
+So the earlier "four places" were a list that included the effect of the mapping. What to fix next I decide from the new RTL mapped for speed first, now being placed.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+I have written the second round of RTL fixes for the core, and the full regression and the placements are running. Their effect on the frequency is not known yet, and nothing is committed.
+
+**Round 1's placement**
+
+| `M4_CORE`, block by block | Worst slack | Frequency |
+|---|---|---|
+| Old RTL | −362 ps | 883 MHz |
+| Round 1 (speed first) | −311 ps | 925 MHz |
+
+The mapping's settings differ, so not all of this difference is the RTL's. Round 1 is being placed again in the same two settings as the old RTL; the fair comparison comes from there. The earlier 936 MHz is from another setting, the flat mapping.
+
+**The paths fixed in round 2**
+- **Fetch → decoder**: the mask of the instructions' starts is made before fetch's output registers.
+- **Restore and flush → fetch**: one register of its own.
+- **Dispatch → scheduler**: the kinds of the instructions are found a cycle earlier.
+- **The record of the next PC**: read a cycle earlier.
+- **Commit → training queue**: one stage more, and the queue's head kept decoded.
+
+**Performance (CoreMark/MHz)**
+
+| Before | Round 1 | Round 2 |
+|---|---|---|
+| 5.600 | 5.627 | 5.610 |
+
+- Round 2's loss (0.3 %) comes from the stage added for the training. Without that stage CoreMark and mb are identical to round 1.
+- mb's `rnd`, first pass, also grew by 1.4 %, from 40,434 to 40,997 cycles.
+- Whether that stage stays is decided when the placement is in.
+
+**Checks**
+- **Unit benches**: the 5 concerned passed with 2 seeds each.
+- **Bug injection**: the core's 173 were all detected on round 1's RTL. I stopped the other two suites, as I had rewritten the RTL while they ran. All three run again from the start on round 2's RTL.
+
+**Corrected documents**: 8.19 and chapter 9 of `Plan/P1`, in both languages: "the fetch queue" is now "the training queue", and `M4_MDU`'s RTL needs no change.
+
+When the regression and the placements are done, I report the results, finish the documents and commit.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The fair comparison is in. **Round 1 of the RTL fixes did not raise the core's frequency; it is lower in both settings.**
+
+| The same settings | Old RTL | Round 1 |
+|---|---|---|
+| Block by block | −362 ps (883 MHz) | −463 ps (811 MHz) |
+| Flat | −299 ps (936 MHz) | −386 ps (865 MHz) |
+| Total violation (TNS, block by block / flat) | −1,154 / −2,054 ns | −2,162 / −2,139 ns |
+
+Round 1 seemed to rise to 925 MHz in the last table because of the speed-first setting, not because of the RTL. Speed first also costs 20 % more area (139,500 → 167,100 µm²).
+
+**The worst paths now**
+- **Block by block**: from fetch's F5 outputs (`f5_first`) to the decoder's packing and the writes of its queue. Up to 26 gates, and nearly all of the top.
+- **Flat**: from the training queue's head (`tq_rp`) to its count. Nearly 60 % of the delay is buffers.
+- **Both**: the record of the next PC (`btg`).
+
+Round 2 touches `f5_first`, `tq_rp`, `btg` and the path from the restore to fetch. But round 1 did not work as intended either, so until the placement is in, round 2's effect is only an expectation. The mapping alone moves the values by tens of ps, so I check both settings.
+
+**Round 2's checks**
+- **Full regression**: 0 failures. 1,500 core, 5,400 CPU, 906 privileged and 230 arch programs all passed.
+- **CoreMark**: 5.610/MHz (5.600 before).
+- **Bug injection**: all three suites are running.
+
+When round 2's placements (`h3`, `f3`) are done, I compare them with the old RTL. I then decide, with taking changes back as an option if they do not improve it, and report.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+With both rounds in, the core **went up from 936 to 1,009 MHz with the flat mapping, but down from 883 to 857 MHz with the blocks mapped one by one**. The goal of 1,299 MHz is still 221 ps away in the better case.
+
+| Placed `M4_CORE` | Flat | Total violation | Block by block | Total violation | CoreMark/MHz |
+|---|---|---|---|---|---|
+| Before | 936 MHz | −2,054 ns | 883 MHz | −1,154 ns | 5.600 |
+| Round 1 | 865 MHz | −2,139 ns | 811 MHz | −2,162 ns | 5.627 |
+| **Round 2** | **1,009 MHz** | **−451 ns** | **857 MHz** | **−615 ns** | **5.610** |
+
+- **The total violation** fell by about 80 % flat and about 50 % block by block.
+- **The worst value block by block** is still 35 ps worse than before the changes. It is the path from the flush signal to the scheduler's free counts, the next candidate to fix.
+- **What each change gave is not known**, since they were placed together. From now on I place and measure after each change.
+
+**Whether round 2 stays**: it stays. The total violation fell a lot in both settings, and CoreMark is not below where it was. Two things are slower than before the changes:
+- CoreMark with `-flto`: 0.5 % more cycles
+- mb's `rnd`, first pass: 1.0 % more
+
+**The slow paths that remain**
+
+| Path | Worst slack |
+|---|---|
+| Flush → the scheduler's free counts and order | −397 ps (block by block) |
+| The decoder queue's count → its read positions | −340 ps (block by block), −202 ps (flat) |
+| Restore → fetch's branch history | −295 ps (block by block) |
+| Kill → the record of the exception address, the record of the next PC | −221 ps (flat) |
+
+**Checks**: the full regression has 0 failures, and the core's 173 injected bugs were all detected. The other two suites are running. Vivado, and the netlist comparison on the new RTL, have not been run.
+
+The `ASAP7` README and 8.20 of `Plan/P1` are written in both languages. If the remaining bug injection ends without a problem, I commit to dev and push.
+<!-- /answer -->

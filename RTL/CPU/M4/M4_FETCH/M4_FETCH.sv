@@ -64,7 +64,8 @@ module M4_FETCH
     output logic               out_v,
     output logic [VA-1:1]      out_pc,
     output logic [127:0]       out_data,
-    output logic [7:0]         out_st,       // an instruction starts at this parcel
+    output logic [7:0]         out_st,       // an instruction of the block starts at this parcel (up to its end; parcel 0
+                                             // with out_hin; not a first half at parcel 7: the next block's)
     output logic               out_hin,      // parcel 0 is the second half of the last block's parcel 7
     output logic [2:0]         out_end,      // the block's last parcel
     output logic               out_taken,
@@ -421,6 +422,7 @@ module M4_FETCH
 
     logic [7:0]    st, is32, v16, v32, taken, first, mq, call, ret;   // mq: the target checked (not a return's)
     logic          hin_e, ok, d_cross;
+    logic [7:0]    st_o;                       // the starts for the decoder
     logic [VA-1:1] tq [8];
     always_comb begin
         logic [15:0]   par [8];
@@ -482,6 +484,7 @@ module M4_FETCH
             logic seen;
             seen = 1'b0;
             for (int q = 0; q < 8; q++) begin
+                st_o[q]  = !seen && (st[q] || (q == 0 && hin_e)) && !(q == 7 && is32[7]);
                 first[q] = !seen && taken[q];
                 seen = seen | taken[q];
             end
@@ -522,7 +525,7 @@ module M4_FETCH
     end
     always_ff @(posedge clk) begin
         f5_pc <= f4_pc; f5_inc <= f4_pc[VA-1:4] + BW'(1); f5_first <= first; f5_tq <= tq; f5_ps <= f4_ps;
-        out_pc <= f4_pc; out_data <= f4_d; out_st <= st; out_hin <= hin_e; out_hist <= f4_h;
+        out_pc <= f4_pc; out_data <= f4_d; out_st <= st_o; out_hin <= hin_e; out_hist <= f4_h;
         if (f4_ok) hpar <= f4_d[127:112];
     end
 

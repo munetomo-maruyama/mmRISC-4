@@ -26,60 +26,63 @@ C_IN = 1.0                                              # fF, an input pin's loa
 
 src, dst, lib, top = sys.argv[1:5]
 j = json.load(open(src))
-m = j['modules'][top]
 shapes = {}
 
 def num(v):
     return int(v, 2) if isinstance(v, str) else int(v)
 
-# what drives a write enable's bit: the 64 bits of `if (c) mem[a] <= d` are 64 bits of a mux of ones
-# and zeros by c, the same function each
-muxes = {}
-for c in m['cells'].values():
-    if c['type'] == '$mux':
-        k = c['connections']
-        for i, y in enumerate(k['Y']): muxes[y] = (k['A'][i], k['B'][i], k['S'][0])
-def same(b, depth=0):
-    if b in muxes and depth < 50:
-        return ('mux',) + tuple(same(x, depth + 1) for x in muxes[b])
-    return b
+def convert(m):
+    # what drives a write enable's bit: the 64 bits of `if (c) mem[a] <= d` are 64 bits of a mux of ones
+    # and zeros by c, the same function each
+    muxes = {}
+    for c in m['cells'].values():
+        if c['type'] == '$mux':
+            k = c['connections']
+            for i, y in enumerate(k['Y']): muxes[y] = (k['A'][i], k['B'][i], k['S'][0])
+    def same(b, depth=0):
+        if b in muxes and depth < 50:
+            return ('mux',) + tuple(same(x, depth + 1) for x in muxes[b])
+        return b
 
-new_cells = {}
-for name, c in list(m['cells'].items()):
-    if c['type'] != '$mem_v2':
-        continue
-    p = c['parameters']; k = c['connections']
-    rf = c.get('attributes', {}).get('ram_style', '') not in ('block', '"block"')
-    if rf and not (RF_MIN and num(p['SIZE']) >= 32 and num(p['SIZE']) * num(p['WIDTH']) >= RF_MIN and num(p['WR_PORTS']) and num(p['RD_PORTS']) <= 4):
-        continue                       # (more read ports: a queue read whole, flip-flops in a chip too)
-    words, width, abits = num(p['SIZE']), num(p['WIDTH']), num(p['ABITS'])
-    nr, nw = num(p['RD_PORTS']), num(p['WR_PORTS'])
-    rclk = p['RD_CLK_ENABLE']; rclk = [int(b) for b in reversed(rclk)] if isinstance(rclk, str) else [rclk]
-    sync = all(rclk[:nr]) if nr else True
-    if nr and any(rclk[:nr]) and not sync:
-        if not rf: sys.exit(name + ': reads of both kinds')
-        continue                       # (registered and direct reads in one array: flip-flops)
-    t = ('RF' if rf else 'SRAM') + '_%dx%d_%dr%dw%s' % (words, width, nr, nw, '' if sync else '_a')
-    # one write enable a port when all its bits have the same (no byte writes)
-    one = all(len(set(same(b) for b in k['WR_EN'][q*width:(q+1)*width])) == 1 for q in range(nw))
-    if not one: t += '_m'
-    shapes[t] = (abits, width, nr, nw, sync, one)
-    conn = {'CLK': (k['RD_CLK'][:1] if nr and sync else k['WR_CLK'][:1])}
-    for q in range(nr):
-        for i in range(abits): conn['RA%d_%d' % (q, i)] = [k['RD_ADDR'][q*abits + i]]
-        for i in range(width): conn['RD%d_%d' % (q, i)] = [k['RD_DATA'][q*width + i]]
-        conn['RE%d' % q] = [k['RD_EN'][q]]
-    for q in range(nw):
-        for i in range(abits): conn['WA%d_%d' % (q, i)] = [k['WR_ADDR'][q*abits + i]]
-        for i in range(width):
-            conn['WD%d_%d' % (q, i)] = [k['WR_DATA'][q*width + i]]
-            if i == 0 or not one: conn['WE%d_%d' % (q, i)] = [k['WR_EN'][q*width + i]]
-    dirs = {n: ('output' if n.startswith('RD') else 'input') for n in conn}
-    del m['cells'][name]
-    new_cells[name] = {'hide_name': c.get('hide_name', 0), 'type': t, 'parameters': {}, 'attributes': {},
-                       'port_directions': dirs, 'connections': conn}
-    print('%-60s -> %s' % (name[-60:], t))
-m['cells'].update(new_cells)
+    new_cells = {}
+    for name, c in list(m['cells'].items()):
+        if c['type'] != '$mem_v2':
+            continue
+        p = c['parameters']; k = c['connections']
+        rf = c.get('attributes', {}).get('ram_style', '') not in ('block', '"block"')
+        if rf and not (RF_MIN and num(p['SIZE']) >= 32 and num(p['SIZE']) * num(p['WIDTH']) >= RF_MIN and num(p['WR_PORTS']) and num(p['RD_PORTS']) <= 4):
+            continue                       # (more read ports: a queue read whole, flip-flops in a chip too)
+        words, width, abits = num(p['SIZE']), num(p['WIDTH']), num(p['ABITS'])
+        nr, nw = num(p['RD_PORTS']), num(p['WR_PORTS'])
+        rclk = p['RD_CLK_ENABLE']; rclk = [int(b) for b in reversed(rclk)] if isinstance(rclk, str) else [rclk]
+        sync = all(rclk[:nr]) if nr else True
+        if nr and any(rclk[:nr]) and not sync:
+            if not rf: sys.exit(name + ': reads of both kinds')
+            continue                       # (registered and direct reads in one array: flip-flops)
+        t = ('RF' if rf else 'SRAM') + '_%dx%d_%dr%dw%s' % (words, width, nr, nw, '' if sync else '_a')
+        # one write enable a port when all its bits have the same (no byte writes)
+        one = all(len(set(same(b) for b in k['WR_EN'][q*width:(q+1)*width])) == 1 for q in range(nw))
+        if not one: t += '_m'
+        shapes[t] = (abits, width, nr, nw, sync, one)
+        conn = {'CLK': (k['RD_CLK'][:1] if nr and sync else k['WR_CLK'][:1])}
+        for q in range(nr):
+            for i in range(abits): conn['RA%d_%d' % (q, i)] = [k['RD_ADDR'][q*abits + i]]
+            for i in range(width): conn['RD%d_%d' % (q, i)] = [k['RD_DATA'][q*width + i]]
+            conn['RE%d' % q] = [k['RD_EN'][q]]
+        for q in range(nw):
+            for i in range(abits): conn['WA%d_%d' % (q, i)] = [k['WR_ADDR'][q*abits + i]]
+            for i in range(width):
+                conn['WD%d_%d' % (q, i)] = [k['WR_DATA'][q*width + i]]
+                if i == 0 or not one: conn['WE%d_%d' % (q, i)] = [k['WR_EN'][q*width + i]]
+        dirs = {n: ('output' if n.startswith('RD') else 'input') for n in conn}
+        del m['cells'][name]
+        new_cells[name] = {'hide_name': c.get('hide_name', 0), 'type': t, 'parameters': {}, 'attributes': {},
+                           'port_directions': dirs, 'connections': conn}
+        print('%-60s -> %s' % (name[-60:], t))
+    m['cells'].update(new_cells)
+
+# (every module: with HIER=1 the core's blocks are kept apart)
+for m in list(j['modules'].values()): convert(m)
 
 def pins(s):
     abits, width, nr, nw, sync, one = s

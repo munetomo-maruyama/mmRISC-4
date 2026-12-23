@@ -54,9 +54,8 @@ module M4_DECODE
     input  logic                f_v,
     input  logic [VA-1:1]       f_pc,
     input  logic [127:0]        f_data,
-    input  logic [7:0]          f_st,
+    input  logic [7:0]          f_st,            // the block's instructions' starts, the block's end applied
     input  logic                f_hin,
-    input  logic [2:0]          f_end,
     input  logic                f_taken,
     input  logic [VA-1:1]       f_next,
     input  logic [HL-1:0]       f_hist,
@@ -173,7 +172,7 @@ module M4_DECODE
     logic [7:0][2:0]  w_pos;
     logic [7:0]   w_rare, w_ck, w_x0, w_mm, w_rvc, w_cill, w_xi;
     logic [3:0]   w_n;
-    logic         wr;
+    logic         wr, wr0;                       // written; the same unless a redirect or a flush comes
     logic         rlast;                         // the block before has a rare one (registered)
     logic         rany;
     for (genvar p = 0; p < 8; p++) begin : g_x
@@ -188,9 +187,9 @@ module M4_DECODE
         logic [2:0]  rk;
         for (int p = 0; p < 8; p++) par[p] = f_data[16*p +: 16];
         par[8] = 16'h0;
-        w_vm = f_st & (8'hFF >> (3'd7 - f_end));
-        if (f_hin) w_vm[0] = 1'b1;
-        if (w_vm[7] && par[7][1:0] == 2'b11) w_vm[7] = 1'b0;   // a first half: the next block's
+        // (by M4_FETCH, before its registers: what is after the end, a first half at parcel 7. ASAP7:
+        // f5_first -> f_end -> the mask -> the packing -> q_*)
+        w_vm = f_st;
         for (int p = 0; p < 8; p++) begin        // by parcel
             pv[p] = par[p][1:0] != 2'b11;
             pi[p] = w_xi[p];
@@ -221,13 +220,16 @@ module M4_DECODE
         rany   = |(w_vm & pr);
         w_rare = w_rare | {w_rare[6:0], rlast};
     end
-    assign wr = f_v & ~rd_v & ~flush & (|w_vm);
+    assign wr0 = f_v & (|w_vm);
+    assign wr  = wr0 & ~rd_v & ~flush;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n)  rlast <= 1'b0;
         else if (wr) rlast <= rany;
 
+    // the data with f_v alone: the entry at tail is free whenever a block comes (fq_ok), and counts
+    // only once tail has moved. The kill reached some 3,000 enables (ASAP7: u_x0.kf -> q_*)
     always_ff @(posedge clk) begin
-        if (wr) begin
+        if (f_v) begin
             q_w[tail[FW-1:0]]     <= w_w;
             q_par[tail[FW-1:0]]   <= w_par;
             q_pos[tail[FW-1:0]]   <= w_pos;
@@ -384,7 +386,7 @@ module M4_DECODE
                         default: begin nn_c[t][j] = q_n[a3]; nra_c[t][j] = q_rare[a3]; nck_c[t][j] = q_ck[a3]; nx0_c[t][j] = q_x0[a3]; nmm_c[t][j] = q_mm[a3]; end
                     endcase
                 end else begin                   // written now, or nothing
-                    nn_c[t][j]  = (BYP && wr && o < 3'd4 && nde[o[1:0]]) ? w_n : 4'd0;
+                    nn_c[t][j]  = (BYP && wr0 && o < 3'd4 && nde[o[1:0]]) ? w_n : 4'd0;
                     nra_c[t][j] = BYP ? w_rare : 8'h0; nck_c[t][j] = BYP ? w_ck : 8'h0; nx0_c[t][j] = BYP ? w_x0 : 8'h0; nmm_c[t][j] = BYP ? w_mm : 8'h0;
                 end
             end
@@ -415,13 +417,13 @@ module M4_DECODE
                 tail <= p; dh <= p; nd <= '0; wn <= '0;
                 a0 <= p[FW-1:0]; a1 <= p[FW-1:0] + FW'(1); a2 <= p[FW-1:0] + FW'(2); a3 <= p[FW-1:0] + FW'(3);
             end else begin
-                if (wr) tail <= tail + (FW+1)'(1);
+                if (wr0) tail <= tail + (FW+1)'(1);
                 wn <= nn_c[nt];
                 // the sums beside the loop, adv choosing among them last
                 case (adv)
-                    2'd1:    begin dh <= dh + (FW+1)'(1); nd <= nd + (FW+1)'(wr) - (FW+1)'(1); end
-                    2'd2:    begin dh <= dh + (FW+1)'(2); nd <= nd + (FW+1)'(wr) - (FW+1)'(2); end
-                    default: nd <= nd + (FW+1)'(wr);
+                    2'd1:    begin dh <= dh + (FW+1)'(1); nd <= nd + (FW+1)'(wr0) - (FW+1)'(1); end
+                    2'd2:    begin dh <= dh + (FW+1)'(2); nd <= nd + (FW+1)'(wr0) - (FW+1)'(2); end
+                    default: nd <= nd + (FW+1)'(wr0);
                 endcase
                 case (adv)
                     2'd1:    begin a0 <= a1; a1 <= a2; a2 <= a3; a3 <= a3 + FW'(1); end
@@ -601,7 +603,7 @@ module M4_DECODE
     end
 
 `ifndef SYNTHESIS
-    always_ff @(posedge clk) if (rst_n && wr && (tail - head) == (FW+1)'(NF))
+    always_ff @(posedge clk) if (rst_n && f_v && (tail - head) == (FW+1)'(NF))
         $error("M4_DECODE: the FTQ overflows");
     always_ff @(posedge clk) if (rst_n && !fl && in_n > r1_n)
         $error("M4_DECODE: more taken than in R1");

@@ -1,0 +1,70 @@
+top M4_X0  period 770 ps (1299 MHz)  ASAP7 RVT TT, placed and sized (OpenROAD)
+netlist        2 s  worst slack    106.1 ps  tns       0.0 ns  cells 80989  area 10513 um2
+placed       119 s  worst slack    -27.8 ps  tns      -0.1 ns  cells 79881  area 10846 um2
+repaired     132 s  worst slack     -0.0 ps  tns      -0.0 ns  cells 80144  area 11226 um2
+sized        137 s  worst slack      5.6 ps  tns       0.0 ns  cells 80147  area 11226 um2
+legal        140 s  worst slack      2.6 ps  tns       0.0 ns  cells 80147  area 11226 um2
+final        148 s  worst slack      2.5 ps  tns       0.0 ns  cells 80147  area 11226 um2
+time 159 s
+endpoints over the period: 0, total 0.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 2630 endpoints read): worst slack, endpoints, name
+       2.5    48  u_ll.s_q[]
+      14.0    43  u_mdu.u_hl.s_q[]
+      23.4    47  u_mdu.u_hh.s_q[]
+      31.3    43  u_mdu.u_ll.s_q[]
+      33.8    43  u_ll.c_q[]
+      43.4    16  u_hl.s_q[]
+      44.3    42  u_mdu.u_lh.s_q[]
+      51.4    35  u_mdu.u_hl.c_q[]
+      61.8    42  u_mdu.u_hh.c_q[]
+      69.8    39  u_mdu.u_ll.c_q[]
+      71.9    21  u_lh.s_q[]
+      81.0    37  u_mdu.u_lh.c_q[]
+      86.5    14  u_hl.c_q[]
+      89.0    16  u_lh.c_q[]
+     104.0    32  u_mdu.result[]
+     119.0    34  q_rot[]
+all paths: worst slack 2.5 ps -> fmax 1303 MHz (768 ps), 21 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+       2.5  21  xb[0]$_DFF_P_ -> u_ll.s_q[22]$_DFF_P_
+       7.5  20  xb[0]$_DFF_P_ -> u_ll.s_q[31]$_DFF_P_
+      11.0  22  xa[28]$_DFF_P_ -> u_ll.s_q[43]$_DFF_P_
+      11.8  21  xb[0]$_DFF_P_ -> u_ll.s_q[23]$_DFF_P_
+      14.0  22  u_mdu.u_hl.a[21]$_DFF_P_ -> u_mdu.u_hl.s_q[45]$_DFF_P_
+      15.1  20  u_mdu.u_hl.a[30]$_DFF_P_ -> u_mdu.u_hl.s_q[40]$_DFF_P_
+      16.6  21  xb[0]$_DFF_P_ -> u_ll.s_q[24]$_DFF_P_
+      18.0  22  xa[28]$_DFF_P_ -> u_ll.s_q[44]$_DFF_P_
+      21.8  20  u_mdu.u_hl.a[18]$_DFF_P_ -> u_mdu.u_hl.s_q[42]$_DFF_P_
+      23.4  19  u_mdu.u_hl.a[23]$_DFF_P_ -> u_mdu.u_hh.s_q[32]$_DFF_P_
+      23.6  22  xa[28]$_DFF_P_ -> u_ll.s_q[45]$_DFF_P_
+      29.2  22  u_mdu.u_hl.a[21]$_DFF_P_ -> u_mdu.u_hl.s_q[47]$_DFF_P_
+      29.5  19  u_mdu.u_hl.a[23]$_DFF_P_ -> u_mdu.u_hh.s_q[33]$_DFF_P_
+      31.3  19  u_mdu.u_ll.b[16]$_DFF_P_ -> u_mdu.u_ll.s_q[34]$_DFF_P_
+      33.8  21  xb[0]$_DFF_P_ -> u_ll.c_q[24]$_DFF_P_
+      34.3  19  xb[7]$_DFF_P_ -> u_ll.s_q[36]$_DFF_P_
+      34.6  20  xa[27]$_DFF_P_ -> u_ll.s_q[51]$_DFF_P_
+      35.1  19  u_mdu.u_hl.a[23]$_DFF_P_ -> u_mdu.u_hl.s_q[48]$_DFF_P_
+      35.4  20  u_mdu.u_ll.b[20]$_DFF_P_ -> u_mdu.u_hl.s_q[31]$_DFF_P_
+      36.1  19  u_mdu.u_hl.a[23]$_DFF_P_ -> u_mdu.u_hh.s_q[31]$_DFF_P_
+reg2reg: worst slack 2.5 ps -> fmax 1303 MHz (768 ps), 21 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+       2.5  21  xb[0]$_DFF_P_ -> u_ll.s_q[22]$_DFF_P_
+       7.5  20  xb[0]$_DFF_P_ -> u_ll.s_q[31]$_DFF_P_
+      11.0  22  xa[28]$_DFF_P_ -> u_ll.s_q[43]$_DFF_P_
+      11.8  21  xb[0]$_DFF_P_ -> u_ll.s_q[23]$_DFF_P_
+      14.0  22  u_mdu.u_hl.a[21]$_DFF_P_ -> u_mdu.u_hl.s_q[45]$_DFF_P_
+      15.1  20  u_mdu.u_hl.a[30]$_DFF_P_ -> u_mdu.u_hl.s_q[40]$_DFF_P_
+      16.6  21  xb[0]$_DFF_P_ -> u_ll.s_q[24]$_DFF_P_
+      18.0  22  xa[28]$_DFF_P_ -> u_ll.s_q[44]$_DFF_P_
+      21.8  20  u_mdu.u_hl.a[18]$_DFF_P_ -> u_mdu.u_hl.s_q[42]$_DFF_P_
+      23.4  19  u_mdu.u_hl.a[23]$_DFF_P_ -> u_mdu.u_hh.s_q[32]$_DFF_P_
+      23.6  22  xa[28]$_DFF_P_ -> u_ll.s_q[45]$_DFF_P_
+      29.2  22  u_mdu.u_hl.a[21]$_DFF_P_ -> u_mdu.u_hl.s_q[47]$_DFF_P_
+      29.5  19  u_mdu.u_hl.a[23]$_DFF_P_ -> u_mdu.u_hh.s_q[33]$_DFF_P_
+      31.3  19  u_mdu.u_ll.b[16]$_DFF_P_ -> u_mdu.u_ll.s_q[34]$_DFF_P_
+      33.8  21  xb[0]$_DFF_P_ -> u_ll.c_q[24]$_DFF_P_
+      34.3  19  xb[7]$_DFF_P_ -> u_ll.s_q[36]$_DFF_P_
+      34.6  20  xa[27]$_DFF_P_ -> u_ll.s_q[51]$_DFF_P_
+      35.1  19  u_mdu.u_hl.a[23]$_DFF_P_ -> u_mdu.u_hl.s_q[48]$_DFF_P_
+      35.4  20  u_mdu.u_ll.b[20]$_DFF_P_ -> u_mdu.u_hl.s_q[31]$_DFF_P_
+      36.1  19  u_mdu.u_hl.a[23]$_DFF_P_ -> u_mdu.u_hh.s_q[31]$_DFF_P_

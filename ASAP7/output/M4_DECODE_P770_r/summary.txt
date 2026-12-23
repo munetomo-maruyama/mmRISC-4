@@ -1,0 +1,93 @@
+top M4_DECODE  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 25 s, STA 4 s
+cells 70391, area 8708.313240 um2, flip-flops 4365, 6 SRAM shapes
+buffer trees: 256 trees, 1963 buffers; the largest fan-outs: 1715 1561 1525 1249 1138 1002 915 791 602 523
+endpoints over the period: 3381, total -439.9 ns
+  the tightest registers (slack under 20 % of the period; the worst 6041 endpoints read): worst slack, endpoints, name
+    -232.1    16  wx0[]
+    -231.4   256  q_x0[][]
+    -230.9    16  wmm[]
+    -223.0   129  q_par
+    -223.0   257  q_w
+    -222.6   256  q_mm[][]
+    -217.8   256  q_rare[][]
+    -214.9    16  wra[]
+    -203.6    16  wck[]
+    -202.4     5  a0[]
+    -202.4     5  a1[]
+    -202.4     5  a2[]
+    -202.4     5  a3[]
+    -198.7   768  q_pos[][]
+    -193.9   256  q_ck[][]
+    -190.1   256  q_cill[][]
+    -178.6     6  nd[]
+    -165.0     3  wof[]
+    -163.8   256  q_rvc[][]
+    -150.4     8  wn[]
+     -95.3   112  r1_u[]
+     -88.5    96  g_slot[].xi[]
+     -71.2    48  d1_par[]
+     -69.1   128  q_n[][]
+     -60.2   129  dg[]
+     -49.0    99  g_u[]
+     -33.7     6  tail[]
+     -25.1   128  q_rptr[][]
+     -25.1    32  q_tk[]
+     -10.1    32  q_hin[]
+      -6.9     3  g_slot[].rvc
+      -5.4     3  g_slot[].c_ill
+       5.9     1  rlast
+      71.3     1  q_base
+      71.3     1  q_hbase
+      71.3     1  q_hist
+      71.3     1  q_next
+      71.3     1  q_rsec
+      71.3     1  q_rtop
+      82.1     2  d1_v[]
+     150.9     4  rs_rptr[]
+all paths: worst slack -232.1 ps -> fmax 998 MHz (1002 ps), 20 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -232.1  20  f_data[82] -> wx0[2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[20][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[31][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[12][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[13][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[4][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[7][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[21][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[22][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[28][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[29][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[1][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[17][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[24][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[25][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[0][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[10][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[11][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[14][2]$_DFF_P_
+    -231.4  18  f_data[82] -> q_x0[15][2]$_DFF_P_
+  failing endpoints of these by name: q_x0$_DFF_P_ 32, q_mm$_DFF_P_ 12, wx0$_DFF_P_ 2, q_w 2, wmm$_DFF_P_ 1, q_par 1
+reg2reg: worst slack -202.4 ps -> fmax 1028 MHz (972 ps), 16 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -202.4  16  wn[1]$_DFF_PN0_ -> a0[0]$_DFF_PN0_
+    -202.4  16  wn[1]$_DFF_PN0_ -> a0[1]$_DFF_PN0_
+    -202.4  16  wn[1]$_DFF_PN0_ -> a0[2]$_DFF_PN0_
+    -202.4  16  wn[1]$_DFF_PN0_ -> a0[3]$_DFF_PN0_
+    -202.4  16  wn[1]$_DFF_PN0_ -> a0[4]$_DFF_PN0_
+    -202.4  16  wn[1]$_DFF_PN0_ -> a1[4]$_DFF_PN0_
+    -202.4  16  wn[1]$_DFF_PN0_ -> a2[0]$_DFF_PN0_
+    -202.4  16  wn[1]$_DFF_PN0_ -> a3[2]$_DFF_PN0_
+    -181.7  15  wn[1]$_DFF_PN0_ -> a2[1]$_DFF_PN1_
+    -179.8  15  wn[1]$_DFF_PN0_ -> a3[1]$_DFF_PN1_
+    -178.6  15  wn[1]$_DFF_PN0_ -> nd[1]$_DFF_PN0_
+    -174.4  14  wn[1]$_DFF_PN0_ -> a2[4]$_DFF_PN0_
+    -174.4  15  wn[1]$_DFF_PN0_ -> a1[2]$_DFF_PN0_
+    -174.4  15  wn[1]$_DFF_PN0_ -> a1[3]$_DFF_PN0_
+    -173.6  15  wn[1]$_DFF_PN0_ -> a2[3]$_DFF_PN0_
+    -168.8  16  wn[1]$_DFF_PN0_ -> wmm[12]$_DFF_P_
+    -165.9  16  wn[1]$_DFF_PN0_ -> wx0[9]$_DFF_P_
+    -165.9  16  wn[1]$_DFF_PN0_ -> wra[15]$_DFF_P_
+    -165.6  16  wn[1]$_DFF_PN0_ -> wck[14]$_DFF_P_
+    -165.6  16  wn[1]$_DFF_PN0_ -> wra[11]$_DFF_P_
+  failing endpoints of these by name: nd$_DFF_PN0_ 6, wmm$_DFF_P_ 6, wra$_DFF_P_ 6, a0$_DFF_PN0_ 5, a1$_DFF_PN0_ 4, a2$_DFF_PN0_ 4, wx0$_DFF_P_ 4, wn$_DFF_PN0_ 4, wck$_DFF_P_ 3, a3$_DFF_PN0_ 2, a3$_DFF_PN1_ 2, wof$_DFF_P_ 2

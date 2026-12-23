@@ -18,6 +18,7 @@
 #   4. OpenSTA: clock period_ps on clk, inputs and outputs at 20 % of the period
 # RF_MIN=<bits>: LUT-RAM arrays of at least so many bits as register-file macros (sram.py); 1024 with
 #   the placement (place_asap7.sh)
+# HIER=1: M4_CORE's blocks mapped one by one, flattened after (below)
 # Library: ASAP7 7.5-track RVT, TT corner (0.7 V, 25 C), NLDM;
 # WIRE=<fF> a sink added to the input pins as the wires' load (default 1.0; WIRE=0 none).
 # ~1.3 GHz here is taken as ~2 GHz in N2 (Doc/TARGET_SPEC.md 2).
@@ -35,7 +36,7 @@ L=${ASAP7_LIB:-$HOME/tools/asap7/lib}
 # ABC's target: the period less the flip-flop (clock to Q, set-up) and its net's buffers
 AD=${ABC_D:-$((PER - 170))}
 O=output/${TOP}_P${PER}${TAG}; mkdir -p $O
-R=../RTL/CPU/M4
+R=${M4_RTL:-../RTL/CPU/M4}; C=../RTL/CPU/CORE
 # the libraries with the wire load WIRE (fF a sink) on the input pins
 WIRE=${WIRE:-1.0}
 LW=${L}_w$WIRE
@@ -48,11 +49,20 @@ SEQ=$L/asap7sc7p5t_SEQ_RVT_TT_nldm_220123.lib
 DU="-dont_use *x1p*_ASAP7* -dont_use *xp*_ASAP7* -dont_use SDF* -dont_use ICG*"
 ABCLIB=""; for f in $LIBS; do ABCLIB="$ABCLIB -liberty $f"; done
 
+# HIER=1: the core's blocks mapped each on its own, flattened after ABC. ABC relaxes every path of
+# what it maps to the slowest one (area recovery): in one flat core, all blocks to the worst block's
+KEEP=; UNKEEP=; KH=
+if [ -n "$HIER" ]; then
+  KH=--keep-hierarchy; KEEP="setattr -mod -set keep_hierarchy 1"
+  for b in FETCH DECODE RENAME ROB SCHED LDP SER SYS EXU X0 TRAIN; do KEEP="$KEEP M4_$b*"; done
+  KEEP="$KEEP;"; UNKEEP="setattr -mod -unset keep_hierarchy *; flatten;"
+fi
+
 t0=$(date +%s)
 if [ -z "$STA_ONLY" ]; then      # (STA_ONLY=1: time the netlist that is there)
 # 1: read and flatten; the memories kept whole
-$Y -q -l $O/yosys1.log -p "read_slang -DM4_ASIC $R/M4_PKG/M4_PKG.sv $R/../CORE/*/*.sv $(ls $R/*/*.sv | grep -v M4_PKG | tr '\n' ' ') --top $TOP; \
-  chformal -remove; hierarchy -top $TOP; proc; flatten; opt -fast; \
+$Y -q -l $O/yosys1.log -p "read_slang $KH -DM4_ASIC $R/M4_PKG/M4_PKG.sv $C/*/*.sv $(ls $R/*/*.sv | grep -v M4_PKG | tr '\n' ' ') --top $TOP; \
+  chformal -remove; hierarchy -top $TOP; proc; $KEEP flatten; opt -fast; \
   setattr -unset ram_style a:ram_style=distributed; memory -nomap; opt -fast; write_json $O/s1.json"
 # 2: the SRAMs
 python3 sram.py $O/s1.json $O/s2.json $O/sram.lib $TOP > $O/sram.txt
@@ -62,15 +72,21 @@ echo 'autoidx 100000000' > $O/idx.il
 # none is the best everywhere). With area recovery
 # (the default of map): where the slowest path misses the target ABC relaxes the others to it, so
 # a register's slack in a design that misses is a lower bound; a block alone shows its own.
-# ABC_TEXT="cmd;cmd" (@D the target): another script; "map -r": no area recovery, twice the area
+# ABC_TEXT="cmd;cmd" (@D the target): another script; "map -r": no area recovery
+# FAST=1 (or, with HIER, the blocks' names: "X0 DECODE"): map -r, the area 1.4 to 1.7 times
 ABC_TEXT=${ABC_TEXT:-strash;dch;map -B 0.9 -D @D;topo;buffer -c -N 8;upsize -D @D;dnsize -D @D;stime -p}
 echo "$ABC_TEXT" | tr ';' '\n' | sed "s/@D/$AD/g" > $O/abc.script
+sed 's/^map -B/map -r -B/' $O/abc.script > $O/abc_fast.script
+ABC="abc -script $O/abc.script -D $AD $ABCLIB $DU"; ABCF="abc -script $O/abc_fast.script -D $AD $ABCLIB $DU"
+if [ -n "$HIER" ]; then
+  A=; for b in $FAST; do A="$A $ABCF M4_$b*;"; done; ABC="$A select -clear; select * $(for b in $FAST; do printf 'M4_%s* %%d ' $b; done); $ABC; select -clear"
+elif [ -n "$FAST" ]; then ABC=$ABCF; fi
 $Y -q -l $O/yosys2.log -p "read_rtlil $O/idx.il; read_json $O/s2.json; hierarchy -top $TOP; \
   opt -fast; wreduce; peepopt; opt_clean; booth; alumacc; share; opt; maccmap -unmap; opt; memory_map; opt -full; \
   techmap -map +/techmap.v -map +/choices/han-carlson.v; opt -fast; \
   dfflegalize -cell \$_DFF_P_ 01 -cell \$_DFF_PN0_ 01 -cell \$_DFF_PN1_ 01; \
   opt_clean; rename -wire; dfflibmap -liberty $SEQ $DU; opt; \
-  abc -script $O/abc.script -D $AD $ABCLIB $DU; opt_clean; \
+  $ABC; $UNKEEP opt_clean; \
   setundef -zero; hilomap -singleton -hicell TIEHIx1_ASAP7_75t_R H -locell TIELOx1_ASAP7_75t_R L; \
   opt_clean -purge; \
   write_json $O/s3.json"

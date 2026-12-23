@@ -297,7 +297,12 @@ module tb_M4_FETCH;
         end
         m_cross = !taken && st[7] && par[7][1:0] == 2'b11;
 
-        if (out_st !== st)        err($sformatf("st %b, expected %b (pc %h)", out_st, st, pc));
+        begin                                    // (what the decoder takes: up to the end, no first half at parcel 7)
+            logic [7:0] so;
+            so = (st | 8'(hin)) & (8'hFF >> (7 - last));
+            if (par[7][1:0] == 2'b11) so[7] = 1'b0;
+            if (out_st !== so) err($sformatf("st %b, expected %b (pc %h)", out_st, so, pc));
+        end
         if (out_hin !== hin)      err("hin");
         if (out_end !== 3'(last)) err($sformatf("end %0d, expected %0d (pc %h)", out_end, last, pc));
         if (out_taken !== taken)  err($sformatf("taken %b, expected %b (pc %h)", out_taken, taken, pc));
