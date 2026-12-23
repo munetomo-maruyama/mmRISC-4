@@ -58,6 +58,35 @@ The same RTL is mapped in two ways, since the mapping alone moves the result by 
 - Options of `run_asap7.sh`: `HIER=1` maps the core's blocks one by one and flattens after ABC, so a block's paths are not relaxed to the core's worst; nothing is optimized or buffered across blocks before placement. `FAST=1` maps for speed alone (ABC `map -r`), with `HIER` also for named blocks (`FAST="X0 DECODE"`). `M4_RTL=<dir>` takes another copy of the RTL.
 - `h1` (round 1, `HIER=1` with `FAST` on every block): 925 MHz at 167.1k µm². It has no counterpart with the old RTL, so it is not in the table.
 
+### How much one placement says: the spread (2026-12-24, `Plan/P1.md` 8.21)
+
+Three more changes (A, B, C) were placed one at a time, and the same RTL again and again. MHz, placed, register to register:
+
+| `M4_CORE`, flat, 770 ps | `map -B 0.9` | `0.85` | `0.95` | Median |
+|---|---|---|---|---|
+| round 2 (`f3`, `f3b85`, `f3b95`) | 1,009 | 830 | 774 | 830 |
+| + A + B (`f5`, ...) | 1,095 | 559 | 810 | 810 |
+| **+ A + B + C** (`f6`, ...) | 945 | 959 | 1,060 | **959** |
+
+| `M4_CORE`, one mapping, the period moved | 770 ps | 772 ps | 768 ps |
+|---|---|---|---|
+| Block by block: round 2 (`h3`, `h3n`) | 857 | 726 | - |
+| Block by block: + A (`h4`) | 883 | - | - |
+| Block by block: + A + B (`h5`, `h5n`, `h5m`) | 978 | 1,024 | 710 |
+| **Block by block: + A + B + C** (`h6`, `h6n`, `h6m`) | 916 | 972 | 1,008 |
+| Flat: round 2 (`f3`, `f3n`) | 1,009 | 1,005 | - |
+| Flat: + A (`f4`) | 883 | - | - |
+| Flat: + A + B (`f5`, `f5n`, `f5m`) | 1,095 | 1,118 | 1,033 |
+| Flat: + A + B + C (`f6`, `f6n`, `f6m`) | 945 | 878 | 895 |
+
+- **One placement does not rank two versions of the RTL.** A slightly different mapping moved the same RTL between 559 and 1,095 MHz; a period 2 ps away moved the worst slack by up to 389 ps. The figures of the section above (936, 865, 1,009 MHz and the block-by-block ones) are single runs and carry this spread: round 2's 1,009 MHz was a lucky one.
+- Moving the period repeats the **placement** only: the netlist is the same. Another `-B` in ABC's `map` gives another netlist.
+- To compare two versions: the same three mappings each, then the median, and the slack of the register groups that the change is about.
+
+```bash
+ABC_TEXT="strash;dch;map -B 0.85 -D @D;topo;buffer -c -N 8;upsize -D @D;dnsize -D @D;stime -p" RF_MIN=1024 ./run_asap7.sh M4_CORE 770 f6b85
+```
+
 **The blocks alone, mapped for speed (`FAST=1`, `_r`)**, all with the RTL before the changes:
 
 | Block | Before (`_rf`) | For speed (`_r`) |

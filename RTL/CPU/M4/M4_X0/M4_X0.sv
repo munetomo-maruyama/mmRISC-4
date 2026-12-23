@@ -38,7 +38,7 @@
 // entry given out again. (Its completion and write after X - 1 come a few
 // cycles after the restore: the ROB's entries and the registers are not
 // given out again so soon.) The µop in RF when a restore comes is caught by
-// the core (the capture's ex_v).
+// the core (the capture's ex_sq).
 //
 // Completion: c_v / c_rob in X (the core registers it twice, as ALU 0's).
 //---------------------------------------------------------------------------
@@ -53,7 +53,8 @@ module M4_X0
     input  logic                rst_n,
 
     // ---- EX of ALU 0: an x0 µop (its fields registered; the operands after EX's mux)
-    input  logic                ex_v,
+    input  logic                ex_v,       // (a register)
+    input  logic                ex_sq,      // squashed by a load's take-back (late: the capture's valid bits only)
     input  logic [1:0]          ex_k,       // X_ALUR, X_MUL, X_MDU
     input  logic [5:0]          ex_op,      // the slow ALU's (CORE_DEC's alu_op)
     input  logic                ex_word,
@@ -101,10 +102,13 @@ module M4_X0
     // the capture (end of EX)
     //-----------------------------------------------------------------------
     logic            cap, fix_ex;
-    assign cap    = ex_v && !killed(ex_rob, kv, kr, knb, kf);
+    assign cap    = ex_v && !ex_sq && !killed(ex_rob, kv, kr, knb, kf);
     assign fix_ex = ex_v && (ex_k == X_ALUR || ex_k == X_MUL);   // (registers: b0)
+    // (without ex_sq: with a take-back nothing is ready in the next cycle whatever b0 says, and at worst
+    // M4_MDU's plan goes a cycle later. ASAP7: flush -> k_v -> ex_v -> b0, go -> the scheduler's nr, cnt, ta)
 
     logic [63:0]     xa, xb;
+    // (a squashed µop's too: nothing reads them then)
     always_ff @(posedge clk) if (ex_v) begin xa <= ex_ab[0]; xb <= ex_ab[1]; end
 
     //-----------------------------------------------------------------------
@@ -295,7 +299,7 @@ module M4_X0
     logic            h_w;
     logic [63:0]     mres;
     assign hk  = h_v && killed(h_rob, kv, kr, knb, kf);
-    assign go  = h_v && h_ph == 2'd0 && md && !hk && !fix_ex;
+    assign go  = h_v && h_ph == 2'd0 && md && !fix_ex;   // (killed now: hk wins below; its entry leaves the queue in this cycle)
     assign ack = h_v && h_ph == 2'd2 && !hk;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin h_v <= 1'b0; h_st <= 1'b0; h_ph <= '0; end

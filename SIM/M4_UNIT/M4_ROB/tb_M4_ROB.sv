@@ -47,6 +47,9 @@ module tb_M4_ROB;
     logic [NBR-1:0][CW-1:0]       cmp_ck;
     logic [NBR-1:0][FW-1:0]       cmp_ftq;
     logic [NBR-1:0][VA-1:1]       cmp_tgt;
+    logic [NBR-1:0][1:0]          cmp_hx;        // (here: the target's low bits)
+    logic [1:0]                   restore_hx;
+    always_comb for (int p = 0; p < NBR; p++) cmp_hx[p] = cmp_tgt[p][2:1];
     logic                         irq, one, head_v, head_ns;
     logic [RW-1:0]                head_rob;
     logic [W-1:0]                 cmt_v, cmt_wr;
@@ -137,7 +140,7 @@ module tb_M4_ROB;
         if (rel_n !== 2'(e_rel)) err($sformatf("rel_n %0d, expected %0d", rel_n, e_rel));
         if (cmt_ld_n !== 2'(e_ld) || cmt_st_n !== 2'(e_st)) err("cmt_ld_n / cmt_st_n");
         if (restore !== e_rs) err($sformatf("restore %b, expected %b", restore, e_rs));
-        if (e_rs && (restore_rob !== RW'(e_rrob) || restore_ck !== e_rck || restore_ftq !== e_rftq || restore_pc !== e_rpc))
+        if (e_rs && (restore_rob !== RW'(e_rrob) || restore_ck !== e_rck || restore_ftq !== e_rftq || restore_pc !== e_rpc || restore_hx !== e_rpc[2:1]))
             err($sformatf("restore fields: rob %0d (%0d) ck %0d (%0d)", restore_rob, e_rrob, restore_ck, e_rck));
         if (flush !== e_fl) err($sformatf("flush %b, expected %b", flush, e_fl));
         if (trap !== e_tr) err($sformatf("trap %b, expected %b", trap, e_tr));

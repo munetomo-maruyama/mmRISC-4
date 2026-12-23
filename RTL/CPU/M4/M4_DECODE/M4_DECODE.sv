@@ -279,6 +279,9 @@ module M4_DECODE
     logic [FW-1:0] a0, a1, a2, a3;               // dh .. dh + 3
     logic [FW:0]   nd;                           // undecoded blocks (tail - dh)
     logic [1:0][3:0] wn;                         // instructions left (0: no block)
+    // the same decoded, registers too: wg[b][i]: wn[b] > i; wo[b][i]: wn[b] == i. The cuts start from
+    // these (ASAP7: 4 gates and 5 buffers to decode wn, a third of the loop wn -> nt -> a0 .. a3)
+    logic [1:0][3:0] wg, wo;
     logic [1:0][7:0] wra, wck, wx0, wmm;              // rare, ck, x0, from the next one
     logic [2:0]    wof;                          // block dh's instructions already gone
 
@@ -289,16 +292,18 @@ module M4_DECODE
     logic [1:0]    nt;                           // how many go: 0 .. 3
     always_comb begin
         for (int j = 0; j < 3; j++) begin
-            logic [3:0] u;
-            u = 4'(j) - wn[0];
-            if (4'(j) < wn[0]) begin
-                sv[j] = 1'b1; sb[j] = 1'b0;
-                srr[j] = wra[0][j]; scc[j] = wck[0][j]; sxx[j] = wx0[0][j]; smm[j] = wmm[0][j];
-                si[j] = wof + 3'(j); sl[j] = 4'(j) == wn[0] - 4'd1;
-            end else begin
-                sv[j] = u < wn[1]; sb[j] = 1'b1;
-                srr[j] = wra[1][u[2:0]]; scc[j] = wck[1][u[2:0]]; sxx[j] = wx0[1][u[2:0]]; smm[j] = wmm[1][u[2:0]];
-                si[j] = u[2:0]; sl[j] = u == wn[1] - 4'd1;
+            // from block dh
+            sv[j] = wg[0][j]; sb[j] = ~wg[0][j];
+            srr[j] = wg[0][j] & wra[0][j]; scc[j] = wg[0][j] & wck[0][j];
+            sxx[j] = wg[0][j] & wx0[0][j]; smm[j] = wg[0][j] & wmm[0][j];
+            si[j] = {3{wg[0][j]}} & (wof + 3'(j)); sl[j] = wo[0][j+1];
+            // or, with i left there, instruction j - i of block dh + 1
+            for (int i = 0; i <= j; i++) begin
+                sv[j]  = sv[j]  | (wo[0][i] & wg[1][j-i]);
+                srr[j] = srr[j] | (wo[0][i] & wra[1][j-i]); scc[j] = scc[j] | (wo[0][i] & wck[1][j-i]);
+                sxx[j] = sxx[j] | (wo[0][i] & wx0[1][j-i]); smm[j] = smm[j] | (wo[0][i] & wmm[1][j-i]);
+                si[j]  = si[j]  | ({3{wo[0][i]}} & 3'(j - i));
+                sl[j]  = sl[j]  | (wo[0][i] & wo[1][j-i+1]);
             end
         end
         ok[0] = sv[0];
@@ -356,25 +361,28 @@ module M4_DECODE
         assign nde[o] = nd == (FW+1)'(o);
     end
     logic [3:0][1:0]       adv_c;
-    logic [3:0][1:0][3:0]  nn_c;
+    logic [3:0][1:0][3:0]  nn_c, ng_c, no_c;     // (wn, wg, wo)
     logic [3:0][1:0][7:0]  nra_c, nck_c, nx0_c, nmm_c;
     logic [3:0][2:0]       nof_c;
     always_comb begin
         for (int t = 0; t < 4; t++) begin
             logic       d0, d1;
             logic [3:0] u;                       // gone from block dh + 1
-            d0 = wn[0] != 4'd0 && 4'(t) >= wn[0];
-            d1 = d0 && wn[1] != 4'd0 && 4'(t) >= wn[0] + wn[1];
-            adv_c[t] = d0 ? (d1 ? 2'd2 : 2'd1) : 2'd0;
-            u = d0 ? 4'(t) - wn[0] : 4'd0;
+            d0 = 1'b0; d1 = 1'b0; u = 4'd0;
+            for (int i = 1; i <= t; i++) begin
+                d0 = d0 | wo[0][i];
+                u  = u | ({4{wo[0][i]}} & 4'(t - i));
+                for (int m = 1; m <= t - i; m++) d1 = d1 | (wo[0][i] & wo[1][m]);
+            end
+            adv_c[t] = {d1, d0 & ~d1};
             nof_c[t] = 3'd0;
             for (int j = 0; j < 2; j++) begin
                 logic [2:0] o;
                 o = 3'(adv_c[t]) + 3'(j);
-                if (o == 3'd0 && wn[0] != 4'd0) begin
+                if (o == 3'd0 && wg[0][0]) begin
                     nn_c[t][j] = wn[0] - 4'(t); nra_c[t][j] = wra[0] >> t; nck_c[t][j] = wck[0] >> t; nx0_c[t][j] = wx0[0] >> t; nmm_c[t][j] = wmm[0] >> t;
                     nof_c[t] = wof + 3'(t);
-                end else if (o == 3'd1 && wn[1] != 4'd0) begin
+                end else if (o == 3'd1 && wg[1][0]) begin
                     nn_c[t][j] = wn[1] - u; nra_c[t][j] = wra[1] >> u; nck_c[t][j] = wck[1] >> u; nx0_c[t][j] = wx0[1] >> u; nmm_c[t][j] = wmm[1] >> u;
                     if (j == 0) nof_c[t] = u[2:0];
                 end else if ((o >= 3'd2 || !BYP) && o < 3'd4 && ndg[o[1:0]]) begin   // in the FTQ
@@ -388,6 +396,10 @@ module M4_DECODE
                 end else begin                   // written now, or nothing
                     nn_c[t][j]  = (BYP && wr0 && o < 3'd4 && nde[o[1:0]]) ? w_n : 4'd0;
                     nra_c[t][j] = BYP ? w_rare : 8'h0; nck_c[t][j] = BYP ? w_ck : 8'h0; nx0_c[t][j] = BYP ? w_x0 : 8'h0; nmm_c[t][j] = BYP ? w_mm : 8'h0;
+                end
+                for (int i = 0; i < 4; i++) begin
+                    ng_c[t][j][i] = nn_c[t][j] > 4'(i);
+                    no_c[t][j][i] = nn_c[t][j] == 4'(i);
                 end
             end
         end
@@ -407,18 +419,18 @@ module M4_DECODE
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            head <= '0; dh <= '0; tail <= '0; nd <= '0; wn <= '0; d1_v <= '0; fq_ok <= 1'b0;
+            head <= '0; dh <= '0; tail <= '0; nd <= '0; wn <= '0; wg <= '0; wo <= {2{4'd1}}; d1_v <= '0; fq_ok <= 1'b0;
             a0 <= FW'(0); a1 <= FW'(1); a2 <= FW'(2); a3 <= FW'(3);
         end else begin
             head <= head + (FW+1)'(rel_n);
             if (fl) begin
                 logic [FW:0] p;
                 p = flush ? head + (FW+1)'(rel_n) : rdp + (FW+1)'(1);
-                tail <= p; dh <= p; nd <= '0; wn <= '0;
+                tail <= p; dh <= p; nd <= '0; wn <= '0; wg <= '0; wo <= {2{4'd1}};
                 a0 <= p[FW-1:0]; a1 <= p[FW-1:0] + FW'(1); a2 <= p[FW-1:0] + FW'(2); a3 <= p[FW-1:0] + FW'(3);
             end else begin
                 if (wr0) tail <= tail + (FW+1)'(1);
-                wn <= nn_c[nt];
+                wn <= nn_c[nt]; wg <= ng_c[nt]; wo <= no_c[nt];
                 // the sums beside the loop, adv choosing among them last
                 case (adv)
                     2'd1:    begin dh <= dh + (FW+1)'(1); nd <= nd + (FW+1)'(wr0) - (FW+1)'(1); end
@@ -603,6 +615,11 @@ module M4_DECODE
     end
 
 `ifndef SYNTHESIS
+    always_ff @(posedge clk)
+        if (rst_n)
+            for (int b = 0; b < 2; b++)
+                for (int i = 0; i < 4; i++)
+                    if (wg[b][i] != (wn[b] > 4'(i)) || wo[b][i] != (wn[b] == 4'(i))) $error("M4_DECODE: wg / wo");
     always_ff @(posedge clk) if (rst_n && f_v && (tail - head) == (FW+1)'(NF))
         $error("M4_DECODE: the FTQ overflows");
     always_ff @(posedge clk) if (rst_n && !fl && in_n > r1_n)

@@ -44,7 +44,7 @@ MUT = [
     (C, "dill[0] ? dp[0].inst  : dill[1] ? dp[1].inst  : dp[2].inst;", "dp[0].inst;", "mtval: slot 0's"),
     (C, ".t_addr((trap_cause == 5'd4) ? tl_a : ts_a)", ".t_addr(ts_a)", "mtval: a load's from the store's"),
     (C, "c_mp[p] <= fi_mp; end", "c_mp[p] <= 1'b0; end", 'what follows a CSR write is not fetched again'),
-    (C, "c_tgt[p] <= fi_next; c_br[p] <= 1'b1; end", "c_tgt[p] <= fi_next; end", "a CSR read's checkpoint not freed"),
+    (C, "c_tgt[p] <= fi_next; c_br[p] <= 1'b1;", "c_tgt[p] <= fi_next;", "a CSR read's checkpoint not freed"),
     (C, "disp_exc[k]   = dp[k].cls == C_NONE;", "disp_exc[k]   = dp[k].cls == C_NONE && !dp[k].ecall;", 'ecall hangs'),
     (C, "p.s2v = u.is_csr ? !u.csr_imm_sel && u.rs2 != 5'd0 :", "p.s2v = u.is_csr ? 1'b0 :", "a CSR write without rs1"),
     (D, "u.rs2 = (S0 && l_csr) ? rs1 : rs2;", "u.rs2 = rs2;", "a CSR write with rs2's register"),

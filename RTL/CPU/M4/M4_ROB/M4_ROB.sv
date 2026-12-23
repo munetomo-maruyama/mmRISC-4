@@ -100,6 +100,7 @@ module M4_ROB #(
     input  logic [NBR-1:0][CW-1:0]       cmp_ck,
     input  logic [NBR-1:0][FW-1:0]       cmp_ftq,
     input  logic [NBR-1:0][VA-1:1]       cmp_tgt,
+    input  logic [NBR-1:0][1:0]          cmp_hx,     // how the history goes on after it (M4_CORE's; only passed on)
 
     // ---- the head
     input  logic                         irq,        // take an interrupt before the head now
@@ -127,6 +128,7 @@ module M4_ROB #(
     output logic [CW-1:0]                restore_ck,
     output logic [FW-1:0]                restore_ftq,
     output logic [VA-1:1]                restore_pc,
+    output logic [1:0]                   restore_hx,
     output logic                         redir,      // restore or flush, a register of its own (for fetch)
     output logic                         flush,      // flush_all: a trap or an interrupt
     output logic                         trap,
@@ -384,7 +386,7 @@ module M4_ROB #(
             cmt_pc[k]   <= hp[k].pc;
         end
         for (int p = 0; p < NBR; p++) if (win[p]) begin
-            restore_rob <= cmp_rob[p]; restore_ck <= cmp_ck[p]; restore_ftq <= cmp_ftq[p]; restore_pc <= cmp_tgt[p];
+            restore_rob <= cmp_rob[p]; restore_ck <= cmp_ck[p]; restore_ftq <= cmp_ftq[p]; restore_pc <= cmp_tgt[p]; restore_hx <= cmp_hx[p];
         end
         trap_cause <= cause[hi[0]];
         trap_pc    <= hp[0].pc;

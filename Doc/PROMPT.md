@@ -3855,3 +3855,211 @@ With both rounds in, the core **went up from 936 to 1,009 MHz with the flat mapp
 
 The `ASAP7` README and 8.20 of `Plan/P1` are written in both languages. If the remaining bug injection ends without a problem, I commit to dev and push.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+I committed the two rounds of RTL fixes in the core to dev and pushed them (`e615855`). The remaining bug injection ended too: **all 345 injected bugs of the three suites were detected**.
+
+| Placed `M4_CORE` | Before | Now | Total violation |
+|---|---|---|---|
+| Mapped flat | 936 MHz | **1,009 MHz** | about 80 % less |
+| Mapped block by block | 883 MHz | **857 MHz** (worse) | about 50 % less |
+
+- **Performance**: CoreMark is nearly the same, 5.600 → 5.610/MHz. The `-flto` version is 0.5 % slower and mb's `rnd`, first pass, 1.0 % slower.
+- **Regression**: 0 failures in the core, CPU, privileged and arch tests.
+- **Not run yet**: Vivado, and the netlist comparison on the new RTL. Whether the FPGA still makes 100 MHz has not been checked.
+
+The goal of 1,299 MHz is still 221 ps away in the better case. The main paths that remain are the flush to the scheduler, the decoder queue's count, and the restore to fetch's history. Details are in 8.20 of [Plan/P1.md](../Plan/P1.md) and in [ASAP7/README.md](../ASAP7/README.md).
+
+There are two ways to go on.
+
+1. **Go on fixing the paths (recommended)**: first the flush to the scheduler. This time what each change gave was not known, so I place and measure after every single change. A placement takes a little under an hour.
+2. **Vivado first**: you run `synth_m4.bat cpu` on your VM to check 100 MHz. Since the last Vivado run (run 21), the multiplier and these two rounds of RTL have changed.
+
+Which one: "go on fixing the paths" or "Vivado first"?
+<!-- /answer -->
+
+## 75. 2026-12-24 00:55:03 JST
+
+```text
+Go on fixing the paths
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I wrote RTL changes for three slow paths and am now placing them, adding one at a time. **The cycle counts of CoreMark and mb do not change at all, even with all three in**. The effect on the frequency is not known yet, and nothing is committed yet.
+
+| Change | Why it was slow | The fix |
+|---|---|---|
+| **A**: flush → scheduler | The flush went through the loads' take-back signal and `M4_X0` to the scheduler | In a take-back nothing is chosen in the next cycle anyway, so this path is removed |
+| **B**: the decoder queue's count → its read positions | The number of instructions left was decoded every time, about a third of the path by itself | The decoded values are kept in registers too |
+| **C**: restore → fetch's branch history | The branch table was looked up again with the ROB number before the history was made | The 2 bits needed travel with the branch, and no table is read |
+
+**Checked so far**
+- **Unit tests**: `M4_X0`, `M4_DECODE` and `M4_ROB` passed.
+- **Added checks**: B and C have a check that their values agree with the original calculation. It never fired in the unit tests, CoreMark or mb.
+
+**Running now**
+- **Placement**: A alone, A+B, then A+B+C, each flat and block by block. This time each change's effect will be known. One pair takes a little under an hour, about 3 hours in all.
+- **The full regression**: on the RTL with all three.
+
+When the placements have settled which changes stay, I run the bug injection, finish the documents and commit.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The full regression of the RTL with changes A+B+C ended with **0 failures**.
+
+| Test | Result |
+|---|---|
+| `run_core` | 1,500 programs, 0 failures |
+| `run_cpu` | 5,400 programs, 0 failures |
+| Privileged | 906 programs, 0 failures |
+| arch | all 230 passed |
+
+The recorded results differ from before in one line only: in one test `M4_MDU`'s write was held once instead of never. With change A, `M4_MDU`'s write can come a cycle later when it meets a load's take-back, as expected. That test's total cycle count is the same.
+
+The core's placement with A alone is running. The effect on the frequency is not known yet. A+B and A+B+C follow, and when all results are in I report each change's effect. The bug injection and the commit come after that.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+Change A worked on the path it was meant for, but **I cannot say yet that the core's worst value got better**. With the flat mapping it even went down.
+
+| `M4_CORE` | Flat | Total violation | Block by block | Total violation |
+|---|---|---|---|---|
+| Round 2 (committed) | 1,009 MHz | −451 ns | 857 MHz | −615 ns |
+| **+ change A** | **883 MHz** | −356 ns | **883 MHz** | −920 ns |
+
+- **The target**: the path from the flush to the scheduler's free counts improved from −397 to −178 ps block by block, and left the top of the list.
+- **The worst flat**: it went from −221 to −363 ps. The worst is now the path from the decoder queue's count, which change B fixes.
+- **The worst block by block**: restore → branch history (−363 ps), which change C fixes. The training queue's count (−356 ps) comes next.
+
+**The noise**: even paths that A does not touch moved by more than 100 ps. Comparing single placements cannot tell a change's effect from the noise. The 1,009 MHz I reported last time for the flat mapping may be partly luck too.
+
+So I added placements of round 2's and A+B+C's RTL with the period moved slightly, from 770 to 772 ps. How far the same RTL moves will tell whether the changes can be said to help.
+
+A+B is being placed now, then A+B+C, then the noise measurement. I expect about 4 more hours in all.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The placements of the three changes are complete. **A+B is the best result so far, but adding C lowered the core as a whole**. Whether C's drop is real or noise is not known yet.
+
+| `M4_CORE` | Flat | Total violation | Block by block | Total violation |
+|---|---|---|---|---|
+| Round 2 (committed) | 1,009 MHz | −451 ns | 857 MHz | −615 ns |
+| + A | 883 MHz | −356 ns | 883 MHz | −920 ns |
+| **+ A+B** | **1,095 MHz** | **−181 ns** | **978 MHz** | **−748 ns** |
+| + A+B+C | 945 MHz | −654 ns | 916 MHz | −688 ns |
+
+**Worst slack of the paths aimed at (block by block)**
+
+| Change | Path | Just before | After |
+|---|---|---|---|
+| A | Flush → the scheduler's free counts | −397 ps | −182 ps |
+| B | The decoder's queue → its read positions (`a2`) | −250 ps | −113 ps |
+| C | Restore → branch history (`fh`) | −252 ps | −124 ps |
+
+- **The improvement aimed for**: all three paths got 130 to 215 ps better. These are single placements, though, so they include noise.
+- **The worst paths with C in**: the load's output (`M4_LDP`), and fetch's output to the decoder. C changes neither place, so I suspect noise.
+
+**Running now**
+- **The noise measurement**: round 2 and A+B+C are being placed again with a period of 772 ps. A little over an hour more, I expect.
+- **Bug injection**: the three suites on the RTL with A+B+C.
+
+None of the three changes a cycle count, so the frequency alone decides whether they stay. When the measurements are in, I decide about C, finish the documents and commit.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The noise measurement is done. **Placing the same RTL again with the period moved by only 2 ps moved the worst slack by up to 208 ps**. With single placements, the worst value cannot tell whether a change is good.
+
+| RTL | Mapping | 770 ps | 772 ps | Total violation (770 / 772) |
+|---|---|---|---|---|
+| Round 2 (committed) | Flat | 1,009 MHz | 1,005 MHz | −451 / −247 ns |
+| Round 2 (committed) | Block by block | 857 MHz | 726 MHz | −615 / −804 ns |
+| A+B+C | Flat | 945 MHz | 878 MHz | −654 / −695 ns |
+| A+B+C | Block by block | 916 MHz | 972 MHz | −688 / −757 ns |
+| A+B | Flat | 1,095 MHz | to come | −181 ns |
+| A+B | Block by block | 978 MHz | to come | −748 ns |
+
+- **A+B+C against round 2**: block by block A+B+C was faster both times, flat it was slower both times. The drop in the flat mapping shows clearly in the total violation too.
+- **A correction to my earlier reports**: MHz comparisons from single placements are not certain differences. "A+B is the best" last time was also one result only.
+- **Change C**: if the drop in the flat mapping comes from C, I take it out. I place A+B at 772 and 768 ps and A+B+C at 768 ps, and compare three runs each. About 3 more hours, I expect.
+
+**Bug injection**: 344 of 345 were detected. The last one could not be injected, because change C had changed the line it targets. I corrected the script and am running that suite of 43 again.
+
+When it is settled whether C stays, I finish the documents and commit. If C goes, I run the bug injection again first.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+This notice says that the noise measurement (772 ps) I reported last time has finished; the figures are the same.
+
+The extra placements that decide whether change C stays and the rerun of the corrected bug injection go on. I report when they end.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The rerun of the privileged bug injection **detected all 43**, the corrected one included. With this, all 345 of the three suites are detected on the RTL with A+B+C.
+
+What remains are the extra placements that decide whether change C stays. When the results are in, I decide about C, finish the documents and commit.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+Changes A and B look like they can stay. **Change C cannot be decided yet**. Flat it is worse all three times; block by block it is about the same or a little steadier.
+
+The frequencies after placement (MHz) and the mean total violation.
+
+| RTL | Flat | Total violation | Block by block | Total violation |
+|---|---|---|---|---|
+| Round 2 (committed, 2 runs) | 1,009 / 1,005 | −349 ns | 857 / 726 | −709 ns |
+| **A+B** (3 runs) | **1,095 / 1,118 / 1,033** | **−222 ns** | 978 / 1,024 / 710 | −753 ns |
+| A+B+C (3 runs) | 945 / 878 / 895 | −737 ns | 916 / 972 / 1,008 | −647 ns |
+
+- **A+B**: flat, it beat round 2 all three times. Block by block, one of the three runs was low, 710 MHz, so the difference is not certain.
+- **C's good side**: block by block, the path from the restore to the branch history stayed at about −125 ps all three times. Without C it is −204 to −485 ps. The 710 MHz of A+B also had the branch history as its worst path.
+- **C's bad side**: flat, the load's output and the decoder's input, which C does not touch, were slower all three times.
+
+**A hole in the method**: the three runs with different periods were all placed from the same netlist. They show the noise of the placement, but **not the noise of the gate mapping**. C's drop in the flat mapping may be a chance of the mapping that shows up the same way three times.
+
+So I am placing A+B and A+B+C flat again with two slightly different mapping settings. About an hour and a half more, I expect.
+- **If C is worse again**, I take it out.
+- **If the difference goes away**, it stays, since it works on its target path and changes no cycle count.
+
+Once decided, I finish the documents and commit.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**Change C stays**. With other mapping settings the result turned around: with C in, the core was faster both times. I judge that the drop in the three earlier runs was not C's doing but a chance of the mapping.
+
+The comparison, flat, at 770 ps.
+
+| Mapping setting (ABC's `map -B`) | A+B | Total violation | A+B+C | Total violation |
+|---|---|---|---|---|
+| 0.90 (as until now) | 1,095 MHz | −181 ns | 945 MHz | −654 ns |
+| 0.85 | 559 MHz | −4,909 ns | **959 MHz** | −964 ns |
+| 0.95 | 810 MHz | −927 ns | **1,060 MHz** | −348 ns |
+
+**What this shows**
+- **A slight difference in the mapping moves the same RTL between 559 and 1,095 MHz.** The single MHz figures by which I judged changes until now had this chance fully in them.
+- **The comparison with round 2 is not fair yet either.** Round 2's 1,009 MHz comes from one mapping only. The five flat runs of A+B+C are 878 to 1,060 MHz, so I cannot say yet that the flat core got faster.
+- **Block by block**, A+B+C gives 916 to 1,008 MHz and round 2 726 to 857 MHz, so A+B+C is ahead. But this too is one mapping only.
+
+Round 2's RTL is now being placed with the same two settings. About 30 more minutes, I expect.
+
+The regression and the bug injection are done for A+B+C, so I add this result, finish the documents and commit.
+<!-- /answer -->

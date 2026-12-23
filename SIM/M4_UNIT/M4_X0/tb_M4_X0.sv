@@ -14,7 +14,7 @@ module tb_M4_X0;
     logic [6:0] ex_dst = '0; logic [5:0] ex_rob = '0;
     logic [1:0][63:0] ex_ab = '0;
     logic b0, xw_v, x0_nv, c_v; logic [4:0] xw_idx; logic [6:0] x0_nt; logic [63:0] x0_d; logic [5:0] c_rob;
-    M4_X0 dut (.clk, .rst_n, .ex_v, .ex_k, .ex_op, .ex_word, .ex_uw, .ex_mop, .ex_wr(1'b1), .ex_dst, .ex_rob,
+    M4_X0 dut (.clk, .rst_n, .ex_v, .ex_sq(1'b0), .ex_k, .ex_op, .ex_word, .ex_uw, .ex_mop, .ex_wr(1'b1), .ex_dst, .ex_rob,
                .ex_idx(5'd3), .ex_ab, .kv(1'b0), .kr(6'd0), .knb(6'd0), .kf(1'b0), .b0, .xw_v, .xw_idx,
                .x0_nv, .x0_nt, .x0_d, .c_v, .c_rob);
 

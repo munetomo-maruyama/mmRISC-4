@@ -532,6 +532,8 @@ module M4_CORE
     logic [NBR-1:0][CW-1:0]     cmp_ck;
     logic [NBR-1:0][FW-1:0]     cmp_ftq;
     logic [NBR-1:0][VA-1:1]     cmp_tgt;
+    logic [NBR-1:0][1:0]        c_hx;             // {the history's new bit, no new bit} if it restores
+    logic [1:0]                 restore_hx;
     /* verilator lint_off UNUSEDSIGNAL */
     logic                       head_v, head_ns;
     logic [RW-1:0]              head_rob;
@@ -551,7 +553,7 @@ module M4_CORE
         .cmt_v(cmt_v), .cmt_wr(cmt_wr), .cmt_arch(cmt_arch), .cmt_new(cmt_new), .cmt_old(cmt_old),
         .cmt_pc(cmt_pc), .cmt_ck(cmt_ck), .cmt_mp(cmt_mp), .cmt_ld_n(cmt_ld_n), .cmt_st_n(cmt_st_n), .rel_n(rel_n),
         .restore(restore), .redir(redir), .restore_rob(restore_rob), .restore_ck(restore_ck), .restore_ftq(restore_ftq),
-        .restore_pc(restore_pc), .flush(flush), .trap(trap), .trap_cause(trap_cause), .trap_pc(trap_pc),
+        .restore_pc(restore_pc), .cmp_hx(c_hx), .restore_hx(restore_hx), .flush(flush), .trap(trap), .trap_cause(trap_cause), .trap_pc(trap_pc),
         .ck_ok(ck_ok)
     );
 
@@ -1316,7 +1318,7 @@ module M4_CORE
 
     M4_X0 #(.TAGW(TAGW), .RW(RW), .IDXW(IDXW)) u_x0 (
         .clk(clk), .rst_n(rst_n),
-        .ex_v(ex0_xv && !k_v), .ex_k(ex0_xk), .ex_op(ex0_op), .ex_word(ex0_word), .ex_uw(ex0_uw), .ex_mop(ex0_mop),
+        .ex_v(ex0_xv), .ex_sq(k_v), .ex_k(ex0_xk), .ex_op(ex0_op), .ex_word(ex0_word), .ex_uw(ex0_uw), .ex_mop(ex0_mop),
         .ex_wr(ex0_xwr), .ex_dst(ex0_dst), .ex_rob(ex_rob[0]), .ex_idx(ex0_idx), .ex_ab(x0_op),
         .kv(restore), .kr(restore_rob), .knb(knb), .kf(flush),
         .b0(x_b0), .xw_v(x_wv), .xw_idx(x_widx),
@@ -1358,7 +1360,9 @@ module M4_CORE
             c_br[p]  <= rx_bi[p].br || rx_bi[p].jr;
             c_ftq[p] <= rx_bi[p].ftq;
             c_tgt[p] <= rx_bi[p].jr ? br_s[p][VA-1:1] : rx_bi[p].bx;
-            if (p == 0 && fi_v) begin c_rob[p] <= fi_rob; c_ck[p] <= fi_ck; c_ftq[p] <= fi_ftq; c_tgt[p] <= fi_next; c_br[p] <= 1'b1; end
+            // (a branch predicted taken: bx is the next instruction's address. For be_hist, below)
+            c_hx[p]  <= {rx_bi[p].jr | ~rx_bi[p].pt, rx_bi[p].br && rx_bi[p].pt && rx_bi[p].bx[3:1] != 3'd0};
+            if (p == 0 && fi_v) begin c_rob[p] <= fi_rob; c_ck[p] <= fi_ck; c_ftq[p] <= fi_ftq; c_tgt[p] <= fi_next; c_br[p] <= 1'b1; c_hx[p] <= 2'b10; end
         end
     // the x0 port's completion: two cycles after its data (X), as ALU 0's
     logic          xc1_v, xc2_v;
@@ -1434,6 +1438,14 @@ module M4_CORE
         if (bw_ck || restore) btg[ba] <= bd;
     end
 
+`ifndef SYNTHESIS
+    always_ff @(posedge clk) begin
+        bi_t r;
+        r = bi_t'(bi[restore_rob]);
+        if (rst_n && restore && (restore_hx[0] != (r.br && r.pt && r.link[3:1] != 3'd0) || (!restore_hx[0] && restore_hx[1] != (r.jr | ~r.pt))))
+            $error("M4_CORE: restore_hx");
+    end
+`endif
     // the recovery: the history before the branch's block and its outcome; the RAS
     // before the block with the jalr's push or pop
     always_comb begin
@@ -1443,7 +1455,8 @@ module M4_CORE
         if (restore) begin
             // (a mispredicted branch: not pt.) Not taken, and not its block's end: the rest of the
             // block is fetched again with the history it would have had, no bit in between
-            be_hist    = (r.br && r.pt && r.link[3:1] != 3'd0) ? rs_hist : {rs_hist[HL-2:0], r.jr | ~r.pt};
+            // (both bits from the branch itself, through the ROB: not from bi. ASAP7: restore_rob -> bi -> be_hist -> fh)
+            be_hist    = restore_hx[0] ? rs_hist : {rs_hist[HL-2:0], restore_hx[1]};
             be_ras_ptr = r.call ? rs_rptr + 4'd1 : r.ret ? rs_rptr - 4'd1 : rs_rptr;
             be_ras_top = r.call ? r.link : r.ret ? rs_rsec : rs_rtop;
         end
@@ -1745,7 +1758,7 @@ module M4_CORE
     assign tr_tdrop   = tq_drop;
     assign tr_xcap    = u_x0.cap;
     assign tr_xmdu    = u_x0.h_st;
-    assign tr_xkill   = 3'(rf_v[0] && rf0_xk != X_NONE && !rf0_ok) + 3'(u_x0.ex_v && !u_x0.cap) + 3'(u_x0.f1_v && !u_x0.f2_n)
+    assign tr_xkill   = 3'(rf_v[0] && rf0_xk != X_NONE && !rf0_ok) + 3'(u_x0.ex_v && !u_x0.ex_sq && !u_x0.cap) + 3'(u_x0.f1_v && !u_x0.f2_n)
                       + 3'(u_x0.f2_v && !u_x0.f2_ok) + 3'(u_x0.hk);
     assign tr_xwait   = u_x0.h_v && u_x0.h_ph == 2'd0 && u_x0.md && !u_x0.hk && u_x0.fix_ex;
     always_comb
