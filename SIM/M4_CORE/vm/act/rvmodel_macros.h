@@ -36,7 +36,11 @@
 
 #define RVMODEL_IO_WRITE_STR(_R1, _R2, _R3, _STR_PTR)
 
-// no RVMODEL_ACCESS_FAULT_ADDRESS: no access faults without translation yet (S3.3)
+// no memory and no device from 4 GB on (P1 S3.3)
+// (the Sv tests want it with la, 2 GB from the code at most, where nothing faults: vm/build.sh leaves it out)
+#ifndef NO_ACCESS_FAULT_ADDRESS
+#define RVMODEL_ACCESS_FAULT_ADDRESS 0x100000000
+#endif
 #define RVMODEL_TIMER_INT_SOON_DELAY 1000
 
 #define RVMODEL_INTERRUPT_LATENCY 10

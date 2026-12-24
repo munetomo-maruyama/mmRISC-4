@@ -56,13 +56,13 @@ module M4_IMISS #(
     output logic [28:0]      rt_d,
     output logic             tl_v,       // an ITLB entry
     output logic [4:0]       tl_idx,
-    output logic [60:0]      tl_d,       // {perm 5, v, vpn 27, ppn 28}
+    output logic [62:0]      tl_d,       // {perm 7, v, vpn 27, ppn 28}
     // M4_MMU
     output logic             iw_v,
     output logic [VA-1:12]   iw_vpn,
     input  logic             iw_done,
     input  logic [PAW-1:12]  iw_ppn,
-    input  logic [4:0]       iw_perm,
+    input  logic [6:0]       iw_perm,
     // fence.i
     input  logic             inv_v,
     output logic             inv_done,

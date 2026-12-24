@@ -97,7 +97,8 @@
 //   - a restore frees the SQ entries younger than the branch (by ROB index,
 //     M4_LDP's sqf), a flush every uncommitted one; the loads and stores in
 //     the pipes younger than it are dropped at every stage
-//   - without translation (M mode, or satp's mode 0) the physical address is the virtual
+//   - in M mode the physical address is the virtual (S3.3: so it is with satp's mode 0, but through
+//     the TLBs, as M mode's while an entry of PMP is locked)
 //
 // S2.3, atomics, fences, uncached accesses (M4_SER):
 //   - a serial µop (an atomic, cbo.zero, fence, fence.i) is alone in its group
@@ -124,6 +125,15 @@
 //   - a fault is an exception at completion (4 / 5 / 13, 6 / 7 / 15; misaligned first, as Spike),
 //     its address kept for mtval with the misaligned ones'; of a fetch, at decode (u.ff: 1 / 12)
 //   - sfence.vma and a write of satp empty all three TLBs (x_tlb), then fetch starts again
+//
+// S3.3, PMP and the memory map (M4_MMU, M4_SYS's M4_PMP):
+//   - PMP's grain is a page: its answer is made with a TLB entry and kept there. What it applies
+//     to goes through the TLBs: S and U mode always (with satp's mode 0 the page is the address's:
+//     M4_MMU), M mode while an entry is locked. M mode otherwise as before, without a TLB
+//   - the L1 TLBs hold either M mode's pages or the others' (d_hm, f_hm); when the one is needed and
+//     the other there, they are emptied (tlb_cx: M4_MMU's L2 TLB, never M mode's, keeps its own)
+//   - without translation an address from 4 GB on is an access fault (l1_nc, sw_nc; M4_FETCH), as is a
+//     fetch, or an atomic, outside the cacheable memory
 //
 // The commit-trace port (`ifdef M4_TRACE, simulation only: SIM/M4_CORE's
 // TraceSlot): the ROB's commits a cycle after its cmt_* (the value written
@@ -154,16 +164,23 @@ module M4_CORE
     input  logic [28:0]        rt_d,
     input  logic               tl_v,
     input  logic [4:0]         tl_idx,
-    input  logic [60:0]        tl_d,
+    input  logic [62:0]        tl_d,
 
     // ---- Sv39 (P1 S3.2: M4_MMU): the tables' root, the TLBs emptied, the DTLB's question
+    output logic               satp_sv,       // its mode is Sv39
     output logic [43:0]        satp_ppn,
     output logic               tlb_fl,
+    output logic               tlb_fk,        // ... but not the L2 TLB
+    output logic               d_hm,          // the DTLB, the ITLB hold M mode's pages
+    output logic               f_hm,
+    input  logic [39:12]       pm_pg,         // PMP about a page (S3.3: M4_SYS)
+    input  logic               pm_m,
+    output logic [2:0]         pm_deny,
     output logic               da_v,          // until da_done
     output logic [VA-1:12]     da_vpn,
     input  logic               da_done,
     input  logic [39:12]       da_ppn,
-    input  logic [4:0]         da_perm,
+    input  logic [6:0]         da_perm,
 
     // ---- the D$ (P1 S2.1): a load's miss, refilled from outside (M4_LDP's
     //      cw / tw ports); the committed stores drained (S2.2: M4_DMISS)
@@ -215,6 +232,7 @@ module M4_CORE
     input  logic               irq_m_ext,
     input  logic               irq_s_ext,
     input  logic [63:0]        mtime,
+    input  logic [6:0]         ev_mem,        // the memory system's events (M4_PMU)
 
     // ---- observation (registers of M4_ROB and M4_EXU): the commits and the
     //      values written; nothing else leaves the core before S2's memory, so
@@ -385,7 +403,7 @@ module M4_CORE
     logic [W-1:0][TAGW-1:0]      ds_dst, ds_old;
     logic [CW-1:0]               ds_ckid;
     logic [W-1:0][PAYW-1:0]      ds_pay;
-    logic                        ds_take, ds_take_d, ck_ok, nx_go;
+    logic                        ds_take, ds_take_d, ck_ok, nx_go, free_ok;
     logic [W-1:0]                nx_v, nx_ck;
     logic [W-1:0][PAYW-1:0]      nx_pay;
     logic [W-1:0]                cmt_v, cmt_wr;
@@ -399,7 +417,7 @@ module M4_CORE
 
     M4_RENAME #(.NREG(NREG), .TAGW(TAGW), .NCK(NCK), .W(W), .PAYW(PAYW)) u_ren (
         .clk(clk), .rst_n(rst_n),
-        .in_v(r1_v), .in_src(in_src), .in_wr(in_wr), .in_dst(in_dst), .in_ck(in_ck), .ck_ok(ck_ok),
+        .in_v(r1_v), .in_src(in_src), .in_wr(in_wr), .in_dst(in_dst), .in_ck(in_ck), .ck_ok(ck_ok), .free_ok(free_ok),
         /* verilator lint_off PINCONNECTEMPTY */
         .in_take(),
         /* verilator lint_on PINCONNECTEMPTY */
@@ -563,7 +581,7 @@ module M4_CORE
     logic [NBR-1:0][1:0]        c_hx;             // {the history's new bit, no new bit} if it restores
     logic [1:0]                 restore_hx;
     /* verilator lint_off UNUSEDSIGNAL */
-    logic                       head_v, head_ns;
+    logic                       head_v, head_ns, head_m;
     logic [RW-1:0]              head_rob;
     logic [1:0]                 cmt_ld_n, cmt_st_n;
     /* verilator lint_on UNUSEDSIGNAL */
@@ -577,7 +595,7 @@ module M4_CORE
         .cmp_v(cmp_v), .cmp_rob(cmp_rob), .cmp_exc(cmp_exc), .cmp_cause(cmp_cause),
         .cmp_br(c_br), .cmp_mp(cmp_mp), .cmp_ck(cmp_ck), .cmp_ftq(cmp_ftq), .cmp_tgt(cmp_tgt),
         .irq(irq_t), .one(1'b0),
-        .head_v(head_v), .head_rob(head_rob), .head_ns(head_ns),
+        .head_v(head_v), .head_rob(head_rob), .head_ns(head_ns), .head_m(head_m),
         .cmt_v(cmt_v), .cmt_wr(cmt_wr), .cmt_arch(cmt_arch), .cmt_new(cmt_new), .cmt_old(cmt_old),
         .cmt_pc(cmt_pc), .cmt_ck(cmt_ck), .cmt_mp(cmt_mp), .cmt_ld_n(cmt_ld_n), .cmt_st_n(cmt_st_n), .rel_n(rel_n),
         .restore(restore), .redir(redir), .restore_rob(restore_rob), .restore_ck(restore_ck), .restore_ftq(restore_ftq),
@@ -1051,9 +1069,11 @@ module M4_CORE
     logic [RW-1:0]   fi_rob;                      // ... and its ROB entry
     // the DTLB for the stores (P1 S3.2)
     logic            d_tr, d_um, sum, mxr;        // the data side is translated, in U mode; mstatus.SUM, MXR
-    logic            s_hit, sw_nc, sw_ld;         // sw_ld: an LR
+    logic            d_sv;                        // ... by Sv39 (else d_tr is for PMP alone)
+    logic            s_hit, sw_ld;                // sw_ld: an LR
+    logic [1:0]      sw_nc;                       // its address is none: {an access fault, a page fault}
     logic [PAW-1:12] s_ppn;
-    logic [4:0]      s_perm;
+    logic [6:0]      s_perm;
     logic [1:0]      s_flt, sc_flt;               // {an access fault, a page fault}
     logic            sc_vv, sc_at, sc_tm, sc_x;   // any of the pipe's; an atomic; a miss; an exception
     logic            ser_tr, ser_tw;              // M4_SER: its µop has an address; to be looked up again
@@ -1101,11 +1121,15 @@ module M4_CORE
         sc_rob  <= sw_rob;
         sc_va   <= sw_va; sc_idx <= sw_idx[SQW-2:0]; sc_at <= sw_at;
         sc_ppn  <= d_tr ? s_ppn : PAW'(sw_va[PAW-1:0]) >> 12;
-        sc_tm   <= d_tr && !sw_nc && !s_hit && (sw_at ? ser_tr : !sw_ma);
-        sc_flt  <= !d_tr ? 2'b00 : sw_nc ? 2'b01 : s_flt & {2{s_hit}};
+        sc_tm   <= d_tr && !(|sw_nc) && !s_hit && (sw_at ? ser_tr : !sw_ma);
+        sc_flt  <= (|sw_nc) ? sw_nc : s_flt & {2{s_hit && d_tr}};
     end
     // the stores' look-up of the DTLB (P1 S3.2): in EX + 1 from sw_va, checked, its outcome in sc_*
-    assign sw_nc = !(&sw_va[63:VA-1]) && (|sw_va[63:VA-1]);
+    // no such address (P1 S3.3): not canonical, or, without translation, beyond the memory
+    function automatic logic [1:0] va_nc(input logic [63:VA-7] a, input logic t);
+        return t ? {1'b0, !(&a[63:VA-1]) && (|a[63:VA-1])} : {|a, 1'b0};
+    endfunction
+    assign sw_nc = va_nc(sw_va[63:32], d_sv);
     assign sw_ld = sw_at && at_ld;
     assign s_flt = tlb_chk(s_perm, 1'b0, !sw_ld, d_um, sum, mxr);
     assign sqt_v = sc_vv && !sc_at && !sc_tm;
@@ -1168,9 +1192,9 @@ module M4_CORE
     // after the take-back) two cycles later. Not a device's: its store goes first, then it asks
     logic [63:0]     le_va, l1_va, l2_va;         // its address beside it (EX, M1, M2, the output), misaligned
     logic            l1_ma, l2_ma, o_ma;
-    logic            l1_nc, o_x;                  // not canonical; an exception: misaligned, or its page's
-    logic [1:0]      l2_flt, o_flt;
-    assign l1_nc = !(&l1_va[63:VA-1]) && (|l1_va[63:VA-1]);
+    logic            o_x;                         // (l1_nc: as sw_nc) an exception: misaligned, or its page's
+    logic [1:0]      l1_nc, l2_flt, o_flt;
+    assign l1_nc = va_nc(l1_va[63:32], d_sv);
     logic            fw_v, o_ucq, k_q;                // k_q: not dropped by then
     assign fw_ok = o2_ok && !o_ucq;
     assign fw_v  = k_q && fw_ok && !yk_r(o2_tag.rob);
@@ -1258,7 +1282,7 @@ module M4_CORE
         .d_v(ds_take && ds_ser), .d_mem(d_isat[0]), .d_fi(dp[0].fencei), .d_sy(dp[0].sy), .d_yop(dp[0].yop), .d_inst(dp[0].inst), .d_op(dp[0].at_op), .d_w(dp[0].mem_size == 2'd2),
         .d_rob(disp_rob[0]), .d_tag({{IDXW{dp[0].sy}}, disp_rob[0], ds_wr[0], ds_dst[0]}), .d_next(d_pcl[0]), .d_ck(ds_ckid), .d_ftq(dp[0].ftq),
         .m_v(swk && sw_at && !sw_rt), .m_ma(sw_ma), .m_va(sw_va), .m_pa(sw_pa), .m_be(sw_be), .m_data(sw_data),
-        .m_tr(d_tr), .r_v(sc_vv && sc_at), .r_tm(sc_tm), .r_flt(sc_flt), .r_ppn(sc_ppn), .tw_v(ser_tw), .s_tr(ser_tr),
+        .m_tr(d_tr), .m_flt(sw_nc), .r_v(sc_vv && sc_at), .r_tm(sc_tm), .r_flt(sc_flt), .r_ppn(sc_ppn), .tw_v(ser_tw), .s_tr(ser_tr),
         .head_v(head_v), .head_rob(head_rob), .sq_e(sq_e), .kv(restore), .kr(restore_rob), .knb(knb), .kf(flush),
         .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
         .cl_v(cl_v), .cl_done(cl_done), .iv_v(iv_v), .iv_done(iv_done),
@@ -1318,16 +1342,31 @@ module M4_CORE
     /* verilator lint_on UNUSEDSIGNAL */
     logic          mprv;
     logic [1:0]    mpp, epriv;
+    logic          x_tlb, tlb_cx, lock;           // emptied by an instruction; by a change between M mode's and the others'
+    logic          d_mm, d_nx, f_mm, f_nx;        // checked as M mode's; through the TLB
     assign satp_ppn = satp[43:0];
+    assign satp_sv  = satp[63];
+    assign tlb_fl   = x_tlb || tlb_cx;
+    assign tlb_fk   = !x_tlb;
+    assign d_mm     = (priv == 2'b11 ? epriv : priv) == 2'b11;
+    assign f_mm     = priv == 2'b11;
+    assign d_nx     = !d_mm || lock;
+    assign f_nx     = !f_mm || lock;
     assign epriv    = mprv ? mpp : priv;          // (MPRV: in M mode alone)
     assign at_ld    = at_op == AT_LR;
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin d_tr <= 1'b0; d_um <= 1'b0; f_tr <= 1'b0; f_um <= 1'b0; end
-        else begin
-            d_tr <= satp[63] && (priv == 2'b11 ? epriv : priv) != 2'b11;
-            d_um <= (priv == 2'b11 ? epriv : priv) == 2'b00;
-            f_tr <= satp[63] && priv != 2'b11;
-            f_um <= priv == 2'b00;
+        if (!rst_n) begin
+            d_tr <= 1'b0; d_um <= 1'b0; f_tr <= 1'b0; f_um <= 1'b0; d_sv <= 1'b0;
+            d_hm <= 1'b0; f_hm <= 1'b0; tlb_cx <= 1'b0;
+        end else begin
+            d_tr <= d_nx;
+            d_sv <= satp[63] && !d_mm;
+            d_um <= satp[63] && (priv == 2'b11 ? epriv : priv) == 2'b00;     // (the entries without translation: not U's)
+            f_tr <= f_nx;
+            f_um <= satp[63] && priv == 2'b00;
+            if (d_nx) d_hm <= d_mm;
+            if (f_nx) f_hm <= f_mm;
+            tlb_cx <= (d_nx && d_hm != d_mm) || (f_nx && f_hm != f_mm);
         end
     // where the head's exception was: a fetch's at its pc, or at its second half's
     logic [63:0]   t_addr;
@@ -1340,15 +1379,17 @@ module M4_CORE
             default:           t_addr = ts_a;
         endcase
     end
+    logic [30:0][3:0] hpm_ev;
     M4_SYS u_sys (
         .clk(clk), .rst_n(rst_n),
         .x_v(x_v), .x_op(x_op), .x_inst(x_inst), .x_src(at_data), .x_next(fi_nx), .x_done(x_done), .x_q(x_q),
-        .x_exc(x_exc), .x_rf(x_rf), .x_pc(x_pc), .x_tlb(tlb_fl),
+        .x_exc(x_exc), .x_rf(x_rf), .x_pc(x_pc), .x_tlb(x_tlb),
         .t_v(flush), .t_int(!trap), .t_cause(trap_cause), .t_icode(t_icode), .t_pc(trap_pc),
         .t_inst(td_i), .t_addr(t_addr), .v_v(v_v), .v_pc(v_pc),
         .irq_m_soft(irq_m_soft), .irq_m_timer(irq_m_timer), .irq_m_ext(irq_m_ext), .irq_s_ext(irq_s_ext), .mtime(mtime),
-        .irq(irq), .irq_code(irq_code), .cmt_v(cmt_v),
-        .priv(priv), .satp(satp), .sum(sum), .mxr(mxr), .mprv(mprv), .mpp(mpp), .cbze(cbze)
+        .irq(irq), .irq_code(irq_code), .cmt_v(cmt_v), .hpm_ev(hpm_ev),
+        .priv(priv), .satp(satp), .sum(sum), .mxr(mxr), .mprv(mprv), .mpp(mpp), .cbze(cbze),
+        .lock(lock), .pm_pg(pm_pg), .pm_m(pm_m), .pm_deny(pm_deny)
     );
     // the misses' lines (P1 S2.4: until then one at a time): a ring of MQN, each line once,
     // asked for in order (dm_take), there in order (dm_done). A miss is put in a register
@@ -1640,6 +1681,19 @@ module M4_CORE
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) bqv <= '0;
         else        bqv <= cmt_v & (cmt_ck | cmt_mp) & {W{!flush}};
+    // the PMU's events (M4_PMU); a serial uop that has a checkpoint too is no branch
+    logic [W-1:0]   bqb;
+    always_comb for (int k = 0; k < W; k++) begin
+        bi_t b;
+        b      = bi_t'(bq[k]);
+        bqb[k] = bqv[k] && (b.br || b.jr);
+    end
+    M4_PMU #(.W(W)) u_pmu (
+        .clk(clk), .rst_n(rst_n),
+        .cmt_v(cmt_v), .ld_n(cmt_ld_n), .st_n(cmt_st_n), .br(bqb), .mp(bqb & bqm), .head_v(head_v), .head_m(head_m),
+        .ds_v(ds_v), .ds_ok(ds_take_d), .rob_ok(rob_ok), .sq_ok(sq_ok), .r1_v(|r1_v), .free_ok(free_ok), .ck_ok(ck_ok),
+        .restore(restore), .flush(flush), .trap(trap), .v_v(v_v), .kv(k_v), .mem(ev_mem), .ev(hpm_ev)
+    );
     always_ff @(posedge clk)
         for (int k = 0; k < W; k++) begin
             bi_t b;

@@ -4351,3 +4351,50 @@ The other blocks' bug injections were not run again, since their RTL has not cha
 
 The placement is later than expected because the tests ran at the same time. When the four results are in, I write them into the documents with the correction of 8.24, commit, and report.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The two paths I aimed at are fixed, but **I cannot say that the whole core is faster**. The cycle counts have not changed and the tests have 0 failures. It is pushed to dev with the correction of 8.24 (`3bbfe9e`).
+
+**The two paths** (the core placed 4 times, the worst slack at 770 ps)
+
+| Path | Before | After |
+|---|---|---|
+| Fetch: the write of `miss_ppn` | -340 ps at worst | not among the worst in any placement |
+| Load: `b_fany` (the overlap of the bytes) | -202 ps at worst | +37 ps, not among the worst in the other 3 |
+
+`M4_LDP` alone went from 1,309 to 1,509 MHz.
+
+**The whole of `M4_CORE`** (placed, MHz)
+
+| | Flat, three mappings | Median | By blocks |
+|---|---|---|---|
+| Before S3.2 | 945 / 959 / 1,060 | 959 | 916 |
+| S3.2 | 901 / 876 / 937 | 901 | 965 |
+| **After the two paths** | 889 / 1,006 / 937 | **937** | **818** |
+
+Flat it went up a little, by blocks it went down. Both are within the spread.
+
+**A path that stands out now**: the alignment of a load's data (the low bits of `a_va` → `b_al`) is worse in 3 of the 4 pairs compared. In the placement by blocks it is the worst path (-453 ps). It has only 3 levels of logic; 70 % of its delay is the buffers that spread the signal over 8 ways of 64 bits. It was there before S3.2, and I do not know yet why it got worse.
+
+**How to go on**
+- **Go on to S3.3 (recommended)**: PMP, CLINT / PLIC, Sstc, the PMU's events. The remaining paths such as `b_al` are better measured and fixed together after S3.3. PMP is checked when a TLB entry is written, with the result in the permission bits.
+- **Fix `b_al` first**: decode the shift in EX, or duplicate the register to share the load. I expect about 2 hours with the measurement.
+
+Vivado has not seen these changes yet. They are small, so I plan to check them with the run after S3.3.
+
+"Go on to S3.3" or "fix `b_al` too": which one?
+<!-- /answer -->
+
+## 82. 2026-12-24 19:57:27 JST
+
+```text
+Go on to S3.3
+```
+
+## 83. 2026-12-24 23:47:28 JST
+
+```text
+I want to shut the PC down for now. About what percentage of this round is finished? If it will take a while yet, I want to stop here and resume later.
+```

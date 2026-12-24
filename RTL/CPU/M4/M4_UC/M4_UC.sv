@@ -5,7 +5,7 @@
 //         at a time (the load waits until the store queue is empty). One access
 //         at a time, registered out: u_v with the rest held until u_done. The
 //         answer (u_rdata: the 8 bytes around the address) is registered too.
-//         S3 puts the CLINT, the PLIC and the peripherals' bus behind it.
+//         Behind it: M4_MMIO (the CLINT, the PLIC, the peripherals' bus: S3.3).
 //---------------------------------------------------------------------------
 module M4_UC #(
     parameter int PAW = 40

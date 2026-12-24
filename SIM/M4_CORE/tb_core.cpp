@@ -274,7 +274,8 @@ struct Uc {
         if (a & (size - 1)) err = "an uncached access misaligned";
         if (t->u_we && mask != ((size == 8 ? 0xffull : (1ull << size) - 1) << (a & 7))) err = "an uncached store's bytes";
         if (dev(a)) {
-            if (t->u_we) { bus.push_back({true, a, size, (t->u_wdata >> (8 * (a & 7))) & msk(size)}); n_wr++; }
+            if (t->u_we) { if ((a & ~7ull) == 0x11000000ull && (t->u_be & 15) == 15) t->ext_irq = (uint32_t)t->u_wdata >> 1;   // (its first word: the PLIC's sources)
+                           bus.push_back({true, a, size, (t->u_wdata >> (8 * (a & 7))) & msk(size)}); n_wr++; }
             else { uint64_t d = rng(); t->u_rdata = d; bus.push_back({false, a, size, (d >> (8 * (a & 7))) & msk(size)}); n_rd++; }
         } else if (m.contains(a)) {
             if (t->u_we) m.write64(a, t->u_wdata, t->u_be);
@@ -336,7 +337,9 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
 #ifdef M4_CPU
     Axi ax(seed, mwait);
     Uc uc(seed, mwait);
-    b.on_commit = [&](const Commit& x, bool dl) { uc.commit(x, dl, b.refp() ? b.refp()->last_st_pa() : x.st_addr); };
+    // (the CLINT's and the PLIC's are answered in M4_CPU: nothing of them comes to the bench)
+    b.on_commit = [&](const Commit& x, bool dl) { uc.commit(x, dl && (!b.refp() || Uc::dev(b.refp()->last_dev_pa())), b.refp() ? b.refp()->last_st_pa() : x.st_addr); };
+    t->ext_irq = 0; t->sim_irq = 0;
     t->u_done = 0; t->u_rdata = 0;
     uint64_t l2r = 0, l2m = 0, l2e = 0, tlm = 0, pts = 0;
 #else
@@ -347,7 +350,9 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     t->miss_done = 0; t->icf_v = 0; t->rt_v = 0; t->tl_v = 0; t->da_done = 0;           // (S3.2: no Sv39 without M4_CPU)
     t->dm_take = 0; t->dm_soon = 0; t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_take = 0; t->dr_done = 0;
 #endif
+#ifndef M4_CPU
     t->irq_m_soft = 0; t->irq_m_timer = 0; t->irq_m_ext = 0; t->irq_s_ext = 0; t->mtime = 0;
+#endif
     t->sim_uc_line = b.symbol("tohost") >> 6;
     t->clk = 0; t->rst_n = 1;
     t->eval();
@@ -373,7 +378,9 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
         rf.drive(t, b.mem());
         dc.drive(t, b.mem());
 #endif
+#ifndef M4_CPU
         t->mtime = cyc;
+#endif
         if (g_irq) {
             // a line goes up at random, down when its interrupt is taken (below), or just so
             // (in every other 4096 cycles only: more often than a handler takes, the program would not go on)
@@ -385,7 +392,11 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
                 if ((x >> 2 & 3) == 0) ipulse[(x >> 4) % 3] |= 1u << (x & 3);
             }
             if (irng() % (2 * g_irq) == 0) ilines &= ~(1u << (irng() % 4));
+#ifdef M4_CPU
+            t->sim_irq = ilines;
+#else
             t->irq_m_soft = ilines & 1; t->irq_m_timer = ilines >> 1 & 1; t->irq_m_ext = ilines >> 2 & 1; t->irq_s_ext = ilines >> 3 & 1;
+#endif
         }
         t->clk = 1; t->eval();
         // the trace after the edge

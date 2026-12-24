@@ -39,13 +39,19 @@ package M4_PKG;
         return pa != 9'd1;
     endfunction
 
-    // Sv39 (P1 S3.2): an entry's perm (M4_MMU: {AF, X, W, R, U}) against an access: a fetch
-    // (f), a store or an atomic (s), else a load; in U mode (um) or S mode; {access fault, page fault}
-    function automatic logic [1:0] tlb_chk(input logic [4:0] p, input logic f, input logic s, input logic um, input logic sum, input logic mxr);
+    // no memory and no device (P1 S3.3): from 4 GB on. Any access there is an access fault
+    function automatic logic nomem(input logic [39:32] pa);
+        return pa != 8'd0;
+    endfunction
+
+    // Sv39 (P1 S3.2): an entry's perm (M4_MMU: {NX, NW, NR, X, W, R, U}; N*: PMP or the memory map
+    // forbids it, S3.3) against an access: a fetch (f), a store or an atomic (s), else a load; in U
+    // mode (um) or S mode; {access fault, page fault}
+    function automatic logic [1:0] tlb_chk(input logic [6:0] p, input logic f, input logic s, input logic um, input logic sum, input logic mxr);
         logic w, ok;
         w  = p[2] && !p[1];                              // the walk's own access fault
         ok = (um ? p[0] : (!p[0] || (sum && !f))) && (f ? p[3] : s ? p[2] : (p[1] || (mxr && p[3])));
-        return {w || (ok && p[4]), !w && !ok};
+        return {w || (ok && (f ? p[6] : s ? p[5] : p[4])), !w && !ok};
     endfunction
 
     // the memory operations of the serial unit (M4_SER, M4_DMISS's at_op): CORE_DEC's

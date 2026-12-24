@@ -8,7 +8,8 @@
 //          the tables through M4_DMISS.
 //          S2.3: atomics, fence / fence.i (M4_SER in the core), uncached
 //          accesses (outside 0x8000_0000 .. 0xffff_ffff) on a port of
-//          their own (u_*: M4_UC), one at a time, in program order.
+//          their own (u_*: M4_UC), one at a time, in program order. S3.3: the CLINT and
+//          the PLIC are on it (M4_MMIO), what is not theirs goes outside.
 //---------------------------------------------------------------------------
 module M4_CPU
     import M4_PKG::*;
@@ -16,7 +17,8 @@ module M4_CPU
     parameter logic [VA-1:1] RESET_PC = 38'h4000_0000,    // 0x8000_0000
     parameter int PAW     = 40,
     parameter int L2_SIZE = 512 * 1024,
-    parameter int L2_WAYS = 8
+    parameter int L2_WAYS = 8,
+    parameter int TICK    = 1                     // the cycles of a step of mtime
 )(
     input  logic               clk,
     input  logic               rst_n,
@@ -45,12 +47,8 @@ module M4_CPU
     output logic [63:0]        u_wdata,
     input  logic               u_done,
     input  logic [63:0]        u_rdata,
-    // ---- interrupts, the time (P1 S3.1)
-    input  logic               irq_m_soft,
-    input  logic               irq_m_timer,
-    input  logic               irq_m_ext,
-    input  logic               irq_s_ext,
-    input  logic [63:0]        mtime,
+    // ---- the platform's interrupts, the PLIC's sources 1 .. 31 (levels, registers of this clock)
+    input  logic [31:1]        ext_irq,
     // ---- events (the PMU's: S3)
     output logic               ev_l2_req,
     output logic               ev_l2_miss,
@@ -65,6 +63,7 @@ module M4_CPU
 `ifdef M4_TRACE
     ,
     input  logic [39:6]        sim_uc_line,   // the bench's tohost: not cached
+    input  logic [3:0]         sim_irq,       // the bench's interrupts beside the CLINT's and the PLIC's: {S ext., M ext., M timer, M soft.}
     // ---- the commit-trace port (3 slots, program order, a prefix)
     output logic [2:0]         tr_v,
     output logic [2:0][63:0]   tr_pc,
@@ -106,12 +105,15 @@ module M4_CPU
     logic [6:0]         rt_idx;
     logic [28:0]        rt_d;
     logic [4:0]         tl_idx;
-    logic [60:0]        tl_d;
+    logic [62:0]        tl_d;
     logic [39:12]       miss_ppn, tl_ppn;
     logic [43:0]        satp_ppn;
+    logic               satp_sv, tlb_fk, d_hm, f_hm, pm_m;
+    logic [39:12]       pm_pg;
+    logic [2:0]         pm_deny;
     logic               tlb_fl, da_v, da_done, iw_v, iw_done, pt_v, pt_done;
     logic [VA-1:12]     da_vpn, iw_vpn;
-    logic [4:0]         tl_perm;
+    logic [6:0]         tl_perm;
     logic [39:3]        pt_pa;
     logic [63:0]        pt_q;
     logic               dm_v, dm_take, dm_done, dm_soon;
@@ -128,12 +130,26 @@ module M4_CPU
     logic [7:0]         dr_be;
     logic [63:0]        dr_data;
 
+    logic [3:0]         irqs;                     // {S external, M external, M timer, M software}
+    logic [63:0]        mtime;
+    logic               c_v, c_done, p_ms, p_mt, p_me, p_se;
+    logic [63:0]        c_rdata;
+`ifdef M4_TRACE
+    assign irqs = {p_se, p_me, p_mt, p_ms} | sim_irq;
+`else
+    assign irqs = {p_se, p_me, p_mt, p_ms};
+`endif
+
+    logic               ev_ti, ev_wk, i_v, i_rdy, d_v, d_rdy;
+    logic [6:0]         ev_mem;
+    assign ev_mem = {ev_wk, ev_ti, ev_tlb_miss, ev_l2_miss, ev_l2_req, d_v && d_rdy, i_v && i_rdy};
+
     M4_CORE #(.RESET_PC(RESET_PC)) u_core (
         .clk(clk), .rst_n(rst_n),
         .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_ppn(miss_ppn), .miss_done(miss_done),
         .icf_v(icf_v), .icf_way(icf_way), .icf_addr(icf_addr), .icf_d(icf_d),
         .rt_v(rt_v), .rt_way(rt_way), .rt_all(rt_all), .rt_idx(rt_idx), .rt_d(rt_d), .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d),
-        .satp_ppn(satp_ppn), .tlb_fl(tlb_fl), .da_v(da_v), .da_vpn(da_vpn), .da_done(da_done), .da_ppn(tl_ppn), .da_perm(tl_perm),
+        .satp_sv(satp_sv), .satp_ppn(satp_ppn), .tlb_fl(tlb_fl), .tlb_fk(tlb_fk), .d_hm(d_hm), .f_hm(f_hm), .pm_pg(pm_pg), .pm_m(pm_m), .pm_deny(pm_deny), .da_v(da_v), .da_vpn(da_vpn), .da_done(da_done), .da_ppn(tl_ppn), .da_perm(tl_perm),
         .dm_v(dm_v), .dm_pa(dm_pa), .dm_take(dm_take), .dm_done(dm_done), .dm_soon(dm_soon),
         .dcw_v(dcw_v), .dcw_way(dcw_way), .dcw_addr(dcw_addr), .dcw_be(dcw_be), .dcw_data(dcw_data),
         .dtw_v(dtw_v), .dtw_valid(dtw_valid), .dtw_way(dtw_way), .dtw_set(dtw_set), .dtw_ppn(dtw_ppn),
@@ -141,7 +157,7 @@ module M4_CPU
         .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
         .cl_v(cl_v), .cl_done(cl_done), .iv_v(iv_v), .iv_done(iv_done),
         .ul_v(ul_v), .ul_pa(ul_pa), .ul_size(ul_size), .ul_done(ul_done), .ul_data(ul_data),
-        .irq_m_soft(irq_m_soft), .irq_m_timer(irq_m_timer), .irq_m_ext(irq_m_ext), .irq_s_ext(irq_s_ext), .mtime(mtime),
+        .irq_m_soft(irqs[0]), .irq_m_timer(irqs[1]), .irq_m_ext(irqs[2]), .irq_s_ext(irqs[3]), .mtime(mtime), .ev_mem(ev_mem),
         .obs_cmt_v(obs_cmt_v), .obs_cmt_pc(obs_cmt_pc), .obs_wb_v(obs_wb_v), .obs_wb_d(obs_wb_d)
 `ifdef M4_TRACE
         ,
@@ -153,7 +169,7 @@ module M4_CPU
 `endif
     );
 
-    logic               i_v, i_rdy, d_v, d_rdy, w_v, w_done, r_v, r_d;
+    logic               w_v, w_done, r_v, r_d;
     logic [PAW-1:6]     i_line, d_line, w_line;
     logic [2:0]         w_word;
     logic [63:0]        w_data, r_data;
@@ -170,10 +186,10 @@ module M4_CPU
         .rd_v(i_v), .rd_line(i_line), .rd_rdy(i_rdy), .r_v(r_v && !r_d), .r_data(r_data)
     );
     M4_MMU #(.PAW(PAW)) u_mmu (
-        .clk(clk), .rst_n(rst_n), .satp_ppn(satp_ppn), .fl(tlb_fl),
-        .d_v(da_v), .d_vpn(da_vpn), .d_done(da_done), .i_v(iw_v), .i_vpn(iw_vpn), .i_done(iw_done),
-        .a_ppn(tl_ppn), .a_perm(tl_perm), .pt_v(pt_v), .pt_pa(pt_pa), .pt_done(pt_done), .pt_q(pt_q),
-        .ev_miss(ev_tlb_miss), .ev_pt(ev_pt)
+        .clk(clk), .rst_n(rst_n), .sv(satp_sv), .satp_ppn(satp_ppn), .fl(tlb_fl), .fk(tlb_fk),
+        .d_v(da_v), .d_vpn(da_vpn), .d_m(d_hm), .d_done(da_done), .i_v(iw_v), .i_vpn(iw_vpn), .i_m(f_hm), .i_done(iw_done),
+        .a_ppn(tl_ppn), .a_perm(tl_perm), .pm_pg(pm_pg), .pm_m(pm_m), .pm_deny(pm_deny), .pt_v(pt_v), .pt_pa(pt_pa), .pt_done(pt_done), .pt_q(pt_q),
+        .ev_i(ev_ti), .ev_wk(ev_wk), .ev_miss(ev_tlb_miss), .ev_pt(ev_pt)
     );
     M4_DMISS #(.PAW(PAW)) u_dmiss (
         .clk(clk), .rst_n(rst_n),
@@ -194,7 +210,13 @@ module M4_CPU
         .clk(clk), .rst_n(rst_n),
         .ul_v(ul_v), .ul_pa(ul_pa), .ul_size(ul_size), .ul_done(ul_done), .ul_data(ul_data),
         .us_v(us_v), .us_pa(us_pa), .us_be(us_be), .us_data(us_data), .us_done(us_done),
-        .u_v(u_v), .u_we(u_we), .u_addr(u_addr), .u_size(u_size), .u_be(u_be), .u_wdata(u_wdata), .u_done(u_done), .u_rdata(u_rdata)
+        .u_v(c_v), .u_we(u_we), .u_addr(u_addr), .u_size(u_size), .u_be(u_be), .u_wdata(u_wdata), .u_done(c_done), .u_rdata(c_rdata)
+    );
+    M4_MMIO #(.PAW(PAW), .TICK(TICK)) u_mmio (
+        .clk(clk), .rst_n(rst_n),
+        .c_v(c_v), .c_we(u_we), .c_addr(u_addr), .c_be(u_be), .c_wdata(u_wdata), .c_done(c_done), .c_rdata(c_rdata),
+        .u_v(u_v), .u_done(u_done), .u_rdata(u_rdata), .ext_irq(ext_irq),
+        .irq_m_soft(p_ms), .irq_m_timer(p_mt), .irq_m_ext(p_me), .irq_s_ext(p_se), .mtime(mtime)
     );
     M4_L2 #(.PAW(PAW), .SIZE(L2_SIZE), .WAYS(L2_WAYS)) u_l2 (
         .clk(clk), .rst_n(rst_n),

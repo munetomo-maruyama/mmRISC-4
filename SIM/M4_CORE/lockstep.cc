@@ -98,11 +98,15 @@ public:
     }
     bool mmio_load(reg_t a, size_t n, uint8_t* b) override
     {
-        if (!is_dev(a, n)) return false;
-        std::memset(b, 0, n); dev_load = true; return true;
+        if (no_dev || !is_dev(a, n)) return false;
+        std::memset(b, 0, n); dev_load = true; dev_pa = a; return true;
     }
-    bool mmio_store(reg_t a, size_t n, const uint8_t*) override { return is_dev(a, n); }
+    bool mmio_store(reg_t a, size_t n, const uint8_t*) override { return !no_dev && is_dev(a, n); }
+    // (P1 S3.3: no instruction is fetched from a device, and none does an atomic or cbo.zero: access faults)
+    bool mmio_fetch(reg_t, size_t, uint8_t*) override { return false; }
+    bool no_dev = false;
     bool dev_load = false;
+    uint64_t dev_pa = 0;
     void proc_reset(unsigned) override {}
     const cfg_t& get_cfg() const override { return *cfg; }
     const std::map<size_t, processor_t*>& get_harts() const override { return harts; }
@@ -176,6 +180,7 @@ struct Lockstep::Impl {
         cfg.priv = c.priv.c_str();
         cfg.misaligned = false;                    // misaligned accesses trap, as in mmRISC-2
         cfg.pmpregions = c.pmp_regions;
+        cfg.pmpgranularity = c.pmp_grain;
         cfg.trigger_count = 4;                     // the core's 4 (CORE_CSR TRIGGERS; Sdtrig, step 1.8 J1)
         cfg.mem_layout = {mem_cfg_t(c.mem_base, c.mem_size)};
         cfg.start_pc = e.entry;
@@ -306,6 +311,7 @@ struct Lockstep::Impl {
         //  devices and the DUT's time, and only the DUT's interrupt is given)
         else mip->backdoor_write_with_mask(~(reg_t)0, irq >= 0 ? (reg_t)1 << irq : no_irq_mip ? (reg_t)0 : (mip0 & MIP_SSIP));
         mem->dev_load = false;
+        mem->no_dev = opc == 0x2f || cbo_zero(r.insn);
         // a trap is seen by mepc / sepc set to this pc: both hold another value before the step (and get back what they
         // held if it is still there; bit 2 differs: with misa.C off they read bit 1 as 0); not for MRET / SRET and the
         // CSR instructions on them, which read them
@@ -409,6 +415,7 @@ uint64_t Lockstep::steps() const { return p->nsteps; }
 const std::string& Lockstep::output() const { return p->out; }
 Commit Lockstep::step_ref() { return p->step(); }
 bool Lockstep::last_dev_load() const { return p->dev_load; }
+uint64_t Lockstep::last_dev_pa() const { return p->mem->dev_pa; }
 uint64_t Lockstep::last_st_pa() const { return p->last_pa; }
 
 // debug (step 1.8 J1)

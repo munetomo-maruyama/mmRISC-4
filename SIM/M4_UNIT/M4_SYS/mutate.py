@@ -5,7 +5,7 @@ import os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 H = os.path.dirname(os.path.abspath(__file__))
 CPU = os.path.normpath(os.path.join(H, '../../../RTL/CPU'))
-S, R = 'M4/M4_SYS/M4_SYS.sv', 'CORE/CORE_CSR/CORE_CSR.sv'
+S, R, P = 'M4/M4_SYS/M4_SYS.sv', 'CORE/CORE_CSR/CORE_CSR.sv', 'M4/M4_PMP/M4_PMP.sv'
 MUT = [
     (S, "ill = !ex_exists || ex_dn ||", "ill = !ex_exists ||", 'a CSR of a higher level allowed'),
     (S, "|| (wants && ex_ro) ||", "||", 'a read-only CSR written'),
@@ -23,7 +23,8 @@ MUT = [
     (S, "S_WFI:  if (wake) st <= S_END;", "S_WFI:  st <= S_END;", 'wfi does not wait'),
     (S, "S_WFI:  if (wake) st <= S_END;", "S_WFI:  if (irq_req) st <= S_END;", 'wfi waits for an interrupt that is taken'),
     (S, "(op != Y_CSR || wants) && op != Y_WFI;", "op != Y_CSR && op != Y_WFI;", 'a CSR write does not fetch again'),
-    (S, "(op == Y_CSR && wants && a == 12'h180)", "1'b0", 'satp written, the TLBs kept'),
+    (S, "(a == 12'h180 || (", "(1'b0 || (", 'satp written, the TLBs kept'),
+    (S, "|| (a[11:8] == 4'h3 && a[7:4] >= 4'hA && a[7:4] != 4'hF)", "", 'PMP written, the TLBs kept'),
     (S, "op == Y_SRET ? sret64[VA-1:1] : x_next;", "op == Y_SRET ? mret64[VA-1:1] : x_next;", 'sret to mepc'),
     (S, "te_c <= t_int ? t_icode : t_cause;", "te_c <= t_cause;", 'an interrupt\'s cause'),
     (S, "te_tv <= 64'd0;\n        if (!t_int)", "te_tv <= 64'd0;\n        if (1'b1)", 'an interrupt with a tval'),
@@ -47,11 +48,24 @@ MUT = [
     (R, "h = a[7:4] - 4'hB;", "h = a[7:4] - 4'hA;", 'the number of a pmpaddr'),
     (R, "rd_g[4] <= hpm_rd_hit ? hpm_rdata : pmp_rdata;", "rd_g[4] <= pmp_rdata;", 'the event counters read 0'),
     (R, "stip_cmp <= (mtime >= stimecmp);", "stip_cmp <= (mtime > stimecmp);", 'Sstc: a tick late'),
+    (P, "lt[i]  = big[i] || pg < a[i][10 +: PB];", "lt[i]  = pg < a[i][10 +: PB];", 'PMP: a bound beyond 2^40 cut off'),
+    (P, "pg < a[i][10 +: PB];", "pg <= a[i][10 +: PB];", 'PMP: TOR holds its upper bound'),
+    (P, "2'd1:    hit[i] = lt[i] && (i == 0 || !lt[(i + N - 1) % N]);", "2'd1:    hit[i] = lt[i];", 'PMP: TOR without its lower bound'),
+    (P, "2'd3:    hit[i] = ((a[i] ^ 44'(pg)) & ~k[i]) == '0;", "2'd3:    hit[i] = a[i] == 44'(pg);", 'PMP: NAPOT one page only'),
+    (P, "first[i] = first[i] && !hit[j];", "first[i] = first[i];", 'PMP: every entry that matches decides'),
+    (P, "deny = {3{!m}};", "deny = '0;", 'PMP: no entry matches: allowed below M'),
+    (P, "deny = {3{!m}};", "deny = '1;", 'PMP: no entry matches: denied in M'),
+    (P, "{3{!m || cfg[i][7]}}", "{3{!m}}", 'PMP: M mode not checked by a locked entry'),
+    (P, "{3{!m || cfg[i][7]}}", "3'b111", 'PMP: M mode checked by an entry not locked'),
+    (R, "if (pmpcfg[i][7]) pmp_lock_out = 1'b1;", "if (pmpcfg[i][7:4] == 4'h9) pmp_lock_out = 1'b1;", 'PMP: a lock not seen by the TLBs'),
+    (R, "pmpaddr[rd_addr_idx] | PMP_GN : pmpaddr[rd_addr_idx] & ~PMP_GL", "pmpaddr[rd_addr_idx] | PMP_GN : pmpaddr[rd_addr_idx]", 'pmpaddr: the grain read back in OFF and TOR'),
+    (R, "wr_data[8*(i%8)+3] | (PMP_G > 0 && wr_data[8*(i%8)+4])", "wr_data[8*(i%8)+3]", 'NA4 written as it is'),
+    (R, "wr_data[8*(i%8)+1] & wr_data[8*(i%8)], wr_data", "wr_data[8*(i%8)+1], wr_data", 'pmpcfg: W without R kept'),
 ]
 def run(i):
     f, a, b, w = MUT[i]
     d = os.path.join(H, 'obj_m%d' % i); shutil.rmtree(d, ignore_errors=True)
-    shutil.copytree(os.path.join(CPU, 'M4/M4_SYS'), d + '/M4/M4_SYS'); shutil.copytree(os.path.join(CPU, 'M4/M4_PKG'), d + '/M4/M4_PKG')
+    shutil.copytree(os.path.join(CPU, 'M4/M4_SYS'), d + '/M4/M4_SYS'); shutil.copytree(os.path.join(CPU, 'M4/M4_PMP'), d + '/M4/M4_PMP'); shutil.copytree(os.path.join(CPU, 'M4/M4_PKG'), d + '/M4/M4_PKG')
     shutil.copytree(os.path.join(CPU, 'CORE/CORE_CSR'), d + '/CORE/CORE_CSR')
     t = open(os.path.join(d, f)).read()
     if t.count(a) != 1: return i, 'NOT APPLIED', w
@@ -59,7 +73,7 @@ def run(i):
     r = subprocess.run([os.path.join(H, 'run.sh'), '1', '300000'], capture_output=True, text=True, timeout=900,
                        env=dict(os.environ, M4_RTL=d + '/M4', CORE_RTL=d + '/CORE', OBJ=d + '/obj'))
     o = r.stdout.split()
-    res = 'NOT DETECTED' if 'PASS' in o else 'DETECTED' if ('M4_SYS:' in o or 'Error' in r.stdout + r.stderr) and 'syntax' not in r.stdout else 'BUILD FAILED'
+    res = 'NOT DETECTED' if 'PASS' in o else 'DETECTED' if 'M4_SYS:' in o else 'BUILD FAILED'
     shutil.rmtree(d, ignore_errors=True)
     return i, res, w
 if __name__ == '__main__':

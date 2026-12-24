@@ -325,10 +325,22 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 
 - **`vm/build.sh`** builds the programs and **`vm/run_vm.sh [n]`** runs them on `M4_CPU` (`results/vm.txt`). Run `./run_cpu.sh` first (it builds the benches `cpu` and `cpu16`).
   - riscv-tests' -v-, 131 (a small kernel maps a page at each fault and takes pages away again)
-  - `vm/dir`: mmRISC-3's `vm.S` (the data side; its PMP part is left out until S3.3) and `vmx.S` (fetch), and the new `vma.S` (the order of the exceptions of stores and atomics, addresses that are not canonical, stores to more pages than the DTLB has, a store whose page is not known yet beside loads and atomics, stores that fault on a wrong path)
+  - `vm/dir`: mmRISC-3's `vm.S` (the data side; its PMP part was left out until S3.3) and `vmx.S` (fetch), and the new `vma.S` (the order of the exceptions of stores and atomics, addresses that are not canonical, stores to more pages than the DTLB has, a store whose page is not known yet beside loads and atomics, stores that fault on a wrong path)
   - the 56 programs for Sv39 of riscv-arch-test's Sv, Svade and Svbare (`vm/act` is mmRISC-3's configuration without F and D)
 - **`vm/gen_vm.py`**: random programs in M (with and without MPRV), S and U. A window of 48 pages is mapped with any permission to any physical page (synonyms too). The programs change the tables, switch `satp`, make pages of their own code invalid, and have instructions across two pages and jumps over 36 pages. They avoid everything whose result depends on how long a TLB keeps an entry.
 - **Result**: 1,580 runs, all PASS.
 - **Bug injection** (`vm/mutate_vm.py`): **80 of 80 detected** (`results/mutate_vm.txt`). Six were missed at first; `vma.S` now has their cases. Numbers as arguments run only those mutations. After S3.2 `mutate_core.py` has 173 mutations, `mutate_cpu.py` 128 (one of the ITLB's moved to `mutate_vm.py`) and `mutate_sys.py` 43, all detected. The changes of two paths after that (`Plan/P1.md` 8.25) added one mutation each to `mutate_vm.py` and `mutate_core.py`, both detected (81 and 174 now).
 - `tb_core -v` also prints the exceptions by cause, the L2 TLB's misses and the entries of the tables read.
 - A change in the checker: when an interrupt comes just before an instruction whose fetch faulted, the word is not compared.
+
+## PMP, access faults, CLINT / PLIC, PMU: `plat` (S3.3, 2026-12-24)
+
+- **`plat/build.sh`** builds the programs and **`plat/run_plat.sh [n]`** runs them on `M4_CPU` (`results/plat.txt`). Run `./run_cpu.sh` first (it builds the benches `cpu` and `cpu16`).
+  - riscv-arch-test's PMP, 76 programs (configured for a grain of 4 KB)
+  - `plat/dir`: `pmpx.S` (PMP at a page's edge, locks for M mode), `acc.S` (the memory map's access faults: without translation, by Sv39, with a table outside the memory), `pmu.S` (the events, `mcounteren`, Smcntrpmf, LCOFI), `irq.S` (CLINT, PLIC, WFI, `time`, Sstc)
+  - 60 random ones: `vm/gen_vm.py <seed> <n> pmp`, which change the translation and the PMP at the same time
+- **Result**: 1,632 runs, all PASS.
+- **Bug injection** (`plat/mutate_plat.py`): 59. The last full run detected 58; the other is detected, run alone, after a change of `pmu.S` (the full run is still to be repeated). Eight were missed at first; `pmpx.S`, `acc.S` and `pmu.S` now have their cases.
+- The other bug injections on S3.3's RTL: `mutate_sys.py` 43/43, `mutate_vm.py` 79/81 (33 and 36 missed), `mutate_cpu.py` and `mutate_core.py` not yet (`Plan/P1.md` 8.26).
+- Changes in the bench: the CLINT and the PLIC do not show on the port outside. A 32-bit store to 0x1100_0000 drives the PLIC's sources (bit s is source s). Spike's PMP has the grain of 4 KB too.
+- The PMP part of `vm.S`, left out in S3.2, is back.

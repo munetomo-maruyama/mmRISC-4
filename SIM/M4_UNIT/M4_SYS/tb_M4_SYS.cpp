@@ -6,7 +6,8 @@
 //   accesses of the list below and of random numbers, mret, sret, wfi, sfence.vma) or a trap.
 //   Checked: rd's value, illegal or not, fetched again or not and from where, the vector, the
 //   level, satp and mstatus' bits for the data side, cbo.zero's right, the interrupt offered.
-// Not here: the counting of events, PMP's checks, triggers and debug (S3's later steps)
+//   PMP (S3.3): after a step, questions about pages near the entries' bounds: denied or not
+// Not here: the counting of events (../../M4_CORE/plat/dir/pmu.S), triggers and debug (S3.4)
 //---------------------------------------------------------------------------
 #include "VM4_SYS.h"
 #include "verilated.h"
@@ -54,6 +55,18 @@ struct Model {
         if (lines & 1) v |= 1 << 3; if (lines & 2) v |= 1 << 7; if (lines & 4) v |= 1 << 11; if (lines & 8) v |= 1 << 9;
         return v;
     }
+    // PMP (the specification's rules): {fetch, store, load} denied for the 4 KB page p
+    int deny(u64 p, bool mm) {
+        u64 a = p << 10, lo = 0;
+        for (int i = 0; i < 8; lo = pa[i] & ~0x3ffull, i++) {
+            int t = pc[i] >> 3 & 3; bool h = false;
+            if (t == 1) h = a >= lo && a < (pa[i] & ~0x3ffull);
+            if (t == 3) { u64 v = pa[i] | 0x1ff, k = v ^ (v + 1); h = ((a ^ v) & ~k & ((1ull << 54) - 1)) == 0; }
+            if (h) return mm && !(pc[i] & 0x80) ? 0 : ~pc[i] & 7 ? ((pc[i] & 1) ? 0 : 1) | ((pc[i] & 2) ? 0 : 2) | ((pc[i] & 4) ? 0 : 4) : 0;
+        }
+        return mm ? 0 : 7;
+    }
+    bool locked() { for (int i = 0; i < 8; i++) if (pc[i] & 0x80) return true; return false; }
     static u64 tv(u64 v) { return (v & 2) ? v & ~3ull : v; }
     // 0: not there; 1: there; the value in v
     bool rd(unsigned a, u64 &v, bool rmw) {
@@ -63,7 +76,7 @@ struct Model {
             if (a == 0x3a0) for (int i = 0; i < 8; i++) v |= (u64)pc[i] << 8 * i;
             return true;
         }
-        if (a >= 0x3b0 && a < 0x3f0) { if (a >= 0x3c0) return false; if (a < 0x3b8) v = pa[a - 0x3b0]; return true; }
+        if (a >= 0x3b0 && a < 0x3f0) { if (a >= 0x3c0) return false; if (a < 0x3b8) { int i = a - 0x3b0; v = (pc[i] & 0x10) ? pa[i] | 0x1ff : pa[i] & ~0x3ffull; } return true; }
         if (a >> 5 == 0x58 && (a & 31) >= 3) { if ((a & 31) < 5) v = hc[(a & 31) - 3]; return true; }
         if (a >> 5 == 0x19 && (a & 31) >= 3) { if ((a & 31) < 5) v = he[(a & 31) - 3]; return true; }
         if (a == 0xda0) { v = (he[0] >> 63) << 3 | (he[1] >> 63) << 4; if (prv != 3) v &= mcen; return true; }
@@ -101,11 +114,11 @@ struct Model {
     void wr(unsigned a, u64 v) {
         const u64 W = SIE | MIE | SPIE | MPIE | SPP | MPP | FS | MPRV | SUM | MXR | TVM | TW | TSR, SW = SIE | SPIE | SPP | FS | SUM | MXR;
         if (a == 0x3a0) for (int i = 0; i < 8; i++) if (!(pc[i] & 0x80)) {
-            unsigned b = v >> 8 * i & 0x9f; if ((b & 3) == 2) b &= ~7u; pc[i] = b;
+            unsigned b = v >> 8 * i & 0x9f; if ((b & 3) == 2) b &= ~2u; if ((b & 0x18) == 0x10) b |= 8; pc[i] = b;   // (NA4: a page, as NAPOT)
         }
         if (a >= 0x3b0 && a < 0x3b8) {
             int i = a - 0x3b0;
-            if (!(pc[i] & 0x80) && !(i < 7 && (pc[i + 1] & 0x98) == 0x88)) pa[i] = v & ((1ull << 54) - 1);
+            if (!(pc[i] & 0x80) && !(i < 7 && (pc[i + 1] & 0x98) == 0x88)) pa[i] = v & ((1ull << 54) - 1) & ~0x1ffull;
         }
         if (a == 0xb03 || a == 0xb04) hc[a - 0xb03] = v;
         if (a == 0x323 || a == 0x324) he[a - 0x323] = (v & (15ull << 60)) | ((v << 8 >> 8) < 31 ? v & 31 : 0);
@@ -164,7 +177,19 @@ static void state(const char *w) {
     bool cb = m.prv == 3 || ((m.menv & 0x80) && (m.prv == 1 || (m.senv & 0x80)));
     if (d->cbze != cb) fail("cbze", d->cbze, cb, w);
 }
-static u64 stat[8];
+static u64 stat[8], npm[2];
+static void pmp(const char *w) {
+    if (d->lock != m.locked()) fail("a lock", d->lock, m.locked(), w);
+    for (int n = 0; n < 6; n++) {
+        u64 p = rnd(8) ? (m.pa[rnd(8)] >> 10) + rnd(5) - 2 : rng();
+        if (!rnd(4)) p ^= 1ull << rnd(28);
+        p &= (1ull << 28) - 1;
+        bool mm = rnd(2);
+        d->pm_pg = p; d->pm_m = mm; d->eval();
+        int e = m.deny(p, mm); npm[e != 0]++;
+        if (d->pm_deny != e) fail("PMP", d->pm_deny, e, w);
+    }
+}
 static void commit(int v) { d->cmt_v = v; tick(); d->cmt_v = 0; if (m.counts()) m.minstret += __builtin_popcount(v); }
 
 static const unsigned AD[] = {0x100,0x100,0x104,0x105,0x106,0x10a,0x140,0x141,0x142,0x143,0x144,0x14d,0x180,0x300,0x300,0x300,0x301,0x302,0x303,0x303,
@@ -190,6 +215,8 @@ static void sysop() {
     uint32_t inst = a << 20 | rs1 << 15 | f << 12 | rdn << 7 | 0x73;
     u64 src = rng();
     switch (rnd(5)) { case 0: src = 1ull << rnd(64); break; case 1: src = rnd(0x4000); break; case 2: src &= ~(7ull << 60); break; }
+    // (bounds near each other and in the 40 bits, mostly; the ones of a NAPOT entry below the size's bit)
+    if (a >= 0x3b0 && a < 0x3b8 && rnd(8)) { src = (0x20000000ull + (rnd(64) << 10)) | (rng() & 0x3ff); if (rnd(2)) src |= (1ull << rnd(20)) - 1; }
     if (a == 0x3a0 && rnd(20)) src &= 0x7f7f7f7f7f7f7f7full;      // (a lock holds until a reset)
     if (a == 0x14d && rnd(2)) src = mtime_v + rnd(3) - 1;
     u64 nx = rng() & (M39 >> 1);
@@ -216,7 +243,7 @@ static void sysop() {
             m.prv = p; stat[2]++; }
     } else if (op == 3) ill = m.prv == 0 || (m.prv == 1 && (m.st & Model::TW));
     else { ill = m.prv == 0 || (m.prv == 1 && (m.st & Model::TVM)); rf = !ill; }
-    bool tlb = !ill && (op == 4 || (op == 0 && wrote && a == 0x180));
+    bool tlb = !ill && (op == 4 || (op == 0 && wrote && (a == 0x180 || (a >= 0x3a0 && a < 0x3f0))));
     if (ill) stat[3]++;
     // the design
     d->x_v = 1; d->x_op = op; d->x_inst = op ? (uint32_t)rng() : inst; d->x_src = src; d->x_next = nx;
@@ -265,6 +292,7 @@ int main(int argc, char **argv) {
     u64 seed = argc > 1 ? atoll(argv[1]) : 1, steps = argc > 2 ? atoll(argv[2]) : 400000;
     rng.seed(seed); Verilated::randReset(2); Verilated::randSeed(seed);
     d = new VM4_SYS;
+    std::memset(&d->hpm_ev, 0, sizeof d->hpm_ev); d->pm_pg = 0; d->pm_m = 0;
     d->rst_n = 0; d->x_v = 0; d->t_v = 0; d->cmt_v = 0; d->irq_m_soft = d->irq_m_timer = d->irq_m_ext = d->irq_s_ext = 0; d->mtime = 0;
     for (int i = 0; i < 3; i++) tick();
     d->rst_n = 1; tick();
@@ -300,9 +328,10 @@ int main(int argc, char **argv) {
             for (int i = 0; i < 4; i++) tick();
             state(info);
         } else sysop();
+        pmp("after a step");
     }
-    printf("M4_SYS: %lu CSR accesses, %lu mret, %lu sret, %lu illegal, %lu wfi asleep, %lu interrupts, %lu exceptions; %lu cycles\n",
-           stat[0], stat[1], stat[2], stat[3], stat[4], stat[5], stat[6], cyc);
+    printf("M4_SYS: %lu CSR accesses, %lu mret, %lu sret, %lu illegal, %lu wfi asleep, %lu interrupts, %lu exceptions; PMP: %lu pages denied, %lu not; %lu cycles\n",
+           stat[0], stat[1], stat[2], stat[3], stat[4], stat[5], stat[6], npm[1], npm[0], cyc);
     printf("%s\n", errs ? "FAIL" : "PASS");
     return errs != 0;
 }

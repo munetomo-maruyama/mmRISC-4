@@ -32,11 +32,12 @@ module tb_M4_LDP;
     logic tlbw_v, tlbw_valid; logic [4:0] tlbw_idx; logic [VPNW-1:0] tlbw_vpn; logic [PPNW-1:0] tlbw_ppn;
     logic sqa_v, sqw_v, sqc_v; logic [3:0] sqa_idx, sqw_idx, sqc_idx; logic [11:3] sqw_pa;
     // P1 S3.2: the permissions, the stores' look-up, a store's page a cycle or more after its address
-    logic um = 1'b0, sum = 1'b0, mxr = 1'b0, a_nc, tlb_fl = 1'b0; logic [1:0] b_flt, fltq; logic [4:0] tlbw_perm;
-    logic [VPNW-1:0] s_vpn = '0; logic s_hit; logic [PPNW-1:0] s_ppn; logic [4:0] s_perm;
+    logic um = 1'b0, sum = 1'b0, mxr = 1'b0, tlb_fl = 1'b0; logic [1:0] a_nc, b_flt, fltq; logic [6:0] tlbw_perm;
+    logic [VPNW-1:0] s_vpn = '0; logic s_hit; logic [PPNW-1:0] s_ppn; logic [6:0] s_perm;
     logic sqt_v = 1'b0; logic [3:0] sqt_idx; logic [PPNW-1:0] sqt_ppn;
-    logic [4:0] pperm [8];
-    assign a_nc = !(&r_va1[63:38]) && (|r_va1[63:38]);
+    logic [6:0] pperm [8];
+    // (S3.3: {an access fault, a page fault}; here: the top two bits differ, another bit)
+    assign a_nc = {r_va1[63] != r_va1[62], r_va1[63] == r_va1[62] && !(&r_va1[63:38]) && (|r_va1[63:38])};
     logic [63:0] r_va1;
     always_ff @(posedge clk) begin r_va1 <= x_va; fltq <= b_flt; end
     logic [7:0] sqw_be; logic [63:0] sqw_data; logic sqw_dv = 1'b1;
@@ -81,8 +82,8 @@ module tb_M4_LDP;
         return {w[31:0] * 32'h9e3779b1, w[31:0] ^ 32'h5bd1e995};
     endfunction
 
-    // a load of a page of this permission {AF, X, W, R, U}: 0 allowed, 4 a page fault, 5 an access fault
-    function automatic int fault(logic [4:0] p);
+    // a load of a page of this permission {NX, NW, NR (PMP: S3.3), X, W, R, U}: 0 allowed, 4 a page fault, 5 an access fault
+    function automatic int fault(logic [6:0] p);
         if (p[2] && !p[1]) return 5;                                    // the walk's access fault
         if (um ? !p[0] : (p[0] && !sum)) return 4;
         if (!p[1] && !(mxr && p[3])) return 4;
@@ -183,7 +184,7 @@ module tb_M4_LDP;
             pv[p] = VPNW'({$urandom, $urandom}); pp[p] = PPNW'({$urandom, $urandom});
             pmapped[p] = (p != NPAGE - 1);
             // the last two: any permission; the others: allowed however um, sum and mxr are, mostly
-            pperm[p] = p < 5 ? 5'b01111 : 5'($urandom);
+            pperm[p] = p < 5 ? {2'($urandom), 5'b01111} : 7'($urandom);
             if (pmapped[p]) begin
                 idle(); tlbw_v = 1; tlbw_idx = 5'(p * 3 + 1); tlbw_vpn = pv[p]; tlbw_ppn = pp[p]; tlbw_valid = 1; tlbw_perm = pperm[p];
                 tick();
@@ -215,7 +216,7 @@ module tb_M4_LDP;
                     // expected
                     e.tag = nload; e.data = 0; e.fw = 0;
                     va[63:39] = {25{va[38]}};
-                    if ($urandom_range(0, 63) == 0) begin va[$urandom_range(39, 63)] ^= 1'b1; e.kind = 4; end    // not canonical
+                    if ($urandom_range(0, 63) == 0) begin int b; b = $urandom_range(39, 63); va[b] ^= 1'b1; e.kind = b > 61 ? 5 : 4; end    // not canonical, or nothing there
                     else if (!pmapped[p]) e.kind = 3;
                     else if (fault(pperm[p]) != 0) e.kind = fault(pperm[p]);
                     else e.kind = 0;
@@ -296,7 +297,7 @@ module tb_M4_LDP;
                         tlb_fl = 1; tick(); tlb_fl = 0;
                         for (int p = 0; p < NPAGE; p++) if (pmapped[p]) begin
                             s_vpn = pv[p]; #1; if (s_hit) begin $display("ERROR %0d: an entry after a flush", cyc); errors++; end
-                            if (p > 4) pperm[p] = 5'($urandom);
+                            if (p > 4) pperm[p] = 7'($urandom);
                             tlbw_v = 1; tlbw_idx = 5'(p * 3 + 1); tlbw_vpn = pv[p]; tlbw_ppn = pp[p]; tlbw_valid = 1; tlbw_perm = pperm[p]; tick();
                         end
                     end

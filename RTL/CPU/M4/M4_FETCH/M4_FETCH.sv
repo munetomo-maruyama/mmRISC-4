@@ -102,8 +102,9 @@ module M4_FETCH
     input  logic [28:0]        rt_d,         // {v, ppn 28}
     input  logic               tl_v,
     input  logic [4:0]         tl_idx,
-    input  logic [60:0]        tl_d,         // {perm 5, v, vpn 27, ppn 28}
-    // Sv39 (P1 S3.2; registers): translated (else the page is the address's), U mode; the ITLB emptied
+    input  logic [62:0]        tl_d,         // {perm 7, v, vpn 27, ppn 28}
+    // Sv39 (P1 S3.2; registers): through the ITLB (translated, or PMP's answer there: S3.3; else the page
+    // is the address's, and only the cacheable memory may be fetched from), U mode; the ITLB emptied
     input  logic               tr,
     input  logic               um,
     input  logic               tl_fl
@@ -312,14 +313,14 @@ module M4_FETCH
     logic [31:0]   tl_vv_n;
     logic [26:0]   tl_vpn_n [32];
     logic [27:0]   tl_ppn_n [32];
-    logic [4:0]    tl_perm [32], tl_perm_n [32];
+    logic [6:0]    tl_perm [32], tl_perm_n [32];
     always_comb begin
         tl_vv_n = tl_vv; tl_vpn_n = tl_vpn; tl_ppn_n = tl_ppn; tl_perm_n = tl_perm;
         if (tl_v) begin
             tl_vv_n[tl_idx]  = tl_d[55];
             tl_vpn_n[tl_idx] = tl_d[54:28];
             tl_ppn_n[tl_idx] = tl_d[27:0];
-            tl_perm_n[tl_idx] = tl_d[60:56];
+            tl_perm_n[tl_idx] = tl_d[62:56];
         end
         if (tl_fl) tl_vv_n = '0;
     end
@@ -333,12 +334,12 @@ module M4_FETCH
     logic          thit_n;
     logic [1:0]    flt_n, f3_flt, f4_flt;       // {an access fault, a fault}
     always_comb begin
-        logic [4:0] pm;
+        logic [6:0] pm;
         ppn_n = {28{!tr}} & 28'(f2_pc[VA-1:12]); thit_n = !tr; pm = '0;
         for (int i = 0; i < 32; i++)
             if (tr && tl_vv[i] && tl_vpn[i] == f2_pc[VA-1:12]) begin ppn_n = ppn_n | tl_ppn[i]; pm = pm | tl_perm[i]; thit_n = 1'b1; end
         flt_n = tlb_chk(pm, 1'b1, 1'b0, um, 1'b0, 1'b0);
-        flt_n = (tr && thit_n) ? {flt_n[1], |flt_n} : 2'b00;
+        flt_n = !tr ? {2{uncached({1'b0, f2_pc[38:31]})}} : thit_n ? {flt_n[1], |flt_n} : 2'b00;
     end
 `ifndef SYNTHESIS
     always_ff @(posedge clk) begin

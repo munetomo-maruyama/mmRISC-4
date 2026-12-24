@@ -34,8 +34,11 @@
 //   not count itself; one that writes mcountinhibit counts under the old bit (as Spike
 //   does, and mmRISC-3's OOO_CSRU, from which this comes)
 //
-// Not yet: the PMU's events, PMP's checks, debug and the triggers (their CSRs exist:
-//   their ports are tied here)
+// PMP (S3.3): the entries are CORE_CSR's; M4_PMP says here what may be done with one page
+//   (pm_*, M4_MMU's question, combinational between its registers). lock: an entry is locked, so
+//   machine mode's accesses are checked too. A write of a PMP register empties the TLBs
+//
+// Not yet: debug and the triggers (their CSRs exist: their ports are tied here)
 //---------------------------------------------------------------------------
 module M4_SYS
     import M4_PKG::*;
@@ -56,7 +59,7 @@ module M4_SYS
     output logic             x_exc,              // an illegal instruction
     output logic             x_rf,               // fetch again, from x_pc
     output logic [VA-1:1]    x_pc,
-    output logic             x_tlb,              // an sfence.vma done, or satp written: the TLBs emptied
+    output logic             x_tlb,              // an sfence.vma done, satp or PMP written: the TLBs emptied
     // a trap
     input  logic             t_v,
     input  logic             t_int,
@@ -75,8 +78,9 @@ module M4_SYS
     input  logic [63:0]      mtime,
     output logic             irq,
     output logic [4:0]       irq_code,
-    // the commits
+    // the commits; the counters' events (M4_PMU)
     input  logic [2:0]       cmt_v,
+    input  logic [30:0][3:0] hpm_ev,
     // the state (registers)
     output logic [1:0]       priv,
     output logic [63:0]      satp,
@@ -84,7 +88,12 @@ module M4_SYS
     output logic             mxr,
     output logic             mprv,
     output logic [1:0]       mpp,
-    output logic             cbze                // cbo.zero is allowed at this level
+    output logic             cbze,               // cbo.zero is allowed at this level
+    // PMP: a page, asked in machine mode or not
+    output logic             lock,
+    input  logic [39:12]     pm_pg,
+    input  logic             pm_m,
+    output logic [2:0]       pm_deny             // {fetch, store, load}
 );
     localparam int PMPN = 8, TRG = 4, NEV = 31, EVW = 4;
     localparam logic [1:0] PU = 2'b00, PS = 2'b01, PM = 2'b11;
@@ -154,7 +163,7 @@ module M4_SYS
                     x_done <= 1'b1;
                     x_exc  <= r_ill;
                     x_rf   <= !r_ill && (op != Y_CSR || wants) && op != Y_WFI;
-                    x_tlb  <= !r_ill && (op == Y_SFENCE || (op == Y_CSR && wants && a == 12'h180));
+                    x_tlb  <= !r_ill && (op == Y_SFENCE || (op == Y_CSR && wants && (a == 12'h180 || (a[11:8] == 4'h3 && a[7:4] >= 4'hA && a[7:4] != 4'hF))));
                 end
             endcase
         end
@@ -221,8 +230,16 @@ module M4_SYS
 
     always_ff @(posedge clk) cbze <= priv == PM || (m_cbze && (priv == PS || s_cbze));
 
+    logic [PMPN-1:0][7:0]   pmpc;
+    /* verilator lint_off UNUSEDSIGNAL */
+    logic [PMPN-1:0][63:0]  pmpa, pmpk;
+    /* verilator lint_on UNUSEDSIGNAL */
+    logic [PMPN-1:0][53:10] pma, pmk;
+    always_comb for (int i = 0; i < PMPN; i++) begin pma[i] = pmpa[i][53:10]; pmk[i] = pmpk[i][53:10]; end
+    M4_PMP #(.N(PMPN), .PAW(40)) u_pmp (.cfg(pmpc), .a(pma), .k(pmk), .m(pm_m), .pg(pm_pg), .deny(pm_deny));
+
     /* verilator lint_off PINCONNECTEMPTY */
-    CORE_CSR #(.HART_ID(HART_ID), .MISA(MISA), .PMP_ENTRIES(PMPN), .PMP_CSRS(16), .TRIGGERS(TRG),
+    CORE_CSR #(.HART_ID(HART_ID), .MISA(MISA), .PMP_ENTRIES(PMPN), .PMP_CSRS(16), .PMP_G(10), .TRIGGERS(TRG),
                .HPM_COUNTERS(2), .HPM_EVENTS(NEV), .HPM_EVW(EVW)) u_csr (
         .clk(clk), .rst_n(rst_n),
         .rd_addr(a), .rd_data(rd_data), .rmw_data(rmw_data), .rd_exists(), .rd_readonly(),
@@ -236,8 +253,8 @@ module M4_SYS
         .priv(priv), .satp_out(satp), .mstatus_sum_out(sum), .mstatus_mxr_out(mxr),
         .mstatus_mprv_out(mprv), .mstatus_mpp_out(mpp), .mstatus_tvm_out(tvm), .mstatus_tw_out(tw),
         .mstatus_tsr_out(tsr), .menvcfg_cbze_out(m_cbze), .senvcfg_cbze_out(s_cbze),
-        .pmpcfg_out(), .pmpaddr_out(), .pmpmask_out(),
-        .instret_inc(ir_inc), .instret_force(ir_force), .hpm_ev('0),
+        .pmpcfg_out(pmpc), .pmpaddr_out(pmpa), .pmpmask_out(pmpk), .pmp_lock_out(lock),
+        .instret_inc(ir_inc), .instret_force(ir_force), .hpm_ev(hpm_ev),
         .fflags_we(1'b0), .fflags_set(5'd0), .fs_dirty(1'b0), .frm_out(), .fs_out(fs),
         .dbg_access(1'b0), .dbg_mode(1'b0), .dbg_enter(1'b0), .dbg_cause(3'd0), .dbg_pc(64'd0), .dbg_resume(1'b0),
         .dcsr_step(), .dcsr_ebreakm(), .dcsr_ebreaks(), .dcsr_ebreaku(), .dpc_out(),

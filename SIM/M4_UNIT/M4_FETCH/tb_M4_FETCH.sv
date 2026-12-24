@@ -56,7 +56,7 @@ module tb_M4_FETCH;
     logic               rf_v;  logic [1:0] rf_way; logic [8:0] rf_addr; logic [127:0] rf_d;
     logic               rt_all = 1'b0;
     logic               rt_v;  logic [1:0] rt_way; logic [6:0] rt_idx;  logic [28:0] rt_d;
-    logic               tl_v;  logic [4:0] tl_idx; logic [60:0] tl_d;
+    logic               tl_v;  logic [4:0] tl_idx; logic [62:0] tl_d;
     // (P1 S3.2) translated, as S mode's; each ITLB entry with a permission
     logic               tr = 1'b1, um = 1'b0, tl_fl = 1'b0;
     logic [1:0]         out_flt;
@@ -345,7 +345,7 @@ module tb_M4_FETCH;
             0: if (miss_v) begin rs_a = longint'(miss_pc) << 1; rs_tlb = miss_tlb; rs_w = $urandom_range(1, 8); rs_st = 1; end
             1: if (rs_w > 0) rs_w--;
                else if (rs_tlb) begin
-                   tl_v = 1; tl_idx = 5'($urandom); tl_d = {5'b01010, 1'b1, 27'(rs_a >> 12), ppn_of(rs_a)};
+                   tl_v = 1; tl_idx = 5'($urandom); tl_d = {7'b0001010, 1'b1, 27'(rs_a >> 12), ppn_of(rs_a)};
                    for (int i = 0; i < 32; i++) if (dut.tl_vv[i] && dut.tl_vpn[i] == 27'(rs_a >> 12)) tl_idx = 5'(i);   // (never twice: M4_IMISS)
                    rs_st = 7; n_mt++;
                end else begin
@@ -371,7 +371,7 @@ module tb_M4_FETCH;
         // invalidations now and then, when not refilling
         if (rs_st == 0 && !miss_v) begin
             if ($urandom_range(0, 299) == 0) begin rt_v = 1; rt_way = 2'($urandom); rt_idx = 7'($urandom); rt_d = {1'b0, ppn_of(BASE + 4096 * $urandom_range(0, 15))}; end
-            if ($urandom_range(0, 499) == 0) begin tl_v = 1; tl_idx = 5'($urandom); tl_d = {5'd0, 1'b0, 27'((BASE >> 12) + $urandom_range(0, 15)), 28'($urandom)}; end
+            if ($urandom_range(0, 499) == 0) begin tl_v = 1; tl_idx = 5'($urandom); tl_d = {7'd0, 1'b0, 27'((BASE >> 12) + $urandom_range(0, 15)), 28'($urandom)}; end
         end
     endtask
 

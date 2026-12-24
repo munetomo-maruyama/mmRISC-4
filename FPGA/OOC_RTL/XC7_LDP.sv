@@ -18,7 +18,7 @@ module XC7_LDP #(
                       + 1 + 3 + 6 + PPNW + 1                        // tw
                       + 1 + 5 + VPNW + PPNW + 1                     // tlbw
                       + 1 + 4 + 1 + 4 + (PAW - 3) + 8 + 64 + 1 + 4; // sq
-    localparam int OW = 6 + 64 + PAW + TAGW + 3 + 64 + TAGW + 3 + PPNW + 5;
+    localparam int OW = 6 + 64 + PAW + TAGW + 3 + 64 + TAGW + 3 + PPNW + 7;
 
     logic [63:0]   lfsr;
     logic [IW-1:0] in;
@@ -75,9 +75,9 @@ module XC7_LDP #(
         .o2_data(out[73 + PAW + TAGW +: 64]), .o2_tag(out[137 + PAW + TAGW +: TAGW]),
         .cw_v(in[B0]), .cw_way(in[B1 +: 3]), .cw_addr(in[B2 +: 9]), .cw_be(in[B3 +: 8]), .cw_data(in[B4 +: 64]),
         .tw_v(in[C0]), .tw_way(in[C1 +: 3]), .tw_set(in[C2 +: 6]), .tw_ppn(in[C3 +: PPNW]), .tw_valid(in[C4]),
-        .tlbw_v(in[D0]), .tlbw_idx(in[D1 +: 5]), .tlbw_vpn(in[D2 +: VPNW]), .tlbw_ppn(in[D3 +: PPNW]), .tlbw_valid(in[D4]), .tlbw_perm(in[A1 +: 5]), .tlb_fl(in[A2]),
-        .bare(in[A2 + 1]), .um(in[A2 + 2]), .sum(in[A2 + 3]), .mxr(in[A2 + 4]), .a_nc(in[A2 + 5]), .b_flt(out[145 + PAW + TAGW +: 2]),
-        .s_vpn(in[A1 + 8 +: VPNW]), .s_hit(out[147 + PAW + TAGW]), .s_ppn(out[148 + PAW + TAGW +: PPNW]), .s_perm(out[148 + PAW + TAGW + PPNW +: 5]),
+        .tlbw_v(in[D0]), .tlbw_idx(in[D1 +: 5]), .tlbw_vpn(in[D2 +: VPNW]), .tlbw_ppn(in[D3 +: PPNW]), .tlbw_valid(in[D4]), .tlbw_perm(in[A1 +: 7]), .tlb_fl(in[A2]),
+        .bare(in[A2 + 1]), .um(in[A2 + 2]), .sum(in[A2 + 3]), .mxr(in[A2 + 4]), .a_nc(in[A2 + 5 +: 2]), .b_flt(out[145 + PAW + TAGW +: 2]),
+        .s_vpn(in[A1 + 8 +: VPNW]), .s_hit(out[147 + PAW + TAGW]), .s_ppn(out[148 + PAW + TAGW +: PPNW]), .s_perm(out[148 + PAW + TAGW + PPNW +: 7]),
         .sqt_v(in[A2 + 6]), .sqt_idx(in[E3 +: 4]), .sqt_ppn(in[E4 + 9 +: PPNW]),
         .sqa_v(in[E0]), .sqa_idx(in[E1 +: 4]), .sqw_v(in[E2]), .sqw_idx(in[E3 +: 4]), .sqw_pa(in[E4 +: 9]),
         .sqw_be(in[E5 +: 8]), .sqw_data(in[E6 +: 64]), .sqw_dv(1'b1), .sqc_v(in[E7]), .sqc_idx(in[E8 +: 4])

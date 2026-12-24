@@ -108,6 +108,7 @@ module M4_ROB #(
     output logic                         head_v,
     output logic [RW-1:0]                head_rob,
     output logic                         head_ns,
+    output logic                         head_m,     // a load or a store (for the PMU)
 
     // ---- commit (registered)
     output logic [W-1:0]                 cmt_v,
@@ -341,7 +342,7 @@ module M4_ROB #(
         if (!rst_n) begin
             head <= '0; tail <= '0; ck_head <= '0; ck_open <= '0; ckd <= '0; used <= '0;
             for (int k = 0; k < NB; k++) begin hi[k] <= RW'(k); ti[k] <= RW'(k); hb[k] <= RW'(k) - RW'(1); end
-            rob_ok <= 1'b0; ck_ok <= 1'b0; head_v <= 1'b0; head_ns <= 1'b0; head_rob <= '0;
+            rob_ok <= 1'b0; ck_ok <= 1'b0; head_v <= 1'b0; head_ns <= 1'b0; head_m <= 1'b0; head_rob <= '0;
             cmt_v <= '0; cmt_ck <= '0; cmt_mp <= '0; rel_n <= '0; cmt_ld_n <= '0; cmt_st_n <= '0;
             restore <= 1'b0; flush <= 1'b0; trap <= 1'b0; redir <= 1'b0;
         end else begin
@@ -362,6 +363,7 @@ module M4_ROB #(
             // (all committed: the new head is dispatched now, not yet in the RAM)
             head_ns  <= used_n != '0 && !(trp || irq)
                      && (((RW+1)'(nc) == used) ? disp_ns[0] : hp[nc].ns);
+            head_m   <= ((RW+1)'(nc) == used) ? disp_ld[0] || disp_st[0] : hp[nc].ld || hp[nc].st;
             // commit
             cmt_v    <= c;
             cmt_ck   <= cck;

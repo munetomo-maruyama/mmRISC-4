@@ -333,3 +333,15 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 - **バグ注入**(`vm/mutate_vm.py`): **80 件すべて検出**(`results/mutate_vm.txt`)。最初に見逃した 6 件は、`vma.S` に場面を足して検出した。番号を渡すとその変異だけを流す。S3.2 のあとの `mutate_core.py` は 173 件、`mutate_cpu.py` は 128 件(ITLB の 1 件を `mutate_vm.py` に移した)、`mutate_sys.py` は 43 件で、どれもすべて検出。そのあとの経路の修正(`Plan/P1_J.md` 8.25)で `mutate_vm.py` と `mutate_core.py` に 1 件ずつ足し、どちらも検出(81 件と 174 件になった)。
 - `tb_core -v` は、例外の数を原因ごとに、L2 TLB のミスとテーブルの読み出しの数も出す。
 - 照合の変更: フェッチがフォルトした命令の直前に割り込みが入ったときは、命令語を比べない。
+
+## PMP、アクセスフォルト、CLINT / PLIC、PMU: `plat`(S3.3、2026-12-24)
+
+- **`plat/build.sh`** がプログラムを作り、**`plat/run_plat.sh [n]`** が `M4_CPU` で流す(`results/plat.txt`)。先に `./run_cpu.sh` を実行する(ベンチ `cpu` と `cpu16` を作る)。
+  - riscv-arch-test の PMP 76 本(粒度 4 KB の設定)
+  - `plat/dir`: `pmpx.S`(ページの境の PMP、M モードへのロック)、`acc.S`(メモリマップのアクセスフォルト。変換なし、Sv39、表がメモリの外)、`pmu.S`(イベント、`mcounteren`、Smcntrpmf、LCOFI)、`irq.S`(CLINT、PLIC、WFI、`time`、Sstc)
+  - ランダム 60 本: `vm/gen_vm.py <seed> <n> pmp`。変換と PMP を同時に変える
+- **結果**: 1,632 回、すべて PASS。
+- **バグ注入**(`plat/mutate_plat.py`): 59 件。通しでは 58 件を検出し、残る 1 件は `pmu.S` を直して単独で検出した(通しのやり直しはまだ)。最初は 8 件を見逃し、`pmpx.S`、`acc.S`、`pmu.S` に場合を足した。
+- S3.3 の RTL でのほかのバグ注入: `mutate_sys.py` 43/43、`mutate_vm.py` 79/81(33 番と 36 番を見逃した)、`mutate_cpu.py` と `mutate_core.py` はまだ(`Plan/P1_J.md` 8.26)。
+- ベンチの変更: CLINT と PLIC は外のポートに出ない。0x1100_0000 への 32 ビットのストアが PLIC の線を動かす(ビット s が線 s)。Spike の PMP の粒度も 4 KB。
+- S3.2 で外してあった `vm.S` の PMP の部分を戻した。

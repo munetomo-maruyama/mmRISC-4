@@ -4658,3 +4658,92 @@ run 23 は、S3.2（Sv39）を入れても **100 MHz を満たしました**。A
 
 試験と同時に流していたため、配置は予定より遅れています。4 通りの結果がそろったら、8.24 の誤りの訂正と一緒に文書に書いてコミットし、報告します。
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+狙った 2 つの経路は直りましたが、**コア全体が速くなったとは言えません**。サイクル数は変わらず、試験は失敗 0 です。8.24 の誤りの訂正も含めて、dev に push しました（`3bbfe9e`）。
+
+**狙った経路**（コアの 4 回の配置、770 ps での最悪スラック）
+
+| 経路 | 直す前 | 直した後 |
+|---|---|---|
+| フェッチ: `miss_ppn` の書き込み | 最悪で -340 ps | どの配置でも上位に出ない |
+| ロード: `b_fany`（バイトの重なり） | 最悪で -202 ps | +37 ps、ほかの 3 回は上位に出ない |
+
+`M4_LDP` 単体は 1,309 → 1,509 MHz になりました。
+
+**`M4_CORE` 全体**（配置後、MHz）
+
+| | 平坦の 3 通り | 中央値 | ブロックごと |
+|---|---|---|---|
+| S3.2 の前 | 945 / 959 / 1,060 | 959 | 916 |
+| S3.2 | 901 / 876 / 937 | 901 | 965 |
+| **2 経路のあと** | 889 / 1,006 / 937 | **937** | **818** |
+
+平坦では少し上がり、ブロックごとでは下がりました。どちらもばらつきの範囲です。
+
+**新しく目立ってきた経路**: ロードのデータの整列（`a_va` の下位ビット → `b_al`）が、前後で比べた 4 組のうち 3 組で悪くなりました。ブロックごとの配置では最悪経路です（-453 ps）。論理は 3 段だけで、遅延の 7 割は 8 ウェイ × 64 ビットに信号を配るバッファです。S3.2 の前からある経路で、悪くなった理由はまだ分かっていません。
+
+**次の進め方**
+- **S3.3 に進む（おすすめ）**: PMP、CLINT / PLIC、Sstc、PMU のイベントです。`b_al` などの残りの経路は、S3.3 のあとにまとめて測って直すほうが無駄がありません。PMP は TLB に書くときに調べ、結果を許可ビットに入れる方針で始めます。
+- **`b_al` も直してから進む**: シフト量のデコードを EX に移すか、レジスタを複製して負荷を分けます。測定を含めて 2 時間ほどかかる見込みです。
+
+今回の修正は Vivado ではまだ確かめていません。小さい変更なので、S3.3 のあとの run でまとめて確かめるつもりです。
+
+「S3.3 に進む」と「`b_al` も直す」の、どちらにしますか？
+<!-- /answer -->
+
+## 82. 2026-12-24 19:57:27 JST
+
+```text
+S3.3 に進む
+```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+The documents are drafted. Everything left depends on the final runs in the background: the `plat` and `vm` suites again with the corrected tests, then all five bug-injection scripts. I'll continue when they report.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+`plat` passes with the final tests: 1,632 runs, 0 failures. `vm` and the bug injections are still running.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+`plat` exited cleanly. Still waiting for `vm` and the bug injections.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+`vm` is back to its full 1,580 runs with 0 failures, so the 12 arch-tests that had stopped building are included again. The five bug-injection scripts are next.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The bug injections are still running, and I'm watching for misses and totals.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The corrected PMU test passes in all 16 seed and delay combinations. The remaining bug injections (`vm`, `sys`, `cpu`, `core`) are running, followed by one last `plat` run and its injection. I'll fill in the counts and commit when that ends.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Codeの回答(続き: バックグラウンド処理のあとのターン)**
+
+The monitor expired, but the queued job will notify me when everything ends, so I don't need to re-arm it. The bug injections are still running.
+<!-- /answer -->
+
+## 83. 2026-12-24 23:47:28 JST
+
+```text
+PCを一旦シャットダウンしたい。この回は何%くらい完了しているか？まだ掛かりそうなら、一旦止めて、後ほど再開したい。
+```

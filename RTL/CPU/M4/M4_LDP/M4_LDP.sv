@@ -63,7 +63,7 @@
 //
 // Sv39 (P1 S3.2): the DTLB's entries have a permission (tlbw_perm: M4_PKG's tlb_chk), a
 // size of 4 KB whatever the page's; tlb_fl empties it. A load whose access is not allowed,
-// or whose address is not canonical (a_nc, in M1), has none of the outcomes above: b_flt
+// or whose address is none (a_nc, in M1: not canonical, or beyond the memory without translation), has none of the outcomes above: b_flt
 // (in M2: {an access fault, a page fault}) says so and the core completes it with the
 // exception. A second look-up port for the stores (s_*, combinational; the check is the
 // core's). A store's page is written a cycle after the rest of its address (sqt_*), or
@@ -102,11 +102,11 @@ module M4_LDP
     input  logic [TAGW-1:0]  i_tag,
     input  logic [63:0]      i_bex,      // EXB: the base, in EX
     output logic [63:0]      x_va,       // the address, in EX
-    input  logic             bare,       // no translation
+    input  logic             bare,       // the DTLB not used: the page is the address's
     input  logic             um,         // translated as U mode's, mstatus.SUM, MXR (registers)
     input  logic             sum,
     input  logic             mxr,
-    input  logic             a_nc,       // M1's address is not canonical
+    input  logic [1:0]       a_nc,       // M1's address is none: {an access fault, a page fault}
     output logic [1:0]       b_flt,      // M2's load faults
     // the loads of each stage, and their kill
     output logic [2:0]       st_v,       // EX, M1, M2
@@ -154,11 +154,11 @@ module M4_LDP
     input  logic [VPNW-1:0]  tlbw_vpn,
     input  logic [PPNW-1:0]  tlbw_ppn,
     input  logic             tlbw_valid,
-    input  logic [4:0]       tlbw_perm,
+    input  logic [6:0]       tlbw_perm,
     input  logic [VPNW-1:0]  s_vpn,      // the stores' look-up
     output logic             s_hit,
     output logic [PPNW-1:0]  s_ppn,
-    output logic [4:0]       s_perm,
+    output logic [6:0]       s_perm,
     // store queue
     input  logic             sqa_v,
     input  logic [QI-1:0]    sqa_idx,
@@ -211,7 +211,7 @@ module M4_LDP
     logic [VPNW-1:0]  t_vpn [TLBN];
     logic [PPNW-1:0]  t_ppn [TLBN];
     logic [TLBN-1:0]  t_v;
-    logic [4:0]       t_perm [TLBN];
+    logic [6:0]       t_perm [TLBN];
     logic [SQN-1:0]   q_v, q_av;           // allocated, address valid
     logic [SQN-1:0]   q_tv;                // its page is there
     logic [SQN-1:0]   q_dv;                // (with q_av) its data too: a load it overlaps replays before that
@@ -285,7 +285,7 @@ module M4_LDP
     // DTLB
     logic [TLBN-1:0] th;
     logic [PPNW-1:0] tppn;
-    logic [4:0]      tprm;
+    logic [6:0]      tprm;
     logic [1:0]      a_flt;
     logic            a_tr, a_hit;         // translated; its page is there
     always_comb begin
@@ -298,7 +298,7 @@ module M4_LDP
         a_tr  = ~bare & ~in_v;
         a_hit = |th;
         a_flt = tlb_chk(tprm, 1'b0, 1'b0, um, sum, mxr);
-        a_flt = a_nc ? 2'b01 : a_flt & {2{a_hit}};
+        a_flt = (|a_nc) ? a_nc : a_flt & {2{a_hit & ~bare}};
     end
     always_comb begin
         logic h;
@@ -355,8 +355,8 @@ module M4_LDP
         b_va <= a_va; b_size <= a_size; b_sgn <= a_sgn; b_tag <= in_v ? in_tag : a_tag;
         b_tg <= tg; b_tgv <= tgv & ~{WAYS{in_v | in_l}};
         b_in <= in_v | in_l; b_ind <= (in_v | in_l) ? in_d : 64'd0;
-        b_tlbh <= ~a_tr | (a_hit & ~a_nc & ~(|a_flt)); b_ppn <= tppn;
-        b_tm <= a_tr & ~a_hit & ~a_nc; b_flt <= a_flt & {2{a_tr}};
+        b_tlbh <= in_v | (~(|a_nc) & (bare | (a_hit & ~(|a_flt)))); b_ppn <= tppn;
+        b_tm <= a_tr & ~a_hit & ~(|a_nc); b_flt <= a_flt & {2{~in_v}};
         b_sm <= sm; b_cov <= cov; b_fany <= (|sm) & ~in_v;
     end
 

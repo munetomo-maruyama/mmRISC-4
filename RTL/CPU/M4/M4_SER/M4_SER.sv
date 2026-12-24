@@ -21,6 +21,7 @@
 //   An atomic's or cbo.zero's page (P1 S3.2) comes from the core's store pipe a cycle
 //   after its address (r_*); if its look-up missed the DTLB, the core looks it up again (tw_v,
 //   with c_tv, c_rob) until it is there. It does not begin before that (s_tw)
+//   An atomic or cbo.zero outside the cacheable memory is an access fault (P1 S3.3): no device does one
 //   An exception (a misaligned atomic, cbo.zero without the right, what M4_SYS says): c_exc,
 //   the cause and mtval; nothing was done. act: from the cycle it began until its commit (also
 //   a device's load's): no interrupt is taken then; hold: an interrupt waits, nothing begins
@@ -71,7 +72,8 @@ module M4_SER
     input  logic [PAW-1:3]   m_pa,
     input  logic [7:0]       m_be,
     input  logic [63:0]      m_data,
-    input  logic             m_tr,               // translated: its page comes on r_*
+    input  logic             m_tr,               // through the DTLB: its page comes on r_*
+    input  logic [1:0]       m_flt,              // its address is none ({an access fault, a page fault})
     input  logic             r_v,
     input  logic             r_tm,               // not yet: a miss of the DTLB
     input  logic [1:0]       r_flt,              // {an access fault, a page fault}
@@ -158,7 +160,7 @@ module M4_SER
     logic           s_tw, s_x;                   // waits for its page; an exception
     logic [1:0]     s_flt;
     assign s_tr = s_mem && !s_sy;
-    assign s_x  = s_zb || s_ma || (|s_flt);
+    assign s_x  = s_zb || s_ma || (|s_flt) || uncached(at_pa[39:31]);
     assign s_zb = at_op == AT_ZERO && !cbze;
     // (not in a flush's cycle: the line may have fallen right after the ROB took its interrupt)
     assign go   = st == S_HEAD && hq && sq_e && !hold && !kf && !s_tw;
@@ -199,12 +201,12 @@ module M4_SER
             s_mem <= d_mem; s_fi <= d_fi; s_rob <= d_rob; at_op <= d_op; at_w <= d_w; in_tag <= d_tag;
             s_sy <= d_sy; x_op <= d_yop; x_inst <= d_inst; c_mp <= d_fi; c_next <= d_next; c_nx <= d_next; c_ck <= d_ck; c_ftq <= d_ftq;
         end
-        if (st == S_OPND) begin c_tv <= m_va; s_ma <= m_ma && at_op != AT_ZERO && !s_sy; at_pa <= m_pa; at_be <= m_be; at_data <= m_data; s_flt <= 2'b00; end
+        if (st == S_OPND) begin c_tv <= m_va; s_ma <= m_ma && at_op != AT_ZERO && !s_sy; at_pa <= m_pa; at_be <= m_be; at_data <= m_data; s_flt <= m_flt; end
         if (st == S_HEAD && s_tw && r_v && !r_tm) begin at_pa[PAW-1:12] <= r_ppn; s_flt <= r_flt; end
         s_q <= at_done ? at_q : x_done ? x_q : 64'd0;
         if (x_done) begin c_mp <= x_rf; c_next <= x_pc; end
         if (st == S_HEAD) c_cause <= (s_sy || s_zb) ? 5'd2 : s_ma ? (at_op == AT_LR ? 5'd4 : 5'd6) :
-                                     s_flt[1] ? (at_op == AT_LR ? 5'd5 : 5'd7) : (at_op == AT_LR ? 5'd13 : 5'd15);
+                                     s_flt[0] ? (at_op == AT_LR ? 5'd13 : 5'd15) : (at_op == AT_LR ? 5'd5 : 5'd7);
         if (st == S_HEAD && (s_sy || s_zb)) c_tv <= {32'd0, x_inst};
     end
     assign in_v  = st == S_IN;

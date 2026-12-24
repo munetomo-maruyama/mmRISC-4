@@ -40,7 +40,7 @@ for f in $A/tests/priv/{Sv,Svade,Svbare}/*.S; do
     case $n in Sv_sv39_canonical_*) continue;; esac
     fits $f || continue
     m=$(grep -m1 "# MARCH:" $f | sed 's/.*: //; s/\${XLEN}/64/; s/_sv[a-z0-9]*//g')
-    $CC -I act -I $A/tests/env -T act/link.ld -O0 -mcmodel=medany -nostdlib -mno-relax -march=$m -mabi=lp64 -DSIGNATURE -DXLEN=64 -DTEST_FLEN=0 "-DTEST_FILE=\"$n\"" \
+    $CC -I act -I $A/tests/env -T act/link.ld -O0 -mcmodel=medany -nostdlib -mno-relax -march=$m -mabi=lp64 -DSIGNATURE -DXLEN=64 -DTEST_FLEN=0 -DNO_ACCESS_FAULT_ADDRESS "-DTEST_FILE=\"$n\"" \
         -Wl,--defsym=__stack_size=128 $f -o work/$n.elf 2> work/$n.log && rm work/$n.log || echo "$n: not built"
 done
 for s in $(seq 1 ${SV:-50}); do

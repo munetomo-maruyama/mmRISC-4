@@ -50,7 +50,7 @@ module tb_M4_ROB;
     logic [NBR-1:0][1:0]          cmp_hx;        // (here: the target's low bits)
     logic [1:0]                   restore_hx;
     always_comb for (int p = 0; p < NBR; p++) cmp_hx[p] = cmp_tgt[p][2:1];
-    logic                         irq, one, head_v, head_ns;
+    logic                         irq, one, head_v, head_ns, head_m;
     logic [RW-1:0]                head_rob;
     logic [W-1:0]                 cmt_v, cmt_wr;
     logic [W-1:0][4:0]            cmt_arch;
@@ -112,7 +112,7 @@ module tb_M4_ROB;
     logic [FW-1:0]         e_rftq;
     logic [VA-1:1]         e_rpc, e_tpc;
     logic [4:0]            e_tcause;
-    logic                  e_hv, e_hns, e_rok, e_ckok;
+    logic                  e_hv, e_hns, e_hm, e_rok, e_ckok;
     int                    e_hrob;
 
     int cyc = 0, n_err = 0, n_cmt = 0, n_rs = 0, n_tr = 0, n_irq = 0, n_mp = 0, n_stale = 0, n_staledisp = 0, n_ns = 0;
@@ -148,6 +148,7 @@ module tb_M4_ROB;
         if (head_v !== e_hv) err($sformatf("head_v %b, expected %b", head_v, e_hv));
         if (e_hv && head_rob !== RW'(e_hrob)) err($sformatf("head_rob %0d, expected %0d", head_rob, e_hrob));
         if (e_hv && head_ns !== e_hns) err($sformatf("head_ns %b, expected %b", head_ns, e_hns));
+        if (e_hv && head_m !== e_hm) err($sformatf("head_m %b, expected %b", head_m, e_hm));
         if (rob_ok !== e_rok) err($sformatf("rob_ok %b, expected %b (%0d in)", rob_ok, e_rok, rob.size()));
         if (ck_ok !== e_ckok) err($sformatf("ck_ok %b, expected %b (%0d open)", ck_ok, e_ckok, open_ck()));
     endtask
@@ -155,7 +156,7 @@ module tb_M4_ROB;
     initial begin
         for (int i = 0; i < NCK; i++) ckr[i] = 0;
         disp_v = '0; cmp_v = '0; cmp_mp = '0; cmp_br = '0; irq = 0; one = 0;
-        e_cv = '0; e_rel = 0; e_ld = 0; e_st = 0; e_rs = 0; e_fl = 0; e_tr = 0; e_hv = 0; e_hns = 0; e_rok = 1; e_ckok = 1;
+        e_cv = '0; e_rel = 0; e_ld = 0; e_st = 0; e_rs = 0; e_fl = 0; e_tr = 0; e_hv = 0; e_hns = 0; e_hm = 0; e_rok = 1; e_ckok = 1;
         #22 rst_n = 1;
         @(negedge clk);
         for (cyc = 1; cyc <= NCYC; cyc++) begin
@@ -339,6 +340,7 @@ module tb_M4_ROB;
                 e_hv = rob.size() > 0;
                 e_hrob = hidx;
                 e_hns = e_hv && rob[0].ns;
+                e_hm  = e_hv && (rob[0].ld || rob[0].st);
                 e_rok = NROB - rob.size() >= W;
                 e_ckok = open_ck() + 3 <= NCK;
             end

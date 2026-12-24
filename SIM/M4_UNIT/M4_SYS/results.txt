@@ -15,27 +15,41 @@
 14 DETECTED      wfi waits for an interrupt that is taken
 15 DETECTED      a CSR write does not fetch again
 16 DETECTED      satp written, the TLBs kept
-17 DETECTED      sret to mepc
-18 DETECTED      an interrupt's cause
-19 DETECTED      an interrupt with a tval
-20 DETECTED      no tval for an illegal instruction
-21 DETECTED      an ebreak's tval not sign-extended
-22 DETECTED      an interrupt offered right after a trap
-23 DETECTED      an interrupt offered during a system uop
-24 DETECTED      the interrupt's cause
-25 DETECTED      minstret: its writer counted
-26 DETECTED      mcountinhibit: its writer counted under the new bit
-27 DETECTED      mcountinhibit: its writer not counted
-28 DETECTED      the third commit not counted
-29 DETECTED      cbo.zero in U with senvcfg off
-30 DETECTED      an exception does not enter
-31 DETECTED      a trap in M delegated
-32 DETECTED      SPP after a trap from U
-33 DETECTED      mret keeps MPRV
-34 DETECTED      a locked pmpcfg written
-35 DETECTED      a locked pmpaddr written
-36 DETECTED      a pmpaddr below a locked TOR entry written
-37 DETECTED      the number of a pmpaddr
-38 DETECTED      the event counters read 0
-39 DETECTED      Sstc: a tick late
-40 mutations, 40 detected
+17 DETECTED      PMP written, the TLBs kept
+18 DETECTED      sret to mepc
+19 DETECTED      an interrupt's cause
+20 DETECTED      an interrupt with a tval
+21 DETECTED      no tval for an illegal instruction
+22 DETECTED      an ebreak's tval not sign-extended
+23 DETECTED      an interrupt offered right after a trap
+24 DETECTED      an interrupt offered during a system uop
+25 DETECTED      the interrupt's cause
+26 DETECTED      minstret: its writer counted
+27 DETECTED      mcountinhibit: its writer counted under the new bit
+28 DETECTED      mcountinhibit: its writer not counted
+29 DETECTED      the third commit not counted
+30 DETECTED      cbo.zero in U with senvcfg off
+31 DETECTED      an exception does not enter
+32 DETECTED      a trap in M delegated
+33 DETECTED      SPP after a trap from U
+34 DETECTED      mret keeps MPRV
+35 DETECTED      a locked pmpcfg written
+36 DETECTED      a locked pmpaddr written
+37 DETECTED      a pmpaddr below a locked TOR entry written
+38 DETECTED      the number of a pmpaddr
+39 DETECTED      the event counters read 0
+40 DETECTED      Sstc: a tick late
+41 DETECTED      PMP: a bound beyond 2^40 cut off
+42 DETECTED      PMP: TOR holds its upper bound
+43 DETECTED      PMP: TOR without its lower bound
+44 DETECTED      PMP: NAPOT one page only
+45 DETECTED      PMP: every entry that matches decides
+46 DETECTED      PMP: no entry matches: allowed below M
+47 DETECTED      PMP: no entry matches: denied in M
+48 DETECTED      PMP: M mode not checked by a locked entry
+49 DETECTED      PMP: M mode checked by an entry not locked
+50 DETECTED      PMP: a lock not seen by the TLBs
+51 DETECTED      pmpaddr: the grain read back in OFF and TOR
+52 DETECTED      NA4 written as it is
+53 DETECTED      pmpcfg: W without R kept
+54 mutations, 54 detected

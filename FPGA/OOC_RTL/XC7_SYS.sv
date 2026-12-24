@@ -7,7 +7,7 @@ module XC7_SYS (
     input  logic rst_n,
     output logic o
 );
-    localparam int IW = 355, OW = 223;
+    localparam int IW = 355 + 124 + 29, OW = 223 + 4;
     logic [63:0]   lfsr;
     logic [IW-1:0] in, inq;
     logic [OW-1:0] out, outq;
@@ -26,11 +26,11 @@ module XC7_SYS (
         .x_next(inq[100 +: 38]), .t_v(inq[138 +: 1]), .t_int(inq[139 +: 1]), .t_cause(inq[140 +: 5]),
         .t_icode(inq[145 +: 5]), .t_pc(inq[150 +: 38]), .t_inst(inq[188 +: 32]), .t_addr(inq[220 +: 64]),
         .irq_m_soft(inq[284 +: 1]), .irq_m_timer(inq[285 +: 1]), .irq_m_ext(inq[286 +: 1]), .irq_s_ext(inq[287 +: 1]),
-        .mtime(inq[288 +: 64]), .cmt_v(inq[352 +: 3]), .x_done(out[0 +: 1]), .x_q(out[1 +: 64]),
+        .mtime(inq[288 +: 64]), .cmt_v(inq[352 +: 3]), .hpm_ev(inq[355 +: 124]), .pm_pg(inq[479 +: 28]), .pm_m(inq[507]), .x_done(out[0 +: 1]), .x_q(out[1 +: 64]),
         .x_exc(out[65 +: 1]), .x_rf(out[66 +: 1]), .x_pc(out[67 +: 38]), .x_tlb(out[105 +: 1]),
         .v_v(out[106 +: 1]), .v_pc(out[107 +: 38]), .irq(out[145 +: 1]), .irq_code(out[146 +: 5]),
         .priv(out[151 +: 2]), .satp(out[153 +: 64]), .sum(out[217 +: 1]), .mxr(out[218 +: 1]),
-        .mprv(out[219 +: 1]), .mpp(out[220 +: 2]), .cbze(out[222 +: 1])
+        .mprv(out[219 +: 1]), .mpp(out[220 +: 2]), .cbze(out[222 +: 1]), .lock(out[223]), .pm_deny(out[224 +: 3])
     );
 
     always_ff @(posedge clk) begin

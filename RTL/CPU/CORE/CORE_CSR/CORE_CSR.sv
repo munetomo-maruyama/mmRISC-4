@@ -83,6 +83,9 @@ module CORE_CSR
         // illegal instruction. PMP_ENTRIES is how many actually check an
         // address; this is how many the software can see.
         parameter int          PMP_CSRS    = 16,
+        // (mmRISC-4) PMP's grain: 2^(PMP_G + 2) bytes. pmpaddr's low PMP_G bits read 0 (OFF, TOR) or 1, the
+        // top one of them as written (NAPOT), and mean nothing; NA4 is written as NAPOT (as Spike)
+        parameter int          PMP_G       = 0,
         // Sdtrig: number of triggers (type 2, mcontrol)
         parameter int          TRIGGERS    = 4,
         // PMU: counters mhpmcounter3 .. mhpmcounter(3+HPM_COUNTERS-1), and
@@ -159,6 +162,7 @@ module CORE_CSR
         output logic [8*PMP_ENTRIES-1:0]  pmpcfg_out,
         output logic [64*PMP_ENTRIES-1:0] pmpaddr_out,
         output logic [64*PMP_ENTRIES-1:0] pmpmask_out,   // pmpaddr ^ (pmpaddr + 1)
+        output logic                      pmp_lock_out,  // (mmRISC-4) an entry is locked: M mode is checked
 
         // counters
         input  logic [3:0]  instret_inc,   // (mmRISC-3: 0 .. 8 a cycle)
@@ -400,10 +404,15 @@ module CORE_CSR
         pmp_locked = (PMP_ENTRIES > 0) && pmpcfg[i][7];
     endfunction
 
+    localparam logic [53:0] PMP_GL = 54'((64'd1 << PMP_G) - 64'd1);     // the grain's bits
+    localparam logic [53:0] PMP_GN = PMP_GL >> 1;                       // ... those not kept
+
     always @(*) begin
         pmpcfg_out  = '0;
         pmpaddr_out = '0;
         pmpmask_out = '0;
+        pmp_lock_out = 1'b0;
+        for (int i = 0; i < PMP_ENTRIES; i++) if (pmpcfg[i][7]) pmp_lock_out = 1'b1;
         for (int i = 0; i < PMP_ENTRIES; i++) begin
             pmpcfg_out [8*i  +: 8 ] = pmpcfg[i];
             pmpaddr_out[64*i +: 64] = {10'd0, pmpaddr[i]};
@@ -653,7 +662,7 @@ module CORE_CSR
                         pmp_rdata[8*i +: 8] = pmpcfg[rd_cfg_base + i];
             end else if ((rd_addr_idx >= 0) && (rd_addr_idx < PMP_CSRS)) begin
                 if (rd_addr_idx < PMP_ENTRIES)
-                    pmp_rdata = {10'd0, pmpaddr[rd_addr_idx]};
+                    pmp_rdata = {10'd0, pmpcfg[rd_addr_idx][4] ? pmpaddr[rd_addr_idx] | PMP_GN : pmpaddr[rd_addr_idx] & ~PMP_GL};
             end
         end
     end
@@ -1001,15 +1010,14 @@ module CORE_CSR
                     for (int i = 0; i < PMP_ENTRIES; i++) begin
                         if (pmp_cwe[i]) begin
                             // bit 5 and 6 are reserved and read as zero, and
-                            // W without R is a reserved encoding
+                            // W without R is a reserved encoding: W is dropped (mmRISC-4: X stays, as Spike)
                             pmpcfg[i] <=
-                                {wr_data[8*(i%8)+7], 2'b00, wr_data[8*(i%8)+4 -: 2],
-                                 (wr_data[8*(i%8)+1] & ~wr_data[8*(i%8)]) ? 3'b000
-                                                                 : wr_data[8*(i%8) +: 3]};
+                                {wr_data[8*(i%8)+7], 2'b00, wr_data[8*(i%8)+4], wr_data[8*(i%8)+3] | (PMP_G > 0 && wr_data[8*(i%8)+4]),
+                                 wr_data[8*(i%8)+2], wr_data[8*(i%8)+1] & wr_data[8*(i%8)], wr_data[8*(i%8)]};
                         end
                         if (pmp_awe[i]) begin
-                            pmpaddr[i] <= wr_data[53:0];
-                            pmpmask[i] <= wr_data[53:0] ^ (wr_data[53:0] + 54'd1);
+                            pmpaddr[i] <= wr_data[53:0] & ~PMP_GN;
+                            pmpmask[i] <= (wr_data[53:0] | PMP_GN) ^ ((wr_data[53:0] | PMP_GN) + 54'd1);
                         end
                     end
                 end else begin

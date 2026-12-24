@@ -82,6 +82,7 @@ struct LockstepCfg {
     uint64_t    mem_size = 64ull << 20;
     unsigned    pmp_regions = 8;      // mmRISC-2's 8 entries (step 1.8 P1: 16 had Spike keep entries 8 to 15, which
                                       //  the core reads 0 and does not check)
+    uint64_t    pmp_grain = 4096;     // mmRISC-4: a page (P1 S3.3)
     // the CSRs where the core (mmRISC-2's CORE_CSR) and Spike make different
     // legal choices: the reference is put where the core is (0 / false: Spike's own)
     uint64_t    misa = 0x800000000014112Full;  // read-only, this value (Spike: writable)
@@ -92,7 +93,7 @@ struct LockstepCfg {
     std::vector<std::pair<uint64_t, uint64_t>> dev = {
         {0x02000000ull, 0x10000ull},        // the CLINT (OOO_CPU's CPU_MMIO)
         {0x0c000000ull, 0x400000ull},       // the PLIC
-        {0x11000000ull, 0x1000ull}};        // the bench's interrupt sources (SIM/CORE)
+        {0x11000000ull, 0x1000ull}};        // the bench's device (tb_core's Uc)
     uint64_t    stimecmp_reset = ~0ull;        // stimecmp after reset (the core's; Spike: 0)
     bool        tvec_mode0 = true;             // mtvec / stvec: a reserved mode is written as
                                                //  direct (Spike: bit 1 cleared)
@@ -113,6 +114,7 @@ public:
     uint64_t steps() const;     // instructions the reference has stepped
     const std::string& output() const;   // characters printed through HTIF
     bool     last_dev_load() const;      // the last instruction checked loaded from a device (its value the DUT's)
+    uint64_t last_dev_pa() const;        // ... that load's physical address (P1 S3.3)
     uint64_t last_st_pa() const;         // the physical address of the last store checked (its virtual one translated
                                          //  by the reference's tables: the bench's architectural memory, step 1.8 V1)
     // debug (step 1.8 J1): the reference's state where the DUT is halted (its next instruction not stepped), for a

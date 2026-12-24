@@ -3,7 +3,7 @@
 # gen_vm.py : random programs under Sv39 (Plan/P1.md S3.2), ending at the symbol `pass`
 # (tb_core -exit pass), with the bench's interrupts (-irq n)
 #
-#   ./gen_vm.py <seed> <n> > prog.S          (build.sh gives the sections their addresses)
+#   ./gen_vm.py <seed> <n> [pmp] > prog.S    (build.sh gives the sections their addresses)
 #
 # A loop of n steps run 4 to 7 times, in M (with and without MPRV), S and U. Memory:
 #   0x8000_0000  the start, the handlers, the tables (at 0x8010_0000): a 2 MB page, S's
@@ -24,11 +24,18 @@
 #   the data over all of these.
 # Not here: what would depend on how long a TLB keeps an entry (a table changed and used
 #   without sfence.vma: TVM stays 0; no interrupt's handler uses the window).
+# With pmp (P1 S3.3, ../plat): PMP's entries written at random among the steps, with no sfence.vma.
+#   Entries 0 to 4 on the window, the large pages, the window's tables, the devices (NAPOT, 1 and 2
+#   TOR as well; any low bits, bounds beyond the memory); every other program locks some (M mode is
+#   checked then). 5 and 6 on pages of the loop, to be read always; these and 3 (a walk's) are never
+#   locked: the M handler takes them away at a fetch access fault (not delegated). 7: everything.
+#   U runs with satp 0 too.
 # Kept: x20 (the window), x21 (the devices), x26, x27 as gen_sy.py's; x1 the chain's
 #   return, x2, x3, x28, x29 the M handler's, x4, x30, x31 S's.
 #---------------------------------------------------------------------------
 import random, sys
 seed, n = int(sys.argv[1]), int(sys.argv[2])
+PMP = len(sys.argv) > 3
 r = random.Random(seed * 104729 + 5)
 PAGES = 48
 WIN, BIG, DEV = 0x81000000, 0x81200000, 0x11000000
@@ -110,11 +117,41 @@ def satp():
 def csr():
     op = r.choice(['csrrw', 'csrrs', 'csrrc']); d = r.choice([x(), 'x0']); k = r.random()
     if   k < 0.55: e('li x5, %d' % (r.getrandbits(22) & 0x2e19aa)); e('%s %s, %s, x5' % (r.choice(['csrrs', 'csrrs', 'csrrc']), d, r.choice(['mstatus', 'mstatus', 'mstatus', 'sstatus'])))
-    elif k < 0.70: e('li x5, %d' % (r.getrandbits(16) & 0xa0ff)); e('csrrw %s, medeleg, x5' % d)
+    elif k < 0.70: e('li x5, %d' % (r.getrandbits(16) & (0xa0fd if PMP else 0xa0ff))); e('csrrw %s, medeleg, x5' % d)
     elif k < 0.78: e('li x5, %d' % (r.getrandbits(12) & 0x222)); e('csrrw %s, mideleg, x5' % d)
     elif k < 0.84: e('li x5, %d' % (r.getrandbits(12) & 0xaaa | 0x800)); e('csrrw %s, mie, x5' % d)
     elif k < 0.88: e('csrrsi x0, %s, 2' % r.choice(['mip', 'sip']))
     else:          e('csrr %s, %s' % (x(), r.choice(['mtval', 'stval', 'mcause', 'scause', 'mepc', 'sepc', 'satp', 'mstatus', 'sstatus'])))
+def napot(a, lg):                                      # pmpaddr of 2^lg bytes at a, any bits below the grain
+    v = (a >> 2) & ~((1 << (lg - 2)) - 1) | ((1 << (lg - 3)) - 1)
+    return v & ~0x1ff | r.getrandbits(9)
+def winpa(): return WIN + 4096 * (r.choice(hot) if r.random() < 0.7 else r.randrange(PAGES))
+def pmpa(i):
+    k = r.random()
+    if i in (1, 2) and k < 0.6:                       # a bound for TOR
+        a = (winpa() >> 2) + r.getrandbits(10)
+        return a | 1 << r.randrange(38, 54) if i == 2 and r.random() < 0.1 else a
+    if i == 3 and k < 0.4: return napot(r.choice([0x80104000, 0x80108000, 0x80102000]), 12)
+    if i == 4 and k < 0.3: return napot(DEV, r.choice([12, 13]))
+    if i >= 5: return napot(0x80200000 + 4096 * r.randrange(16), r.choice([12, 12, 13]))
+    if k > 0.95: return napot(WIN, 12) | 1 << r.randrange(38, 54)          # beyond the memory: matches nothing
+    if k > 0.85: return napot(r.choice([0x81200000, 0x81400000]), r.choice([12, 20, 21, 22]))
+    return napot(winpa(), r.choice([12, 12, 12, 13, 14, 16, 18]))
+def pmpc(i):
+    p = r.choice([7, 7, 0, 1, 3, 4, 5, 5, 6, 2])
+    if i >= 5: p = r.choice([1, 1, 3, 5, 7])
+    m = r.choice([0, 8, 8, 0x18]) if i in (1, 2) else r.choice([0, 0x18, 0x18, 0x10])
+    lk = 0x80 if i in (0, 1, 2, 4) and seed % 2 and r.random() < 0.06 else 0
+    return p | m | lk
+def pmp():
+    i = r.randrange(7); k = r.random()
+    if k < 0.35: e('li x5, 0x%x' % pmpa(i)); e('csrw pmpaddr%d, x5' % i)
+    elif k < 0.75:
+        e('li x5, 0x%x' % (0xff << 8 * i)); e('csrc pmpcfg0, x5')
+        e('li x5, 0x%x' % (pmpc(i) << 8 * i)); e('csrrs %s, pmpcfg0, x5' % x())
+    elif k < 0.9:
+        e('li x5, 0x%x' % (0x1f << 56 | sum(pmpc(j) << 8 * j for j in range(7)))); e('csrrw %s, pmpcfg0, x5' % x())
+    else: e('csrr %s, %s' % (x(), r.choice(['pmpaddr%d' % r.randrange(9), 'pmpaddr%d' % r.randrange(8), 'pmpcfg0', 'pmpcfg2'])))
 def alu():
     k = r.random()
     if k < 0.8: e('%s %s, %s, %s' % (r.choice(['add', 'sub', 'xor', 'or', 'and', 'sltu', 'addw', 'sh2add']), x(), x(), x()))
@@ -124,6 +161,7 @@ def dev():
     if r.random() < 0.6: e('%s %s, %d(x21)' % (ld(sz), x(), off))
     else:                e('%s %s, %d(x21)' % (['sb', 'sh', 'sw', 'sd'][sz], x(), off))
 def one():
+    if PMP and r.random() < 0.06: return pmp()
     k = r.random()
     if   k < 0.20: alu()
     elif k < 0.58: mem(False)
@@ -139,7 +177,7 @@ def one():
     elif k < 0.96: e('jal x1, chain')
     else: dev()
 
-print('''
+head = '''
     .section .text.init
     .globl _start, pass
 _start:
@@ -154,11 +192,17 @@ _start:
     csrwi menvcfg, 0
     li x5, 0x80
     csrw menvcfg, x5
-    csrw senvcfg, x5''')
+    csrw senvcfg, x5'''
+if PMP:                                               # entry 7 has everything, 0 to 6 their first values
+    a, b = head.split('    li x5, -1\n')
+    b = b[b.index('    csrwi menvcfg'):]
+    head = a + ''.join('    li x5, 0x%x\n    csrw pmpaddr%d, x5\n' % (-1 & (1 << 64) - 1 if i == 7 else pmpa(i), i) for i in range(8)) + \
+        '    li x5, 0x%x\n    csrw pmpcfg0, x5\n' % (0x1f << 56 | sum((pmpc(j) & 0x7f) << 8 * j for j in range(7))) + b
+print(head)
 for i in R: print('    li x%d, %d' % (i, r.choice([0, 1, -1, r.getrandbits(64) - 2**63, r.getrandbits(12)])))
 for i in (1, 2, 3, 4, 28, 29, 30, 31): print('    li x%d, 0' % i)
 print('    li x20, 0x%x\n    li x21, 0x%x\n    li x26, %d\n    li x27, %d' % (WIN, DEV, r.getrandbits(30), r.randrange(4, 8)))
-print('''    li x5, 0x%x
+body = '''    li x5, 0x%x
     csrw mie, x5
     li x5, (8 << 60) | 0x80100
     csrw satp, x5
@@ -262,7 +306,26 @@ sh: csrr x30, scause
     .section .tohost
     .globl tohost
 tohost: .dword 0
-''' % (r.getrandbits(12) & 0xaaa | 0x800))
+''' % (r.getrandbits(12) & 0xaaa | 0x800)
+if PMP:
+    # a fetch access fault: entries 5, 6 and 3 (a walk) off; U with satp 0: the loop where it is
+    body = body.replace('''    addi x29, x28, -12
+''', '''    addi x29, x28, -1
+    bnez x29, 5f
+    li x29, 0x1f1f001f000000
+    csrc pmpcfg0, x29
+    j 1f
+5:  addi x29, x28, -12
+''').replace('''    li x2, 0x80400000
+    csrr x28, satp
+    bnez x28, 4f
+    li x28, (8 << 60) | 0x80100
+    csrw satp, x28
+''', '''    csrr x28, satp
+    beqz x28, 4f
+    li x2, 0x80400000
+''')
+print(body)
 
 lab = 0
 for i in range(n):

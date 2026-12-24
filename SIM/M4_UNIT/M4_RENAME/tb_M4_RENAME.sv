@@ -27,7 +27,7 @@ module tb_M4_RENAME;
     logic [W-1:0]               in_v, in_wr, in_ck;
     logic [W-1:0][1:0][4:0]     in_src;
     logic [W-1:0][4:0]          in_dst;
-    logic                       ck_ok;
+    logic                       ck_ok, free_ok;
     logic [1:0]                 in_take, in_n;
     logic                       in_adv, in_adv_d;
     always @(posedge clk) if (in_take != (in_adv ? in_n : 2'd0)) begin $display("in_take"); $fatal; end

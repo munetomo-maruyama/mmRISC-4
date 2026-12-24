@@ -1,6 +1,6 @@
 #---------------------------------------------------------------------------
-# vm.S : Sv39 on the data side (mmRISC-3's directed test), in lock-step. Its part with PMP on
-# the walk is left out until PMP is there (Plan/P1.md S3.3).
+# vm.S : Sv39 on the data side (mmRISC-3's directed test), in lock-step. At the end of phase A
+# PMP denies the level-0 table to S mode (an unlocked entry): the walk takes an access fault (P1 S3.3).
 #
 # The code runs in M mode, or in S mode under a gigapage that maps 0x8000_0000 to itself. The tables are built at the start:
 #   VA 0x0000_0000 + k * 4 KB (a level-0 table), k =
@@ -184,6 +184,28 @@ _start:
     MIX     a6
     sd      a6, 0(a4)                   # ... no W
     SET_MPP 0
+    # PMP on the walk: l0_low's page denied (an unlocked entry: M itself would pass), the walk is S mode's
+    SET_MPP 1
+    la      t0, l0_low
+    srli    t0, t0, 2
+    ori     t0, t0, 0x1ff               # NAPOT, 4 KB
+    csrw    pmpaddr0, t0
+    li      t0, -1
+    srli    t0, t0, 10
+    csrw    pmpaddr1, t0                # everything
+    li      t0, (3 << 3) | (((3 << 3) | 7) << 8)
+    csrw    pmpcfg0, t0
+    sfence.vma
+    ld      a6, 0x10(a0)                # its walk reads l0_low: a load access fault
+    SET_MPP 1
+    li      t0, -1
+    srli    t0, t0, 10
+    csrw    pmpaddr0, t0
+    li      t0, (3 << 3) | 7
+    csrw    pmpcfg0, t0                 # back: everything
+    sfence.vma
+    ld      a6, 0x10(a0)
+    MIX     a6
     li      t0, (1 << 17) | (1 << 18) | (1 << 19)
     csrc    mstatus, t0                 # MPRV, SUM, MXR off
 

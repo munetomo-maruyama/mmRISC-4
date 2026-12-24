@@ -13,7 +13,7 @@ module XC7_RENAME (
 );
     localparam int NREG = 96, TAGW = 7, NCK = 16, W = 3, CW = 4;
     localparam int IW = W + 2*W*5 + W + W*5 + W + 1 + 1 + W + W*5 + 2*W*TAGW + 1 + CW + 1;
-    localparam int OW = 2 + W + 2*W*TAGW + W + 2*W*TAGW + W + CW + 1;
+    localparam int OW = 2 + W + 2*W*TAGW + W + 2*W*TAGW + W + CW + 2;
 
     logic [63:0]   lfsr;
     logic [IW-1:0] in, inq;
@@ -48,7 +48,7 @@ module XC7_RENAME (
     M4_RENAME #(.NREG(NREG), .TAGW(TAGW), .NCK(NCK), .W(W)) u_ren (
         .clk(clk), .rst_n(rst_n),
         .in_v(inq[A0 +: W]), .in_src(inq[A1 +: 2*W*5]), .in_wr(inq[A2 +: W]), .in_dst(inq[A3 +: W*5]),
-        .in_ck(inq[A4 +: W]), .ck_ok(inq[A5]), .in_take(out[0 +: 2]), .in_n(), .in_adv(), .in_adv_d(), .in_pay('0), .ds_pay(), .nx_v(), .nx_pay(), .nx_go(),
+        .in_ck(inq[A4 +: W]), .ck_ok(inq[A5]), .free_ok(out[OW-1]), .in_take(out[0 +: 2]), .in_n(), .in_adv(), .in_adv_d(), .in_pay('0), .ds_pay(), .nx_v(), .nx_pay(), .nx_go(),
         .ds_v(out[B1 +: W]), .ds_src(out[B2 +: 2*W*TAGW]), .ds_wr(out[B3 +: W]), .ds_dst(out[B4 +: W*TAGW]),
         .ds_old(out[B5 +: W*TAGW]), .ds_ck(out[B6 +: W]), .ds_ckid(out[B7 +: CW]), .ds_take(inq[A6]), .ds_take_d(inq[A6]),
         .cmt_wr(inq[A7 +: W]), .cmt_arch(inq[A8 +: W*5]), .cmt_new(inq[A9 +: W*TAGW]), .cmt_old(inq[AA +: W*TAGW]),

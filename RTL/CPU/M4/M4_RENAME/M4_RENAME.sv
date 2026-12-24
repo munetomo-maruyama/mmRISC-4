@@ -65,6 +65,7 @@ module M4_RENAME #(
     input  logic [W-1:0][4:0]          in_dst,
     input  logic [W-1:0]               in_ck,     // a checkpoint after this µop
     input  logic                       ck_ok,     // a checkpoint may be taken
+    output logic                 free_ok,    // physical registers for what R1 and R2 may take
     output logic [1:0]                 in_take,   // µops taken at this edge, 0 .. 3
     output logic [1:0]                 in_n,      // ... if R1 moves on: early, from R1 and ck_ok
     output logic                       in_adv,    // R1 moves on: late (in_take = in_adv ? in_n : 0)
@@ -127,7 +128,6 @@ module M4_RENAME #(
     logic [PW-1:0]   head, tail, chead;
     logic [3:0]      rb [4];                       // a bank's row of the next place
     logic [CW-1:0]   ck_next;
-    logic            free_ok;
 
     // R2's registers
     logic [W-1:0]               r2_v, r2_wr, r2_ck;
