@@ -55,4 +55,9 @@ rtl = [R + '/M4/M4_PKG/M4_PKG.sv'] + glob.glob(R + '/CORE/*/*.sv') + [f for f in
 r = subprocess.run(['verilator', '--binary', '--timing', '-Wno-fatal', '-Wno-lint', '-Wno-style', '--no-assert', '-DSYNTHESIS', '-DM4_ASIC', '--top-module', 'tb', '-Mdir', w + '/obj', '-o', 'tb', '-j', '8'] +
     rtl + [cells, w + '/gate.v', w + '/tb.sv'], capture_output=True, text=True)
 if r.returncode: sys.exit((r.stdout + r.stderr)[-3000:])
-print(subprocess.run([w + '/obj/tb'], capture_output=True, text=True).stdout)
+# (random inputs break the blocks' protocols: the RTL's own $error checks may fire, and do not stop it)
+out = subprocess.run([w + '/obj/tb', '+verilator+error+limit+1000000000'], capture_output=True, text=True).stdout.splitlines()
+err = [l for l in out if '%Error' in l]
+print('\n'.join(l for l in out if '%Error' not in l and l.strip()))
+if err: print("(%d messages of the RTL's own checks, the first: %s)" % (len(err), err[0].strip()))
+if not any('mismatches: PASS' in l for l in out): sys.exit(1)

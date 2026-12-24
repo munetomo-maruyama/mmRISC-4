@@ -122,7 +122,7 @@ Each run is in `output/<top>_P<period>[_<tag>]/`. `summary.txt` comes first; `pa
 - The SRAMs' timing is a guess too.
 - In a design that misses the target, ABC relaxes every path to the slowest one. A register's slack inside `M4_CORE` is therefore a lower bound; use a block's own run for that block.
 - So: compare versions of the RTL and blocks with each other. Do not read a figure as the chip's frequency.
-- `gatesim.py` compared the netlists of `M4_ALU`, `M4_ROB`, `M4_RENAME`, `M4_X0` and `M4_SYS` with the RTL (30,000 to 100,000 cycles of random inputs): no mismatch. It does not handle blocks with SRAMs, nor `M4_SCHED`'s array ports.
+- `gatesim.py` compared the netlists of `M4_ALU`, `M4_ROB`, `M4_RENAME`, `M4_X0` and `M4_SYS` with the RTL (30,000 to 100,000 cycles of random inputs): no mismatch. `M4_ROB`, `M4_X0` and `M4_DECODE` again with the RTL of 2026-12-24 (`_v21`, 50,000 cycles): none. It does not handle blocks with SRAMs, nor `M4_SCHED`'s array ports.
 
 ## Results without placement: 2026-12-22, 770 ps, 1.0 fF a load
 

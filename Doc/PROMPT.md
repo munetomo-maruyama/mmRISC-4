@@ -4063,3 +4063,43 @@ Round 2's RTL is now being placed with the same two settings. About 30 more minu
 
 The regression and the bug injection are done for A+B+C, so I add this result, finish the documents and commit.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+I kept all three fixes of slow paths (A, B, C), committed them to dev and pushed (`7957a94`). **The core tends to be faster, but the noise of the placement is large, and I cannot call it a certain gain yet**. The goal of 1,299 MHz is still far in every placement.
+
+The results flat, at 770 ps, placed with three mapping settings.
+
+| RTL | The three results | Median | Total violation (median) |
+|---|---|---|---|
+| Round 2 (the last commit) | 1,009 / 830 / 774 MHz | 830 MHz | −708 ns |
+| **A+B+C (now)** | 945 / 959 / 1,060 MHz | **959 MHz** | −654 ns |
+
+- **Block by block** (one mapping): from 726–857 MHz to 916–1,008 MHz.
+- **The paths aimed at**: with the block-by-block mapping all three improved by 130 to 215 ps.
+- **Performance**: CoreMark stays at 5.610/MHz; CoreMark and mb take the same cycle counts.
+- **Checks**: 0 failures in the full regression, and all 345 injected bugs detected.
+- **Not run yet**: Vivado, and the netlist comparison on the new RTL.
+
+**A correction to my last report**: I reported that "the core went up from 936 to 1,009 MHz", but that compared single placements. 1,009 MHz was a lucky value, and I cannot say that the two earlier rounds made the core faster. From now on I judge by the median of three mappings and the slack of the paths aimed at. The correction is in 8.21 of [Plan/P1.md](../Plan/P1.md) and in [ASAP7/README.md](../ASAP7/README.md).
+
+There are two ways to go on.
+
+1. **Vivado first (recommended)**: since run 21 the multiplier and the core's RTL have changed many times, so this checks whether the FPGA still makes 100 MHz. Please run this on your VM.
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+2. **Go on fixing the paths**: the next candidates are the ROB's head → commit, and the store queue → rename's input. With three placements, one version takes a little over an hour.
+
+Which one: "Vivado first" or "go on fixing the paths"?
+<!-- /answer -->
+
+## 76. 2026-12-24 09:37:26 JST
+
+```text
+Vivado first
+```
