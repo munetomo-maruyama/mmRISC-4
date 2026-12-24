@@ -1,0 +1,116 @@
+top M4_CORE  period 770 ps (1299 MHz)  ASAP7 RVT TT, placed and sized (OpenROAD)
+netlist        5 s  worst slack    -90.7 ps  tns      -9.0 ns  cells 381594  area 135537 um2
+placed      1691 s  worst slack   -595.2 ps  tns   -1198.5 ns  cells 367423  area 137675 um2
+repaired    1762 s  worst slack   -434.2 ps  tns    -753.7 ns  cells 370337  area 140690 um2
+sized       1804 s  worst slack   -354.8 ps  tns    -730.8 ns  cells 370374  area 140694 um2
+legal       1831 s  worst slack   -363.1 ps  tns    -721.0 ns  cells 370374  area 140694 um2
+final       1876 s  worst slack   -354.4 ps  tns    -737.1 ns  cells 370372  area 140693 um2
+time 1923 s
+endpoints over the period: 8924, total -737.1 ns
+  the tightest registers (slack under 20 % of the period; the worst 20000 endpoints read): worst slack, endpoints, name
+    -354.4   144  u_dec.r1_u[]
+    -353.1   703  u_exu.g_grp[].g_bank[].mem_l
+    -351.9   351  u_ren.in_pay[]
+    -351.9   128  u_fetch.f4_d[]
+    -351.7     9  u_x0.u_hl.p[]
+    -349.3   484  u_ldp.g_lu3.b_al[]
+    -346.7    38  u_fetch.pc_q[]
+    -336.7     1  u_ser.head_v
+    -329.2   542  u_exu.g_grp[].g_bank[].mem_h
+    -328.1    38  u_x0.u_ll.s_q[]
+    -317.0     2  u_rob.rel_n[]
+    -315.6     7  u_rob.used[]
+    -314.6   210  u_exu.rf_const[]
+    -312.5    23  u_x0.u_hl.s_q[]
+    -305.8     1  u_rob.rob_ok
+    -303.7    16  u_rob.hi[]
+    -296.0    24  u_rob.hb[]
+    -288.7     2  u_rob.cmt_st_n[]
+    -284.7   148  rf_bi[]
+    -281.4    30  u_ren.in_src[]
+    -280.5     3  u_ren.in_ck[]
+    -275.8     7  u_rob.head[]
+    -274.8    38  u_fetch.f2_pn[]
+    -273.7    57  u_x0.u_mdu.result[]
+    -264.6   522  u_ldp.g_way[].mem
+    -263.6   114  obs_cmt_pc[]
+    -262.4     3  u_dec.g_v[]
+    -250.4     2  u_exu.rf_br[]
+    -250.0    22  u_x0.u_hl.c_q[]
+    -243.6    15  u_rob.cmt_arch[]
+    -238.5     5  u_dec.a1[]
+    -237.2    31  u_x0.u_mdu.u_lh.b[]
+    -234.4     2  u_sch.q_ok[]
+    -233.1    21  u_rob.cmt_new[]
+    -229.8    64  tl_a[]
+    -228.6    34  u_x0.u_ll.c_q[]
+    -226.0     5  u_dec.a3[]
+    -219.7   114  rf_lpc[]
+    -211.3     5  u_dec.a2[]
+    -210.8   174  obs_wb_d[]
+    -208.3    30  btg
+    -206.3     4  u_sch.q_f1[]
+    -203.9    42  u_x0.u_mdu.u_hl.s_q[]
+    -199.6  1211  iq[][]
+    -198.4    39  u_x0.u_mdu.u_lh.p[]
+    -194.6    21  u_rob.cmt_old[]
+    -192.4     3  u_rob.cmt_wr[]
+    -182.5     4  u_x0.u_mdu.st[]
+    -180.4   161  u_fetch.f4_D[][]
+    -180.3    10  u_sch.dok[]
+    -178.9     1  u_fetch.f2_pt
+    -177.3     1  u_ldp.o_ok
+    -174.2     2  u_dec.r1_n[]
+    -170.6     5  u_dec.tail[]
+    -169.3    57  u_fetch.fh[]
+    -167.3    52  u_exu.rs[]
+    -165.0     5  u_dec.a0[]
+    -164.7     1  u_ldp.o_miss
+    -162.0    40  ul_pa[]
+    -161.6     2  u_x0.h_ph[]
+all paths: worst slack -354.4 ps -> fmax 889 MHz (1124 ps), 28 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -354.4  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[101]$_DFF_P_
+    -353.1  27  u_sch.nr[19]$_DFF_PN1_ -> u_exu.g_grp[1].g_bank[1].mem_l
+    -352.5  27  st_q[3]$_DFF_P_ -> u_dec.r1_u[305]$_DFF_P_
+    -351.9  27  st_q[3]$_DFF_P_ -> u_ren.in_pay[18]$_DFF_P_
+    -351.9  21  u_fetch.f3_ppn[16]$_DFF_P_ -> u_fetch.f4_d[121]$_DFF_P_
+    -351.7  27  u_x0.u_hl.c_q[9]$_DFF_P_ -> u_x0.u_hl.p[31]$_DFF_P_
+    -351.6  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[109]$_DFF_P_
+    -350.8  27  u_sch.nr[19]$_DFF_PN1_ -> u_exu.g_grp[1].g_bank[0].mem_l
+    -349.3  21  l1_va[1]$_DFF_P_ -> u_ldp.g_lu3.b_al[432]$_DFF_P_
+    -349.1  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[84]$_DFF_P_
+    -348.7  27  st_q[3]$_DFF_P_ -> u_dec.r1_u[108]$_DFF_P_
+    -348.7  27  st_q[3]$_DFF_P_ -> u_ren.in_pay[240]$_DFF_P_
+    -348.1  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[323]$_DFF_P_
+    -347.9  27  u_sch.nr[19]$_DFF_PN1_ -> u_exu.g_grp[1].g_bank[3].mem_l
+    -347.9  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[329]$_DFF_P_
+    -347.6  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[86]$_DFF_P_
+    -347.3  27  st_q[3]$_DFF_P_ -> u_ren.in_pay[76]$_DFF_P_
+    -346.8  21  l1_va[1]$_DFF_P_ -> u_ldp.g_lu3.b_al[436]$_DFF_P_
+    -346.7  27  u_fetch.pc_q[6]$_DFF_PN0_ -> u_fetch.pc_q[29]$_DFF_PN0_
+    -346.5  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[105]$_DFF_P_
+  failing endpoints of these by name: u_dec.r1_u$_DFF_P_ 14, u_fetch.pc_q$_DFF_PN0_ 14, u_ren.in_pay$_DFF_P_ 6, u_exu.g_grp.g_bank.mem_l 4, u_x0.u_hl.p$_DFF_P_ 4, u_ldp.g_lu3.b_al$_DFF_P_ 4, u_fetch.f4_d$_DFF_P_ 1, u_ser.head_v$_DFF_PN0_ 1, u_exu.g_grp.g_bank.mem_h 1, u_x0.u_ll.s_q$_DFF_P_ 1
+reg2reg: worst slack -354.4 ps -> fmax 889 MHz (1124 ps), 28 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -354.4  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[101]$_DFF_P_
+    -353.1  27  u_sch.nr[19]$_DFF_PN1_ -> u_exu.g_grp[1].g_bank[1].mem_l
+    -352.5  27  st_q[3]$_DFF_P_ -> u_dec.r1_u[305]$_DFF_P_
+    -351.9  27  st_q[3]$_DFF_P_ -> u_ren.in_pay[18]$_DFF_P_
+    -351.9  21  u_fetch.f3_ppn[16]$_DFF_P_ -> u_fetch.f4_d[121]$_DFF_P_
+    -351.7  27  u_x0.u_hl.c_q[9]$_DFF_P_ -> u_x0.u_hl.p[31]$_DFF_P_
+    -351.6  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[109]$_DFF_P_
+    -350.8  27  u_sch.nr[19]$_DFF_PN1_ -> u_exu.g_grp[1].g_bank[0].mem_l
+    -349.3  21  l1_va[1]$_DFF_P_ -> u_ldp.g_lu3.b_al[432]$_DFF_P_
+    -349.1  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[84]$_DFF_P_
+    -348.7  27  st_q[3]$_DFF_P_ -> u_dec.r1_u[108]$_DFF_P_
+    -348.7  27  st_q[3]$_DFF_P_ -> u_ren.in_pay[240]$_DFF_P_
+    -348.1  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[323]$_DFF_P_
+    -347.9  27  u_sch.nr[19]$_DFF_PN1_ -> u_exu.g_grp[1].g_bank[3].mem_l
+    -347.9  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[329]$_DFF_P_
+    -347.6  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[86]$_DFF_P_
+    -347.3  27  st_q[3]$_DFF_P_ -> u_ren.in_pay[76]$_DFF_P_
+    -346.8  21  l1_va[1]$_DFF_P_ -> u_ldp.g_lu3.b_al[436]$_DFF_P_
+    -346.7  27  u_fetch.pc_q[6]$_DFF_PN0_ -> u_fetch.pc_q[29]$_DFF_PN0_
+    -346.5  28  u_rob.ck_ok$_DFF_PN0_ -> u_dec.r1_u[105]$_DFF_P_
+  failing endpoints of these by name: u_dec.r1_u$_DFF_P_ 14, u_fetch.pc_q$_DFF_PN0_ 14, u_ren.in_pay$_DFF_P_ 6, u_exu.g_grp.g_bank.mem_l 4, u_x0.u_hl.p$_DFF_P_ 4, u_ldp.g_lu3.b_al$_DFF_P_ 4, u_fetch.f4_d$_DFF_P_ 1, u_ser.head_v$_DFF_PN0_ 1, u_exu.g_grp.g_bank.mem_h 1, u_x0.u_ll.s_q$_DFF_P_ 1

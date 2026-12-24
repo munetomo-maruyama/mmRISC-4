@@ -1,0 +1,87 @@
+top M4_FETCH  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 23 s, STA 2 s
+cells 40894, area 5924.276820 um2, flip-flops 7152, 5 SRAM shapes
+buffer trees: 186 trees, 706 buffers; the largest fan-outs: 432 420 319 219 203 81 78 77 75 68
+endpoints over the period: 1616, total -33.8 ns
+  the tightest registers (slack under 20 % of the period; the worst 8638 endpoints read): worst slack, endpoints, name
+    -140.5    38  pc_q[]
+     -93.0    38  f2_pn[]
+     -63.3   295  f5_tq[]
+     -46.5     1  f5_call
+     -39.8     1  out_ovr
+     -32.7  1216  g_uw[].p_d[][]
+     -32.7   294  g_uw[].q_t[][]
+     -28.3   187  f4_D[][]
+     -26.7     1  f2_pt
+     -26.6     1  f4_seq
+     -24.5     3  f2_po[]
+     -19.3   154  g_uw[].p_t[][]
+     -17.5     1  u_wt[]
+     -16.7    16  p_b[]
+     -10.3    16  g_uw[].q_a[]
+      -7.0     1  hin
+      -1.2     2  out_st[]
+       3.9    32  g_uw[].q_st[]
+       5.8     1  fh[]
+       6.0     3  f5_first[]
+      11.7    16  g_uw[].p_a[]
+      22.9     2  f2_ps[]
+      23.2    39  hist[]
+      61.9     2  f3_flt[]
+      68.3    28  out_next[]
+      76.5    28  f3_ppn[]
+      81.1    29  out_rtop[]
+      82.9     1  bm
+      82.9     4  g_icw[].dm
+      82.9     1  t0m
+      86.5   180  ras[]
+     108.6     1  f2_pc[]
+     109.2     3  f5_inc[]
+     113.3    37  out_rsec[]
+     129.5     1  f3_thit
+all paths: worst slack -140.5 ps -> fmax 1098 MHz (910 ps), 22 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -140.5  22  pc_q[4]$_DFF_PN0_ -> pc_q[16]$_DFF_PN0_
+    -140.4  22  pc_q[4]$_DFF_PN0_ -> pc_q[10]$_DFF_PN0_
+    -139.9  22  pc_q[4]$_DFF_PN0_ -> pc_q[11]$_DFF_PN0_
+    -139.9  22  pc_q[4]$_DFF_PN0_ -> pc_q[13]$_DFF_PN0_
+    -139.9  22  pc_q[4]$_DFF_PN0_ -> pc_q[15]$_DFF_PN0_
+    -136.8  22  pc_q[4]$_DFF_PN0_ -> pc_q[37]$_DFF_PN0_
+    -136.5  22  pc_q[4]$_DFF_PN0_ -> pc_q[32]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[33]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[19]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[20]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[21]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[22]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[31]$_DFF_PN0_
+    -128.8  19  pc_q[4]$_DFF_PN0_ -> pc_q[38]$_DFF_PN0_
+    -127.0  21  pc_q[4]$_DFF_PN0_ -> pc_q[3]$_DFF_PN0_
+    -126.3  21  pc_q[4]$_DFF_PN0_ -> pc_q[30]$_DFF_PN0_
+    -126.3  21  pc_q[4]$_DFF_PN0_ -> pc_q[12]$_DFF_PN0_
+    -126.0  21  pc_q[4]$_DFF_PN0_ -> pc_q[18]$_DFF_PN0_
+    -126.0  21  pc_q[4]$_DFF_PN0_ -> pc_q[25]$_DFF_PN0_
+    -126.0  21  pc_q[4]$_DFF_PN0_ -> pc_q[28]$_DFF_PN0_
+  failing endpoints of these by name: pc_q$_DFF_PN0_ 38, f2_pn$_DFF_P_ 12
+reg2reg: worst slack -140.5 ps -> fmax 1098 MHz (910 ps), 22 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -140.5  22  pc_q[4]$_DFF_PN0_ -> pc_q[16]$_DFF_PN0_
+    -140.4  22  pc_q[4]$_DFF_PN0_ -> pc_q[10]$_DFF_PN0_
+    -139.9  22  pc_q[4]$_DFF_PN0_ -> pc_q[11]$_DFF_PN0_
+    -139.9  22  pc_q[4]$_DFF_PN0_ -> pc_q[13]$_DFF_PN0_
+    -139.9  22  pc_q[4]$_DFF_PN0_ -> pc_q[15]$_DFF_PN0_
+    -136.8  22  pc_q[4]$_DFF_PN0_ -> pc_q[37]$_DFF_PN0_
+    -136.5  22  pc_q[4]$_DFF_PN0_ -> pc_q[32]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[33]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[19]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[20]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[21]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[22]$_DFF_PN0_
+    -136.1  22  pc_q[4]$_DFF_PN0_ -> pc_q[31]$_DFF_PN0_
+    -128.8  19  pc_q[4]$_DFF_PN0_ -> pc_q[38]$_DFF_PN0_
+    -127.0  21  pc_q[4]$_DFF_PN0_ -> pc_q[3]$_DFF_PN0_
+    -126.3  21  pc_q[4]$_DFF_PN0_ -> pc_q[30]$_DFF_PN0_
+    -126.3  21  pc_q[4]$_DFF_PN0_ -> pc_q[12]$_DFF_PN0_
+    -126.0  21  pc_q[4]$_DFF_PN0_ -> pc_q[18]$_DFF_PN0_
+    -126.0  21  pc_q[4]$_DFF_PN0_ -> pc_q[25]$_DFF_PN0_
+    -126.0  21  pc_q[4]$_DFF_PN0_ -> pc_q[28]$_DFF_PN0_
+  failing endpoints of these by name: pc_q$_DFF_PN0_ 38, f2_pn$_DFF_P_ 12

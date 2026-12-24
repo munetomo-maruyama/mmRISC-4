@@ -272,12 +272,14 @@ module M4_LDP
     logic [1:0]       a_size;
     logic [SQN-1:0]   a_sqold;
     logic [TAGW-1:0]  a_tag;
+    logic [7:0]       a_lm;                // its bytes, made in EX from the adder's low bits (P1 8.25)
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) a_v <= 1'b0;
         else        a_v <= ex_v & ~k_ex;
     end
     always_ff @(posedge clk) begin
         a_va <= ex_va[VAW-1:0]; a_size <= ex_size; a_sgn <= ex_sgn; a_sqold <= ex_sqold; a_tag <= ex_tag;
+        a_lm <= bmask(ex_va[2:0], ex_size);
     end
 
     // DTLB
@@ -320,13 +322,11 @@ module M4_LDP
     end
 
     // S1: the entries whose page offset matches and whose bytes overlap; which cover
-    logic [7:0]     lm;
     logic [SQN-1:0] sm, cov;
     always_comb begin
-        lm = bmask(a_va[2:0], a_size);
         for (int i = 0; i < SQN; i++) begin
-            sm[i]  = q_v[i] & q_av[i] & a_sqold[i] & (q_pa[i][11:3] == a_va[11:3]) & (|(q_be[i] & lm));
-            cov[i] = ((q_be[i] & lm) == lm) & q_dv[i];
+            sm[i]  = q_v[i] & q_av[i] & a_sqold[i] & (q_pa[i][11:3] == a_va[11:3]) & (|(q_be[i] & a_lm));
+            cov[i] = ((q_be[i] & a_lm) == a_lm) & q_dv[i];
         end
     end
 

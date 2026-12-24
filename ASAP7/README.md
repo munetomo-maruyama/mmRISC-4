@@ -87,14 +87,15 @@ Three more changes (A, B, C) were placed one at a time, and the same RTL again a
 ABC_TEXT="strash;dch;map -B 0.85 -D @D;topo;buffer -c -N 8;upsize -D @D;dnsize -D @D;stime -p" RF_MIN=1024 ./run_asap7.sh M4_CORE 770 f6b85
 ```
 
-### After Sv39 (S3.2) (2026-12-24, `Plan/P1.md` 8.24)
+### After Sv39 (S3.2) (2026-12-24, `Plan/P1.md` 8.24, 8.25)
 
 | `M4_CORE`, 770 ps, MHz | `map -B 0.9` | `0.85` | `0.95` | Median | Block by block |
 |---|---|---|---|---|---|
 | Before S3.2 (`f6`, `f6b85`, `f6b95`, `h6`) | 945 | 959 | 1,060 | 959 | 916 |
 | **After S3.2** (`s32`, `s32b85`, `s32b95`, `s32h`) | 901 | 876 | 937 | **901** | 965 |
+| **After the changes of two paths** (`s34`, `s34b85`, `s34b95`, `s34h`) | 889 | 1,006 | 937 | **937** | 818 |
 
-The blocks alone were placed once each before (`_s0`) and after (`_s32`), in the same way. `M4_LDP` went from 1,612 to 1,309 MHz: its slack is nearly used up. The new `M4_MMU` makes 1,824 MHz, and `M4_IMISS`, measured for the first time, 1,974 MHz.
+The blocks alone were placed once each before (`_s0`) and after (`_s32`), in the same way. `M4_LDP` went from 1,612 to 1,309 MHz, and to 1,509 MHz with its path changed. The paths aimed at are gone, but the core's differences are within the spread. The new `M4_MMU` makes 1,824 MHz, and `M4_IMISS`, measured for the first time, 1,974 MHz.
 
 **The blocks alone, mapped for speed (`FAST=1`, `_r`)**, all with the RTL before the changes of 8.20:
 

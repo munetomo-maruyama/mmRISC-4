@@ -653,7 +653,12 @@ module M4_FETCH
             else if (missing && miss_done) begin missing <= 1'b0; miss_v <= 1'b0; end
         end
     end
-    always_ff @(posedge clk) if (f3_miss) begin miss_pc <= f3_pc; miss_tlb <= ~f3_thit; miss_ppn <= f3_ppn; end
+    // (taken in every cycle until a miss is there: f3_miss is F3's last signal, and as the enable of
+    // these it had the longest way of the core on ASAP7, P1 8.25. They mean something with miss_v)
+    always_ff @(posedge clk) if (!missing) begin miss_pc <= f3_pc; miss_tlb <= ~f3_thit; miss_ppn <= f3_ppn; end
+`ifndef SYNTHESIS
+    always_ff @(posedge clk) if (rst_n && f3_miss && missing) $error("M4_FETCH: a miss while one is open");
+`endif
 
     // the uBTB trained by an overriding block, in F5. The way that predicted wrongly goes,
     // but one that was right since it was filled (or since it was last wrong) gets a second

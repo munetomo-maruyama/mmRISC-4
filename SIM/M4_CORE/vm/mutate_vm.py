@@ -96,6 +96,7 @@ MUT = [
     (I, "a <= ma; iv <= miss_pc[12];", "a <= {1'b0, miss_pc[VA-1:6]}; iv <= miss_pc[12];", 'I$: the line at the virtual address'),
     (I, "assign rt_idx    = st == I_INV ? vi : {iv, a[11:6]};", "assign rt_idx    = st == I_INV ? vi : a[12:6];", "I$: the tag's set by the physical bit 12"),
     (I, "st <= live && miss_v ? I_DONE : I_GAP;", "st <= I_IDLE;", 'ITLB: written, no miss_done'),
+    (F, "if (!missing) begin miss_pc", "begin miss_pc", "fetch: a miss does not keep its address"),
     (D, "s_ff[k]    = {3{x == 3'd0}} &", "s_ff[k]    = 3'b000 &", 'decode: a fetch fault lost'),
     (D, "{30'd0, d1_ff[k][2:1]}", "{30'd0, d1_ff[k][1], d1_ff[k][1]}", 'decode: mtval of the second half'),
     (C, "dp[k].ff ? (dp[k].inst[0] ? 5'd1 : 5'd12)", "dp[k].ff ? 5'd12", "a fetch's access fault a page fault"),

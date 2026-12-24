@@ -4267,3 +4267,87 @@ Tell me "Vivado done" when run 23 ends.
 ```text
 The Vivado run is done.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Run 23 **meets 100 MHz** with S3.2 (Sv39) in it. On ASAP7 there is a sign that the core got a little slower, 959 → 901 MHz in the median. The results are in 8.24 of [Plan/P1.md](../Plan/P1.md), pushed to dev (`c17386f`).
+
+**Vivado** (10 ns constraint)
+
+| | Run 22 (before S3.2) | Run 23 |
+|---|---|---|
+| Worst slack | +0.087 ns | **+0.275 ns** |
+| Failing endpoints | 0 | **0** |
+| LUTs | 60,618 | 63,982 (47.8 %) |
+
+The difference in slack means nothing (Vivado stops optimizing once the constraint is met).
+
+**`M4_CORE` on ASAP7** (placed, MHz)
+
+| | The three flat mappings | Median | Block by block |
+|---|---|---|---|
+| Before S3.2 | 945 / 959 / 1,060 | 959 | 916 |
+| After S3.2 | 901 / 876 / 937 | **901** | 965 |
+
+Flat, all three are slower than before; block by block it is faster instead. The spread is large, so it cannot be said for certain that it got slower.
+
+**Two paths made by Sv39 stand out.**
+1. **Fetch**: from the fault's mark to the write of `miss_ppn` (-340 ps). The core's worst path in one of the three mappings.
+2. **Loads**: from the address through the DTLB's compare to the permission check (about -200 ps in the core). `M4_LDP` alone went from 1,612 to 1,309 MHz and has almost no slack left.
+
+**A fix in the RTL**: four declarations of `M4_CORE.sv` moved up. The circuit is the same, and the tests run again have 0 failures.
+
+**How to go on**
+- **Fix the two paths, then S3.3 (recommended)**: both first without changing the cycle count. For fetch a simpler write condition should do. For the loads I have to find out whether it can be fixed.
+- **Go on to S3.3 as it is**: most of the core's worst paths are old ones, so fixing these two may hardly change the core's MHz.
+
+Either way there is no room to add the PMP check to the same stage of the loads. For S3.3 I am thinking of checking PMP when a TLB entry is written and keeping the result in the permission bits.
+
+"Fix the two paths" or "go on to S3.3": which one?
+<!-- /answer -->
+
+## 81. 2026-12-24 17:51:51 JST
+
+```text
+Fix the two paths
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The two paths are changed. The 6,900 program runs have 0 failures and exactly the same cycle counts. The core's placement on ASAP7, the remaining tests and the bug injection run in the background now; I expect the placement to take about another hour.
+
+**First a correction: what I said last time about the load path was wrong.**
+- I wrote "from the address through the DTLB's compare and the permission check to `b_fany`", but `b_fany` does not pass the DTLB. It is **the path that checks whether the bytes a load reads overlap the bytes of each store queue entry**, and it was there before S3.2. I had looked at the endpoint's name only and not at the gates between.
+- The permission check's endpoints had +145 ps in `M4_LDP` alone. In the core they are at about -10 to -40 ps, not among the worst.
+- So neither "the permission check used up the slack" nor "there is no room to add the PMP check to the same stage" had a basis.
+- 8.24 has the same error and is pushed already; I correct it together with this result.
+
+I traced the gates of the fetch path, and its description was right.
+
+**What was changed**
+
+| Path | Change | The block alone (worst slack at 770 ps) |
+|---|---|---|
+| Fetch: `f3_flt` → the decision on a miss → the write of `miss_ppn` | Written in every cycle in which no miss is open, without waiting for the decision | `M4_FETCH` 0 → -15 ps, within the spread; the effect is to be seen in the core's placement |
+| Load: the low bits of `a_va` → the overlap of the bytes → `b_fany` | The byte mask is made one stage earlier, in EX | `b_fany` +6 → **+304 ps**, the whole of `M4_LDP` +6 → **+107 ps** |
+
+When the core's results are in I compare them with those before and after S3.2, report and commit.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The changes of the two paths have passed the remaining tests too. Only the core's placement on ASAP7 is still to come.
+
+| Check | Result |
+|---|---|
+| The Sv39 tests, `priv`, arch-test | 1,580 runs, 910 runs, 230 programs: 0 failures, the result files identical to those before |
+| CoreMark and `mb` | the same cycles |
+| Bug injection of the two changed blocks | all 18 detected (two new ones aimed at these changes among them) |
+
+The other blocks' bug injections were not run again, since their RTL has not changed.
+
+The placement is later than expected because the tests ran at the same time. When the four results are in, I write them into the documents with the correction of 8.24, commit, and report.
+<!-- /answer -->
