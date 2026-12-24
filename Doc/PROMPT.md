@@ -4103,3 +4103,32 @@ Which one: "Vivado first" or "go on fixing the paths"?
 ```text
 Vivado first
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Vivado is ready to run. Please run this on your VM.
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+- **What to look at**: whether `M4_CPU` keeps 100 MHz (10 ns). The last run, run 21, gave 106.7 MHz and 60.6k LUTs.
+- **The list of slow paths**: `deep.rpt`, with the deep paths, comes out by itself.
+- **While it runs** I do not change the RTL and scripts that Vivado reads.
+
+**The netlist comparison**: I did the comparison that had been missing, on the three blocks changed this time (`M4_ROB`, `M4_X0`, `M4_DECODE`). Each synthesized netlist agrees with the RTL, 0 mismatches in 50,000 cycles each. The changes in `M4_CORE` itself cannot be compared, since it contains SRAMs.
+
+`M4_ROB`'s comparison first stopped on the way, because the random inputs set off the RTL's own checks. I changed `gatesim.py` to compare to the end without stopping, and to return a failure on any mismatch.
+
+All this is pushed to dev (`7275fae`).
+
+When `synth_m4.bat cpu` has ended, tell me "Vivado done". I read the results; if 100 MHz is kept I go back to fixing the paths, and if not I look for the path that causes it.
+<!-- /answer -->
+
+## 77. 2026-12-24 10:32:23 JST
+
+```text
+Vivado done
+```
