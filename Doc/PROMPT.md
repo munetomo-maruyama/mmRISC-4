@@ -4132,3 +4132,49 @@ When `synth_m4.bat cpu` has ended, tell me "Vivado done". I read the results; if
 ```text
 Vivado done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**The FPGA keeps 100 MHz.** Against the 10 ns constraint the margin is 0.087 ns, and no path violates it.
+
+| `M4_CPU` | Run 21 (constraint 8.7 ns) | Run 22 (constraint 10.0 ns) |
+|---|---|---|
+| Worst slack | -0.668 ns | **+0.087 ns** |
+| Failing endpoints | 962 | **0** |
+| Highest frequency from it | 106.7 MHz | 100.9 MHz |
+| LUTs | 60,587 | 60,618 (45.3 %) |
+
+- **100.9 MHz does not mean "it got slower".** Vivado stops optimizing when the constraint is met, and the two runs have different constraints. How far beyond 10 ns it could go is not known from this run.
+- **The worst path** compares a missed load with the open misses and decides how many lines to prefetch. 74 % of its delay is wires.
+- **Area**: with the changes made for ASAP7 the LUTs have hardly grown.
+
+It is recorded in 8.22 of [Plan/P1.md](../Plan/P1.md) and pushed to dev (`622660f`).
+
+There are two ways to go on.
+
+1. **Go on to S3.2 (Sv39) (recommended)**: the TLBs' permission bits, the page table walker, page faults, `sfence.vma`. The load and fetch paths change with it, so some of what is tuned finely now would have to be measured again. The effect of one path's change is also smaller than the spread of the placement at present. The placement on ASAP7 is done after S3.2, all at once.
+2. **Go on with the paths**: last time I wrote "if 100 MHz is kept I go back to fixing the paths". The candidates would then be the ROB's head → commit, and the store queue → renaming's input. ASAP7's median is 959 MHz, still far from the goal of 1,299 MHz, so small changes alone will not reach it and adding stages will probably have to be considered.
+
+"Go on to S3.2" or "go on with the paths": which one?
+<!-- /answer -->
+
+## 78. 2026-12-24 10:45:39 JST
+
+```text
+Go on to S3.2
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+S3.2 (Sv39) is implemented and tested; three of the earlier sets of injected bugs are being run again, which should take about another hour and a half. When they are done I put the results into the documents and commit to dev.
+
+- **What was made**: the L2 TLB and the page table walker (the new `M4_MMU`), the permission checks and page faults of loads, stores and fetch, and `sfence.vma`.
+- **The Sv39 tests**: 1,580 runs, 0 failures: riscv-tests' -v-, riscv-arch-test's Sv39, random programs and others, in lock-step with Spike.
+- **The earlier tests**: 7,810 runs, 0 failures.
+- **Performance**: CoreMark is unchanged at 5.610 /MHz.
+- **Bug injection for Sv39**: all 80 detected. Six were missed at first, so I extended the tests.
+
+Timing and LUTs are not measured yet. The DTLB's compare and the permission check, tied off until now, are in the real circuit from here on, so a measurement in Vivado is needed.
+<!-- /answer -->

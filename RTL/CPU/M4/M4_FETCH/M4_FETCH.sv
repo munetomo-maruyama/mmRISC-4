@@ -75,11 +75,13 @@ module M4_FETCH
     output logic [3:0]         out_rptr,     // the RAS before its push / pop
     output logic [VA-1:1]      out_rtop,
     output logic [VA-1:1]      out_rsec,
+    output logic [1:0]         out_flt,      // no instructions (zeros): its page may not be fetched ([0]; [1]: an access fault)
 
     // misses
     output logic               miss_v,
     output logic               miss_tlb,     // ITLB, else I$
     output logic [VA-1:1]      miss_pc,
+    output logic [27:0]        miss_ppn,     // an I$ miss's page
     input  logic               miss_done,
 
     // the tables' writes
@@ -100,7 +102,11 @@ module M4_FETCH
     input  logic [28:0]        rt_d,         // {v, ppn 28}
     input  logic               tl_v,
     input  logic [4:0]         tl_idx,
-    input  logic [55:0]        tl_d          // {v, vpn 27, ppn 28}
+    input  logic [60:0]        tl_d,         // {perm 5, v, vpn 27, ppn 28}
+    // Sv39 (P1 S3.2; registers): translated (else the page is the address's), U mode; the ITLB emptied
+    input  logic               tr,
+    input  logic               um,
+    input  logic               tl_fl
 );
     localparam int PW = VA - 1;              // pc[VA-1:1]
     localparam int BW = VA - 4;              // the block's address pc[VA-1:4]
@@ -306,27 +312,42 @@ module M4_FETCH
     logic [31:0]   tl_vv_n;
     logic [26:0]   tl_vpn_n [32];
     logic [27:0]   tl_ppn_n [32];
+    logic [4:0]    tl_perm [32], tl_perm_n [32];
     always_comb begin
-        tl_vv_n = tl_vv; tl_vpn_n = tl_vpn; tl_ppn_n = tl_ppn;
+        tl_vv_n = tl_vv; tl_vpn_n = tl_vpn; tl_ppn_n = tl_ppn; tl_perm_n = tl_perm;
         if (tl_v) begin
             tl_vv_n[tl_idx]  = tl_d[55];
             tl_vpn_n[tl_idx] = tl_d[54:28];
             tl_ppn_n[tl_idx] = tl_d[27:0];
+            tl_perm_n[tl_idx] = tl_d[60:56];
         end
+        if (tl_fl) tl_vv_n = '0;
     end
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) tl_vv <= '0;
         else        tl_vv <= tl_vv_n;
     end
-    always_ff @(posedge clk) begin tl_vpn <= tl_vpn_n; tl_ppn <= tl_ppn_n; end
+    always_ff @(posedge clk) begin tl_vpn <= tl_vpn_n; tl_ppn <= tl_ppn_n; tl_perm <= tl_perm_n; end
 
     logic [27:0]   ppn_n;
     logic          thit_n;
+    logic [1:0]    flt_n, f3_flt, f4_flt;       // {an access fault, a fault}
     always_comb begin
-        ppn_n = '0; thit_n = 1'b0;
+        logic [4:0] pm;
+        ppn_n = {28{!tr}} & 28'(f2_pc[VA-1:12]); thit_n = !tr; pm = '0;
         for (int i = 0; i < 32; i++)
-            if (tl_vv[i] && tl_vpn[i] == f2_pc[VA-1:12]) begin ppn_n = ppn_n | tl_ppn[i]; thit_n = 1'b1; end
+            if (tr && tl_vv[i] && tl_vpn[i] == f2_pc[VA-1:12]) begin ppn_n = ppn_n | tl_ppn[i]; pm = pm | tl_perm[i]; thit_n = 1'b1; end
+        flt_n = tlb_chk(pm, 1'b1, 1'b0, um, 1'b0, 1'b0);
+        flt_n = (tr && thit_n) ? {flt_n[1], |flt_n} : 2'b00;
     end
+`ifndef SYNTHESIS
+    always_ff @(posedge clk) begin
+        int n;
+        n = 0;
+        for (int i = 0; i < 32; i++) if (tl_vv[i] && tl_vpn[i] == f2_pc[VA-1:12]) n++;
+        if (rst_n && f2_v && tr && n > 1) $error("M4_FETCH: a page twice in the ITLB");
+    end
+`endif
 
     // F2 -> F3
     logic          f3_v, f3_thit;
@@ -343,7 +364,7 @@ module M4_FETCH
     end
     always_ff @(posedge clk) begin
         f3_pc <= f2_pc; f3_pn <= f2_pn; f3_ps <= f2_ps; f3_pt <= f2_pt; f3_po <= f2_po; f3_h <= f2_h;
-        f3_ppn <= ppn_n; f3_thit <= thit_n;
+        f3_ppn <= ppn_n; f3_thit <= thit_n; f3_flt <= flt_n;
         for (int j = 1; j <= TNT; j++) f3_g[j] <= tg_tag(j, f2_pc[21:14], f2_h);
     end
 
@@ -357,7 +378,7 @@ module M4_FETCH
     logic         bhit_n;
     always_comb begin
         logic [TNT:1] th;
-        for (int w = 0; w < 4; w++) wh[w] = t_q[w][28] && t_q[w][27:0] == f3_ppn;
+        for (int w = 0; w < 4; w++) wh[w] = t_q[w][28] && t_q[w][27:0] == f3_ppn && !f3_flt[0];     // (a fault: a block of zeros)
         ihit = |wh;
         dsel = '0;
         for (int w = 0; w < 4; w++) dsel = dsel | ({128{wh[w]}} & d_q[w]);
@@ -368,7 +389,7 @@ module M4_FETCH
         end
         bhit_n = b_q[51] && b_q[50:41] == f3_pc[22:13];
     end
-    assign f3_miss = f3_v & ~kill & ~(f3_thit & ihit);
+    assign f3_miss = f3_v & ~kill & ~((f3_thit & ihit) | f3_flt[0]);
 
     // F3 -> F4
     logic          f4_v;
@@ -391,7 +412,7 @@ module M4_FETCH
     always_ff @(posedge clk) begin
         f4_pc <= f3_pc; f4_pn <= f3_pn; f4_ps <= f3_ps; f4_h <= f3_h;
         f4_d <= dsel; f4_tk <= tk_n; f4_bh <= bhit_n; f4_boff <= b_q[40:38]; f4_btgt <= b_q[37:0];
-        f4_pt <= f3_pt;
+        f4_pt <= f3_pt; f4_flt <= f3_flt;
         f4_seq <= f3_pn == {f3_pc[VA-1:4] + BW'(1), 3'd0};
         f4_beq <= f3_pn == b_q[37:0];
         for (int q = 0; q < 8; q++) begin f4_lt[q] <= 3'(q) < f3_po; f4_oh[q] <= 3'(q) == f3_po; end
@@ -525,7 +546,7 @@ module M4_FETCH
     end
     always_ff @(posedge clk) begin
         f5_pc <= f4_pc; f5_inc <= f4_pc[VA-1:4] + BW'(1); f5_first <= first; f5_tq <= tq; f5_ps <= f4_ps;
-        out_pc <= f4_pc; out_data <= f4_d; out_st <= st_o; out_hin <= hin_e; out_hist <= f4_h;
+        out_pc <= f4_pc; out_data <= f4_d; out_st <= st_o; out_hin <= hin_e; out_hist <= f4_h; out_flt <= f4_flt;
         if (f4_ok) hpar <= f4_d[127:112];
     end
 
@@ -632,7 +653,7 @@ module M4_FETCH
             else if (missing && miss_done) begin missing <= 1'b0; miss_v <= 1'b0; end
         end
     end
-    always_ff @(posedge clk) if (f3_miss) begin miss_pc <= f3_pc; miss_tlb <= ~f3_thit; end
+    always_ff @(posedge clk) if (f3_miss) begin miss_pc <= f3_pc; miss_tlb <= ~f3_thit; miss_ppn <= f3_ppn; end
 
     // the uBTB trained by an overriding block, in F5. The way that predicted wrongly goes,
     // but one that was right since it was filled (or since it was last wrong) gets a second

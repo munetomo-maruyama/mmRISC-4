@@ -10,13 +10,14 @@
 #
 #   FAST=1: stops at the first failure, one seed (mutate_sys.py)
 #
-# Not yet (XF): the triggers (S3.4), Sv39 (S3.2)
+# Not yet (XF): the triggers (S3.4)
 #---------------------------------------------------------------------------
 cd "$(dirname "$0")"
 N=${1:-50}
-XF="rv64mi-p-breakpoint rv64si-p-dirty rv64si-p-icache-alias"
+XF="rv64mi-p-breakpoint"
 [ -n "$NOBUILD" ] || { SY=$N ./build.sh || exit 1; }
 B=${BIN:-../obj/cpu/VM4_CPU}
+SEEDS="1 2 3"; [ -z "$FAST" ] || SEEDS=1
 T=$(mktemp -d)
 one() { # name, options, file
     $B $2 -v $3 > $T/o.$1 2>&1
@@ -29,7 +30,7 @@ for f in work/rv64*.elf; do
     echo "q-$(basename $f .elf)@-seed 2 -mwait 40 -max 3000000@$f"
 done > $T/list
 for f in work/sy-*.elf; do
-    for s in 1 ${FAST:-2 3}; do for i in 40 300; do for m in 0 40; do
+    for s in $SEEDS; do for i in 40 300; do for m in 0 40; do
         echo "s-$(basename $f .elf)-$s-$i-$m@-seed $s -irq $i -mwait $m -hang 100000 -max 5000000 -exit pass@$f"
     done; done; done
 done >> $T/list

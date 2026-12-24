@@ -29,6 +29,8 @@
 //        pcs and FTQ ids into d1_*. Up to 2 blocks finished a cycle. BYP: the
 //        window may take the block written in the cycle (else from the FTQ
 //        only, a cycle later)
+//        A block whose page may not be fetched (f_flt, P1 S3.2) is zeros: its first
+//        instruction carries the fault (q_ff, u.ff), what is behind it never gets to commit
 //   D2   each word (expanded already) decoded (CORE_DEC),
 //        into the group register R1 (r1_*: M4_RENAME's in_*), or into G when
 //        R1 is not taken whole. R1 takes a prefix (in_n, with in_adv,
@@ -62,6 +64,7 @@ module M4_DECODE
     input  logic [3:0]          f_rptr,
     input  logic [VA-1:1]       f_rtop,
     input  logic [VA-1:1]       f_rsec,
+    input  logic [1:0]          f_flt,           // not fetched: {an access fault, a fault}
     output logic                fq_ok,
 
     // ---- recovery, release
@@ -154,6 +157,7 @@ module M4_DECODE
     logic [7:0]    q_ck   [NF];
     logic [7:0]    q_x0   [NF];                 // may be an x0 µop
     logic [7:0]    q_mm   [NF];                 // may be a memory µop
+    logic [1:0]    q_ff   [NF];                 // a fault of its fetch
     logic          q_hin  [NF];                 // instruction 0 begins in the block before
     logic          q_tk   [NF];
     logic [VA-1:4] q_base [NF];
@@ -241,6 +245,7 @@ module M4_DECODE
             q_x0[tail[FW-1:0]]    <= w_x0;
             q_mm[tail[FW-1:0]]    <= w_mm;
             q_hin[tail[FW-1:0]]   <= f_hin;
+            q_ff[tail[FW-1:0]]    <= f_flt;
             q_tk[tail[FW-1:0]]    <= f_taken;
             q_base[tail[FW-1:0]]  <= f_pc[VA-1:4];
             q_hbase[tail[FW-1:0]] <= f_pc[VA-1:4] - (VA-4)'(1);
@@ -323,6 +328,8 @@ module M4_DECODE
     logic [1:0][7:0][2:0]  e_pos;
     logic [1:0][7:0]       e_rvc, e_cill;
     logic [1:0]            e_hin, e_tk;
+    logic [1:0][1:0]       e_ff;
+    logic [2:0][2:0]       s_ff, d1_ff;          // {of its second half, an access fault, a fault}
     logic [1:0][VA-1:4]    e_base, e_hbase;
     assign e_w     = {q_w[a1],     q_w[a0]};
     assign e_par   = {q_par[a1],   q_par[a0]};
@@ -330,6 +337,7 @@ module M4_DECODE
     assign e_rvc   = {q_rvc[a1],   q_rvc[a0]};
     assign e_cill  = {q_cill[a1],  q_cill[a0]};
     assign e_hin   = {q_hin[a1],   q_hin[a0]};
+    assign e_ff    = {q_ff[a1],    q_ff[a0]};
     assign e_tk    = {q_tk[a1],    q_tk[a0]};
     assign e_base  = {q_base[a1],  q_base[a0]};
     assign e_hbase = {q_hbase[a1], q_hbase[a0]};
@@ -346,6 +354,7 @@ module M4_DECODE
             s_rvc[k]   = e_rvc[b][x];
             s_cill[k]  = e_cill[b][x];
             s_pc[k]    = (x == 3'd0 && e_hin[b]) ? {e_hbase[b], 3'd7} : {e_base[b], e_pos[b][x]};
+            s_ff[k]    = {3{x == 3'd0}} & {e_hin[b], e_ff[b]};
             s_blast[k] = sl[k];
             s_pt[k]    = sl[k] & e_tk[b];
         end
@@ -454,7 +463,7 @@ module M4_DECODE
     end
     always_ff @(posedge clk) begin
         if (acc) begin
-            d1_w <= s_w; d1_par <= s_par; d1_rvc <= s_rvc; d1_cill <= s_cill; d1_pc <= s_pc; d1_ftq <= s_ftq; d1_blast <= s_blast; d1_pt <= s_pt;
+            d1_w <= s_w; d1_par <= s_par; d1_rvc <= s_rvc; d1_cill <= s_cill; d1_pc <= s_pc; d1_ftq <= s_ftq; d1_blast <= s_blast; d1_pt <= s_pt; d1_ff <= s_ff;
         end
     end
 
@@ -521,7 +530,7 @@ module M4_DECODE
         always_comb begin
             logic ill, ld, st, amo, sysm;
             uop_t u;
-            ill  = d_ill || (rvc && c_ill) || l_fp || is_fp_load || is_fp_store;   // (no FPU until S4: misa has no F, D)
+            ill  = d1_ff[k][0] || d_ill || (rvc && c_ill) || l_fp || is_fp_load || is_fp_store;   // (no FPU until S4: misa has no F, D)
             ld   = is_load  && !is_store && l_mem_cmd == CMD_LOAD;
             st   = is_store && !is_load  && l_mem_cmd == CMD_STORE;
             amo  = is_load && (is_store || l_mem_cmd != CMD_LOAD);
@@ -532,8 +541,9 @@ module M4_DECODE
             u.blast   = d1_blast[k];
             u.pt      = d1_pt[k];
             u.rvc     = rvc;
-            u.inst    = rvc ? {16'h0, d1_par[k]} : d1_w[k];
+            u.inst    = d1_ff[k][0] ? {30'd0, d1_ff[k][2:1]} : rvc ? {16'h0, d1_par[k]} : d1_w[k];
             u.ill     = ill;
+            u.ff      = d1_ff[k][0];
             if (ill || ecall || ebreak)          u.cls = C_NONE;
             else if (cbo || amo)                 u.cls = C_AMO;
             else if (S0 && l_csr && !l_csr_imm_sel) u.cls = C_AMO;       // (rs1 comes as an atomic's data: P1 S3.1)
@@ -557,7 +567,7 @@ module M4_DECODE
             u.mem_cmd = S0 ? l_mem_cmd : {4'd0, is_store};
             u.mem_size = mem_size; u.mem_signed = mem_signed;
             // the rare classes' fields: slot 0 only (D1 puts them nowhere else)
-            u.sys         = S0 ? {wfi, sret, mret, ebreak, ecall, cbo, fei, fe} : '0;
+            u.sys         = (S0 && !d1_ff[k][0]) ? {wfi, sret, mret, ebreak, ecall, cbo, fei, fe} : '0;
             u.is_sfence   = S0 && l_sfence;
             u.is_csr      = S0 && l_csr;
             u.csr_addr    = S0 ? l_csr_addr : '0;

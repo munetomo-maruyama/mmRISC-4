@@ -20,6 +20,7 @@
 // S2.3: atomics and cbo.zero (the stores done, as M4_SER asks; loads' lines go
 // on beside them): the value answered, the line afterwards, an SC against a
 // reservation kept here; stores to a device: in order, once, no write of the D$;
+// S3.2: M4_MMU's reads (pt_*), at any time: the program's word as of a moment while it was asked.
 // the walk of fence.i: at its end the L2 has every line the D$ had at its start.
 //---------------------------------------------------------------------------
 #include "VM4_DMISS.h"
@@ -52,11 +53,12 @@ int main(int argc, char** argv)
     int ww = -1, wk = 0; Line wx{};                     // a dirty line being taken
     bool at = false; int aop = 0, usw = -1; bool aw = false; St ax{}; uint64_t nat = 0, nsc = 0, nus = 0, ncl = 0;
     int usd = 0;                                        // the device's answers whose store is not done yet
+    bool pt = false; uint64_t pa = 0, npt = 0; std::vector<uint64_t> pvs;   // M4_MMU's: the values its word has had
     bool rs = false; uint64_t rsa = 0; bool cl = false;
     int err = 0; uint64_t cyc = 0, nsoon = 0, npair = 0, nld = 0, nst = 0, nwr = 0, nrd = 0, idle = 0;
     auto bad = [&](const char* s) { if (err++ < 10) printf("cycle %llu: %s\n", (unsigned long long)cyc, s); };
     auto find = [&](uint64_t l) { for (int w = 0; w < 8; w++) if (dc[l & 63][w].v && dc[l & 63][w].l == l) return w; return -1; };
-    t.clk = 0; t.rst_n = 1; t.at_v = t.cl_v = t.us_done = t.ld_v = t.dr_v = t.rd_rdy = t.r_v = t.wr_done = 0; t.wr_word = 0; t.eval();
+    t.clk = 0; t.rst_n = 1; t.at_v = t.pt_v = t.cl_v = t.us_done = t.ld_v = t.dr_v = t.rd_rdy = t.r_v = t.wr_done = 0; t.wr_word = 0; t.eval();
     t.rst_n = 0; t.eval(); for (int i = 0; i < 3; i++) { t.clk = 1; t.eval(); t.clk = 0; t.eval(); }
     t.rst_n = 1; t.eval();
     std::deque<uint64_t> fin; bool ending = false;
@@ -91,6 +93,8 @@ int main(int argc, char** argv)
             cur = {(l << 3) | (rng() & 7), (uint8_t)(rng() & 1 ? 0xff : rng()), rng(), false};
             if (rng() % 8 == 0) { cur.uc = true; cur.pa = (0x11000000ull >> 3) + (rng() & 0x1ff); }
         }
+        if (!pt && !ending && rng() % 40 == 0) { pt = true; pa = (lines[rng() % lines.size()] << 3) | (rng() & 7); pvs.assign(1, ref[pa >> 3][pa & 7]); }
+        t.pt_v = pt; t.pt_pa = pa;
         t.ld_v = lq.size() > lt; t.ld_line = lq.size() > lt ? lq[lt] : rng(); t.dr_v = have; t.dr_pa = cur.pa; t.dr_be = cur.be; t.dr_data = cur.d;
         t.at_v = at; t.at_op = aop; t.at_w = aw; t.at_pa = ax.pa; t.at_be = ax.be; t.at_data = ax.d; t.cl_v = cl;
         t.us_done = 0;
@@ -156,6 +160,13 @@ int main(int argc, char** argv)
             } else if (dc[s][w].v && !(at && dc[s][w].l == ax.pa >> 3)) bad("a fill's word into a valid way");
             for (int b = 0; b < 8; b++) if ((t.cw_be >> b) & 1) { uint64_t m = 0xffull << (8 * b); dc[s][w].d[k] = (dc[s][w].d[k] & ~m) | (t.cw_data & m); }
         } else if (t.st_done && !ucd) bad("a store done without its write");
+        if (t.pt_done) {
+            if (!pt) bad("an entry answered that nobody asked");
+            bool in = false; for (uint64_t v : pvs) in = in || v == t.pt_q;
+            if (!in) bad("an entry's value");
+            pt = false; npt++; idle = 0;
+        }
+        if (pt) pvs.push_back(ref[pa >> 3][pa & 7]);
         if (t.at_done) {
             uint64_t al = ax.pa >> 3, key = (ax.pa << 1) | ((ax.be & 1) ? 0 : 1);
             Line& r = ref[al]; uint64_t& m = r[ax.pa & 7];
@@ -208,9 +219,9 @@ int main(int argc, char** argv)
     }
     if (cyc >= 2 * N) bad("the end not reached");
     for (uint64_t l : lines) { int w = find(l); if ((w >= 0 ? dc[l & 63][w].d : l2[l]) != ref[l]) { bad("at the end: not the program's memory"); break; } }
-    printf("tb_M4_DMISS: %llu cycles, loads %llu, stores %llu, atomics %llu (SCs done %llu), device %llu, walks %llu, lines read %llu (2 asked: %llu cycles), written out %llu: %s\n", (unsigned long long)cyc,
+    printf("tb_M4_DMISS: %llu cycles, loads %llu, stores %llu, atomics %llu (SCs done %llu), entries read %llu, device %llu, walks %llu, lines read %llu (2 asked: %llu cycles), written out %llu: %s\n", (unsigned long long)cyc,
            (unsigned long long)nld, (unsigned long long)nst,
-           (unsigned long long)nat, (unsigned long long)nsc, (unsigned long long)nus, (unsigned long long)ncl, (unsigned long long)nrd, (unsigned long long)npair, (unsigned long long)nwr, err ? "FAIL" : "PASS");
+           (unsigned long long)nat, (unsigned long long)nsc, (unsigned long long)npt, (unsigned long long)nus, (unsigned long long)ncl, (unsigned long long)nrd, (unsigned long long)npair, (unsigned long long)nwr, err ? "FAIL" : "PASS");
     t.final();
     return err ? 1 : 0;
 }

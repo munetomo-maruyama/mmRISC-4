@@ -4,7 +4,8 @@
 //          handlers of the I$ / ITLB (M4_IMISS) and of the D$ (M4_DMISS: the
 //          D$ written back), the L2 with the arbiter in front of it (M4_L2).
 //          Memory on AXI4 (64 bits, bursts of 8 words, one read and one
-//          write at a time). M mode, no translation yet.
+//          write at a time). S3.2: M4_MMU, the L2 TLB and Sv39's walker, which reads
+//          the tables through M4_DMISS.
 //          S2.3: atomics, fence / fence.i (M4_SER in the core), uncached
 //          accesses (outside 0x8000_0000 .. 0xffff_ffff) on a port of
 //          their own (u_*: M4_UC), one at a time, in program order.
@@ -54,6 +55,8 @@ module M4_CPU
     output logic               ev_l2_req,
     output logic               ev_l2_miss,
     output logic               ev_l2_evict,
+    output logic               ev_tlb_miss,      // a page the L2 TLB does not have; an entry of the tables read (S3.2)
+    output logic               ev_pt,
     // ---- observation (M4_CORE's)
     output logic [2:0]         obs_cmt_v,
     output logic [2:0][VA-1:1] obs_cmt_pc,
@@ -103,7 +106,14 @@ module M4_CPU
     logic [6:0]         rt_idx;
     logic [28:0]        rt_d;
     logic [4:0]         tl_idx;
-    logic [55:0]        tl_d;
+    logic [60:0]        tl_d;
+    logic [39:12]       miss_ppn, tl_ppn;
+    logic [43:0]        satp_ppn;
+    logic               tlb_fl, da_v, da_done, iw_v, iw_done, pt_v, pt_done;
+    logic [VA-1:12]     da_vpn, iw_vpn;
+    logic [4:0]         tl_perm;
+    logic [39:3]        pt_pa;
+    logic [63:0]        pt_q;
     logic               dm_v, dm_take, dm_done, dm_soon;
     logic [39:6]        dm_pa;
     logic               dcw_v, dtw_v, dtw_valid;
@@ -120,9 +130,10 @@ module M4_CPU
 
     M4_CORE #(.RESET_PC(RESET_PC)) u_core (
         .clk(clk), .rst_n(rst_n),
-        .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_done(miss_done),
+        .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_ppn(miss_ppn), .miss_done(miss_done),
         .icf_v(icf_v), .icf_way(icf_way), .icf_addr(icf_addr), .icf_d(icf_d),
         .rt_v(rt_v), .rt_way(rt_way), .rt_all(rt_all), .rt_idx(rt_idx), .rt_d(rt_d), .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d),
+        .satp_ppn(satp_ppn), .tlb_fl(tlb_fl), .da_v(da_v), .da_vpn(da_vpn), .da_done(da_done), .da_ppn(tl_ppn), .da_perm(tl_perm),
         .dm_v(dm_v), .dm_pa(dm_pa), .dm_take(dm_take), .dm_done(dm_done), .dm_soon(dm_soon),
         .dcw_v(dcw_v), .dcw_way(dcw_way), .dcw_addr(dcw_addr), .dcw_be(dcw_be), .dcw_data(dcw_data),
         .dtw_v(dtw_v), .dtw_valid(dtw_valid), .dtw_way(dtw_way), .dtw_set(dtw_set), .dtw_ppn(dtw_ppn),
@@ -151,17 +162,25 @@ module M4_CPU
     /* verilator lint_on UNUSEDSIGNAL */
     M4_IMISS #(.VA(VA), .PAW(PAW)) u_imiss (
         .clk(clk), .rst_n(rst_n),
-        .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_done(miss_done),
+        .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_ppn(miss_ppn), .miss_done(miss_done),
         .icf_v(icf_v), .icf_way(icf_way), .icf_addr(icf_addr), .icf_d(icf_d),
         .rt_v(rt_v), .rt_way(rt_way), .rt_all(rt_all), .rt_idx(rt_idx), .rt_d(rt_d), .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d),
+        .iw_v(iw_v), .iw_vpn(iw_vpn), .iw_done(iw_done), .iw_ppn(tl_ppn), .iw_perm(tl_perm),
         .inv_v(iv_v), .inv_done(iv_done),
         .rd_v(i_v), .rd_line(i_line), .rd_rdy(i_rdy), .r_v(r_v && !r_d), .r_data(r_data)
+    );
+    M4_MMU #(.PAW(PAW)) u_mmu (
+        .clk(clk), .rst_n(rst_n), .satp_ppn(satp_ppn), .fl(tlb_fl),
+        .d_v(da_v), .d_vpn(da_vpn), .d_done(da_done), .i_v(iw_v), .i_vpn(iw_vpn), .i_done(iw_done),
+        .a_ppn(tl_ppn), .a_perm(tl_perm), .pt_v(pt_v), .pt_pa(pt_pa), .pt_done(pt_done), .pt_q(pt_q),
+        .ev_miss(ev_tlb_miss), .ev_pt(ev_pt)
     );
     M4_DMISS #(.PAW(PAW)) u_dmiss (
         .clk(clk), .rst_n(rst_n),
         .ld_v(dm_v), .ld_line(dm_pa), .ld_take(dm_take), .ld_done(dm_done), .ld_soon(dm_soon),
         .dr_v(dr_v), .dr_pa(dr_pa), .dr_be(dr_be), .dr_data(dr_data), .dr_take(dr_take), .st_done(dr_done),
         .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
+        .pt_v(pt_v), .pt_pa(pt_pa), .pt_done(pt_done), .pt_q(pt_q),
         .cl_v(cl_v), .cl_done(cl_done), .us_v(us_v), .us_pa(us_pa), .us_be(us_be), .us_data(us_data), .us_done(us_done),
 `ifdef M4_TRACE
         .sim_uc_line(sim_uc_line),

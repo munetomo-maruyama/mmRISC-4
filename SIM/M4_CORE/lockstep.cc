@@ -462,7 +462,8 @@ bool Lockstep::check(const Commit& d, std::string* why)
     uint32_t mask = ((r.insn & 3) == 3) ? 0xffffffffu : 0xffffu;
     // (an instruction fetch fault has no instruction: the core gives zeros, this reference's software fetch may read
     // a page the walk refused, as one not accessed: step 1.8 V2)
-    bool ifault = r.trap && (r.cause == 1 || r.cause == 12);
+    // an interrupt taken before an instruction whose fetch faulted: the DUT has none either (its trace: 0 to 3, uop_t.ff)
+    bool ifault = r.trap && (r.cause == 1 || r.cause == 12 || (r.cause >> 63 && d.insn <= 3));
     if (!ifault && (d.insn & mask) != r.insn) return bad("instruction: DUT " + hex(d.insn) + ", reference " + hex(r.insn));
     if (d.trap != r.trap) return bad(std::string("trap: DUT ") + (d.trap ? "yes" : "no") + ", reference " + (r.trap ? "yes" : "no") +
                                      " (cause " + hex(d.trap ? d.cause : r.cause) + ")");

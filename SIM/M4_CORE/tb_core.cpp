@@ -282,9 +282,9 @@ struct Uc {
         } else err = "an uncached access to nothing";
         match();
     }
-    void commit(const Commit& x, bool dl)
+    void commit(const Commit& x, bool dl, uint64_t pa)      // (pa: a store's physical address)
     {
-        if (x.st && dev(x.st_addr)) cmt.push_back({true, x.st_addr, x.st_size, x.st_data & msk(x.st_size)});
+        if (x.st && dev(pa)) cmt.push_back({true, pa, x.st_size, x.st_data & msk(x.st_size)});
         else if (dl) {
             int size = (x.insn & 3) == 3 ? 1 << ((x.insn >> 12) & 3) : (x.insn >> 13 & 1) ? 8 : 4;   // (c.ld, c.lw)
                 // (its address is not in the trace; into x0 no value)
@@ -336,15 +336,15 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
 #ifdef M4_CPU
     Axi ax(seed, mwait);
     Uc uc(seed, mwait);
-    b.on_commit = [&](const Commit& x, bool dl) { uc.commit(x, dl); };
+    b.on_commit = [&](const Commit& x, bool dl) { uc.commit(x, dl, b.refp() ? b.refp()->last_st_pa() : x.st_addr); };
     t->u_done = 0; t->u_rdata = 0;
-    uint64_t l2r = 0, l2m = 0, l2e = 0;
+    uint64_t l2r = 0, l2m = 0, l2e = 0, tlm = 0, pts = 0;
 #else
     Refill rf(seed, rwait);
     Dcache dc(seed, rwait, dwait);
     uint64_t pend = preload ? b.symbol("pass") + 64 : 0;
     t->at_done = 0; t->cl_done = 0; t->iv_done = 0; t->ul_done = 0; t->rt_all = 0;     // (S2.3's: M4_CPU only)
-    t->miss_done = 0; t->icf_v = 0; t->rt_v = 0; t->tl_v = 0;
+    t->miss_done = 0; t->icf_v = 0; t->rt_v = 0; t->tl_v = 0; t->da_done = 0;           // (S3.2: no Sv39 without M4_CPU)
     t->dm_take = 0; t->dm_soon = 0; t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_take = 0; t->dr_done = 0;
 #endif
     t->irq_m_soft = 0; t->irq_m_timer = 0; t->irq_m_ext = 0; t->irq_s_ext = 0; t->mtime = 0;
@@ -360,13 +360,13 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     std::map<uint64_t, uint64_t> bypc;
     std::mt19937_64 irng(seed * 31 + 7);
     unsigned ilines = 0, ipulse[3] = {};
-    uint64_t traps = 0, irqs = 0;
+    uint64_t traps = 0, irqs = 0, bycause[64] = {};
     while (!b.done()) {
 #ifdef M4_CPU
         uc.drive(t, b.mem());
         ax.drive(t, b.mem());
         if (uc.err.size()) { printf("%s: cycle %llu: %s\n", elf.c_str(), (unsigned long long)cyc, uc.err.c_str()); delete t; return 1; }
-        l2r += t->ev_l2_req; l2m += t->ev_l2_miss; l2e += t->ev_l2_evict;
+        l2r += t->ev_l2_req; l2m += t->ev_l2_miss; l2e += t->ev_l2_evict; tlm += t->ev_tlb_miss; pts += t->ev_pt;
         if (ax.err.size()) { printf("%s: cycle %llu: the memory: %s\n", elf.c_str(), (unsigned long long)cyc, ax.err.c_str()); delete t; return 1; }
 #else
         if (rf.st == 0 && t->miss_v && pend) rf.end = pend;     // (every miss: a page at a time)
@@ -401,6 +401,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
             if (x.trap) {
                 traps++;
                 if (x.cause >> 63) { unsigned c = x.cause & 63; irqs++; ilines &= ~(c == 3 ? 1u : c == 7 ? 2u : c == 11 ? 4u : c == 9 ? 8u : 0u); }
+                else bycause[x.cause & 63]++;
             }
             x.rd = ((t->tr_wr >> k) & 1) ? (int)((t->tr_rd >> (5 * k)) & 31) : -1;
             x.rd_val = w64(t->tr_val, k);
@@ -440,7 +441,8 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     if (v)
     {
 #define U (unsigned long long)
-        if (traps) printf("    traps %llu, of them interrupts %llu\n", U traps, U irqs);
+        if (traps) printf("    traps %llu, of them interrupts %llu; by cause", U traps, U irqs);
+        if (traps) { for (int c = 0; c < 64; c++) if (bycause[c]) printf(" %d:%llu", c, U bycause[c]); printf("\n"); }
         printf("    cycles with 0 / 1 / 2 / 3 commits: %llu / %llu / %llu / %llu;", U by_n[0], U by_n[1], U by_n[2], U by_n[3]);
 #ifndef M4_CPU
         printf(" ITLB refills %llu, I$ refills %llu;", U rf.n_tlb, U rf.n_ic);
@@ -450,6 +452,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
                U(cyc - first + 1), (double)insns / (double)(cyc - first + 1), U restores, U trains, U tdrops,
                U xcap, U xmdu, U xkill, U xwait, U kvs, U dmiss);
 #ifdef M4_CPU
+        if (tlm) printf(" L2 TLB misses %llu, entries of the tables read %llu;", U tlm, U pts);
         printf(" L2 requests %llu, misses %llu, dirty victims %llu; memory reads %llu, writes %llu; device reads %llu, writes %llu\n", U l2r, U l2m, U l2e, U ax.n_rd, U ax.n_wr, U uc.n_rd, U uc.n_wr);
 #else
         printf(" D$ refills %llu (%llu there already), stores drained %llu (%llu into the D$)\n", U dc.n_ref, U dc.n_hit, U dc.n_dr, U dc.n_drh);

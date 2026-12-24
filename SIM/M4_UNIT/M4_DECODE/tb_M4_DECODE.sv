@@ -29,6 +29,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     always #5 clk = ~clk;
 
     logic                f_v = 0, f_hin = 0, f_taken = 0;
+    logic [1:0]          f_flt = 2'b00;            // (P1 S3.2: a fetch's fault, tested on the core)
     logic [VA-1:1]       f_pc = '0, f_next = '0;
     logic [127:0]        f_data = '0;
     logic [7:0]          f_st = '0;

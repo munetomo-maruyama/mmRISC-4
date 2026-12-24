@@ -7,8 +7,9 @@
 // dropped by a redirect or an override: the line is then filled all the same,
 // without a miss_done).
 //
-//   ITLB   an identity mapping (no translation yet: M mode; S3 puts the page
-//          table walker here) into the 32 entries in turn
+//   ITLB   (P1 S3.2) the page asked of M4_MMU (iw_*, held until iw_done), its answer into
+//          the 32 entries in turn (without translation M4_FETCH never misses it). When the
+//          miss that asked is gone, I_GAP too: a page is never written twice
 //   I$     the line from the L2, into the 4 ways in turn (one counter): the
 //          way's tag invalid with the request, each 16 bytes (2 words of the
 //          L2) written as they are there, then the tag, then miss_done
@@ -19,6 +20,10 @@
 //          (I_BUF), as its words come if they are still on the way, and the one after
 //          it is asked for. A miss of another line goes to the L2 at once; its words
 //          come after the buffer's (own: whose the next words are, in order)
+//
+// The lines are physical (miss_ppn: the page M4_FETCH's ITLB gave). The I$'s index has
+// bit 12 of the virtual address (iv): a line may be in two sets, which does no harm
+// (nothing writes the I$ but this; fence.i empties all of it).
 //
 // When the miss that asked is gone, I_GAP waits 4 cycles after the tag: a
 // block of the same line may have missed in F3 just before it was written, and
@@ -38,6 +43,7 @@ module M4_IMISS #(
     input  logic             miss_v,
     input  logic             miss_tlb,
     input  logic [VA-1:1]    miss_pc,
+    input  logic [PAW-1:12]  miss_ppn,
     output logic             miss_done,
     output logic             icf_v,      // 16 bytes of a way
     output logic [1:0]       icf_way,
@@ -50,7 +56,13 @@ module M4_IMISS #(
     output logic [28:0]      rt_d,
     output logic             tl_v,       // an ITLB entry
     output logic [4:0]       tl_idx,
-    output logic [55:0]      tl_d,
+    output logic [60:0]      tl_d,       // {perm 5, v, vpn 27, ppn 28}
+    // M4_MMU
+    output logic             iw_v,
+    output logic [VA-1:12]   iw_vpn,
+    input  logic             iw_done,
+    input  logic [PAW-1:12]  iw_ppn,
+    input  logic [4:0]       iw_perm,
     // fence.i
     input  logic             inv_v,
     output logic             inv_done,
@@ -63,7 +75,8 @@ module M4_IMISS #(
 );
     typedef enum logic [2:0] { I_IDLE, I_TLB, I_RUN, I_TAG, I_GAP, I_DONE, I_INV, I_BUF } st_t;
     st_t              st;
-    logic [VA-1:6]    a;                 // the line (or, for the ITLB, its page)
+    logic [PAW-1:6]   a, ma;             // the line; the miss's
+    logic             iv, a_t;           // bit 12 of its virtual address; an ITLB miss
     logic             live;              // the miss that asked is still there
     logic [1:0]       way;
     logic [4:0]       te;
@@ -73,17 +86,18 @@ module M4_IMISS #(
     logic             same;
     // the next line's buffer
     logic             b_v, b_w;          // it holds (or will hold) b_line; words still to come
-    logic [VA-1:6]    b_line;
+    logic [PAW-1:6]   b_line;
     logic [3:0]       b_n;               // its words there
     (* ram_style = "distributed" *) logic [63:0] bf0 [4], bf1 [4];
     logic             nx;                // a next line to be asked for
-    logic [VA-1:6]    nx_line;
+    logic [PAW-1:6]   nx_line;
     logic             rd_b;              // the request out is the buffer's
     logic [1:0]       o_n;               // requests out (the L2 has or will have them): at most 2
     logic             o_0, o_1;          // ... the buffer's (o_0: the older)
     logic             m_go, b_go, b_r, i_r, b_hit, b_wr, rlast;
     logic [2:0]       rk;                // the words of the request being answered
-    assign b_hit = b_v && miss_pc[VA-1:6] == b_line;
+    assign ma    = {miss_ppn, miss_pc[11:6]};
+    assign b_hit = b_v && ma == b_line;
     assign m_go  = st == I_IDLE && !(inv_v && !inv_done) && miss_v && !miss_tlb && !b_hit && !rd_v;
     assign b_go  = nx && !rd_v && !b_w && !o_n[1] && st != I_BUF && !(st == I_IDLE && miss_v) && !inv_v;
     assign b_r   = r_v && o_0;           // a word for the buffer
@@ -94,7 +108,7 @@ module M4_IMISS #(
         if (b_r && !rk[0]) bf0[rk[2:1]] <= r_data;
         if (b_r &&  rk[0]) bf1[rk[2:1]] <= r_data;
         if (b_go) b_line <= nx_line;
-        if (st != I_IDLE) nx_line <= a + (VA-6)'(1);               // (nx is set in I_RUN or I_BUF)
+        if (st != I_IDLE) nx_line <= a + (PAW-6)'(1);               // (nx is set in I_RUN or I_BUF)
     end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
@@ -117,7 +131,7 @@ module M4_IMISS #(
             if (st == I_INV || b_go) nx <= 1'b0;
             else if ((st == I_RUN && rd_v && !rd_b && rd_rdy) || (b_wr && (&k[2:1]))) nx <= !(&a[11:6]);
         end
-    assign same = miss_v && !miss_tlb && miss_pc[VA-1:6] == a;
+    assign same = miss_v && miss_tlb == a_t && (a_t ? miss_pc[VA-1:12] == iw_vpn : (ma == a && miss_pc[12] == iv));
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             st <= I_IDLE; live <= 1'b0; way <= '0; te <= '0; k <= '0; g <= '0; vi <= '0; inv_done <= 1'b0; rd_v <= 1'b0; icf_v <= 1'b0;
@@ -132,7 +146,7 @@ module M4_IMISS #(
                         else if (miss_v && b_hit) st <= I_BUF;
                         else if (m_go) st <= I_RUN;                // (a request of the buffer's not yet taken goes first)
                 I_BUF:  if (b_wr && (&k[2:1])) st <= I_TAG;
-                I_TLB:  begin te <= te + 5'd1; st <= I_DONE; end
+                I_TLB:  if (iw_done) begin te <= te + 5'd1; g <= '0; st <= live && miss_v ? I_DONE : I_GAP; end
                 I_RUN:  if (i_r && k == 3'd7) st <= I_TAG;
                 I_TAG:  if (!icf_v) begin way <= way + 2'd1; g <= '0; st <= live ? I_DONE : I_GAP; end
                 I_GAP:  begin g <= g + 2'd1; if (&g) st <= same ? I_DONE : I_IDLE; end
@@ -145,20 +159,21 @@ module M4_IMISS #(
             else if (rd_rdy)  rd_v <= 1'b0;
         end
     always_ff @(posedge clk) begin
-        if (st == I_IDLE) a <= miss_pc[VA-1:6];
+        if (st == I_IDLE) begin a <= ma; iv <= miss_pc[12]; a_t <= miss_tlb; iw_vpn <= miss_pc[VA-1:12]; end
         if (b_wr)     icf_d <= {bf1[k[2:1]], bf0[k[2:1]]};
         else if (i_r) icf_d <= {r_data, icf_d[127:64]};            // (the first word ends up low)
-        icf_addr <= {a[12:6], k[2:1]};
+        icf_addr <= {iv, a[11:6], k[2:1]};
     end
     assign icf_way   = way;
     assign miss_done = st == I_DONE && miss_v;
-    assign rd_line   = {{(PAW-VA){1'b0}}, rd_b ? b_line : a};
+    assign rd_line   = rd_b ? b_line : a;
     assign rt_v      = (st == I_RUN && rd_v && !rd_b) || (st == I_BUF && k == '0) || (st == I_TAG && !icf_v) || st == I_INV;
     assign rt_all    = st == I_INV;
     assign rt_way    = way;
-    assign rt_idx    = st == I_INV ? vi : a[12:6];
-    assign rt_d      = {st == I_TAG, 1'b0, a[VA-1:12]};
-    assign tl_v      = st == I_TLB;
+    assign rt_idx    = st == I_INV ? vi : {iv, a[11:6]};
+    assign rt_d      = {st == I_TAG, a[PAW-1:12]};
+    assign iw_v      = st == I_TLB;
+    assign tl_v      = iw_v && iw_done;
     assign tl_idx    = te;
-    assign tl_d      = {1'b1, a[VA-1:12], 1'b0, a[VA-1:12]};
+    assign tl_d      = {iw_perm, 1'b1, iw_vpn, iw_ppn};
 endmodule

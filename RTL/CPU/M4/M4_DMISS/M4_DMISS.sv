@@ -60,6 +60,9 @@
 //   The reservation: LR sets it to its address; an SC succeeds if it is set to
 //   the SC's own, and clears it (nothing else does: one hart, Spike's rule).
 //   An SC without it ends at once.
+//   M4_MMU's read of an entry of the page tables (P1 S3.2; pt_*, held until pt_done) goes the
+//   same way as an LR, without the reservation (x_pt). It may come while committed stores
+//   wait behind it: it only needs the store's place empty.
 //
 // An uncached store (a device's) does not look at the D$: us_* until us_done,
 // then st_done (no cw_v): in order with the others.
@@ -104,6 +107,11 @@ module M4_DMISS
     input  logic [63:0]      at_data,    // at its place in the 8 bytes
     output logic             at_done,
     output logic [63:0]      at_q,
+    // an entry of the page tables (M4_MMU), held until pt_done
+    input  logic             pt_v,
+    input  logic [PAW-1:3]   pt_pa,
+    output logic             pt_done,
+    output logic [63:0]      pt_q,
     // fence.i: every dirty line written out, held until cl_done
     input  logic             cl_v,
     output logic             cl_done,
@@ -177,6 +185,9 @@ module M4_DMISS
     logic [63:0]      x_d;
     logic [WI-1:0]    x_way;
     logic             x_at, x_uc;        // an atomic (or zero); uncached
+    logic             x_pt;              // (x_at) M4_MMU's read
+    logic [3:0]       a_op;
+    logic             a_w;
     typedef enum logic [2:0] { A_LK, A_RD, A_OLD, A_NEW, A_WR, A_ZERO, A_END } at_t;
     at_t              ph;
     logic [2:0]       a_k;
@@ -188,7 +199,7 @@ module M4_DMISS
     //-----------------------------------------------------------------------
     logic             look;              // the port is the line's
     logic             x_end;             // the store in hand ends
-    logic             at_take;           // an atomic taken (the store queue is empty: dr_v is 0)
+    logic             at_take;           // an atomic taken (the store queue is empty: dr_v is 0), or M4_MMU's read
     logic [63:0]      vq;                // the copy of the data, read
     logic [PAW-1:6]   kl;                // the line looked up
     logic [WAYS-1:0][TW:0] tg;
@@ -270,13 +281,13 @@ module M4_DMISS
     assign x_end   = x_wr || (x_uc && us_done) || (x_at && ph == A_END);
     assign p_go    = p_v && (!x_v || x_end);        // into x_*
     assign dr_take = dr_v && (!p_v || p_go);
-    assign at_take = at_v && !x_v && !p_v && !dr_v;
+    assign at_take = ((at_v && !dr_v) || pt_v) && !x_v && !p_v;
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin p_v <= 1'b0; x_v <= 1'b0; x_hit <= 1'b0; x_miss <= 1'b0; x_at <= 1'b0; x_uc <= 1'b0; us_v <= 1'b0; end
+        if (!rst_n) begin p_v <= 1'b0; x_v <= 1'b0; x_hit <= 1'b0; x_miss <= 1'b0; x_at <= 1'b0; x_uc <= 1'b0; x_pt <= 1'b0; us_v <= 1'b0; end
         else begin
             p_v    <= dr_take || (p_v && !p_go);
             x_v    <= p_go || at_take || (x_v && !x_end);
-            if (p_go || at_take) begin x_at <= !p_go; x_uc <= p_go && p_uc; end
+            if (p_go || at_take) begin x_at <= !p_go; x_uc <= p_go && p_uc; x_pt <= !p_go && !at_v; end
             us_v   <= p_go ? p_uc : us_v && !us_done;
             x_hit  <= x_lk && (|kh);
             x_miss <= x_lk && !(|kh);
@@ -284,7 +295,7 @@ module M4_DMISS
     always_ff @(posedge clk) begin
         if (dr_take)      begin p_pa <= dr_pa; p_be <= dr_be; p_d <= dr_data; end
         if (p_go)         begin x_pa <= p_pa;  x_be <= p_be;  x_d <= p_d;     end
-        else if (at_take) begin x_pa <= at_pa; x_be <= at_be; x_d <= at_data; end
+        else if (at_take) begin x_pa <= at_v ? at_pa : pt_pa; x_be <= at_be; x_d <= at_data; end
         x_way <= kw;                     // (the same one every cycle while the line stays)
     end
     assign us_pa = x_pa; assign us_be = x_be; assign us_data = x_d;
@@ -295,6 +306,8 @@ module M4_DMISS
     logic             rs_v, a_sc1;       // the reservation; an SC without it
     logic [PAW-1:2]   rs_a, a_a;
     logic [63:0]      a_b;               // rs2
+    assign a_op   = x_pt ? AT_PT : at_op;
+    assign a_w    = at_w && !x_pt;
     assign a_a    = {x_pa, !x_be[0]};
     assign a_go   = x_at && ph == A_LK && x_hit && st == F_IDLE && !e_on;
     assign a_lock = x_at && (ph != A_LK || a_go);
@@ -304,27 +317,29 @@ module M4_DMISS
         else begin
             case (ph)
                 // (at_op, at_w stay until at_done)
-                A_LK:   if (x_v && x_at && at_op == AT_SC && !(rs_v && rs_a == a_a)) ph <= A_END;
-                        else if (a_go) ph <= at_op == AT_ZERO ? A_ZERO : at_op == AT_SC ? A_NEW : A_RD;
+                A_LK:   if (x_v && x_at && a_op == AT_SC && !(rs_v && rs_a == a_a)) ph <= A_END;
+                        else if (a_go) ph <= a_op == AT_ZERO ? A_ZERO : a_op == AT_SC ? A_NEW : A_RD;
                 A_RD:   ph <= A_OLD;
-                A_OLD:  ph <= at_op == AT_LR ? A_END : A_NEW;
+                A_OLD:  ph <= (a_op == AT_LR || a_op == AT_PT) ? A_END : A_NEW;
                 A_NEW:  ph <= A_WR;
                 A_WR:   ph <= A_END;
                 A_ZERO: begin a_k <= a_k + 3'd1; if (&a_k) ph <= A_END; end
                 default: ph <= A_LK;     // A_END
             endcase
-            if (ph == A_END && at_op == AT_LR)      rs_v <= 1'b1;
-            else if (ph == A_END && at_op == AT_SC) rs_v <= 1'b0;
+            if (ph == A_END && a_op == AT_LR)       rs_v <= 1'b1;
+            else if (ph == A_END && a_op == AT_SC)  rs_v <= 1'b0;
         end
     always_ff @(posedge clk) begin
         a_sc1 <= ph == A_LK;             // (A_END straight from A_LK)
-        if (ph == A_END && at_op == AT_LR) rs_a <= a_a;
-        if (ph == A_OLD) a_o <= at_w ? (x_be[0] ? {{32{vq[31]}}, vq[31:0]} : {{32{vq[63]}}, vq[63:32]}) : vq;
+        if (ph == A_END && a_op == AT_LR) rs_a <= a_a;
+        if (ph == A_OLD) a_o <= a_w ? (x_be[0] ? {{32{vq[31]}}, vq[31:0]} : {{32{vq[63]}}, vq[63:32]}) : vq;
         a_n <= at_op == AT_SC ? a_b : amo_calc(at_op, a_o, a_b);
     end
     assign a_b     = at_w ? (x_be[0] ? {{32{x_d[31]}}, x_d[31:0]} : {{32{x_d[63]}}, x_d[63:32]}) : x_d;
     assign a_wd    = ph == A_ZERO ? 64'd0 : at_w ? {2{a_n[31:0]}} : a_n;
-    assign at_done = x_at && ph == A_END;
+    assign at_done = x_at && ph == A_END && !x_pt;
+    assign pt_done = x_at && ph == A_END && x_pt;
+    assign pt_q    = a_o;
     assign at_q    = at_op == AT_SC ? {63'd0, a_sc1} : a_o;
 
     //-----------------------------------------------------------------------

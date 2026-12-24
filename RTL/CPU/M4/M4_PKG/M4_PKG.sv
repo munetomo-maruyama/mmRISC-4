@@ -39,10 +39,20 @@ package M4_PKG;
         return pa != 9'd1;
     endfunction
 
+    // Sv39 (P1 S3.2): an entry's perm (M4_MMU: {AF, X, W, R, U}) against an access: a fetch
+    // (f), a store or an atomic (s), else a load; in U mode (um) or S mode; {access fault, page fault}
+    function automatic logic [1:0] tlb_chk(input logic [4:0] p, input logic f, input logic s, input logic um, input logic sum, input logic mxr);
+        logic w, ok;
+        w  = p[2] && !p[1];                              // the walk's own access fault
+        ok = (um ? p[0] : (!p[0] || (sum && !f))) && (f ? p[3] : s ? p[2] : (p[1] || (mxr && p[3])));
+        return {w || (ok && p[4]), !w && !ok};
+    endfunction
+
     // the memory operations of the serial unit (M4_SER, M4_DMISS's at_op): CORE_DEC's
     // command for LR, SC and the AMOs, and cbo.zero
     localparam logic [3:0] AT_LR = 4'd2, AT_SC = 4'd3, AT_SWAP = 4'd4, AT_ADD = 4'd5, AT_XOR = 4'd6, AT_AND = 4'd7,
-                           AT_OR = 4'd8, AT_MIN = 4'd9, AT_MAX = 4'd10, AT_MINU = 4'd11, AT_ZERO = 4'd13;
+                           AT_OR = 4'd8, AT_MIN = 4'd9, AT_MAX = 4'd10, AT_MINU = 4'd11, AT_ZERO = 4'd13,
+                           AT_PT = 4'd14;      // (M4_DMISS alone) M4_MMU's read of a page table's entry
     // an AMO's new value: a the old one, b rs2, both with a word sign-extended (that keeps
     // the unsigned order too)
     function automatic logic [63:0] amo_calc(input logic [3:0] op, input logic [63:0] a, input logic [63:0] b);
@@ -75,6 +85,7 @@ package M4_PKG;
         logic [31:0]   inst;       // as fetched (an RVC one in the low 16 bits): mtval
         // what it is
         logic          ill;
+        logic          ff;         // its fetch faulted (P1 S3.2; ill too): inst is {.., of its second half, an access fault}
         logic [2:0]    cls;
         logic [1:0]    x0k;        // C_X0: the unit (X_NONE: a system µop)
         logic          ck;         // takes a checkpoint (a branch or jalr)
@@ -129,6 +140,7 @@ package M4_PKG;
         logic          rvc;
         logic [31:0]   inst;
         logic          ill;
+        logic          ff;
         logic [2:0]    cls;
         logic [1:0]    x0k;
         logic [3:0]    mdu_op;

@@ -30,7 +30,15 @@ module tb_M4_LDP;
     logic cw_v; logic [2:0] cw_way; logic [8:0] cw_addr; logic [7:0] cw_be; logic [63:0] cw_data;
     logic tw_v, tw_valid; logic [2:0] tw_way; logic [5:0] tw_set; logic [PPNW-1:0] tw_ppn;
     logic tlbw_v, tlbw_valid; logic [4:0] tlbw_idx; logic [VPNW-1:0] tlbw_vpn; logic [PPNW-1:0] tlbw_ppn;
-    logic sqa_v, sqw_v, sqc_v; logic [3:0] sqa_idx, sqw_idx, sqc_idx; logic [PAW-1:3] sqw_pa;
+    logic sqa_v, sqw_v, sqc_v; logic [3:0] sqa_idx, sqw_idx, sqc_idx; logic [11:3] sqw_pa;
+    // P1 S3.2: the permissions, the stores' look-up, a store's page a cycle or more after its address
+    logic um = 1'b0, sum = 1'b0, mxr = 1'b0, a_nc, tlb_fl = 1'b0; logic [1:0] b_flt, fltq; logic [4:0] tlbw_perm;
+    logic [VPNW-1:0] s_vpn = '0; logic s_hit; logic [PPNW-1:0] s_ppn; logic [4:0] s_perm;
+    logic sqt_v = 1'b0; logic [3:0] sqt_idx; logic [PPNW-1:0] sqt_ppn;
+    logic [4:0] pperm [8];
+    assign a_nc = !(&r_va1[63:38]) && (|r_va1[63:38]);
+    logic [63:0] r_va1;
+    always_ff @(posedge clk) begin r_va1 <= x_va; fltq <= b_flt; end
     logic [7:0] sqw_be; logic [63:0] sqw_data; logic sqw_dv = 1'b1;
     // the core's ports (P1 S2.1), unused here
     logic [63:0] i_bex = '0; logic bare = 1'b0; logic k_ex = 1'b0, k_m1 = 1'b0, k_m2 = 1'b0;
@@ -61,19 +69,28 @@ module tb_M4_LDP;
     logic [63:0]     sd  [SQN];
     int sq_head = 0, sq_cnt = 0;
     // expected results
-    typedef struct { int kind; longint unsigned data; int tag; bit fw; } exp_t;   // kind 0 ok 1 miss 2 rp 3 tlbm; fw: through a forwarding store
+    typedef struct { int kind; longint unsigned data; int tag; bit fw; } exp_t;   // kind 0 ok 1 miss 2 rp 3 tlbm 4 page fault 5 access fault; fw: through a forwarding store
     exp_t eq [$], lq [$];
     int nlate = 0;
     bit sdv [SQN] = '{default: 1'b1};           // the store's data is there
-    int errors = 0, nload = 0, nk [4], cyc = 0, inflight = 0;
+    bit stv [SQN] = '{default: 1'b1};           // its page is there
+    int errors = 0, nload = 0, nk [6], cyc = 0, inflight = 0;
 
     function automatic longint unsigned memrd(longint unsigned w);
         if (mem.exists(w)) return mem[w];
         return {w[31:0] * 32'h9e3779b1, w[31:0] ^ 32'h5bd1e995};
     endfunction
 
+    // a load of a page of this permission {AF, X, W, R, U}: 0 allowed, 4 a page fault, 5 an access fault
+    function automatic int fault(logic [4:0] p);
+        if (p[2] && !p[1]) return 5;                                    // the walk's access fault
+        if (um ? !p[0] : (p[0] && !sum)) return 4;
+        if (!p[1] && !(mxr && p[3])) return 4;
+        return p[4] ? 5 : 0;
+    endfunction
+
     task automatic idle();
-        i_v = 0; cw_v = 0; tw_v = 0; tlbw_v = 0; sqa_v = 0; sqw_v = 0; sqc_v = 0;
+        i_v = 0; cw_v = 0; tw_v = 0; tlbw_v = 0; sqa_v = 0; sqw_v = 0; sqc_v = 0; sqt_v = 0;
     endtask
 
     task automatic tick();
@@ -103,15 +120,16 @@ module tb_M4_LDP;
                 int k;
                 e = eq.pop_front();
                 if (o_tag != TAGW'(e.tag)) begin $display("ERROR: tag order"); errors++; end
-                if (LU == 3 && e.fw && e.kind != 3) begin
+                if (LU == 3 && e.fw && e.kind < 3) begin
                     if (!o_late || (o_ok + o_miss + o_rp + o_tlbm) != 0) begin
                         $display("ERROR %0d: load tag %0d through a store not reported late (late %b ok %b miss %b rp %b tlbm %b)",
                                  cyc, o_tag, o_late, o_ok, o_miss, o_rp, o_tlbm); errors++;
                     end
                     lq.push_back(e); nlate++;
                 end else begin
-                    k = o_tlbm ? 3 : o_rp ? 2 : o_miss ? 1 : o_ok ? 0 : -1;
-                    if (o_late || (o_ok + o_miss + o_rp + o_tlbm) != 1) begin
+                    k = o_tlbm ? 3 : o_rp ? 2 : o_miss ? 1 : o_ok ? 0 : (LU == 3 && fltq[1]) ? 5 : (LU == 3 && fltq[0]) ? 4 : -1;
+                    if (LU == 4 && e.kind > 3 && k < 0) k = e.kind;          // (b_flt comes with M2, a cycle before o_* of LU 3 alone)
+                    if (o_late || (o_ok + o_miss + o_rp + o_tlbm + (k > 3)) != 1 || (LU == 3 && (k > 3) != (|fltq))) begin
                         $display("ERROR %0d: not exactly one outcome (late %b ok %b miss %b rp %b tlbm %b)", cyc, o_late, o_ok, o_miss, o_rp, o_tlbm); errors++;
                     end else if (k != e.kind) begin
                         $display("ERROR %0d: load tag %0d outcome %0d, expected %0d", cyc, o_tag, k, e.kind); errors++;
@@ -157,15 +175,17 @@ module tb_M4_LDP;
     endfunction
 
     initial begin
-        nk[0] = 0; nk[1] = 0; nk[2] = 0; nk[3] = 0;
+        nk[0] = 0; nk[1] = 0; nk[2] = 0; nk[3] = 0; nk[4] = 0; nk[5] = 0;
         idle(); i_base = 0; i_imm = 0; i_size = 0; i_sgn = 0; i_sqold = 0; i_tag = 0;
         repeat (3) @(posedge clk); rst_n = 1; #1;
         // pages: 7 in the DTLB, 1 not; two pages share a PPN's low bits? no: distinct PPNs
         for (int p = 0; p < NPAGE; p++) begin
             pv[p] = VPNW'({$urandom, $urandom}); pp[p] = PPNW'({$urandom, $urandom});
             pmapped[p] = (p != NPAGE - 1);
+            // the last two: any permission; the others: allowed however um, sum and mxr are, mostly
+            pperm[p] = p < 5 ? 5'b01111 : 5'($urandom);
             if (pmapped[p]) begin
-                idle(); tlbw_v = 1; tlbw_idx = 5'(p * 3 + 1); tlbw_vpn = pv[p]; tlbw_ppn = pp[p]; tlbw_valid = 1;
+                idle(); tlbw_v = 1; tlbw_idx = 5'(p * 3 + 1); tlbw_vpn = pv[p]; tlbw_ppn = pp[p]; tlbw_valid = 1; tlbw_perm = pperm[p];
                 tick();
             end
         end
@@ -194,8 +214,13 @@ module tb_M4_LDP;
                     for (int k = 0; k < nold; k++) i_sqold[(sq_head + k) % SQN] = 1;
                     // expected
                     e.tag = nload; e.data = 0; e.fw = 0;
-                    if (!pmapped[p]) e.kind = 3;
-                    else begin
+                    va[63:39] = {25{va[38]}};
+                    if ($urandom_range(0, 63) == 0) begin va[$urandom_range(39, 63)] ^= 1'b1; e.kind = 4; end    // not canonical
+                    else if (!pmapped[p]) e.kind = 3;
+                    else if (fault(pperm[p]) != 0) e.kind = fault(pperm[p]);
+                    else e.kind = 0;
+                    i_base = va - {{52{i_imm[11]}}, i_imm};
+                    if (e.kind == 0) begin
                         logic [PAW-1:0] pa; logic [7:0] lm; int ys; logic [63:0] w;
                         pa = {pp[p], off}; lm = bm(off[2:0], size);
                         ys = -1;
@@ -205,7 +230,7 @@ module tb_M4_LDP;
                         end
                         if (ys >= 0) begin
                             e.fw = 1;
-                            if (sdv[ys] && (sbe[ys] & lm) == lm && spa[ys][PAW-1:12] == pp[p]) begin
+                            if (sdv[ys] && stv[ys] && (sbe[ys] & lm) == lm && spa[ys][PAW-1:12] == pp[p]) begin
                                 e.kind = 0; e.data = aln(sd[ys], off[2:0], size, i_sgn);
                             end else e.kind = 2;
                         end else if (line_way(pp[p], off[11:6]) >= 0) begin
@@ -233,12 +258,19 @@ module tb_M4_LDP;
                     sbe[q] = bm(o, size); sd[q] = {$urandom, $urandom};
                     // (some without their data yet, P1 S2.4: it comes below)
                     sdv[q] = $urandom_range(0, 3) != 0;
-                    idle(); sqw_v = 1; sqw_idx = 4'(q); sqw_pa = spa[q]; sqw_be = sbe[q]; sqw_dv = sdv[q];
+                    idle(); sqw_v = 1; sqw_idx = 4'(q); sqw_pa = spa[q][11:3]; sqw_be = sbe[q]; sqw_dv = sdv[q];
                     sqw_data = sdv[q] ? sd[q] : {$urandom, $urandom}; tick();
+                    stv[q] = $urandom_range(0, 3) != 0;
+                    idle(); sqt_v = stv[q]; sqt_idx = 4'(q); sqt_ppn = spa[q][PAW-1:12]; tick();
+                end else if (act < 7 && sq_cnt > 0 && !stv[sq_head]) begin
+                    for (int q = 0; q < SQN; q++) if (!stv[q]) begin
+                        stv[q] = 1;
+                        idle(); sqt_v = 1; sqt_idx = 4'(q); sqt_ppn = spa[q][PAW-1:12]; tick();
+                    end
                 end else if (act < 7 && sq_cnt > 0 && !sdv[sq_head]) begin
                     for (int q = 0; q < SQN; q++) if (!sdv[q]) begin
                         sdv[q] = 1;
-                        idle(); sqw_v = 1; sqw_idx = 4'(q); sqw_pa = spa[q]; sqw_be = sbe[q]; sqw_dv = 1; sqw_data = sd[q]; tick();
+                        idle(); sqw_v = 1; sqw_idx = 4'(q); sqw_pa = spa[q][11:3]; sqw_be = sbe[q]; sqw_dv = 1; sqw_data = sd[q]; tick();
                     end
                 end else if (act < 7 && sq_cnt > 0) begin
                     // commit the oldest: into the D$ if the line is there, into memory
@@ -253,6 +285,22 @@ module tb_M4_LDP;
                     end
                     idle(); sqc_v = 1; sqc_idx = 4'(q); tick();
                     sq_head = (sq_head + 1) % SQN; sq_cnt--;
+                end else if (act == 9 && $urandom_range(0, 7) == 0) begin
+                    // the mode; the stores' look-up; now and then every entry emptied and written again
+                    um = $urandom; sum = $urandom; mxr = $urandom;
+                    for (int p = 0; p < NPAGE; p++) begin
+                        idle(); s_vpn = pv[p]; #1;
+                        if (s_hit != pmapped[p] || (s_hit && (s_ppn != pp[p] || s_perm != pperm[p]))) begin $display("ERROR %0d: the stores' look-up", cyc); errors++; end
+                    end
+                    if ($urandom_range(0, 7) == 0) begin
+                        tlb_fl = 1; tick(); tlb_fl = 0;
+                        for (int p = 0; p < NPAGE; p++) if (pmapped[p]) begin
+                            s_vpn = pv[p]; #1; if (s_hit) begin $display("ERROR %0d: an entry after a flush", cyc); errors++; end
+                            if (p > 4) pperm[p] = 5'($urandom);
+                            tlbw_v = 1; tlbw_idx = 5'(p * 3 + 1); tlbw_vpn = pv[p]; tlbw_ppn = pp[p]; tlbw_valid = 1; tlbw_perm = pperm[p]; tick();
+                        end
+                    end
+                    idle(); tick();
                 end else if (act == 7) begin
                     // invalidate a line, or switch a page's DTLB entry off / on
                     if ($urandom_range(0, 1)) begin
@@ -265,7 +313,7 @@ module tb_M4_LDP;
                         if (pmapped[p] && $urandom_range(0, 3) != 0) p = -1;
                         if (p < 0) begin idle(); tick(); continue; end
                         pmapped[p] = !pmapped[p];
-                        idle(); tlbw_v = 1; tlbw_idx = 5'(p * 3 + 1); tlbw_vpn = pv[p]; tlbw_ppn = pp[p]; tlbw_valid = pmapped[p]; tick();
+                        idle(); tlbw_v = 1; tlbw_idx = 5'(p * 3 + 1); tlbw_vpn = pv[p]; tlbw_ppn = pp[p]; tlbw_valid = pmapped[p]; tlbw_perm = pperm[p]; tick();
                     end
                 end else begin
                     // fill a line of a mapped page (replacing a random way)
@@ -282,7 +330,7 @@ module tb_M4_LDP;
         end
         idle(); repeat (8) tick();
         if (eq.size() + lq.size() != 0) begin $display("ERROR: %0d loads without a result", eq.size() + lq.size()); errors++; end
-        $display("LU %0d: loads %0d  ok %0d  miss %0d  replay %0d  tlb miss %0d  late %0d  cycles %0d", LU, nload, nk[0], nk[1], nk[2], nk[3], nlate, cyc);
+        $display("LU %0d: loads %0d  ok %0d  miss %0d  replay %0d  tlb miss %0d  page fault %0d  access fault %0d  late %0d  cycles %0d", LU, nload, nk[0], nk[1], nk[2], nk[3], nk[4], nk[5], nlate, cyc);
         if (errors == 0) $display("PASS"); else $display("FAIL: %0d errors", errors);
         $finish;
     end

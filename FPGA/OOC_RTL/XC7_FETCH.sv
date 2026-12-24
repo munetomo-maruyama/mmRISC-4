@@ -11,8 +11,8 @@ module XC7_FETCH (
     output logic o
 );
     localparam int VA = 39, HL = 80;
-    localparam int IW = 1 + 38 + HL + 4 + 38 + 1 + 1 + (4+40+136) + (1+9+52) + (1+2+9+128) + (1+2+7+29) + (1+5+56);
-    localparam int OW = 1 + 38 + 128 + 8 + 1 + 3 + 1 + 38 + HL + 1 + 1 + 1 + 38 + 4 + 38 + 38;
+    localparam int IW = 1 + 38 + HL + 4 + 38 + 1 + 1 + (4+40+136) + (1+9+52) + (1+2+9+128) + (1+2+7+29) + (1+5+61+3);
+    localparam int OW = 1 + 38 + 128 + 8 + 1 + 3 + 1 + 38 + HL + 1 + 1 + 1 + 38 + 4 + 38 + 38 + 30;
 
     logic [63:0]   lfsr;
     logic [IW-1:0] in, inq;
@@ -36,10 +36,13 @@ module XC7_FETCH (
     logic               rt_all;
     assign rt_all = 1'b0;
     logic               rt_v;  logic [1:0] rt_way; logic [6:0] rt_idx;  logic [28:0] rt_d;
-    logic               tl_v;  logic [4:0] tl_idx; logic [55:0] tl_d;
+    logic               tl_v;  logic [4:0] tl_idx; logic [60:0] tl_d;
+    logic               tr, um, tl_fl;
+    logic [1:0]         out_flt;
+    logic [27:0]        miss_ppn;
     assign {be_redirect, be_pc, be_hist, be_ras_ptr, be_ras_top, fq_ok, miss_done,
             tw_v, tw_idx, tw_d, bw_v, bw_idx, bw_d, rf_v, rf_way, rf_addr, rf_d,
-            rt_v, rt_way, rt_idx, rt_d, tl_v, tl_idx, tl_d} = inq;
+            rt_v, rt_way, rt_idx, rt_d, tl_v, tl_idx, tl_d, tr, um, tl_fl} = inq;
 
     logic               out_v, out_hin, out_taken, out_ovr, miss_v, miss_tlb;
     logic [VA-1:1]      out_pc, out_next, miss_pc;
@@ -50,7 +53,7 @@ module XC7_FETCH (
     logic [3:0]         out_rptr;
     logic [VA-1:1]      out_rtop, out_rsec;
     assign out = {out_v, out_pc, out_data, out_st, out_hin, out_end, out_taken, out_next, out_hist,
-                  out_ovr, miss_v, miss_tlb, miss_pc, out_rptr, out_rtop, out_rsec};
+                  out_ovr, miss_v, miss_tlb, miss_pc, out_rptr, out_rtop, out_rsec, out_flt, miss_ppn};
 
     M4_FETCH #(.HL(HL)) u_fe (.*);
 

@@ -60,8 +60,19 @@
 //   in_v      (P1 S2.3) a result from outside (in_d, in_tag), put into M2 as a
 //             hit while no load is in M1: an atomic's or a fence's
 //   in_l      the load in M1 takes in_d for the D$'s word: an uncached load's
+//
+// Sv39 (P1 S3.2): the DTLB's entries have a permission (tlbw_perm: M4_PKG's tlb_chk), a
+// size of 4 KB whatever the page's; tlb_fl empties it. A load whose access is not allowed,
+// or whose address is not canonical (a_nc, in M1), has none of the outcomes above: b_flt
+// (in M2: {an access fault, a page fault}) says so and the core completes it with the
+// exception. A second look-up port for the stores (s_*, combinational; the check is the
+// core's). A store's page is written a cycle after the rest of its address (sqt_*), or
+// much later if its look-up missed: q_tv says that it is there, no load is forwarded
+// before that. (A load's S1 compares page offsets alone; its page is needed in S2)
 //---------------------------------------------------------------------------
-module M4_LDP #(
+module M4_LDP
+    import M4_PKG::*;
+#(
     parameter int LU    = 3,       // 3 or 4
     parameter int WAYS  = 8,
     parameter int SETS  = 64,      // 64-byte lines: 4 KB a way
@@ -92,6 +103,11 @@ module M4_LDP #(
     input  logic [63:0]      i_bex,      // EXB: the base, in EX
     output logic [63:0]      x_va,       // the address, in EX
     input  logic             bare,       // no translation
+    input  logic             um,         // translated as U mode's, mstatus.SUM, MXR (registers)
+    input  logic             sum,
+    input  logic             mxr,
+    input  logic             a_nc,       // M1's address is not canonical
+    output logic [1:0]       b_flt,      // M2's load faults
     // the loads of each stage, and their kill
     output logic [2:0]       st_v,       // EX, M1, M2
     output logic [2:0][TAGW-1:0] st_tag,
@@ -131,12 +147,18 @@ module M4_LDP #(
     input  logic [SI-1:0]    tw_set,
     input  logic [PPNW-1:0]  tw_ppn,
     input  logic             tw_valid,
-    // DTLB (4 KB pages in this prototype)
+    // DTLB (4 KB an entry)
+    input  logic             tlb_fl,
     input  logic             tlbw_v,
     input  logic [TI-1:0]    tlbw_idx,
     input  logic [VPNW-1:0]  tlbw_vpn,
     input  logic [PPNW-1:0]  tlbw_ppn,
     input  logic             tlbw_valid,
+    input  logic [4:0]       tlbw_perm,
+    input  logic [VPNW-1:0]  s_vpn,      // the stores' look-up
+    output logic             s_hit,
+    output logic [PPNW-1:0]  s_ppn,
+    output logic [4:0]       s_perm,
     // store queue
     input  logic             sqa_v,
     input  logic [QI-1:0]    sqa_idx,
@@ -145,10 +167,13 @@ module M4_LDP #(
     input  logic [SQN-1:0]   sqf,
     input  logic             sqw_v,
     input  logic [QI-1:0]    sqw_idx,
-    input  logic [PAW-1:3]   sqw_pa,
+    input  logic [11:3]      sqw_pa,
     input  logic [7:0]       sqw_be,
     input  logic [63:0]      sqw_data,
     input  logic             sqw_dv,     // with its data (P1 S2.4: else the address alone, the data in a later sqw_*)
+    input  logic             sqt_v,      // its page (sqw_pa: the page's offset alone is used)
+    input  logic [QI-1:0]    sqt_idx,
+    input  logic [PPNW-1:0]  sqt_ppn,
     input  logic             sqc_v,
     input  logic [QI-1:0]    sqc_idx
 );
@@ -186,7 +211,9 @@ module M4_LDP #(
     logic [VPNW-1:0]  t_vpn [TLBN];
     logic [PPNW-1:0]  t_ppn [TLBN];
     logic [TLBN-1:0]  t_v;
+    logic [4:0]       t_perm [TLBN];
     logic [SQN-1:0]   q_v, q_av;           // allocated, address valid
+    logic [SQN-1:0]   q_tv;                // its page is there
     logic [SQN-1:0]   q_dv;                // (with q_av) its data too: a load it overlaps replays before that
     logic [PAW-1:3]   q_pa [SQN];
     logic [7:0]       q_be [SQN];
@@ -256,13 +283,29 @@ module M4_LDP #(
     // DTLB
     logic [TLBN-1:0] th;
     logic [PPNW-1:0] tppn;
+    logic [4:0]      tprm;
+    logic [1:0]      a_flt;
+    logic            a_tr, a_hit;         // translated; its page is there
     always_comb begin
-        tppn = '0;
+        tppn = '0; tprm = '0;
         for (int i = 0; i < TLBN; i++) begin
             th[i] = t_v[i] & (t_vpn[i] == a_va[VAW-1:12]);
-            if (th[i]) tppn = tppn | t_ppn[i];
+            if (th[i]) begin tppn = tppn | t_ppn[i]; tprm = tprm | t_perm[i]; end
         end
         if (bare) tppn = PPNW'(a_va[VAW-1:12]);
+        a_tr  = ~bare & ~in_v;
+        a_hit = |th;
+        a_flt = tlb_chk(tprm, 1'b0, 1'b0, um, sum, mxr);
+        a_flt = a_nc ? 2'b01 : a_flt & {2{a_hit}};
+    end
+    always_comb begin
+        logic h;
+        s_hit = 1'b0; s_ppn = '0; s_perm = '0;
+        for (int i = 0; i < TLBN; i++) begin
+            h = t_v[i] & (t_vpn[i] == s_vpn);
+            s_hit = s_hit | h;
+            if (h) begin s_ppn = s_ppn | t_ppn[i]; s_perm = s_perm | t_perm[i]; end
+        end
     end
 
     // tags of the set: one LUT RAM a way (a 2-D array became 14k flip-flops in
@@ -294,7 +337,7 @@ module M4_LDP #(
     // M2: S2 (and, LU 3, the tag compare and the result without forwarding;
     // LU 4, the alignment of each way)
     //-----------------------------------------------------------------------
-    logic             b_v, b_sgn, b_tlbh, b_fany;
+    logic             b_v, b_sgn, b_tlbh, b_tm, b_fany;      // b_tlbh: translated and allowed; b_tm: the DTLB's miss
     logic [VAW-1:0]   b_va;
     logic [1:0]       b_size;
     logic [TAGW-1:0]  b_tag;
@@ -312,7 +355,8 @@ module M4_LDP #(
         b_va <= a_va; b_size <= a_size; b_sgn <= a_sgn; b_tag <= in_v ? in_tag : a_tag;
         b_tg <= tg; b_tgv <= tgv & ~{WAYS{in_v | in_l}};
         b_in <= in_v | in_l; b_ind <= (in_v | in_l) ? in_d : 64'd0;
-        b_tlbh <= bare | in_v | (|th); b_ppn <= tppn;
+        b_tlbh <= ~a_tr | (a_hit & ~a_nc & ~(|a_flt)); b_ppn <= tppn;
+        b_tm <= a_tr & ~a_hit & ~a_nc; b_flt <= a_flt & {2{a_tr}};
         b_sm <= sm; b_cov <= cov; b_fany <= (|sm) & ~in_v;
     end
 
@@ -338,7 +382,7 @@ module M4_LDP #(
                 fppn = fppn | q_pa[i][PAW-1:12];
             end
         end
-        fcov = |(ss & b_cov);
+        fcov = |(ss & b_cov & q_tv);
     end
 
     // the tag compare and way select (M2 for LU 3, M3 for LU 4)
@@ -349,7 +393,7 @@ module M4_LDP #(
     //-----------------------------------------------------------------------
     // M3: S3 (and, LU 4, the tag compare and the result)
     //-----------------------------------------------------------------------
-    logic             c_v, c_sgn, c_tlbh, c_fany, c_fcov;
+    logic             c_v, c_sgn, c_tlbh, c_tm, c_fany, c_fcov;
     logic [VAW-1:0]   c_va;
     logic [1:0]       c_size;
     logic [TAGW-1:0]  c_tag;
@@ -361,7 +405,7 @@ module M4_LDP #(
     end
     always_ff @(posedge clk) begin
         c_va <= b_va; c_size <= b_size; c_sgn <= b_sgn; c_tag <= b_tag;
-        c_tlbh <= b_tlbh; c_ppn <= b_ppn;
+        c_tlbh <= b_tlbh; c_tm <= b_tm; c_ppn <= b_ppn;
         c_fany <= b_fany; c_fcov <= fcov; c_fw <= fw; c_fppn <= fppn;
     end
     logic [63:0] fd;
@@ -390,7 +434,7 @@ module M4_LDP #(
                 o_v <= 1'b0; o_ok <= 1'b0; o_miss <= 1'b0; o_rp <= 1'b0; o_tlbm <= 1'b0; o_late <= 1'b0;
             end else begin
                 o_v    <= bk_v;
-                o_tlbm <= bk_v & ~b_tlbh;
+                o_tlbm <= bk_v & b_tm;
                 o_late <= bk_v &  b_tlbh &  b_fany;
                 o_ok   <= bk_v &  b_tlbh & ~b_fany &  hit;
                 o_miss <= bk_v &  b_tlbh & ~b_fany & ~hit;
@@ -438,7 +482,7 @@ module M4_LDP #(
                 o_v <= 1'b0; o_ok <= 1'b0; o_miss <= 1'b0; o_rp <= 1'b0; o_tlbm <= 1'b0; o_late <= 1'b0;
             end else begin
                 o_v    <= c_v;
-                o_tlbm <= c_v & ~c_tlbh;
+                o_tlbm <= c_v & c_tm;
                 o_rp   <= c_v &  c_tlbh &  c_fany & ~(c_fcov & pam);
                 o_ok   <= c_v &  c_tlbh & (c_fany ? (c_fcov & pam) : hit);
                 o_miss <= c_v &  c_tlbh & ~c_fany & ~hit;
@@ -464,7 +508,8 @@ module M4_LDP #(
             for (int i = 0; i < SQN; i++) q_y[i] <= '0;
         end else begin
             if (tw_v) tagv[tw_way][tw_set] <= tw_valid;
-            if (tlbw_v) t_v[tlbw_idx] <= tlbw_valid;
+            if (tlb_fl)      t_v <= '0;
+            else if (tlbw_v) t_v[tlbw_idx] <= tlbw_valid;
             if (sqa_v) begin
                 q_v[sqa_idx]  <= 1'b1;
                 q_av[sqa_idx] <= 1'b0;
@@ -490,14 +535,19 @@ module M4_LDP #(
         end
     end
     always_ff @(posedge clk) begin
-        if (tlbw_v) begin t_vpn[tlbw_idx] <= tlbw_vpn; t_ppn[tlbw_idx] <= tlbw_ppn; end
-        if (sqw_v)  begin q_pa[sqw_idx] <= sqw_pa; q_be[sqw_idx] <= sqw_be; q_d[sqw_idx] <= sqw_data; q_dv[sqw_idx] <= sqw_dv; end
+        if (tlbw_v) begin t_vpn[tlbw_idx] <= tlbw_vpn; t_ppn[tlbw_idx] <= tlbw_ppn; t_perm[tlbw_idx] <= tlbw_perm; end
+        if (sqw_v)  begin q_pa[sqw_idx][11:3] <= sqw_pa; q_be[sqw_idx] <= sqw_be; q_d[sqw_idx] <= sqw_data; q_dv[sqw_idx] <= sqw_dv; end
+        if (sqt_v)  q_pa[sqt_idx][PAW-1:12] <= sqt_ppn;
+        if (sqt_v)   q_tv[sqt_idx]  <= 1'b1;
+        if (sqa_v)   q_tv[sqa_idx]  <= 1'b0;
+        if (sqa2_v)  q_tv[sqa2_idx] <= 1'b0;
     end
 
 `ifndef SYNTHESIS
     // an entry is free when it is given out: else q_y[i][i] is set and no load is ever forwarded its store
     always_ff @(posedge clk) if (rst_n) begin
         if (sqa_v  && q_v[sqa_idx])  $error("M4_LDP: the store queue's entry %0d given out while in use", sqa_idx);
+        if (a_v && a_tr && !$onehot0(th)) $error("M4_LDP: a page twice in the DTLB");
         if (sqa2_v && q_v[sqa2_idx]) $error("M4_LDP: the store queue's entry %0d given out while in use (the second)", sqa2_idx);
     end
 `endif

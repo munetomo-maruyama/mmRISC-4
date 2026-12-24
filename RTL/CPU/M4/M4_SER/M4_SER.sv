@@ -18,6 +18,9 @@
 //     the system µops  go to M4_SYS (x_*, P1 S3.1; a CSR's rs1 came as an atomic's data),
 //                      then in_v for rd (it completes nothing), and c_fi with c_mp: whether
 //                      what follows is fetched again
+//   An atomic's or cbo.zero's page (P1 S3.2) comes from the core's store pipe a cycle
+//   after its address (r_*); if its look-up missed the DTLB, the core looks it up again (tw_v,
+//   with c_tv, c_rob) until it is there. It does not begin before that (s_tw)
 //   An exception (a misaligned atomic, cbo.zero without the right, what M4_SYS says): c_exc,
 //   the cause and mtval; nothing was done. act: from the cycle it began until its commit (also
 //   a device's load's): no interrupt is taken then; hold: an interrupt waits, nothing begins
@@ -68,6 +71,13 @@ module M4_SER
     input  logic [PAW-1:3]   m_pa,
     input  logic [7:0]       m_be,
     input  logic [63:0]      m_data,
+    input  logic             m_tr,               // translated: its page comes on r_*
+    input  logic             r_v,
+    input  logic             r_tm,               // not yet: a miss of the DTLB
+    input  logic [1:0]       r_flt,              // {an access fault, a page fault}
+    input  logic [PAW-1:12]  r_ppn,
+    output logic             tw_v,               // to be looked up again
+    output logic             s_tr,               // the µop here has an address
     // the ROB's head; the store queue empty (registers)
     input  logic             head_v,
     input  logic [RW-1:0]    head_rob,
@@ -145,14 +155,18 @@ module M4_SER
     typedef enum logic [3:0] { S_IDLE, S_OPND, S_HEAD, S_AT, S_CL, S_IV, S_SYS, S_IN, S_FI, S_EX } st_t;
     st_t            st;
     logic           s_fi, s_mem, s_sy, s_ma, hq, d1, go, u_go, s_zb;
+    logic           s_tw, s_x;                   // waits for its page; an exception
+    logic [1:0]     s_flt;
+    assign s_tr = s_mem && !s_sy;
+    assign s_x  = s_zb || s_ma || (|s_flt);
     assign s_zb = at_op == AT_ZERO && !cbze;
     // (not in a flush's cycle: the line may have fallen right after the ROB took its interrupt)
-    assign go   = st == S_HEAD && hq && sq_e && !hold && !kf;
+    assign go   = st == S_HEAD && hq && sq_e && !hold && !kf && !s_tw;
     logic [RW-1:0]  s_rob;
     logic [63:0]    s_q;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            st <= S_IDLE; hq <= 1'b0; at_v <= 1'b0; cl_v <= 1'b0; iv_v <= 1'b0; d1 <= 1'b0; done <= 1'b0; x_v <= 1'b0; act <= 1'b0;
+            st <= S_IDLE; hq <= 1'b0; at_v <= 1'b0; cl_v <= 1'b0; iv_v <= 1'b0; d1 <= 1'b0; done <= 1'b0; x_v <= 1'b0; act <= 1'b0; s_tw <= 1'b0; tw_v <= 1'b0;
         end else begin
             // (a cycle behind the head: sq_e then counts the stores committed with it)
             hq   <= head_v && head_rob == s_rob && (st == S_HEAD || st == S_OPND);
@@ -163,9 +177,9 @@ module M4_SER
                 S_IDLE: if (d_v) st <= d_mem ? S_OPND : S_HEAD;
                 S_OPND: if (m_v) st <= S_HEAD;
                 S_HEAD: if (go) begin
-                            st   <= s_sy ? S_SYS : s_mem ? ((s_zb || s_ma) ? S_EX : S_AT) : s_fi ? S_CL : S_IN;
+                            st   <= s_sy ? S_SYS : s_mem ? (s_x ? S_EX : S_AT) : s_fi ? S_CL : S_IN;
                             x_v  <= s_sy;
-                            at_v <= s_mem && !s_sy && !s_zb && !s_ma;
+                            at_v <= s_mem && !s_sy && !s_x;
                             cl_v <= s_fi;
                         end
                 S_SYS:  if (x_done) begin x_v <= 1'b0; st <= x_exc ? S_EX : S_IN; end
@@ -175,17 +189,22 @@ module M4_SER
                 S_IV:   if (iv_done) begin iv_v <= 1'b0; st <= S_FI; end
                 default: st <= S_IDLE;                                   // S_FI, S_EX
             endcase
-            if (kv || kf) begin st <= S_IDLE; hq <= 1'b0; end
+            if (st == S_OPND && m_v)     s_tw <= m_tr && s_tr;
+            else if (r_v && !r_tm)       s_tw <= 1'b0;
+            tw_v <= st == S_HEAD && s_tw && ((r_v && r_tm) || (tw_v && !r_v));
+            if (kv || kf) begin st <= S_IDLE; hq <= 1'b0; tw_v <= 1'b0; s_tw <= 1'b0; end
         end
     always_ff @(posedge clk) begin
         if (st == S_IDLE) begin
             s_mem <= d_mem; s_fi <= d_fi; s_rob <= d_rob; at_op <= d_op; at_w <= d_w; in_tag <= d_tag;
             s_sy <= d_sy; x_op <= d_yop; x_inst <= d_inst; c_mp <= d_fi; c_next <= d_next; c_nx <= d_next; c_ck <= d_ck; c_ftq <= d_ftq;
         end
-        if (st == S_OPND) begin c_tv <= m_va; s_ma <= m_ma && at_op != AT_ZERO && !s_sy; at_pa <= m_pa; at_be <= m_be; at_data <= m_data; end
+        if (st == S_OPND) begin c_tv <= m_va; s_ma <= m_ma && at_op != AT_ZERO && !s_sy; at_pa <= m_pa; at_be <= m_be; at_data <= m_data; s_flt <= 2'b00; end
+        if (st == S_HEAD && s_tw && r_v && !r_tm) begin at_pa[PAW-1:12] <= r_ppn; s_flt <= r_flt; end
         s_q <= at_done ? at_q : x_done ? x_q : 64'd0;
         if (x_done) begin c_mp <= x_rf; c_next <= x_pc; end
-        if (st == S_HEAD) c_cause <= (s_sy || s_zb) ? 5'd2 : at_op == AT_LR ? 5'd4 : 5'd6;
+        if (st == S_HEAD) c_cause <= (s_sy || s_zb) ? 5'd2 : s_ma ? (at_op == AT_LR ? 5'd4 : 5'd6) :
+                                     s_flt[1] ? (at_op == AT_LR ? 5'd5 : 5'd7) : (at_op == AT_LR ? 5'd13 : 5'd15);
         if (st == S_HEAD && (s_sy || s_zb)) c_tv <= {32'd0, x_inst};
     end
     assign in_v  = st == S_IN;

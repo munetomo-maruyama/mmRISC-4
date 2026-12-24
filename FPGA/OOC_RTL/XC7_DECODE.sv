@@ -41,13 +41,13 @@ module XC7_DECODE
     M4_DECODE #(.HL(HL), .BYP(BYP)) u_dec (
         .clk(clk), .rst_n(rst_n),
         .f_v(inq[0]), .f_pc(inq[A1 +: VA-1]), .f_data(inq[A2 +: 128]), .f_st(inq[A3 +: 8]), .f_hin(inq[A4]),
-        .f_end(inq[A5 +: 3]), .f_taken(inq[A6]), .f_next(inq[A7 +: VA-1]), .f_hist(inq[A8 +: HL]),
+        .f_taken(inq[A6]), .f_next(inq[A7 +: VA-1]), .f_hist(inq[A8 +: HL]),
         .fq_ok(out[0]),
         .rd_v(inq[A9]), .rd_ftq(inq[AA +: 5]), .flush(inq[AB]), .rel_n(inq[AC +: 2]),
         .rq_id(inq[AD +: 5]), .rq_base(out[B1 +: VA-4]), .rq_taken(out[B2]), .rq_next(out[B3 +: VA-1]),
         .q_head(out[B4 +: 5]),
         .r1_v(out[B5 +: 3]), .r1_u(out[B6 +: 3*UW]), .in_n(inq[AE +: 2]), .in_adv(1'b1), .in_adv_d(1'b1),
-        .f_rptr(inq[AF +: 4]), .f_rtop(inq[AK +: VA-1]), .f_rsec(inq[AL +: VA-1]),
+        .f_rptr(inq[AF +: 4]), .f_rtop(inq[AK +: VA-1]), .f_rsec(inq[AL +: VA-1]), .f_flt(inq[AM +: 2]),
         .rs_hist(out[B7 +: HL]), .rs_rptr(out[B8 +: 4]), .rs_rtop(out[B9 +: VA-1]), .rs_rsec(out[BA +: VA-1]),
         .tq_id(inq[AM +: 5]), .tq_hist(out[BB +: HL])
     );

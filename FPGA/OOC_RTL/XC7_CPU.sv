@@ -9,7 +9,7 @@ module XC7_CPU (
     input  logic rst_n,
     output logic o
 );
-    localparam int IW = 69 + 65 + 68, OW = 465 + 116;
+    localparam int IW = 69 + 65 + 68, OW = 465 + 116 + 2;
     logic [63:0]   lfsr;
     logic [IW-1:0] in, inq;
     logic [OW-1:0] out, outq;
@@ -31,7 +31,7 @@ module XC7_CPU (
         .m_wdata(out[84 +: 64]), .m_wlast(out[148]), .m_bready(out[149]), .ev_l2_req(out[150]),
         .u_done(inq[69]), .u_rdata(inq[70 +: 64]), .u_v(out[465]), .u_we(out[466]), .u_addr(out[467 +: 40]),
         .u_size(out[507 +: 2]), .u_be(out[509 +: 8]), .u_wdata(out[517 +: 64]),
-        .ev_l2_miss(out[151]), .ev_l2_evict(out[152]), .obs_cmt_v(out[153 +: 3]), .obs_cmt_pc(out[156 +: 114]),
+        .ev_l2_miss(out[151]), .ev_l2_evict(out[152]), .ev_tlb_miss(out[581]), .ev_pt(out[582]), .obs_cmt_v(out[153 +: 3]), .obs_cmt_pc(out[156 +: 114]),
         .obs_wb_v(out[270 +: 3]), .obs_wb_d(out[273 +: 192])
     );
 

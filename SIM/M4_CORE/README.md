@@ -316,7 +316,19 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - **`priv/build.sh`** builds riscv-tests' -p- programs (156) and the random ones; **`priv/run_priv.sh [n]`** runs them on `M4_CPU` (`results/priv.txt`).
 - **`priv/gen_sy.py`**: random programs in M, S and U: CSRs (with and without the right), ecall, ebreak, illegal and reserved words, misaligned accesses, atomics, fences, wfi, mret and sret out of place, device accesses, all of these on wrong paths too. Two handlers, M's and S's, read the trap's CSRs and go on.
 - **`tb_core -irq n`**: raises one of the four interrupt lines every n cycles or so, in every other 4,096 cycles, and drops them at random; one in four is up for 1 to 3 cycles only. Every fourth program is mostly device accesses. Without the pauses a program with more interrupts than its handler can take would not end. The DUT decides when an interrupt is taken and Spike follows.
-- **Result**: 906 runs, all PASS: 153 -p- programs twice, 50 random programs with 3 seeds, 2 rates of interrupts (40, 300) and 2 memories. 637,811 traps, of them 235,988 interrupts. Left out: `rv64mi-p-breakpoint` (S3.4), `rv64si-p-dirty` and `rv64si-p-icache-alias` (S3.2).
+- **Result**: 906 runs, all PASS: 153 -p- programs twice, 50 random programs with 3 seeds, 2 rates of interrupts (40, 300) and 2 memories. 637,811 traps, of them 235,988 interrupts. Left out: `rv64mi-p-breakpoint` (S3.4). Since S3.2 `rv64si-p-dirty` and `rv64si-p-icache-alias` run too: 910 runs, all PASS.
 - **Bug injection** (`priv/mutate_sys.py`, the wiring; `M4_SYS` itself has its own in `SIM/M4_UNIT/M4_SYS`): **43 of 43 detected**.
 - The reference's ISA has Zcb, Zimop and Zcmop now, and no F and D (until S4).
 - `mutate_core.py` now tries a missed mutation with another seed and one more `mem` program, and on the decoder's own bench: after the changes for Vivado run 17 four had been missed.
+
+## Virtual memory: `vm` (S3.2, 2026-12-24)
+
+- **`vm/build.sh`** builds the programs and **`vm/run_vm.sh [n]`** runs them on `M4_CPU` (`results/vm.txt`). Run `./run_cpu.sh` first (it builds the benches `cpu` and `cpu16`).
+  - riscv-tests' -v-, 131 (a small kernel maps a page at each fault and takes pages away again)
+  - `vm/dir`: mmRISC-3's `vm.S` (the data side; its PMP part is left out until S3.3) and `vmx.S` (fetch), and the new `vma.S` (the order of the exceptions of stores and atomics, addresses that are not canonical, stores to more pages than the DTLB has, a store whose page is not known yet beside loads and atomics, stores that fault on a wrong path)
+  - the 56 programs for Sv39 of riscv-arch-test's Sv, Svade and Svbare (`vm/act` is mmRISC-3's configuration without F and D)
+- **`vm/gen_vm.py`**: random programs in M (with and without MPRV), S and U. A window of 48 pages is mapped with any permission to any physical page (synonyms too). The programs change the tables, switch `satp`, make pages of their own code invalid, and have instructions across two pages and jumps over 36 pages. They avoid everything whose result depends on how long a TLB keeps an entry.
+- **Result**: 1,580 runs, all PASS.
+- **Bug injection** (`vm/mutate_vm.py`): **80 of 80 detected** (`results/mutate_vm.txt`). Six were missed at first; `vma.S` now has their cases. Numbers as arguments run only those mutations. After S3.2 `mutate_core.py` has 173 mutations, `mutate_cpu.py` 128 (one of the ITLB's moved to `mutate_vm.py`) and `mutate_sys.py` 43, all detected.
+- `tb_core -v` also prints the exceptions by cause, the L2 TLB's misses and the entries of the tables read.
+- A change in the checker: when an interrupt comes just before an instruction whose fetch faulted, the word is not compared.
