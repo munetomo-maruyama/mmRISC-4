@@ -1044,6 +1044,11 @@ module M4_CORE
     logic [RW-1:0]   sw_rob, sc_rob;
     logic            sw_ma, sc_ma;                // misaligned (P1 S3.1): an exception at its completion
     logic [63:0]     sw_va, sc_va;
+    // (declared here for the second look-up below: slang takes no use before the declaration)
+    (* ram_style = "distributed" *) logic [63:0] sq_va [SQN];   // the stores' virtual addresses
+    logic [63:0]     o_va;                        // a load's, at M4_LDP's output
+    logic [63:0]     se_tv;                       // M4_SER: its µop's address
+    logic [RW-1:0]   fi_rob;                      // ... and its ROB entry
     // the DTLB for the stores (P1 S3.2)
     logic            d_tr, d_um, sum, mxr;        // the data side is translated, in U mode; mstatus.SUM, MXR
     logic            s_hit, sw_nc, sw_ld;         // sw_ld: an LR
@@ -1107,7 +1112,6 @@ module M4_CORE
     assign sc_x  = sc_ma || (|sc_flt);
     // the stores that wait: their addresses, and the next one to be looked up again, when no
     // question is open (its answer may be theirs) and the last one has come through
-    (* ram_style = "distributed" *) logic [63:0] sq_va [SQN];
     always_ff @(posedge clk) if (sw_v && !sw_rt) sq_va[sw_idx[SQW-2:0]] <= sw_va;
     assign rt_go = rt_r && !se_v && (rt_ser ? ser_tw : sqw[rt_i]);
     always_ff @(posedge clk or negedge rst_n)
@@ -1162,7 +1166,7 @@ module M4_CORE
     // cycle later (T + 1). It goes back into M2 as a hit: M1 is empty in T + 1 (the grants of T - 2
     // .. T + 1 squashed or not made), so its result comes at T + 3, for a grant of T + 2 (the first
     // after the take-back) two cycles later. Not a device's: its store goes first, then it asks
-    logic [63:0]     le_va, l1_va, l2_va, o_va;   // its address beside it (EX, M1, M2, the output), misaligned
+    logic [63:0]     le_va, l1_va, l2_va;         // its address beside it (EX, M1, M2, the output), misaligned
     logic            l1_ma, l2_ma, o_ma;
     logic            l1_nc, o_x;                  // not canonical; an exception: misaligned, or its page's
     logic [1:0]      l2_flt, o_flt;
@@ -1236,7 +1240,6 @@ module M4_CORE
         le_sg <= lr.sgn;  l1_sg <= le_sg; l2_sg <= l1_sg; o_sg <= l2_sg;
     end
     logic          fi_v;                          // fence.i's completion
-    logic [RW-1:0] fi_rob;
     logic [VA-1:1] fi_next, fi_nx;                // where fetch goes on; the pc after it
     logic [CW-1:0] fi_ck;
     logic [FW-1:0] fi_ftq;
@@ -1250,7 +1253,6 @@ module M4_CORE
     logic [4:0]    irq_code, t_icode;
     logic          se_x;                          // M4_SER: the µop at the head has an exception
     logic [4:0]    se_c;
-    logic [63:0]   se_tv;
     M4_SER #(.PAW(PAW), .RW(RW), .LTW(LTW), .CW(CW), .FW(FW)) u_ser (
         .clk(clk), .rst_n(rst_n),
         .d_v(ds_take && ds_ser), .d_mem(d_isat[0]), .d_fi(dp[0].fencei), .d_sy(dp[0].sy), .d_yop(dp[0].yop), .d_inst(dp[0].inst), .d_op(dp[0].at_op), .d_w(dp[0].mem_size == 2'd2),

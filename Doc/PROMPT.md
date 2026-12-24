@@ -4178,3 +4178,92 @@ S3.2 (Sv39) is implemented and tested; three of the earlier sets of injected bug
 
 Timing and LUTs are not measured yet. The DTLB's compare and the permission check, tied off until now, are in the real circuit from here on, so a measurement in Vivado is needed.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+S3.2 (Sv39) is finished and pushed to dev (`bd116fa`). Timing and LUTs are not measured yet.
+
+| Check (lock-step with Spike) | Result |
+|---|---|
+| The Sv39 tests | 1,580 runs, 0 failures |
+| `run_core`, `run_cpu`, `priv` | 7,810 runs, 0 failures |
+| riscv-arch-test, unprivileged | 230 programs, all PASS |
+| Bug injection | the 80 for Sv39 and the 344 earlier ones, all detected |
+| CoreMark | 5.610 /MHz, unchanged |
+
+The Sv39 tests, `priv` and arch-test were run again on the final state, after the tests were extended. Details are in 8.23 of [Plan/P1.md](../Plan/P1.md). The root README has P1's state now, on main too.
+
+**What is left**
+- **To decide before S3.5 (Linux)**: the result of a page fault, too, stays in the L1 TLBs until `sfence.vma`. The specification allows it, but Spike keeps none. Linux may take one extra page fault, which lock-step would show as a mismatch.
+- **Not detected**: jumps to addresses that are not canonical (as in mmRISC-3). Two of arch-test's programs are left out for this.
+
+**How to go on**
+1. **Measure on ASAP7 and Vivado (recommended)**: the DTLB's compare and the permission check are really in the load and fetch paths for the first time. If they got slower, it can be fixed before S3.3 adds the PMP check to the same paths. I run the ASAP7 placements (three mappings); Vivado run 23 is for you, on the Windows VM: `synth_m4.bat cpu` in `FPGA\VIVADO\M4_OOC`.
+2. **Go on to S3.3**: PMP, CLINT / PLIC, Sstc, the PMU's events, and measure after that.
+
+"Measure on ASAP7 and Vivado" or "go on to S3.3": which one?
+<!-- /answer -->
+
+## 79. 2026-12-24 16:06:28 JST
+
+```text
+Measure on ASAP7 and Vivado
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The ASAP7 measurements run in the background now. Vivado run 23 can run at the same time. I change neither the RTL nor the Vivado scripts until the measurements are done.
+
+**What runs on ASAP7**
+1. The blocks changed in S3.2 (`M4_LDP`, `M4_FETCH`, `M4_DECODE`, `M4_SER`, `M4_DMISS`), with the RTL before and after S3.2.
+2. The new `M4_MMU`, and `M4_IMISS`, measured for the first time.
+3. `M4_CORE` flat, with the same three mappings as last time, and once block by block. The median before S3.2 is 959 MHz.
+
+A placement of the core took over 30 minutes last time; I expect 2 to 3 hours in all.
+
+**The first result: `M4_LDP` (the load path)**
+
+| | Worst slack (770 ps) | Speed |
+|---|---|---|
+| Before S3.2 | +149.7 ps | 1,612 MHz |
+| After S3.2 | +6.0 ps | about 1,309 MHz |
+
+The DTLB's compare and the permission check use up nearly all the slack, but alone the block meets the goal of 1,299 MHz. If S3.3 simply adds the PMP check to this stage, it will most likely miss the goal.
+
+**Vivado run 23** (the Windows VM): `synth_m4.bat cpu` in `FPGA\VIVADO\M4_OOC`. Tell me "Vivado done" when it ends. I report on ASAP7 as soon as it is done.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+On ASAP7 the blocks changed in S3.2 are measured. The whole core (`M4_CORE`) stopped once with a synthesis error and runs again now; I expect another 1 to 2 hours.
+
+**The blocks** (placed and sized, the worst slack at 770 ps; 0 or more meets the goal of 1,299 MHz)
+
+| Block | Before S3.2 | After S3.2 |
+|---|---|---|
+| `M4_LDP` | +150 ps | **+6 ps** |
+| `M4_FETCH` | -166 ps | 0 ps |
+| `M4_DECODE` | -33 ps | -3 ps |
+| `M4_DMISS` | -42 ps | -2 ps |
+| `M4_SER` | +265 ps | +285 ps |
+| `M4_MMU` (new) | - | +222 ps |
+| `M4_IMISS` (not measured before) | - | +263 ps |
+
+- **What S3.2 certainly made heavier is `M4_LDP`.** Its worst path goes from a load's address through the DTLB's compare and the permission check to `b_fany`.
+- **It cannot be said that `M4_FETCH`, `M4_DECODE` and `M4_DMISS` got faster.** They were placed once each, and the spread alone makes differences of this size. What can be said is that S3.2 did not take them far off the goal.
+
+**Why the core's synthesis stopped**: `M4_CORE.sv` used four signals before their declaration (`se_tv`, `sq_va`, `fi_rob`, `o_va`). Verilator accepted it and Vivado only warned, but the yosys for ASAP7 (slang) takes it as an error. I had not run slang on S3.2's RTL: my oversight.
+
+**Vivado run 23** started at 16:06 and is routing now. Vivado read the four signals with a warning only, so it can go on. I leave the repository's RTL alone until the run ends, then only move the declarations. The circuit does not change.
+
+Tell me "Vivado done" when run 23 ends.
+<!-- /answer -->
+
+## 80. 2026-12-24 16:44:55 JST
+
+```text
+The Vivado run is done.
+```

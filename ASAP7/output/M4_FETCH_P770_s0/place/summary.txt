@@ -1,0 +1,88 @@
+top M4_FETCH  period 770 ps (1299 MHz)  ASAP7 RVT TT, placed and sized (OpenROAD)
+netlist        1 s  worst slack    139.8 ps  tns       0.0 ns  cells 40026  area 39774 um2
+placed       338 s  worst slack   -468.8 ps  tns     -45.0 ns  cells 38422  area 39947 um2
+repaired     345 s  worst slack   -382.9 ps  tns     -32.4 ns  cells 39458  area 40273 um2
+sized        354 s  worst slack   -168.6 ps  tns     -11.2 ns  cells 39486  area 40276 um2
+legal        362 s  worst slack   -165.7 ps  tns     -11.0 ns  cells 39486  area 40276 um2
+final        368 s  worst slack   -166.4 ps  tns     -11.2 ns  cells 39488  area 40276 um2
+time 373 s
+endpoints over the period: 116, total -11.2 ns
+  the tightest registers (slack under 20 % of the period; the worst 7995 endpoints read): worst slack, endpoints, name
+    -166.4    73  hist[]
+    -150.1    38  pc_q[]
+     -32.2    63  fh[]
+      -8.9     1  hin
+      -3.2    38  f2_pn[]
+      12.1   265  f5_tq[]
+      15.0     1  miss_tlb
+      17.8    28  f3_ppn[]
+      18.4     1  out_ovr
+      19.4     1  f5_call
+      19.7     1  u_wt[]
+      20.5    38  miss_pc[]
+      28.1  1157  g_uw[].p_d[][]
+      43.2     7  hpar[]
+      45.4    43  f4_d[]
+      52.8   162  f4_D[][]
+      55.3   266  g_uw[].q_t[][]
+      59.4     3  f2_po[]
+      60.8     1  f3_thit
+      64.3     1  f2_pt
+      74.8     2  g_uw[].p_a[]
+      79.9     1  miss_v
+      81.9    16  g_uw[].q_a[]
+      83.7    32  g_uw[].q_st[]
+      86.1    16  p_b[]
+      86.8     2  f2_ps[]
+      93.0   168  g_uw[].p_t[][]
+      98.4    38  out_rsec[]
+     105.8     2  f5_first[]
+     106.5     1  miss_q
+     123.1     2  out_st[]
+     137.4     1  g_tt[].tm
+all paths: worst slack -166.4 ps -> fmax 1068 MHz (936 ps), 20 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -166.4  20  be_redirect -> hist[35]$_DFF_PN0_
+    -166.0  20  be_redirect -> hist[43]$_DFF_PN0_
+    -166.0  20  be_redirect -> hist[51]$_DFF_PN0_
+    -165.8  20  be_redirect -> hist[63]$_DFF_PN0_
+    -165.7  20  be_redirect -> hist[33]$_DFF_PN0_
+    -165.7  20  be_redirect -> hist[45]$_DFF_PN0_
+    -165.6  20  be_redirect -> hist[41]$_DFF_PN0_
+    -165.5  20  be_redirect -> hist[61]$_DFF_PN0_
+    -165.4  20  be_redirect -> hist[53]$_DFF_PN0_
+    -165.4  20  be_redirect -> hist[37]$_DFF_PN0_
+    -164.4  20  be_redirect -> hist[39]$_DFF_PN0_
+    -164.2  20  be_redirect -> hist[65]$_DFF_PN0_
+    -163.8  20  be_redirect -> hist[55]$_DFF_PN0_
+    -163.5  20  be_redirect -> hist[47]$_DFF_PN0_
+    -163.4  20  be_redirect -> hist[59]$_DFF_PN0_
+    -163.4  20  be_redirect -> hist[67]$_DFF_PN0_
+    -163.3  20  be_redirect -> hist[49]$_DFF_PN0_
+    -163.1  20  be_redirect -> hist[31]$_DFF_PN0_
+    -163.0  20  be_redirect -> hist[57]$_DFF_PN0_
+    -161.4  20  be_redirect -> hist[69]$_DFF_PN0_
+  failing endpoints of these by name: hist$_DFF_PN0_ 34, pc_q$_DFF_PN0_ 16
+reg2reg: worst slack -43.4 ps -> fmax 1229 MHz (813 ps), 27 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -43.4  27  pc_q[4]$_DFF_PN0_ -> pc_q[3]$_DFF_PN0_
+     -43.1  27  pc_q[4]$_DFF_PN0_ -> pc_q[18]$_DFF_PN0_
+     -42.6  27  pc_q[4]$_DFF_PN0_ -> pc_q[29]$_DFF_PN0_
+     -41.4  27  pc_q[4]$_DFF_PN0_ -> pc_q[28]$_DFF_PN0_
+     -40.6  27  pc_q[4]$_DFF_PN0_ -> pc_q[1]$_DFF_PN0_
+     -40.5  29  pc_q[4]$_DFF_PN0_ -> pc_q[6]$_DFF_PN0_
+     -40.0  27  pc_q[4]$_DFF_PN0_ -> pc_q[9]$_DFF_PN0_
+     -39.9  26  pc_q[4]$_DFF_PN0_ -> pc_q[10]$_DFF_PN0_
+     -39.6  27  pc_q[4]$_DFF_PN0_ -> pc_q[7]$_DFF_PN0_
+     -39.4  27  pc_q[4]$_DFF_PN0_ -> pc_q[5]$_DFF_PN0_
+     -39.1  27  pc_q[4]$_DFF_PN0_ -> pc_q[14]$_DFF_PN0_
+     -39.1  27  pc_q[4]$_DFF_PN0_ -> pc_q[33]$_DFF_PN0_
+     -38.4  27  pc_q[4]$_DFF_PN0_ -> pc_q[4]$_DFF_PN0_
+     -37.9  30  pc_q[4]$_DFF_PN0_ -> pc_q[32]$_DFF_PN0_
+     -37.8  27  pc_q[4]$_DFF_PN0_ -> pc_q[8]$_DFF_PN0_
+     -37.6  27  pc_q[4]$_DFF_PN0_ -> pc_q[12]$_DFF_PN0_
+     -37.4  27  pc_q[4]$_DFF_PN0_ -> pc_q[20]$_DFF_PN0_
+     -37.3  27  pc_q[4]$_DFF_PN0_ -> pc_q[35]$_DFF_PN0_
+     -36.7  27  pc_q[4]$_DFF_PN0_ -> pc_q[2]$_DFF_PN0_
+     -36.5  27  pc_q[4]$_DFF_PN0_ -> pc_q[11]$_DFF_PN0_
+  failing endpoints of these by name: pc_q$_DFF_PN0_ 36, f2_pn$_DFF_P_ 5

@@ -1,0 +1,32 @@
+top XC7_CPU  generics {}  period 10.0 ns  impl 1  part xc7a200tsbg484-1
+worst reg2reg: slack 0.275 ns  data path 9.672 ns (logic 0.580, route 9.092)  levels 1
+  from u_cpu/u_l2/ps_w_reg[2][0]__0/C
+  to   u_cpu/u_l2/r_data_reg[47]/D
+fmax (reg2reg) 102.8 MHz
+20 worst paths: slack levels endpoint
+    0.275   1  u_cpu/u_l2/r_data_reg[47]/D
+    0.311   2  u_cpu/u_l2/r_data_reg[18]/D
+    0.335   0  u_cpu/u_l2/g_bank[3].g_sl[2].dm_reg_5/ENBWREN
+    0.369   1  u_cpu/u_core/tqe_reg[7][tgt][3]/D
+    0.405   0  u_cpu/u_core/u_fetch/tl_ppn_reg[3][25]/D
+    0.428   1  u_cpu/u_l2/r_data_reg[28]/D
+    0.430   0  u_cpu/u_l2/g_bank[1].g_sl[1].dm_reg_5/ENBWREN
+    0.443   6  u_cpu/u_core/u_dec/wck_reg[1][2]/CE
+    0.445   9  u_cpu/u_core/u_dec/wx0_reg[0][1]/D
+    0.450   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[0].mem_l_reg_r1_0_63_24_26/RAMA/WADR1
+    0.450   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[0].mem_l_reg_r1_0_63_24_26/RAMB/WADR1
+    0.450   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[0].mem_l_reg_r1_0_63_24_26/RAMC/WADR1
+    0.450   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[0].mem_l_reg_r1_0_63_24_26/RAMD/WADR1
+    0.451  12  u_cpu/u_core/u_fetch/ovr_q_reg/D
+    0.454   1  u_cpu/u_core/tqe_reg[3][tgt][16]/D
+    0.459   2  u_cpu/u_l2/r_data_reg[31]/D
+    0.459   2  u_cpu/u_l2/r_data_reg[29]/D
+    0.461  11  u_cpu/u_core/u_exu/r_dx_reg[0][54]/D
+    0.464   0  u_cpu/u_core/u_exu/g_grp[0].g_bank[3].mem_l_reg_r3_0_63_0_2/RAMA/WADR0
+    0.464   0  u_cpu/u_core/u_exu/g_grp[0].g_bank[3].mem_l_reg_r3_0_63_0_2/RAMB/WADR0
+| Slice LUTs                 | 63982 |     0 |        800 |    133800 | 47.82 |
+| LUT as Logic                               | 54851 |     0 |        800 |    133800 | 40.99 |
+| LUT as Memory                              |  9131 |     0 |          0 |     46200 | 19.76 |
+| Slice Registers            | 38012 |     0 |       1600 |    267600 | 14.20 |
+| Block RAM Tile    | 174.5 |     0 |          0 |       365 | 47.81 |
+| DSPs           |   26 |     0 |          0 |       740 |  3.51 |

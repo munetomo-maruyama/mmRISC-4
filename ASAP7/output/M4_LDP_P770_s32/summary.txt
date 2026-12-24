@@ -1,0 +1,63 @@
+top M4_LDP  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 24 s, STA 2 s
+cells 33967, area 4744.842300 um2, flip-flops 5663, 2 SRAM shapes
+buffer trees: 169 trees, 676 buffers; the largest fan-outs: 512 453 371 278 209 153 134 113 105 81
+endpoints over the period: 34, total -3.5 ns
+  the tightest registers (slack under 20 % of the period; the worst 7487 endpoints read): worst slack, endpoints, name
+    -114.2    28  s_ppn[]
+    -102.6     5  s_perm[]
+    -100.0     1  s_hit
+      48.1     1  b_tlbh
+      52.3    28  b_ppn[]
+      56.7     2  b_flt[]
+      72.5    26  x_va[]
+      99.4     1  b_tm
+     102.8    40  o2_data[]
+     106.8    13  b_cov[]
+     110.5   304  g_lu3.b_al[]
+     124.7     1  b_fany
+all paths: worst slack -114.2 ps -> fmax 1131 MHz (884 ps), 13 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -114.2  13  s_vpn[5] -> s_ppn[12]
+    -114.1  13  s_vpn[5] -> s_ppn[20]
+    -113.6  13  s_vpn[5] -> s_ppn[24]
+    -112.8  13  s_vpn[1] -> s_ppn[4]
+    -112.8  13  s_vpn[5] -> s_ppn[17]
+    -112.7  13  s_vpn[1] -> s_ppn[0]
+    -112.5  13  s_vpn[1] -> s_ppn[3]
+    -112.0  13  s_vpn[5] -> s_ppn[5]
+    -111.9  13  s_vpn[5] -> s_ppn[27]
+    -110.9  13  s_vpn[5] -> s_ppn[14]
+    -106.0  13  s_vpn[1] -> s_ppn[2]
+    -104.3  13  s_vpn[1] -> s_ppn[13]
+    -103.8  13  s_vpn[1] -> s_ppn[9]
+    -103.6  13  s_vpn[1] -> s_ppn[11]
+    -103.0  13  s_vpn[1] -> s_ppn[15]
+    -102.6  13  s_vpn[1] -> s_ppn[25]
+    -102.6  13  s_vpn[1] -> s_perm[0]
+    -101.9  13  s_vpn[1] -> s_ppn[8]
+    -101.8  13  s_vpn[1] -> s_ppn[10]
+    -100.9  13  s_vpn[1] -> s_perm[3]
+  failing endpoints of these by name: s_ppn 28, s_perm 5, s_hit 1
+reg2reg: worst slack 48.1 ps -> fmax 1385 MHz (722 ps), 18 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      48.1  18  a_va[35]$_DFF_P_ -> b_tlbh$_DFF_P_
+      52.3  16  a_va[35]$_DFF_P_ -> b_ppn[10]$_DFF_P_
+      54.9  16  a_va[35]$_DFF_P_ -> b_ppn[1]$_DFF_P_
+      56.1  16  a_va[35]$_DFF_P_ -> b_ppn[12]$_DFF_P_
+      56.3  16  a_va[35]$_DFF_P_ -> b_ppn[11]$_DFF_P_
+      56.7  18  a_va[35]$_DFF_P_ -> b_flt[0]$_DFF_P_
+      57.9  16  a_va[23]$_DFF_P_ -> b_ppn[24]$_DFF_P_
+      58.5  16  a_va[35]$_DFF_P_ -> b_ppn[26]$_DFF_P_
+      59.1  17  a_va[35]$_DFF_P_ -> b_flt[1]$_DFF_P_
+      60.4  16  a_va[35]$_DFF_P_ -> b_ppn[20]$_DFF_P_
+      62.9  15  a_va[23]$_DFF_P_ -> b_ppn[23]$_DFF_P_
+      64.5  15  a_va[23]$_DFF_P_ -> b_ppn[2]$_DFF_P_
+      65.2  16  a_va[23]$_DFF_P_ -> b_ppn[14]$_DFF_P_
+      65.5  16  a_va[35]$_DFF_P_ -> b_ppn[5]$_DFF_P_
+      65.6  16  a_va[23]$_DFF_P_ -> b_ppn[27]$_DFF_P_
+      65.7  16  a_va[35]$_DFF_P_ -> b_ppn[25]$_DFF_P_
+      65.7  16  a_va[35]$_DFF_P_ -> b_ppn[7]$_DFF_P_
+      66.4  16  a_va[23]$_DFF_P_ -> b_ppn[6]$_DFF_P_
+      66.4  15  a_va[35]$_DFF_P_ -> b_ppn[8]$_DFF_P_
+      67.3  16  a_va[35]$_DFF_P_ -> b_ppn[0]$_DFF_P_

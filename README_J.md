@@ -36,8 +36,8 @@ mmRISC-3 は 9.13 CoreMark/MHz に達したが、50 MHz で、1 サイクルに�
 タイミングの判定は Vivado、openXC7 は補助。
 
 **P1(進行中、2026-12-24 現在)**: スカラーの OoO コアは整数、メモリ(D$ / I$ / L2)、特権(M / S / U)、仮想記憶(Sv39)まで
-RTL で動き、全命令を Spike とロックステップで照合している。CoreMark は RTL で 5.61 /MHz。Vivado の配置配線で 100 MHz を満たす
-(Sv39 を入れる前の測定)。残りは PMP、割り込みコントローラ、デバッグ、Linux の起動、FPU。
+RTL で動き、全命令を Spike とロックステップで照合している。CoreMark は RTL で 5.61 /MHz。Vivado の配置配線で 100 MHz を満たす。
+残りは PMP、割り込みコントローラ、デバッグ、Linux の起動、FPU。
 
 ## 文書(dev ブランチ)
 
