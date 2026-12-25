@@ -7,7 +7,9 @@
 #
 # One textual change of a copy of RTL/CPU/M4 each, then run_vm.sh with one seed on it (FAST=1).
 # Not here, they change no value: an entry not put into the L2 TLB, the release after an answer
-# later (a load is released by others too), the data side not first.
+# later (a load is released by others too), the data side not first; since S3.3 o_tlbm beside a serial
+# unit's result (o_ok: the core does not look at it), and M mode's fetch through the
+# ITLB without a lock (M4_MMU gives the page of the same address).
 #---------------------------------------------------------------------------
 import os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -52,10 +54,10 @@ MUT = [
     (L, "a_flt = (|a_nc) ? a_nc : a_flt", "a_flt = a_flt", 'a load: not canonical, translated all the same'),
     (L, "fcov = |(ss & b_cov & q_tv);", "fcov = |(ss & b_cov);", 'forwarding from a store whose page is not there'),
     (L, "if (sqa_v)   q_tv[sqa_idx]  <= 1'b0;", "", "a store's page: the last store's still there"),
-    (L, "a_tr  = ~bare & ~in_v;", "a_tr  = ~bare;", "a serial unit's result looked up in the DTLB"),
+    (L, "b_tlbh <= in_v | (~(|a_nc) & (bare | (a_hit & ~(|a_flt))));", "b_tlbh <= ~(|a_nc) & (bare | (a_hit & ~(|a_flt)));", "a serial unit's result looked up in the DTLB"),
     (C, "assign d_mm     = (priv == 2'b11 ? epriv : priv) == 2'b11;", "assign d_mm     = priv == 2'b11;", 'MPRV not looked at'),
     (C, "d_um <= satp[63] && (priv == 2'b11 ? epriv : priv) == 2'b00;", "d_um <= satp[63] && priv == 2'b00;", "MPRV: always S's rights"),
-    (C, "assign f_nx     = !f_mm || lock;", "assign f_nx     = !f_mm || lock || satp[63];", 'M mode fetches translated'),
+    (C, "assign f_mm     = priv == 2'b11;", "assign f_mm     = priv == 2'b11 && !satp[63];", 'M mode fetches translated'),
     (C, "f_um <= satp[63] && priv == 2'b00;", "f_um <= 1'b0;", "fetch: U with S's rights"),
     # the questions
     (C, "da_v <= !tlb_fl && !da_done && (da_v || ((al_v || as_v) && !(|da_w)));", "da_v <= !tlb_fl && !da_done && (da_v || al_v || as_v);", 'a page asked for that has just been written (twice in the DTLB)'),

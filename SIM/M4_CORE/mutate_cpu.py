@@ -197,9 +197,11 @@ def mb(exe, cm=False):
 
 
 def cycles(exe, perf=False):
+    # (-max: the design's longest program takes 132k cycles; a mutant that goes round in its trap handler
+    # would run to 4M in each program and into the timeout)
     rc, n = 0, 0
     for o in (['-mwait', '40'], ['-mwait', '0']):
-        r = subprocess.run([exe, '-exit', 'pass'] + o + PROGS, capture_output=True, text=True, timeout=900)
+        r = subprocess.run([exe, '-exit', 'pass', '-max', '400000'] + o + PROGS, capture_output=True, text=True, timeout=900)
         rc |= r.returncode
         n += sum(int(x) for x in re.findall(r'(\d+) cycles', r.stdout))
     return rc, n

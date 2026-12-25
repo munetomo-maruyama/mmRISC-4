@@ -1,9 +1,9 @@
  0 DETECTED      L2: a hit on an invalid way [the unit bench]
  1 DETECTED      L2: a bit of the tag not compared
  2 DETECTED      L2: no victim written out
- 3 DETECTED      L2: clean victims written out too (cycles 4366793, the design 4260798)
+ 3 DETECTED      L2: clean victims written out too (cycles 4393762, the design 4287939)
  4 DETECTED      L2: a line written stays clean
- 5 DETECTED      L2: a fill is dirty (cycles 4366793, the design 4260798)
+ 5 DETECTED      L2: a fill is dirty (cycles 4393762, the design 4287939)
  6 DETECTED      L2: a read from memory beside the write out
  7 DETECTED      L2: a dirty victim into a full evict buffer
  8 DETECTED      L2: the victim written to the new line's address
@@ -11,12 +11,12 @@
 10 DETECTED      L2: the evict buffer free before the write's answer
 11 DETECTED      L2: the last word not written
 12 DETECTED      L2: the bank chosen a cycle early
-13 DETECTED      L2: the PLRU bits not kept (cycles 4217705, the design 4260798) [the unit bench]
+13 DETECTED      L2: the PLRU bits not kept (cycles 4245789, the design 4287939) [the unit bench]
 14 DETECTED      L2: a way not cleared by the walk [the unit bench]
 15 DETECTED      L2: the port of a hit's words from the request in hand
 16 DETECTED      D$: no dirty line written out
-17 DETECTED      D$: clean victims written out too (cycles 4433032, the design 4260798)
-18 DETECTED      D$: the dirty bit not cleared (cycles 4423791, the design 4260798)
+17 DETECTED      D$: clean victims written out too (cycles 4459512, the design 4287939)
+18 DETECTED      D$: the dirty bit not cleared (cycles 4450271, the design 4287939)
 19 DETECTED      D$: a store without its low byte leaves the line clean
 20 DETECTED      D$: the next line before the write out is done
 21 DETECTED      D$: the tag valid in the cycle of the last word's write
@@ -25,7 +25,7 @@
 24 DETECTED      D$: a store beside a fill's word
 25 DETECTED      D$: a store writes the whole word
 26 DETECTED      D$: the victim's way valid during the fill
-27 DETECTED      D$: always way 0 filled (cycles 5159986, the design 4260798)
+27 DETECTED      D$: always way 0 filled (cycles 5185530, the design 4287939)
 28 DETECTED      D$: the victim written to the new line's address
 29 DETECTED      D$: the write out before its words are in the buffer [the unit bench]
 30 DETECTED      D$: the copy of the data without the partial stores
@@ -57,7 +57,7 @@
 56 DETECTED      atomic: the line stays clean
 57 DETECTED      AMO: minu / maxu signed
 58 DETECTED      AMO: min is max
-59 DETECTED      device: a store into the D$ too
+59 DETECTED      device: a store into the D$ too (run again alone, with -max 400000: in the full run it met the 900 s limit)
 60 DETECTED      device: the next store before the answer
 61 DETECTED      device: a store done before the answer
 62 DETECTED      device: a store's address its last byte
@@ -101,26 +101,26 @@
 100 DETECTED      next line: its victim beside another write out
 101 DETECTED      next line: fetched though it is there
 102 DETECTED      next line: forgotten
-103 DETECTED      next line: never beside a fill (cycles 4285561, the design 4260798)
-104 DETECTED      next line: the line being filled, for a store (cycles 4286333, the design 4260798)
+103 DETECTED      next line: never beside a fill (cycles 4312618, the design 4287939)
+104 DETECTED      next line: the line being filled, for a store (cycles 4312695, the design 4287939)
 105 DETECTED      next line: into the way of the one before
-106 DETECTED      store: the next not looked up beside a write (cycles 4267422, the design 4260798) (mb: cycles [64560, 76380, 8194, 165743, 89072, 41951], the design [64560, 72241, 6268, 165522, 89072, 41951])
+106 DETECTED      store: the next not looked up beside a write (cycles 4295883, the design 4287939) (mb: cycles [64560, 76380, 8194, 165743, 89072, 41951], the design [64560, 72241, 6268, 165522, 89072, 41951])
 107 DETECTED      store: the next over the one in hand
 108 DETECTED      store: another one's bytes
-109 DETECTED      fill: no early release (cycles 4273598, the design 4260798) (mb: cycles [64230, 70901, 6268, 175267, 79747, 41951], the design [64560, 72241, 6268, 165522, 89072, 41951])
-110 DETECTED      fill: the early release too early (cycles 4311540, the design 4260798)
+109 DETECTED      fill: no early release (cycles 4299109, the design 4287939) (mb: cycles [64230, 70901, 6268, 175267, 79747, 41951], the design [64560, 72241, 6268, 165522, 89072, 41951])
+110 DETECTED      fill: the early release too early (cycles 4336897, the design 4287939)
 111 DETECTED      L2: a line from memory right behind another's words
-112 DETECTED      I$: the next line never used (cycles 4395374, the design 4260798)
+112 DETECTED      I$: the next line never used (cycles 4424082, the design 4287939)
 113 DETECTED      I$: the buffer's line for its neighbour
 114 DETECTED      I$: the buffer's words before they are there
 115 DETECTED      I$: the second request's owner forgotten
 116 DETECTED      fence.i: the buffer keeps its line
-117 DETECTED      stream: no prefetch (cycles 4258703, the design 4260798) (mb: cycles [73552, 83651, 6268, 165921, 89187, 41951], the design [64560, 72241, 6268, 165522, 89072, 41951])
+117 DETECTED      stream: no prefetch (cycles 4286684, the design 4287939) (mb: cycles [73552, 83651, 6268, 165921, 89187, 41951], the design [64560, 72241, 6268, 165522, 89072, 41951])
 118 DETECTED      misses: a line at a time
-119 DETECTED      training: a tagged counter not moved (cycles 4262529, the design 4260798) (cm: cycles [2129441, 1918193], the design [1817967, 1705463])
-120 DETECTED      split store: no release when its data comes (cycles 4258464, the design 4260798) (cm: cycles [1827226, 1733205], the design [1817967, 1705463])
-121 DETECTED      misses: one turned away by a full ring never released (cycles 4260998, the design 4260798) (mb: cycles [64560, 72241, 6268, 45050, 4000, 4629, 4000, 41951], the design [64560, 72241, 6268, 165522, 89072, 41951])
-122 DETECTED      store: the next one looked up a second time (cycles 4263047, the design 4260798) (mb: cycles [64560, 74420, 7304, 166233, 89072, 41951], the design [64560, 72241, 6268, 165522, 89072, 41951])
+119 DETECTED      training: a tagged counter not moved (cycles 4290998, the design 4287939) (cm: cycles [2131754, 1924507], the design [1820843, 1711067])
+120 DETECTED      split store: no release when its data comes (cycles 4284899, the design 4287939) (cm: cycles [1829908, 1739006], the design [1820843, 1711067])
+121 DETECTED      misses: one turned away by a full ring never released (cycles 4288139, the design 4287939) (mb: cycles [64560, 72241, 6268, 45050, 4000, 4629, 4000, 41951], the design [64560, 72241, 6268, 165522, 89072, 41951])
+122 DETECTED      store: the next one looked up a second time (cycles 4290652, the design 4287939) (mb: cycles [64560, 74420, 7304, 166233, 89072, 41951], the design [64560, 72241, 6268, 165522, 89072, 41951])
 123 DETECTED      an atomic: its line not looked up all the time
 124 DETECTED      the tags' copy of x_sel a cycle late
 125 DETECTED      the tags' copy of look a cycle late

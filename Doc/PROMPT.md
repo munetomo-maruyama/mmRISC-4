@@ -4393,8 +4393,115 @@ Vivado has not seen these changes yet. They are small, so I plan to check them w
 Go on to S3.3
 ```
 
+<!-- answer -->
+**Claude Code's answer**
+
+The documents are drafted. Everything left depends on the final runs in the background: the `plat` and `vm` suites again with the corrected tests, then all five bug-injection scripts. I'll continue when they report.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+`plat` passes with the final tests: 1,632 runs, 0 failures. `vm` and the bug injections are still running.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+`plat` exited cleanly. Still waiting for `vm` and the bug injections.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+`vm` is back to its full 1,580 runs with 0 failures, so the 12 arch-tests that had stopped building are included again. The five bug-injection scripts are next.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The bug injections are still running, and I'm watching for misses and totals.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The corrected PMU test passes in all 16 seed and delay combinations. The remaining bug injections (`vm`, `sys`, `cpu`, `core`) are running, followed by one last `plat` run and its injection. I'll fill in the counts and commit when that ends.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The monitor expired, but the queued job will notify me when everything ends, so I don't need to re-arm it. The bug injections are still running.
+<!-- /answer -->
+
 ## 83. 2026-12-24 23:47:28 JST
 
 ```text
 I want to shut the PC down for now. About what percentage of this round is finished? If it will take a while yet, I want to stop here and resume later.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**S3.3 is about 85 % finished.** The checks left take about 3 hours, so I stopped here. Nothing is running, and the version so far is pushed to dev (`d389dc5`), so **it is safe to shut down**.
+
+**Done**
+- **RTL**: PMP, access faults, CLINT / PLIC, Sstc and the PMU's events are in.
+- **Tests**: no failure in any lock-step run with Spike: 1,632 runs of the new tests (PMP and the rest), 1,580 of Sv39, and the earlier tests run again.
+- **Performance**: CoreMark is still 5.610 /MHz. Only programs with many uncached accesses are slower, by 2 to 5 %.
+- **Documents**: written in both languages, up to the present state.
+
+**Left**
+
+| Work | State |
+|---|---|
+| Sv39's bug injection | 79 of 81 detected. Find out why 2 (numbers 33 and 36) were missed and fix the tests or whatever it is |
+| `mutate_cpu.py` (128) and `mutate_core.py` (174) | the 128 were stopped on the way, so from the start. A little under 2 hours together |
+| The new tests and their 59 injected bugs, again | the PMU's test was changed for the one that was missed, so everything is checked once more. A little under 1 hour |
+| Finishing the documents, commit | last |
+
+The 3 hours assume that the 2 missed ones only need more tests. If they are bugs of the RTL it takes longer. Vivado and ASAP7 are measured after S3.3 is finished.
+
+When the PC is up again, send "resume" in this session. The work left is also in 8.26 of `Plan/P1_J.md`, and I go on from there.
+<!-- /answer -->
+
+## 84. 2026-12-25 21:24:04 JST
+
+```text
+Resume.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The remaining checks run in two chains at the same time. They use nearly all of the CPU, so I run no more than that in parallel.
+
+**The 2 missed ones are solved.** Neither is a bug of the RTL. S3.3 changed how the RTL is built, and the injected "bugs" no longer changed its behaviour. Injected where the decision is made now, both are detected.
+
+**Running**
+
+| Chain | Contents |
+|---|---|
+| A | `mutate_core.py` (174) → `mutate_vm.py` (81) |
+| B | `mutate_cpu.py` (128) → the new tests again → `mutate_plat.py` (59) |
+
+When they end I check the results, fix whatever was missed, finish the documents and push to dev. Please leave the PC on until then.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+Chain A of the bug injection ended with nothing missed. Chain B is still running, so S3.3 is not finished yet.
+
+| Item | State |
+|---|---|
+| `mutate_core.py` | 174 of 174 detected |
+| `mutate_vm.py` (Sv39) | 81 of 81 detected, with the 2 missed last time |
+| `mutate_cpu.py` (128) | running; at about number 90, going by the numbers of its work folders |
+| The new tests `plat` again, and their 59 injected bugs | start by themselves after `mutate_cpu.py` |
+
+While waiting I added the missing entries 82 to 84 to the English `Doc/PROMPT.md`. Nothing is committed yet.
+
+When chain B ends I check the results, fix whatever was missed, write the counts into the documents and push to dev. Please keep the PC on until then.
+<!-- /answer -->

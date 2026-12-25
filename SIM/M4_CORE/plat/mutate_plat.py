@@ -87,7 +87,7 @@ def run(i, m):
     src = open(os.path.join(RTL, f)).read()
     if src.count(old) != 1:
         return i, 'NOT APPLIED', desc
-    d = os.path.join(HERE, '../obj/mp%d' % i)
+    d = os.path.join(HERE, '../obj/ml%d' % i)
     shutil.rmtree(d, ignore_errors=True)
     shutil.copytree(RTL, os.path.join(d, 'M4'))
     open(os.path.join(d, 'M4', f), 'w').write(src.replace(old, new))

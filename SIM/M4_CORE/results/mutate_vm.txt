@@ -19,7 +19,7 @@
 18 DETECTED      L2 TLB: a tag bit (programs run: 390, failures: 1)
 19 DETECTED      L2 TLB: two tag bits (programs run: 390, failures: 1)
 20 DETECTED      L2 TLB: sfence.vma does not empty it (programs run: 390, failures: 1)
-21 DETECTED      L2 TLB: every page writable (programs run: 390, failures: 1)
+21 DETECTED      L2 TLB: every page writable (programs run: 390, failures: 2)
 22 DETECTED      check: U mode on S's pages (programs run: 390, failures: 1)
 23 DETECTED      check: S on a user page without SUM (programs run: 390, failures: 1)
 24 DETECTED      check: SUM not looked at (programs run: 390, failures: 1)
@@ -31,10 +31,10 @@
 30 DETECTED      a load: not canonical, translated all the same (programs run: 390, failures: 2)
 31 DETECTED      forwarding from a store whose page is not there (programs run: 390, failures: 1)
 32 DETECTED      a store's page: the last store's still there (programs run: 390, failures: 1)
-33 NOT DETECTED  a serial unit's result looked up in the DTLB (programs run: 390, failures: 0)
+33 DETECTED      a serial unit's result looked up in the DTLB (programs run: 390, failures: 2)
 34 DETECTED      MPRV not looked at (programs run: 390, failures: 1)
 35 DETECTED      MPRV: always S's rights (programs run: 390, failures: 1)
-36 NOT DETECTED  M mode fetches translated (programs run: 390, failures: 0)
+36 DETECTED      M mode fetches translated (programs run: 390, failures: 1)
 37 DETECTED      fetch: U with S's rights (programs run: 390, failures: 1)
 38 DETECTED      a page asked for that has just been written (twice in the DTLB) (programs run: 390, failures: 2)
 39 DETECTED      a store's page never asked for (programs run: 390, failures: 2)
@@ -79,4 +79,4 @@
 78 DETECTED      M4_MMU's read writes (programs run: 390, failures: 2)
 79 DETECTED      M4_MMU's read makes a reservation (programs run: 390, failures: 2)
 80 DETECTED      M4_MMU's read as a word (programs run: 390, failures: 2)
-81 mutations, 79 detected
+81 mutations, 81 detected

@@ -341,7 +341,7 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
   - `plat/dir`: `pmpx.S`(ページの境の PMP、M モードへのロック)、`acc.S`(メモリマップのアクセスフォルト。変換なし、Sv39、表がメモリの外)、`pmu.S`(イベント、`mcounteren`、Smcntrpmf、LCOFI)、`irq.S`(CLINT、PLIC、WFI、`time`、Sstc)
   - ランダム 60 本: `vm/gen_vm.py <seed> <n> pmp`。変換と PMP を同時に変える
 - **結果**: 1,632 回、すべて PASS。
-- **バグ注入**(`plat/mutate_plat.py`): 59 件。通しでは 58 件を検出し、残る 1 件は `pmu.S` を直して単独で検出した(通しのやり直しはまだ)。最初は 8 件を見逃し、`pmpx.S`、`acc.S`、`pmu.S` に場合を足した。
-- S3.3 の RTL でのほかのバグ注入: `mutate_sys.py` 43/43、`mutate_vm.py` 79/81(33 番と 36 番を見逃した)、`mutate_cpu.py` と `mutate_core.py` はまだ(`Plan/P1_J.md` 8.26)。
+- **バグ注入**(`plat/mutate_plat.py`): 59 件中 59 件を検出。最初は 8 件を見逃し、`pmpx.S`、`acc.S`、`pmu.S` に場合を足した。
+- S3.3 の RTL でのほかのバグ注入: `mutate_sys.py` 43/43、`mutate_vm.py` 81/81、`mutate_cpu.py` 128/128(59 番は単独で流し直した)、`mutate_core.py` 174/174(`Plan/P1_J.md` 8.26)。
 - ベンチの変更: CLINT と PLIC は外のポートに出ない。0x1100_0000 への 32 ビットのストアが PLIC の線を動かす(ビット s が線 s)。Spike の PMP の粒度も 4 KB。
 - S3.2 で外してあった `vm.S` の PMP の部分を戻した。

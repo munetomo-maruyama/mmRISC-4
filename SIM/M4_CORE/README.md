@@ -340,7 +340,7 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
   - `plat/dir`: `pmpx.S` (PMP at a page's edge, locks for M mode), `acc.S` (the memory map's access faults: without translation, by Sv39, with a table outside the memory), `pmu.S` (the events, `mcounteren`, Smcntrpmf, LCOFI), `irq.S` (CLINT, PLIC, WFI, `time`, Sstc)
   - 60 random ones: `vm/gen_vm.py <seed> <n> pmp`, which change the translation and the PMP at the same time
 - **Result**: 1,632 runs, all PASS.
-- **Bug injection** (`plat/mutate_plat.py`): 59. The last full run detected 58; the other is detected, run alone, after a change of `pmu.S` (the full run is still to be repeated). Eight were missed at first; `pmpx.S`, `acc.S` and `pmu.S` now have their cases.
-- The other bug injections on S3.3's RTL: `mutate_sys.py` 43/43, `mutate_vm.py` 79/81 (33 and 36 missed), `mutate_cpu.py` and `mutate_core.py` not yet (`Plan/P1.md` 8.26).
+- **Bug injection** (`plat/mutate_plat.py`): 59 of 59 detected. Eight were missed at first; `pmpx.S`, `acc.S` and `pmu.S` now have their cases.
+- The other bug injections on S3.3's RTL: `mutate_sys.py` 43/43, `mutate_vm.py` 81/81, `mutate_cpu.py` 128/128 (number 59 run again alone), `mutate_core.py` 174/174 (`Plan/P1.md` 8.26).
 - Changes in the bench: the CLINT and the PLIC do not show on the port outside. A 32-bit store to 0x1100_0000 drives the PLIC's sources (bit s is source s). Spike's PMP has the grain of 4 KB too.
 - The PMP part of `vm.S`, left out in S3.2, is back.

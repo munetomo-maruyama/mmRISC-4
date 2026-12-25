@@ -38,12 +38,12 @@
 37 DETECTED      recovery: no history (restores 2276, the design 1470)
 38 DETECTED      recovery: the branch's bit its prediction (restores 2078, the design 1470)
 39 DETECTED      recovery: a jalr call not pushed (restores 1477, the design 1470)
-40 DETECTED      recovery: a return's top not popped (restores 1727, the design 1470)
-41 DETECTED      recovery: the RAS's top as before the block (restores 1882, the design 1470)
-42 DETECTED      training: the FTQ read at another entry (restores 2934, the design 1470)
+40 DETECTED      recovery: a return's top not popped (restores 1726, the design 1470)
+41 DETECTED      recovery: the RAS's top as before the block (restores 1881, the design 1470)
+42 DETECTED      training: the FTQ read at another entry (restores 2952, the design 1470)
 43 DETECTED      recovery (version 10): the RAS's second a cycle after a redirect off by one (restores 1498, the design 1470)
 44 DETECTED      fetch: F1's history not put right after an override (restores 1968, the design 1470)
-45 DETECTED      fetch: F1's history without the uBTB's bits (restores 1988, the design 1470)
+45 DETECTED      fetch: F1's history without the uBTB's bits (restores 1989, the design 1470)
 46 DETECTED      training: the outcome the prediction (restores 6357, the design 1470)
 47 DETECTED      training: the parcel after the branch's last (restores 7858, the design 1470)
 48 DETECTED      training: TAGE not written (restores 6357, the design 1470)
@@ -53,7 +53,7 @@
 52 DETECTED      training: the index without the history (restores 3097, the design 1470)
 53 DETECTED      training: the tagged tables never found (restores 1922, the design 1470)
 54 DETECTED      training: the BTB not written (restores 3128, the design 1470)
-55 DETECTED      training: a mispredicted jalr's target its prediction (restores 3004, the design 1470)
+55 DETECTED      training: a mispredicted jalr's target its prediction (restores 2996, the design 1470)
 56 DETECTED      x0: not steered to queue 0
 57 DETECTED      x0: the fixed latency a cycle short
 58 DETECTED      x0: M4_MDU's µops woken at the fixed latency
@@ -137,38 +137,39 @@
 136 DETECTED      ROB: a checkpoint given out already free
 137 DETECTED      scheduler: a forwarded load blocked too (done twice)
 138 DETECTED      split store: forwarded before its data is there
-139 DETECTED      split store: its data never sent
-140 DETECTED      split store: its data taken before it is there
-141 DETECTED      split store: its data from the same group not waited for
-142 DETECTED      split store: completed on its address
-143 DETECTED      misses: a new line's load waits for another
-144 DETECTED      misses: a line gone from the ring still found
-145 DETECTED      misses: no release for a line
-146 DETECTED      misses: the same line asked for again
-147 DETECTED      scheduler: every load waits for line 0
-148 DETECTED      drain: the entry freed with its D$ write (a load reads the old word)
-149 DETECTED      decode: an empty R1 not filled
-150 DETECTED      decode: R1 moves on without renaming
-151 DETECTED      decode: two taken, one moved up [the unit bench]
-152 DETECTED      decode: G not written while R1 moves on [the unit bench]
-153 DETECTED      rename: DS's data written while the group waits
-154 DETECTED      rename: DS's data not written when the group leaves
-155 DETECTED      rename: R2's data written while short of registers
-156 DETECTED      decode: R1's data moved without renaming
-157 DETECTED      scheduler: the memory queue's matrix rows not written
-158 DETECTED      scheduler: the matrices take the empty slots of a dispatched group too
-159 DETECTED      scheduler: a high slot's matrix rows written in the low entry
-160 DETECTED      scheduler: a new entry's column not cleared in the old rows
-161 DETECTED      scheduler: a new ALU entry's column not cleared in the age matrix
-162 DETECTED      EXU: a read group's bank written at another port's register
-163 DETECTED      EXU: the write group reads another bank at its own port's register
-164 DETECTED      fetch: the restore's RAS entry not written (restores 1482, the design 1470)
-165 DETECTED      fetch: the restore's RAS entry written above the pointer (restores 1482, the design 1470)
-166 DETECTED      RF: every ALU port reads queue 0's payload
-167 DETECTED      scheduler: a flushed entry may be selected in the next cycle
-168 DETECTED      ROB: a waiting group written over entries still in use
-169 DETECTED      ROB: a dispatched group not counted
-170 DETECTED      scheduler: the room without the group dispatched now
-171 DETECTED      scheduler: entries given to a group that is not taken
-172 DETECTED      the store queue's room without the group dispatched now
-173 mutations, 173 detected
+139 DETECTED      a load's bytes by the next load's size
+140 DETECTED      split store: its data never sent
+141 DETECTED      split store: its data taken before it is there
+142 DETECTED      split store: its data from the same group not waited for
+143 DETECTED      split store: completed on its address
+144 DETECTED      misses: a new line's load waits for another
+145 DETECTED      misses: a line gone from the ring still found
+146 DETECTED      misses: no release for a line
+147 DETECTED      misses: the same line asked for again
+148 DETECTED      scheduler: every load waits for line 0
+149 DETECTED      drain: the entry freed with its D$ write (a load reads the old word)
+150 DETECTED      decode: an empty R1 not filled
+151 DETECTED      decode: R1 moves on without renaming
+152 DETECTED      decode: two taken, one moved up [the unit bench]
+153 DETECTED      decode: G not written while R1 moves on [the unit bench]
+154 DETECTED      rename: DS's data written while the group waits
+155 DETECTED      rename: DS's data not written when the group leaves
+156 DETECTED      rename: R2's data written while short of registers
+157 DETECTED      decode: R1's data moved without renaming
+158 DETECTED      scheduler: the memory queue's matrix rows not written
+159 DETECTED      scheduler: the matrices take the empty slots of a dispatched group too
+160 DETECTED      scheduler: a high slot's matrix rows written in the low entry
+161 DETECTED      scheduler: a new entry's column not cleared in the old rows
+162 DETECTED      scheduler: a new ALU entry's column not cleared in the age matrix
+163 DETECTED      EXU: a read group's bank written at another port's register
+164 DETECTED      EXU: the write group reads another bank at its own port's register
+165 DETECTED      fetch: the restore's RAS entry not written (restores 1482, the design 1470)
+166 DETECTED      fetch: the restore's RAS entry written above the pointer (restores 1482, the design 1470)
+167 DETECTED      RF: every ALU port reads queue 0's payload
+168 DETECTED      scheduler: a flushed entry may be selected in the next cycle
+169 DETECTED      ROB: a waiting group written over entries still in use
+170 DETECTED      ROB: a dispatched group not counted
+171 DETECTED      scheduler: the room without the group dispatched now
+172 DETECTED      scheduler: entries given to a group that is not taken
+173 DETECTED      the store queue's room without the group dispatched now
+174 mutations, 174 detected
