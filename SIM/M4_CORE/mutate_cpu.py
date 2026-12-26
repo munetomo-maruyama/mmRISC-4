@@ -27,6 +27,7 @@
 # alone keeps an atomic behind them; nothing changes with both taken out).
 #---------------------------------------------------------------------------
 import os, re, shutil, subprocess, sys
+import part
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -254,6 +255,7 @@ if __name__ == '__main__':
         if rc:
             sys.exit('the design fails on ' + k)
     sel = [int(x) for x in sys.argv[1:]] or range(len(MUT))
+    run = part.keep(run, __file__, RTL)              # (PART=<file>: goes on after a stop)
     with ThreadPoolExecutor(max_workers=4) as ex:
         res = sorted(ex.map(lambda i: run(i, MUT[i]), sel))
     lines = ['%2d %-13s %s' % r for r in res]

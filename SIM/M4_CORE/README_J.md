@@ -355,4 +355,6 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 - **結果**: 416 回、すべて PASS。
 - **バグ注入**(`dbg/mutate_dbg.py`): 最初の 60 件のうち 17 件を見逃した。1 件(デバッグモードの命令バッファのライン)は一覧から外し、ほかはテストを足した。今は **59 件中 59 件を検出**(`results/mutate_dbg.txt`)。3 件はソフトウェアブレークポイントやプログラム自身のトリガが要るので、`SIM/OCD/run_ocd.sh` で調べる。
 - **`SIM/OCD/run_ocd.sh`**: 本物の OpenOCD を JTAG(remote_bitbang)で `DBG_TOP` + `M4_CPU` につなぐ。レジスタ、メモリ、ステップ、ブレークポイント、ウォッチポイント、走っている間のメモリ、プログラム自身のトリガ、`reset halt` の 61 項目。認証オフとオンで PASS(`SIM/OCD/results.txt`)。
+- ほかのバグ注入(S3.4 の RTL): `mutate_plat.py` 59/59、`mutate_vm.py` 83/83、`mutate_sys.py` 43/43、`mutate_cpu.py` 128/128、`mutate_core.py` 174/174、`M4_UNIT/M4_SYS/mutate.py` 54/54。
+- **長いバグ注入を中断できるようにした**(`part.py`): `PART=obj/part_cpu.txt ./mutate_cpu.py` は結果を 1 件ごとに残し、同じコマンドで続きから始める。スクリプトか RTL が変わっていれば最初から。`mutate_core.py` も同じ。
 - `rv64mi-p-breakpoint` は `priv` にも加わった。

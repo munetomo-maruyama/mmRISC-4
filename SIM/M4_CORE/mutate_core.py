@@ -59,6 +59,7 @@
 # memory or CoreMark are at the end of mutate_cpu.py.
 #---------------------------------------------------------------------------
 import glob, os, shutil, subprocess, sys
+import part
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -473,6 +474,7 @@ if __name__ == '__main__':
     rc, BASE = restores(os.path.join(HERE, 'obj/core/VM4_CORE'))
     if rc:
         sys.exit('the design fails on the br programs')
+    run = part.keep(run, __file__, RTL)              # (PART=<file>: goes on after a stop)
     with ThreadPoolExecutor(max_workers=4) as ex:
         res = sorted(ex.map(lambda i: run(i, MUT[i]), [int(x) for x in sys.argv[1:]] or range(len(MUT))))
     lines = ['%2d %-13s %s' % r for r in res]

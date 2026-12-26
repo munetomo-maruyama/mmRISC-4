@@ -4910,3 +4910,80 @@ S3.3 left only 0.079 ns, so 100 MHz may be missed. In that case I first consider
 ```text
 Vivado finished
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The version with S3.4 meets the FPGA's 100 MHz (run 27, 0.039 ns to spare). The results are in the documents and pushed (the README to main too).
+
+| | run 26 (S3.3) | run 27 (S3.4) |
+|---|---|---|
+| Worst slack | +0.079 ns | **+0.039 ns** |
+| Fmax | 100.8 MHz | 100.4 MHz |
+| Failing endpoints | 0 | 0 |
+| LUTs | 65,419 (48.9 %) | 67,456 (50.4 %) |
+| FFs | 39,010 | 40,056 |
+
+- **There is almost no margin.** The placement moves the result by more than 0.5 ns, so the same RTL may miss it the next time.
+- **The worst path** is run 26's, from the instruction buffer's output to the decoder. About 80 % of the delay is wire.
+- **2,037 LUTs more**, most of them in `M4_SYS` (+530) and `M4_ROB` (+484). The Debug Module (about 1,100 LUTs) is not part of what is measured.
+
+**Bug injection**: `dbg` 59, `plat` 59, `vm` 83 and `priv` 43 are all detected. `cpu` (128), `core` (174) and `M4_SYS` alone (54) have not ended yet. If any is missed, I extend the tests and add the result to the documents.
+
+**What next**
+- **Go on to S3.5 (recommended)**: boot Linux in lock-step. There is no FPU yet, so the first question is how to build a userland without FP. Changes of the RTL should mostly be fixes of what the boot finds.
+- **More margin first**: less congestion by fewer LUTs and placement directives. That brings forward the LUT cuts that were to be decided before P2.
+
+Shall I go on to S3.5 (booting Linux) when the bug injection has ended?
+<!-- /answer -->
+
+## 91. 2026-12-26 15:59:55 JST
+
+```text
+I want to put the PC to sleep. How much of the bug injection is done now? If it still takes 10 minutes or more, please suspend it; I want to resume later.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The bug injection is stopped, so the PC can go to sleep. Nothing that I had started is left running.
+
+About 310 of all 600 were done, **about half**. The rest would have taken more than an hour, not 10 minutes, so I stopped it.
+
+| Group | Number | State |
+|---|---|---|
+| `dbg`, `plat`, `vm`, `priv` | 244 | done, all detected |
+| `cpu` | 128 | stopped after about 66 |
+| `core` | 174 | not begun |
+| `M4_SYS` alone | 54 | not begun |
+
+**The partial results of `cpu` are lost.** I meant to pause it with its state kept, but the way I stopped it ended the whole job. The script writes its results only at the end, so `cpu` starts again from the beginning (about 30 minutes lost). When I resume, I will keep each result as it comes, so that the next stop can go on from there.
+
+The results of the four finished groups, run 27's reports and the documents are pushed: neither sleep nor power-off loses them.
+
+Shall I resume the bug injection when the PC is back?
+<!-- /answer -->
+
+## 92. 2026-12-26 19:05:06 JST
+
+```text
+Resume.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The bug injection is running again. Nothing is missed so far.
+
+| Group | Done / all | State |
+|---|---|---|
+| `cpu` | 1 / 128 | running (from the beginning) |
+| `core` | 30 / 174 | running |
+| `M4_SYS` alone | 0 / 54 | starts by itself after `core` |
+
+- **Time**: `cpu` and `core` run at the same time. At its speed so far `core` takes about 40 minutes. `cpu` has only begun, so I cannot estimate it yet.
+- **Ready for a stop**: `cpu` and `core` now keep every result in a file. After another stop they skip what is done and go on.
+- **An error found early**: I had given a wrong place for the script of `M4_SYS` alone, and that group would have failed to start. It is put right.
+
+When all have ended, I extend the tests if anything was missed, write the results into the documents in both languages and push. After that I will ask whether to go on to S3.5.
+<!-- /answer -->

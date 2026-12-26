@@ -354,4 +354,6 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - **Result**: 416 runs, all PASS.
 - **Bug injection** (`dbg/mutate_dbg.py`): 17 of the first 60 were missed. One (the line of debug mode's instruction buffer) was taken off the list, the tests got cases for the others: now **59 of 59 detected** (`results/mutate_dbg.txt`). Three need a software breakpoint or a trigger of the program's own and are checked with `SIM/OCD/run_ocd.sh`.
 - **`SIM/OCD/run_ocd.sh`** connects the real OpenOCD by JTAG (remote_bitbang) to `DBG_TOP` + `M4_CPU`: 61 checks of registers, memory, steps, breakpoints, watchpoints, memory while the core runs, the program's own triggers, and `reset halt`. PASS with authentication off and on (`SIM/OCD/results.txt`).
+- The other bug injections on S3.4's RTL: `mutate_plat.py` 59/59, `mutate_vm.py` 83/83, `mutate_sys.py` 43/43, `mutate_cpu.py` 128/128, `mutate_core.py` 174/174, `M4_UNIT/M4_SYS/mutate.py` 54/54.
+- **A long bug injection can be stopped** (`part.py`): `PART=obj/part_cpu.txt ./mutate_cpu.py` keeps every result, and the same command goes on where it was; if the script or the RTL has changed, from the beginning. `mutate_core.py` likewise.
 - `rv64mi-p-breakpoint` is in `priv` now too.

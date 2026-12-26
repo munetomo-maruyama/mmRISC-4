@@ -1320,7 +1320,7 @@ C は、平坦の 3 回の配置では A + B より悪く見えた。しかし 3
 | OpenOCD(`SIM/OCD/run_ocd.sh`、JTAG から本物の OpenOCD) | 61 項目、認証オフとオンで PASS |
 | これまでのスイート | `run_cpu` 5,400、`run_core` 1,500、`priv` 912、`vm` 1,580、`plat` 1,632 回、riscv-arch-test の非特権: 失敗 0 |
 | CoreMark | 5.610 /MHz(変化なし。`run_cpu` のサイクル数も前と同じ) |
-| バグ注入 | `mutate_dbg` 59 / 59、`mutate_plat` 59 / 59、`mutate_vm` 83 / 83、`mutate_sys` 43 / 43 を検出。`mutate_cpu`、`mutate_core`、`M4_SYS` 単体は実行中 |
+| バグ注入 | `mutate_dbg` 59 / 59、`mutate_plat` 59 / 59、`mutate_vm` 83 / 83、`mutate_sys` 43 / 43、`mutate_cpu` 128 / 128、`mutate_core` 174 / 174、`M4_SYS` 単体 54 / 54 を検出。S3.4 で RTL の書き方が変わって入らなくなった変更は、今の場所に入れ直した |
 
 - **デバッガのモデル**(`SIM/M4_CORE/dbgmodel.h`、mmRISC-3 から)は、プログラムを走らせながらコアを何度も止め、レジスタとメモリを読み書きして元に戻す。プログラムの結果は、デバッガがないときと同じでなければならない(毎命令 Spike と照合)。
 - **テスト側の誤りが 2 種類**あった。RTL の誤りではない。
