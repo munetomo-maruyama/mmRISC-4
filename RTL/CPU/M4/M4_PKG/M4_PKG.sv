@@ -32,6 +32,8 @@
 package M4_PKG;
 
     localparam int VA = 39;
+    // debug mode (P1 S3.4): where M4_DBG's instructions are fetched
+    localparam logic [VA-1:1] DBG_PC = 38'h400;      // 0x800
 
     // the cacheable memory: 0x8000_0000 up to 0x1_0000_0000 (mmRISC-3's CBASE / CTOP);
     // everything else is a device: in program order at the ROB head, once (P1 S2.3)
@@ -58,7 +60,8 @@ package M4_PKG;
     // command for LR, SC and the AMOs, and cbo.zero
     localparam logic [3:0] AT_LR = 4'd2, AT_SC = 4'd3, AT_SWAP = 4'd4, AT_ADD = 4'd5, AT_XOR = 4'd6, AT_AND = 4'd7,
                            AT_OR = 4'd8, AT_MIN = 4'd9, AT_MAX = 4'd10, AT_MINU = 4'd11, AT_ZERO = 4'd13,
-                           AT_PT = 4'd14;      // (M4_DMISS alone) M4_MMU's read of a page table's entry
+                           AT_PT = 4'd14,      // (M4_DMISS alone) M4_MMU's read of a page table's entry, the debugger's read
+                           AT_DW = 4'd15;      // (M4_DMISS alone) the debugger's write (P1 S3.4)
     // an AMO's new value: a the old one, b rs2, both with a word sign-extended (that keeps
     // the unsigned order too)
     function automatic logic [63:0] amo_calc(input logic [3:0] op, input logic [63:0] a, input logic [63:0] b);

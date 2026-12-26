@@ -58,7 +58,7 @@ module tb_M4_FETCH;
     logic               rt_v;  logic [1:0] rt_way; logic [6:0] rt_idx;  logic [28:0] rt_d;
     logic               tl_v;  logic [4:0] tl_idx; logic [62:0] tl_d;
     // (P1 S3.2) translated, as S mode's; each ITLB entry with a permission
-    logic               tr = 1'b1, um = 1'b0, tl_fl = 1'b0;
+    logic               tr = 1'b1, um = 1'b0, tl_fl = 1'b0, dbg = 1'b0;
     logic [1:0]         out_flt;
     logic [27:0]        miss_ppn;
 

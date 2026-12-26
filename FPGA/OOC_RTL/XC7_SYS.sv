@@ -7,7 +7,7 @@ module XC7_SYS (
     input  logic rst_n,
     output logic o
 );
-    localparam int IW = 355 + 124 + 29, OW = 223 + 4;
+    localparam int IW = 355 + 124 + 29 + 5, OW = 223 + 4 + 273;
     logic [63:0]   lfsr;
     logic [IW-1:0] in, inq;
     logic [OW-1:0] out, outq;
@@ -30,7 +30,10 @@ module XC7_SYS (
         .x_exc(out[65 +: 1]), .x_rf(out[66 +: 1]), .x_pc(out[67 +: 38]), .x_tlb(out[105 +: 1]),
         .v_v(out[106 +: 1]), .v_pc(out[107 +: 38]), .irq(out[145 +: 1]), .irq_code(out[146 +: 5]),
         .priv(out[151 +: 2]), .satp(out[153 +: 64]), .sum(out[217 +: 1]), .mxr(out[218 +: 1]),
-        .mprv(out[219 +: 1]), .mpp(out[220 +: 2]), .cbze(out[222 +: 1]), .lock(out[223]), .pm_deny(out[224 +: 3])
+        .mprv(out[219 +: 1]), .mpp(out[220 +: 2]), .cbze(out[222 +: 1]), .lock(out[223]), .pm_deny(out[224 +: 3]),
+        .t_hlt(inq[508]), .d_halt(inq[509]), .d_rhalt(inq[510]), .d_run(inq[511]), .d_res(inq[512]), .irq_h(out[227]),
+        .tg_x(out[228 +: 4]), .tg_l(out[232 +: 4]), .tg_s(out[236 +: 4]), .tg_a(out[240 +: 256]), .d_end(out[496]), .d_ok(out[497]),
+        .dm(out[498]), .one(out[499])
     );
 
     always_ff @(posedge clk) begin

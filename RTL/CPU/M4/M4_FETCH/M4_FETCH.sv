@@ -54,6 +54,7 @@ module M4_FETCH
     input  logic               rst_n,
 
     // back end (registers)
+    input  logic               dbg,          // debug mode: any address is memory (M4_IMISS makes the lines)
     input  logic               be_redirect,
     input  logic [VA-1:1]      be_pc,
     input  logic [HL-1:0]      be_hist,
@@ -358,7 +359,7 @@ module M4_FETCH
         for (int i = 0; i < 32; i++)
             if (tr && f2_m[i]) begin ppn_n = ppn_n | tl_ppn[i]; pm = pm | tl_perm[i]; thit_n = 1'b1; end
         flt_n = tlb_chk(pm, 1'b1, 1'b0, um, 1'b0, 1'b0);
-        flt_n = !tr ? {2{uncached({1'b0, f2_pc[38:31]})}} : thit_n ? {flt_n[1], |flt_n} : 2'b00;
+        flt_n = !tr ? {2{uncached({1'b0, f2_pc[38:31]}) && !dbg}} : thit_n ? {flt_n[1], |flt_n} : 2'b00;
     end
 `ifndef SYNTHESIS
     always_ff @(posedge clk) begin

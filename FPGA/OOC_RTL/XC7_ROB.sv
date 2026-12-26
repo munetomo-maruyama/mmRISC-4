@@ -27,7 +27,7 @@ module XC7_ROB (
                    OC = OB + 2,          OD = OC + 2,            OE = OD + 2,         OF = OE + 1,
                    P0 = OF + RW,         P1 = P0 + CW,           P2 = P1 + FW,        P3 = P2 + (VA-1),
                    P4 = P3 + 1,          P5 = P4 + 1,            P6 = P5 + 5,         P7 = P6 + (VA-1),
-                   OW = P7 + 2;
+                   OW = P7 + 3;
 
     logic [63:0]   lfsr;
     logic [IW-1:0] in, inq;
@@ -58,7 +58,7 @@ module XC7_ROB (
         .rel_n(out[OD +: 2]),
         .restore(out[OE]), .restore_rob(out[OF +: RW]), .restore_ck(out[P0 +: CW]), .restore_ftq(out[P1 +: FW]),
         .restore_pc(out[P2 +: VA-1]), .flush(out[P3]), .trap(out[P4]), .trap_cause(out[P5 +: 5]),
-        .trap_pc(out[P6 +: VA-1]), .ck_ok(out[P7]), .head_m(out[P7+1])
+        .trap_pc(out[P6 +: VA-1]), .ck_ok(out[P7]), .head_m(out[P7+1]), .stop(out[P7+2])
     );
 
     always_ff @(posedge clk) begin

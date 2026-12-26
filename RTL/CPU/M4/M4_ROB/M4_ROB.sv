@@ -104,7 +104,8 @@ module M4_ROB #(
 
     // ---- the head
     input  logic                         irq,        // take an interrupt before the head now
-    input  logic                         one,        // commit the head alone (a step)
+    input  logic                         one,        // commit the head alone (a step), or trap; then
+    output logic                         stop,       //   nothing more: the core takes the next head as an interrupt (a register)
     output logic                         head_v,
     output logic [RW-1:0]                head_rob,
     output logic                         head_ns,
@@ -344,7 +345,7 @@ module M4_ROB #(
             for (int k = 0; k < NB; k++) begin hi[k] <= RW'(k); ti[k] <= RW'(k); hb[k] <= RW'(k) - RW'(1); end
             rob_ok <= 1'b0; ck_ok <= 1'b0; head_v <= 1'b0; head_ns <= 1'b0; head_m <= 1'b0; head_rob <= '0;
             cmt_v <= '0; cmt_ck <= '0; cmt_mp <= '0; rel_n <= '0; cmt_ld_n <= '0; cmt_st_n <= '0;
-            restore <= 1'b0; flush <= 1'b0; trap <= 1'b0; redir <= 1'b0;
+            restore <= 1'b0; flush <= 1'b0; trap <= 1'b0; redir <= 1'b0; stop <= 1'b0;
         end else begin
             head    <= head_n;                   // (nothing commits in a trap or interrupt)
             tail    <= tail_n;
@@ -377,6 +378,7 @@ module M4_ROB #(
             redir   <= rs || trp || irq;
             flush   <= trp || irq;
             trap    <= trp && !irq;
+            stop    <= one && (stop || c[0] || trp);
         end
     end
     always_ff @(posedge clk) begin

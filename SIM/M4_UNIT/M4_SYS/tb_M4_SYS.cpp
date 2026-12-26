@@ -7,7 +7,7 @@
 //   Checked: rd's value, illegal or not, fetched again or not and from where, the vector, the
 //   level, satp and mstatus' bits for the data side, cbo.zero's right, the interrupt offered.
 //   PMP (S3.3): after a step, questions about pages near the entries' bounds: denied or not
-// Not here: the counting of events (../../M4_CORE/plat/dir/pmu.S), triggers and debug (S3.4)
+// Not here: the counting of events (../../M4_CORE/plat/dir/pmu.S), triggers and debug (S3.4: ../../M4_CORE/dbg)
 //---------------------------------------------------------------------------
 #include "VM4_SYS.h"
 #include "verilated.h"
@@ -293,6 +293,7 @@ int main(int argc, char **argv) {
     rng.seed(seed); Verilated::randReset(2); Verilated::randSeed(seed);
     d = new VM4_SYS;
     std::memset(&d->hpm_ev, 0, sizeof d->hpm_ev); d->pm_pg = 0; d->pm_m = 0;
+    d->t_hlt = d->d_halt = d->d_rhalt = d->d_run = d->d_res = 0;
     d->rst_n = 0; d->x_v = 0; d->t_v = 0; d->cmt_v = 0; d->irq_m_soft = d->irq_m_timer = d->irq_m_ext = d->irq_s_ext = 0; d->mtime = 0;
     for (int i = 0; i < 3; i++) tick();
     d->rst_n = 1; tick();

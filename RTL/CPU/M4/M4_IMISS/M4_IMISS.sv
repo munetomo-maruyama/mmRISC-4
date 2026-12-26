@@ -29,6 +29,9 @@
 // block of the same line may have missed in F3 just before it was written, and
 // is answered without filling the line again into another way.
 //
+// Debug mode (P1 S3.4, dbg): every line asked for is made here, not read: dbg_i, then
+// ebreaks, in each 16 bytes. M4_DBG empties the I$ before and after.
+//
 // fence.i (P1 S2.3): inv_v, held until inv_done: between two lines, the tags of
 // every way invalid, a set a cycle (128). The D$ is written back by then, so a
 // line asked for afterwards is the new one; one under way is finished first (the
@@ -63,6 +66,9 @@ module M4_IMISS #(
     input  logic             iw_done,
     input  logic [PAW-1:12]  iw_ppn,
     input  logic [6:0]       iw_perm,
+    // debug mode: the instruction to run
+    input  logic             dbg,
+    input  logic [31:0]      dbg_i,
     // fence.i
     input  logic             inv_v,
     output logic             inv_done,
@@ -95,15 +101,16 @@ module M4_IMISS #(
     logic [1:0]       o_n;               // requests out (the L2 has or will have them): at most 2
     logic             o_0, o_1;          // ... the buffer's (o_0: the older)
     logic             m_go, b_go, b_r, i_r, b_hit, b_wr, rlast;
+    logic             mk;                // (I_BUF) a line of debug mode's
     logic [2:0]       rk;                // the words of the request being answered
     assign ma    = {miss_ppn, miss_pc[11:6]};
-    assign b_hit = b_v && ma == b_line;
-    assign m_go  = st == I_IDLE && !(inv_v && !inv_done) && miss_v && !miss_tlb && !b_hit && !rd_v;
+    assign b_hit = b_v && ma == b_line && !dbg;
+    assign m_go  = st == I_IDLE && !(inv_v && !inv_done) && miss_v && !miss_tlb && !b_hit && !rd_v && !dbg;
     assign b_go  = nx && !rd_v && !b_w && !o_n[1] && st != I_BUF && !(st == I_IDLE && miss_v) && !inv_v;
     assign b_r   = r_v && o_0;           // a word for the buffer
     assign i_r   = r_v && !o_0;          // ... for the I$
     assign rlast = r_v && (&rk);
-    assign b_wr  = st == I_BUF && b_n[3:1] > {1'b0, k[2:1]};
+    assign b_wr  = st == I_BUF && (mk || b_n[3:1] > {1'b0, k[2:1]});
     always_ff @(posedge clk) begin
         if (b_r && !rk[0]) bf0[rk[2:1]] <= r_data;
         if (b_r &&  rk[0]) bf1[rk[2:1]] <= r_data;
@@ -125,11 +132,11 @@ module M4_IMISS #(
             else begin
                 if (b_r) b_n <= b_n + 4'd1;
                 if (b_r && (&rk)) b_w <= 1'b0;
-                if ((b_wr && (&k[2:1])) || st == I_INV) b_v <= 1'b0;
+                if ((b_wr && !mk && (&k[2:1])) || st == I_INV) b_v <= 1'b0;
             end
             // a line under way (asked for, or from the buffer): the next one of its page
             if (st == I_INV || b_go) nx <= 1'b0;
-            else if ((st == I_RUN && rd_v && !rd_b && rd_rdy) || (b_wr && (&k[2:1]))) nx <= !(&a[11:6]);
+            else if ((st == I_RUN && rd_v && !rd_b && rd_rdy) || (b_wr && !mk && (&k[2:1]))) nx <= !(&a[11:6]);
         end
     assign same = miss_v && miss_tlb == a_t && (a_t ? miss_pc[VA-1:12] == iw_vpn : (ma == a && miss_pc[12] == iv));
     always_ff @(posedge clk or negedge rst_n)
@@ -143,7 +150,7 @@ module M4_IMISS #(
             case (st)
                 I_IDLE: if (inv_v && !inv_done) begin if (o_n == '0) st <= I_INV; end
                         else if (miss_v && miss_tlb) st <= I_TLB;
-                        else if (miss_v && b_hit) st <= I_BUF;
+                        else if (miss_v && (b_hit || dbg)) st <= I_BUF;
                         else if (m_go) st <= I_RUN;                // (a request of the buffer's not yet taken goes first)
                 I_BUF:  if (b_wr && (&k[2:1])) st <= I_TAG;
                 I_TLB:  if (iw_done) begin te <= te + 5'd1; g <= '0; st <= live && miss_v ? I_DONE : I_GAP; end
@@ -160,7 +167,9 @@ module M4_IMISS #(
         end
     always_ff @(posedge clk) begin
         if (st == I_IDLE) begin a <= ma; iv <= miss_pc[12]; a_t <= miss_tlb; iw_vpn <= miss_pc[VA-1:12]; end
-        if (b_wr)     icf_d <= {bf1[k[2:1]], bf0[k[2:1]]};
+        if (st == I_IDLE) mk <= dbg;
+        if (b_wr && mk) icf_d <= {{3{32'h0010_0073}}, dbg_i};
+        else if (b_wr) icf_d <= {bf1[k[2:1]], bf0[k[2:1]]};
         else if (i_r) icf_d <= {r_data, icf_d[127:64]};            // (the first word ends up low)
         icf_addr <= {iv, a[11:6], k[2:1]};
     end

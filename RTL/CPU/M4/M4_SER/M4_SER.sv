@@ -73,6 +73,7 @@ module M4_SER
     input  logic [7:0]       m_be,
     input  logic [63:0]      m_data,
     input  logic             m_tr,               // through the DTLB: its page comes on r_*
+    input  logic [1:0]       m_tg,               // a trigger is on its address: {for stores, for loads} (P1 S3.4)
     input  logic [1:0]       m_flt,              // its address is none ({an access fault, a page fault})
     input  logic             r_v,
     input  logic             r_tm,               // not yet: a miss of the DTLB
@@ -157,10 +158,11 @@ module M4_SER
     typedef enum logic [3:0] { S_IDLE, S_OPND, S_HEAD, S_AT, S_CL, S_IV, S_SYS, S_IN, S_FI, S_EX } st_t;
     st_t            st;
     logic           s_fi, s_mem, s_sy, s_ma, hq, d1, go, u_go, s_zb;
+    logic           s_tg;                        // a trigger fires: before every other exception but its own right
     logic           s_tw, s_x;                   // waits for its page; an exception
     logic [1:0]     s_flt;
     assign s_tr = s_mem && !s_sy;
-    assign s_x  = s_zb || s_ma || (|s_flt) || uncached(at_pa[39:31]);
+    assign s_x  = s_zb || s_tg || s_ma || (|s_flt) || uncached(at_pa[39:31]);
     assign s_zb = at_op == AT_ZERO && !cbze;
     // (not in a flush's cycle: the line may have fallen right after the ROB took its interrupt)
     assign go   = st == S_HEAD && hq && sq_e && !hold && !kf && !s_tw;
@@ -201,11 +203,12 @@ module M4_SER
             s_mem <= d_mem; s_fi <= d_fi; s_rob <= d_rob; at_op <= d_op; at_w <= d_w; in_tag <= d_tag;
             s_sy <= d_sy; x_op <= d_yop; x_inst <= d_inst; c_mp <= d_fi; c_next <= d_next; c_nx <= d_next; c_ck <= d_ck; c_ftq <= d_ftq;
         end
-        if (st == S_OPND) begin c_tv <= m_va; s_ma <= m_ma && at_op != AT_ZERO && !s_sy; at_pa <= m_pa; at_be <= m_be; at_data <= m_data; s_flt <= m_flt; end
+        if (st == S_OPND) begin c_tv <= m_va; s_ma <= m_ma && at_op != AT_ZERO && !s_sy; at_pa <= m_pa; at_be <= m_be; at_data <= m_data; s_flt <= m_flt;
+            s_tg <= !s_sy && ((m_tg[1] && at_op != AT_LR) || (m_tg[0] && at_op != AT_SC && at_op != AT_ZERO)); end
         if (st == S_HEAD && s_tw && r_v && !r_tm) begin at_pa[PAW-1:12] <= r_ppn; s_flt <= r_flt; end
         s_q <= at_done ? at_q : x_done ? x_q : 64'd0;
         if (x_done) begin c_mp <= x_rf; c_next <= x_pc; end
-        if (st == S_HEAD) c_cause <= (s_sy || s_zb) ? 5'd2 : s_ma ? (at_op == AT_LR ? 5'd4 : 5'd6) :
+        if (st == S_HEAD) c_cause <= (s_sy || s_zb) ? 5'd2 : s_tg ? (at_op == AT_LR ? 5'd25 : (at_op == AT_SC || at_op == AT_ZERO) ? 5'd26 : 5'd27) : s_ma ? (at_op == AT_LR ? 5'd4 : 5'd6) :
                                      s_flt[0] ? (at_op == AT_LR ? 5'd13 : 5'd15) : (at_op == AT_LR ? 5'd5 : 5'd7);
         if (st == S_HEAD && (s_sy || s_zb)) c_tv <= {32'd0, x_inst};
     end

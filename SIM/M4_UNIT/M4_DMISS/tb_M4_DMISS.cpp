@@ -58,7 +58,7 @@ int main(int argc, char** argv)
     int err = 0; uint64_t cyc = 0, nsoon = 0, npair = 0, nld = 0, nst = 0, nwr = 0, nrd = 0, idle = 0;
     auto bad = [&](const char* s) { if (err++ < 10) printf("cycle %llu: %s\n", (unsigned long long)cyc, s); };
     auto find = [&](uint64_t l) { for (int w = 0; w < 8; w++) if (dc[l & 63][w].v && dc[l & 63][w].l == l) return w; return -1; };
-    t.clk = 0; t.rst_n = 1; t.at_v = t.pt_v = t.cl_v = t.us_done = t.ld_v = t.dr_v = t.rd_rdy = t.r_v = t.wr_done = 0; t.wr_word = 0; t.eval();
+    t.clk = 0; t.rst_n = 1; t.eb_v = t.eb_we = 0; t.at_v = t.pt_v = t.cl_v = t.us_done = t.ld_v = t.dr_v = t.rd_rdy = t.r_v = t.wr_done = 0; t.wr_word = 0; t.eval();
     t.rst_n = 0; t.eval(); for (int i = 0; i < 3; i++) { t.clk = 1; t.eval(); t.clk = 0; t.eval(); }
     t.rst_n = 1; t.eval();
     std::deque<uint64_t> fin; bool ending = false;

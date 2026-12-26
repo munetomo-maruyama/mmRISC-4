@@ -50,7 +50,7 @@ module tb_M4_ROB;
     logic [NBR-1:0][1:0]          cmp_hx;        // (here: the target's low bits)
     logic [1:0]                   restore_hx;
     always_comb for (int p = 0; p < NBR; p++) cmp_hx[p] = cmp_tgt[p][2:1];
-    logic                         irq, one, head_v, head_ns, head_m;
+    logic                         irq, one, stop, head_v, head_ns, head_m;
     logic [RW-1:0]                head_rob;
     logic [W-1:0]                 cmt_v, cmt_wr;
     logic [W-1:0][4:0]            cmt_arch;

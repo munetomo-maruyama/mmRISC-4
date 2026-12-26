@@ -10,11 +10,9 @@
 #
 #   FAST=1: stops at the first failure, one seed (mutate_sys.py)
 #
-# Not yet (XF): the triggers (S3.4)
 #---------------------------------------------------------------------------
 cd "$(dirname "$0")"
 N=${1:-50}
-XF="rv64mi-p-breakpoint"
 [ -n "$NOBUILD" ] || { SY=$N ./build.sh || exit 1; }
 B=${BIN:-../obj/cpu/VM4_CPU}
 [ -n "$BIN" ] || ../fresh.sh $B || exit 1
@@ -26,7 +24,6 @@ one() { # name, options, file
 }
 export -f one; export T B FAST
 for f in work/rv64*.elf; do
-    for x in $XF; do [ "$(basename $f .elf)" = $x ] && continue 2; done
     echo "p-$(basename $f .elf)@-seed 1 -mwait 0 -max 3000000@$f"
     echo "q-$(basename $f .elf)@-seed 2 -mwait 40 -max 3000000@$f"
 done > $T/list

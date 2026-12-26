@@ -4,6 +4,6 @@
 H=$(cd "$(dirname "$0")" && pwd)
 for b in "$@"; do
     [ -x $b ] || { echo "$b: not built (./run_cpu.sh)"; exit 1; }
-    n=$(find $H/../../RTL/CPU $H/*.cpp $H/*.h $H/*.cc -newer $b -name '*.*' -type f 2>/dev/null | head -1)
+    n=$(find $H/../../RTL/CPU/M4 $H/../../RTL/CPU/CORE $H/*.cpp $H/*.h $H/*.cc -newer $b -name '*.*' -type f 2>/dev/null | head -1)
     [ -z "$n" ] || { echo "$b is older than $n: build it again (./run_cpu.sh)"; exit 1; }
 done

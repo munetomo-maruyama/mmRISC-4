@@ -63,6 +63,7 @@ module M4_PMU #(
     input  logic                     kv,         // a take-back
     // the memory system's: {the walker works, for the fetch, L2 TLB miss, L2 miss, L2 request, a line for the D$, for the I$}
     input  logic [6:0]               mem,
+    input  logic                     dbg,        // debug mode: no event but the cycles
     output logic [NEV-1:0][EVW-1:0]  ev
 );
     function automatic logic [EVW-1:0] pop(input logic [W-1:0] v);
@@ -120,5 +121,6 @@ module M4_PMU #(
             ev[28] <= EVW'(m[6] && m[5]);
             ev[29] <= EVW'(rv && !rn && fo && !co);
             ev[30] <= EVW'(!hv);
+            if (dbg) for (int i = 2; i < NEV; i++) ev[i] <= '0;
         end
 endmodule

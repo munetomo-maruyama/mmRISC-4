@@ -49,6 +49,29 @@ module M4_CPU
     input  logic [63:0]        u_rdata,
     // ---- the platform's interrupts, the PLIC's sources 1 .. 31 (levels, registers of this clock)
     input  logic [31:1]        ext_irq,
+    // ---- debug (P1 S3.4): the Debug Module (RTL/CPU/DBG) outside
+    input  logic               hart_haltreq,
+    input  logic               hart_resethaltreq,
+    input  logic               hart_resumereq,       // a pulse
+    output logic               hart_halted,
+    output logic               hart_running,
+    output logic               hart_resumed,         // a pulse
+    input  logic               reg_req,              // a pulse
+    input  logic               reg_wr,
+    input  logic [15:0]        reg_regno,
+    input  logic               reg_size64,
+    input  logic [63:0]        reg_wdata,
+    output logic               reg_ack,              // a pulse
+    output logic [63:0]        reg_rdata,
+    output logic               reg_err,
+    input  logic               bm_req,               // a pulse
+    input  logic               bm_wr,
+    input  logic [PAW-1:0]     bm_addr,
+    input  logic [1:0]         bm_size,
+    input  logic [63:0]        bm_wdata,
+    output logic               bm_ack,               // a pulse
+    output logic [63:0]        bm_rdata,
+    output logic [2:0]         bm_err,
     // ---- events (the PMU's: S3)
     output logic               ev_l2_req,
     output logic               ev_l2_miss,
@@ -144,6 +167,8 @@ module M4_CPU
     logic [6:0]         ev_mem;
     assign ev_mem = {ev_wk, ev_ti, ev_tlb_miss, ev_l2_miss, ev_l2_req, d_v && d_rdy, i_v && i_rdy};
 
+    logic               dbg_m, dbg_mem_wr;       // debug mode; the debugger wrote memory
+    logic [31:0]        dbg_i;                   // the instruction to run in it
     M4_CORE #(.RESET_PC(RESET_PC)) u_core (
         .clk(clk), .rst_n(rst_n),
         .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_ppn(miss_ppn), .miss_done(miss_done),
@@ -158,6 +183,10 @@ module M4_CPU
         .cl_v(cl_v), .cl_done(cl_done), .iv_v(iv_v), .iv_done(iv_done),
         .ul_v(ul_v), .ul_pa(ul_pa), .ul_size(ul_size), .ul_done(ul_done), .ul_data(ul_data),
         .irq_m_soft(irqs[0]), .irq_m_timer(irqs[1]), .irq_m_ext(irqs[2]), .irq_s_ext(irqs[3]), .mtime(mtime), .ev_mem(ev_mem),
+        .hart_haltreq(hart_haltreq), .hart_resethaltreq(hart_resethaltreq), .hart_resumereq(hart_resumereq),
+        .hart_halted(hart_halted), .hart_running(hart_running), .hart_resumed(hart_resumed),
+        .reg_req(reg_req), .reg_wr(reg_wr), .reg_regno(reg_regno), .reg_size64(reg_size64), .reg_wdata(reg_wdata),
+        .reg_ack(reg_ack), .reg_rdata(reg_rdata), .reg_err(reg_err), .dbg_mem_wr(dbg_mem_wr), .dbg_m(dbg_m), .dbg_i(dbg_i),
         .obs_cmt_v(obs_cmt_v), .obs_cmt_pc(obs_cmt_pc), .obs_wb_v(obs_wb_v), .obs_wb_d(obs_wb_d)
 `ifdef M4_TRACE
         ,
@@ -169,6 +198,19 @@ module M4_CPU
 `endif
     );
 
+    // the debugger's memory accesses
+    logic               ec_v, ec_done, eu_v, eu_done, e_we;
+    logic [PAW-1:0]     e_pa;
+    logic [1:0]         e_size;
+    logic [7:0]         e_be;
+    logic [63:0]        e_data;
+    M4_DBM #(.PAW(PAW)) u_dbm (
+        .clk(clk), .rst_n(rst_n),
+        .bm_req(bm_req), .bm_wr(bm_wr), .bm_addr(bm_addr), .bm_size(bm_size), .bm_wdata(bm_wdata),
+        .bm_ack(bm_ack), .bm_rdata(bm_rdata), .bm_err(bm_err), .mem_wr(dbg_mem_wr),
+        .ec_v(ec_v), .ec_done(ec_done), .ec_q(pt_q), .eu_v(eu_v), .eu_done(eu_done), .eu_q(ul_data),
+        .e_we(e_we), .e_pa(e_pa), .e_size(e_size), .e_be(e_be), .e_data(e_data)
+    );
     logic               w_v, w_done, r_v, r_d;
     logic [PAW-1:6]     i_line, d_line, w_line;
     logic [2:0]         w_word;
@@ -182,7 +224,7 @@ module M4_CPU
         .icf_v(icf_v), .icf_way(icf_way), .icf_addr(icf_addr), .icf_d(icf_d),
         .rt_v(rt_v), .rt_way(rt_way), .rt_all(rt_all), .rt_idx(rt_idx), .rt_d(rt_d), .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d),
         .iw_v(iw_v), .iw_vpn(iw_vpn), .iw_done(iw_done), .iw_ppn(tl_ppn), .iw_perm(tl_perm),
-        .inv_v(iv_v), .inv_done(iv_done),
+        .dbg(dbg_m), .dbg_i(dbg_i), .inv_v(iv_v), .inv_done(iv_done),
         .rd_v(i_v), .rd_line(i_line), .rd_rdy(i_rdy), .r_v(r_v && !r_d), .r_data(r_data)
     );
     M4_MMU #(.PAW(PAW)) u_mmu (
@@ -197,6 +239,7 @@ module M4_CPU
         .dr_v(dr_v), .dr_pa(dr_pa), .dr_be(dr_be), .dr_data(dr_data), .dr_take(dr_take), .st_done(dr_done),
         .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
         .pt_v(pt_v), .pt_pa(pt_pa), .pt_done(pt_done), .pt_q(pt_q),
+        .eb_v(ec_v), .eb_we(e_we), .eb_pa(e_pa[PAW-1:3]), .eb_be(e_be), .eb_data(e_data), .eb_done(ec_done),
         .cl_v(cl_v), .cl_done(cl_done), .us_v(us_v), .us_pa(us_pa), .us_be(us_be), .us_data(us_data), .us_done(us_done),
 `ifdef M4_TRACE
         .sim_uc_line(sim_uc_line),
@@ -210,6 +253,7 @@ module M4_CPU
         .clk(clk), .rst_n(rst_n),
         .ul_v(ul_v), .ul_pa(ul_pa), .ul_size(ul_size), .ul_done(ul_done), .ul_data(ul_data),
         .us_v(us_v), .us_pa(us_pa), .us_be(us_be), .us_data(us_data), .us_done(us_done),
+        .eb_v(eu_v), .eb_we(e_we), .eb_pa(e_pa), .eb_size(e_size), .eb_be(e_be), .eb_data(e_data), .eb_done(eu_done),
         .u_v(c_v), .u_we(u_we), .u_addr(u_addr), .u_size(u_size), .u_be(u_be), .u_wdata(u_wdata), .u_done(c_done), .u_rdata(c_rdata)
     );
     M4_MMIO #(.PAW(PAW), .TICK(TICK)) u_mmio (

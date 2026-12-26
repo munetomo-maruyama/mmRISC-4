@@ -17,10 +17,10 @@ module XC7_CORE (
                    I6 = I5 + 1,  I7 = I6 + 2,   I8 = I7 + 7,   I9 = I8 + 29,  IA = I9 + 1,   IB = IA + 5,
                    IC = IB + 56, ID = IC + 1,   IE = ID + 1,   IF = IE + 3,   IG = IF + 9,   IH = IG + 8,
                    II = IH + 64, IJ = II + 1,   IK = IJ + 1,   IL = IK + 3,   IM = IL + 6,   IN = IM + 28,
-                   IP = IN + 2, IQ = IP + 133, IR = IQ + 2, IS = IR + 68, IT = IS + 39, IW = IT + 43;       // (S2.3: the serial unit's answers; S3.1: interrupts, mtime; S3.2: M4_MMU's; S3.3: PMP, events)
+                   IP = IN + 2, IQ = IP + 133, IR = IQ + 2, IS = IR + 68, IT = IS + 39, IU = IT + 43, IW = IU + 87;       // (S2.3: the serial unit's answers; S3.1: interrupts, mtime; S3.2: M4_MMU's; S3.3: PMP, events)
     localparam int O0 = 0,       O1 = O0 + 1,   O2 = O1 + 1,   O3 = O2 + (VA-1), O4 = O3 + 3, O5 = O4 + 3*(VA-1),
                    O6 = O5 + 3,  O7 = O6 + 3*64, O8 = O7 + 1,   O9 = O8 + 34,  OA = O9 + 1,   OB = OA + 37,
-                   OC = OB + 8,  OD = OC + 64, OE = OD + 160, OW = OE + 101 + 8;
+                   OC = OB + 8,  OD = OC + 64, OE = OD + 160, OF = OE + 101 + 8, OW = OF + 102;
 
     logic [63:0]   lfsr;
     logic [IW-1:0] in, inq;
@@ -37,6 +37,10 @@ module XC7_CORE (
     M4_CORE u_core (
         .clk(clk), .rst_n(rst_n),
         .irq_m_soft(inq[IR]), .irq_m_timer(inq[IR+1]), .irq_m_ext(inq[IR+2]), .irq_s_ext(inq[IR+3]), .mtime(inq[IR+4 +: 64]),
+        .hart_haltreq(inq[IU]), .hart_resethaltreq(inq[IU+1]), .hart_resumereq(inq[IU+2]), .reg_req(inq[IU+3]), .reg_wr(inq[IU+4]),
+        .reg_size64(inq[IU+5]), .reg_regno(inq[IU+6 +: 16]), .reg_wdata(inq[IU+22 +: 64]), .dbg_mem_wr(inq[IU+86]),
+        .hart_halted(out[OF]), .hart_running(out[OF+1]), .hart_resumed(out[OF+2]), .reg_ack(out[OF+3]), .reg_err(out[OF+4]),
+        .dbg_m(out[OF+5]), .reg_rdata(out[OF+6 +: 64]), .dbg_i(out[OF+70 +: 32]),
         .miss_v(out[O0]), .miss_tlb(out[O1]), .miss_pc(out[O2 +: VA-1]), .miss_done(inq[I0]),
         .icf_v(inq[I1]), .icf_way(inq[I2 +: 2]), .icf_addr(inq[I3 +: 9]), .icf_d(inq[I4 +: 128]),
         .rt_v(inq[I5]), .rt_way(inq[I6 +: 2]), .rt_all(inq[IP]), .rt_idx(inq[I7 +: 7]), .rt_d(inq[I8 +: 29]),

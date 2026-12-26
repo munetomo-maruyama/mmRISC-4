@@ -77,12 +77,12 @@ MUT = [
     (C, "assign rt_go = rt_r && !se_v &&", "assign rt_go = rt_r &&", 'again: over a store in the pipe'),
     (C, ".sqw_v(sw_v && !sw_at && !sw_rt)", ".sqw_v(sw_v && !sw_at)", 'again: the store queue written'),
     (C, "cmp_v[NA+2] = sc_v && !sc_tm;", "cmp_v[NA+2] = sc_v;", 'a store completes without its page'),
-    (C, "cmp_cause[NA+2] = sc_ma ? 5'd6 : sc_flt[1] ? 5'd7 : 5'd15;", "cmp_cause[NA+2] = sc_ma ? 5'd6 : 5'd15;", "a store's access fault a page fault"),
-    (C, "cmp_cause[NA+2] = sc_ma ? 5'd6 : sc_flt[1] ? 5'd7 : 5'd15;", "cmp_cause[NA+2] = sc_flt[1] ? 5'd7 : sc_flt[0] ? 5'd15 : 5'd6;", 'a store: the page fault before misaligned'),
+    (C, "cmp_cause[NA+2] = sc_tg ? 5'd26 : sc_ma ? 5'd6 : sc_flt[1] ? 5'd7 : 5'd15;", "cmp_cause[NA+2] = sc_tg ? 5'd26 : sc_ma ? 5'd6 : 5'd15;", "a store's access fault a page fault"),
+    (C, "cmp_cause[NA+2] = sc_tg ? 5'd26 : sc_ma ? 5'd6 : sc_flt[1] ? 5'd7 : 5'd15;", "cmp_cause[NA+2] = sc_tg ? 5'd26 : sc_flt[1] ? 5'd7 : sc_flt[0] ? 5'd15 : 5'd6;", 'a store: the page fault before misaligned'),
     # the loads
-    (C, "o_x <= l2_ma || (|l2_flt);", "o_x <= l2_ma || l2_flt[0];", "a load's access fault"),
-    (C, "lc_c <= o_ma ? 5'd4 : o_flt[1] ? 5'd5 : 5'd13;", "lc_c <= o_flt[1] ? 5'd5 : o_flt[0] ? 5'd13 : 5'd4;", 'a load: the page fault before misaligned'),
-    (C, "5'd4, 5'd5, 5'd13: t_addr = tl_a;", "5'd4, 5'd5: t_addr = tl_a;", "mtval of a load's page fault"),
+    (C, "o_x <= l2_ma || l2_tg || (|l2_flt);", "o_x <= l2_ma || l2_tg || l2_flt[0];", "a load's access fault"),
+    (C, "lc_c <= o_tg ? 5'd25 : o_ma ? 5'd4 : o_flt[1] ? 5'd5 : 5'd13;", "lc_c <= o_tg ? 5'd25 : o_flt[1] ? 5'd5 : o_flt[0] ? 5'd13 : 5'd4;", 'a load: the page fault before misaligned'),
+    (C, "5'd4, 5'd5, 5'd13, 5'd25: t_addr = tl_a;", "5'd4, 5'd5, 5'd25: t_addr = tl_a;", "mtval of a load's page fault"),
     (C, "(!ts_x || (sc_rob - head_rob) < (ts_r - head_rob))", "1'b1", 'mtval: of the last store that faulted'),
     (C, "ns = sc_v && !sc_tm && sc_x && !(flush || yr(sc_rob))", "ns = sc_v && !sc_tm && sc_x", 'mtval: a dropped store'),
     # M4_SER
@@ -106,10 +106,10 @@ MUT = [
     (C, "dp[k].ff ? (dp[k].inst[0] ? 5'd1 : 5'd12)", "dp[k].ff ? 5'd12", "a fetch's access fault a page fault"),
     (C, "a = trap_pc + (VA-1)'(td_i[1]);", "a = trap_pc;", "mtval: a fetch's always the pc"),
     # the table's reads
-    (X, "assign at_done = x_at && ph == A_END && !x_pt;", "assign at_done = x_at && ph == A_END;", "M4_MMU's read answers an atomic"),
+    (X, "assign at_done = x_at && ph == A_END && !x_pt && !x_eb;", "assign at_done = x_at && ph == A_END && !x_eb;", "M4_MMU's read answers an atomic"),
     (X, "(a_op == AT_LR || a_op == AT_PT) ? A_END : A_NEW;", "a_op == AT_LR ? A_END : A_NEW;", "M4_MMU's read writes"),
-    (X, "assign a_op   = x_pt ? AT_PT : at_op;", "assign a_op   = x_pt ? AT_LR : at_op;", "M4_MMU's read makes a reservation"),
-    (X, "assign a_w    = at_w && !x_pt;", "assign a_w    = at_w;", "M4_MMU's read as a word"),
+    (X, "(!pt_v && eb_we) ? AT_DW : AT_PT;", "(!pt_v && eb_we) ? AT_DW : AT_LR;", "M4_MMU's read makes a reservation"),
+    (X, "a_w <= at_v && at_w;", "a_w <= at_w;", "M4_MMU's read as a word"),
 ]
 
 def run(i, m):

@@ -135,6 +135,15 @@
 //   - without translation an address from 4 GB on is an access fault (l1_nc, sw_nc; M4_FETCH), as is a
 //     fetch, or an atomic, outside the cacheable memory
 //
+// S3.4, the triggers and debug (M4_SYS, M4_DBG):
+//   - an execute trigger is compared with the group's pcs as it enters DS (d_xt): an exception at
+//     dispatch; a load's in M1, a store's at EX + 1, an atomic's in M4_SER: at their completion, before
+//     the misaligned and the page's. The causes 24 .. 27 are the ROB's and M4_SYS's alone
+//   - a halt is taken before the ROB's head as an interrupt is; in a step the ROB stops by itself
+//     (rob_stop) after one commit or trap, and the next head is taken at once
+//   - halted, fetch is held by v_v; M4_DBG's instructions run from DBG_PC with nothing else there, and
+//     are not traced
+//
 // The commit-trace port (`ifdef M4_TRACE, simulation only: SIM/M4_CORE's
 // TraceSlot): the ROB's commits a cycle after its cmt_* (the value written
 // from a shadow of the register file, written as M4_EXU writes it).
@@ -234,6 +243,25 @@ module M4_CORE
     input  logic [63:0]        mtime,
     input  logic [6:0]         ev_mem,        // the memory system's events (M4_PMU)
 
+    // ---- debug (P1 S3.4: M4_DBG, M4_SYS): the Debug Module's, the instruction to run (M4_IMISS)
+    input  logic               hart_haltreq,
+    input  logic               hart_resethaltreq,
+    input  logic               hart_resumereq,
+    output logic               hart_halted,
+    output logic               hart_running,
+    output logic               hart_resumed,
+    input  logic               reg_req,
+    input  logic               reg_wr,
+    input  logic [15:0]        reg_regno,
+    input  logic               reg_size64,
+    input  logic [63:0]        reg_wdata,
+    output logic               reg_ack,
+    output logic [63:0]        reg_rdata,
+    output logic               reg_err,
+    input  logic               dbg_mem_wr,    // the debugger wrote memory (M4_DBM)
+    output logic               dbg_m,         // debug mode
+    output logic [31:0]        dbg_i,
+
     // ---- observation (registers of M4_ROB and M4_EXU): the commits and the
     //      values written; nothing else leaves the core before S2's memory, so
     //      the OOC harness (XC7_CORE) takes them to keep the back end
@@ -308,6 +336,9 @@ module M4_CORE
     logic               v_v;                      // M4_SYS: the trap's vector
     logic [VA-1:1]      v_pc;
     logic [1:0]         priv;
+    logic               irq_h, rob_stop, stp;     // ... it is a halt; a step
+    logic [3:0]         tg_x, tg_l, tg_s;         // the triggers on for execute, load, store
+    logic [3:0][63:0]   tg_a;
     logic               irq_t;                    // an interrupt taken before the ROB's head (below)
     logic               f_tr, f_um;               // Sv39: the fetch is translated, in U mode
     logic [1:0]         f_flt;
@@ -316,7 +347,7 @@ module M4_CORE
         .clk(clk), .rst_n(rst_n),
         // (a trap: what is fetched is dropped at flush, the vector comes 2 cycles later; until then
         // fetch runs at the last one, and nothing of that gets to decode: F1 .. F4 and out)
-        .be_redirect(redir || v_v), .be_pc(restore ? restore_pc : v_pc),
+        .dbg(dbg_m), .be_redirect(redir || v_v), .be_pc(restore ? restore_pc : v_pc),
         .be_hist(be_hist), .be_ras_ptr(be_ras_ptr), .be_ras_top(be_ras_top), .fq_ok(fq_ok),
         .out_v(f_v), .out_pc(f_pc), .out_data(f_data), .out_st(f_st), .out_hin(f_hin), /* verilator lint_off PINCONNECTEMPTY */ .out_end(), /* verilator lint_on PINCONNECTEMPTY */
         .out_taken(f_taken), .out_next(f_next), .out_hist(f_hist), .out_ovr(f_ovr),
@@ -527,6 +558,18 @@ module M4_CORE
         ds_take   = ok && !restore && !flush;
     end
 
+    // the execute triggers: the pcs of the group that enters DS (each trigger's address is even and canonical)
+    logic [W-1:0]        d_xt;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) d_xt <= '0;
+        else if (nx_go)
+            for (int k = 0; k < W; k++) begin
+                dsp_t d;
+                d = dsp_t'(nx_pay[k]);
+                d_xt[k] <= 1'b0;
+                for (int i = 0; i < 4; i++) if (tg_x[i] && tg_a[i][VA-1:1] == d.pc) d_xt[k] <= 1'b1;
+            end
+
     // the checkpoint's block (at most one in a group): its predicted next pc, read a cycle before DS
     always_comb begin
         dsp_t n0, n1, n2;
@@ -562,9 +605,9 @@ module M4_CORE
             disp_len[k]   = dp[k].rvc ? 3'd2 : 3'd4;
             disp_ftq[k]   = dp[k].ftq;
             disp_blast[k] = dp[k].blast;
-            disp_exc[k]   = dp[k].cls == C_NONE;
+            disp_exc[k]   = dp[k].cls == C_NONE || d_xt[k];
             // (the level: M4_SYS's register. It changes only with nothing dispatched behind)
-            disp_cause[k] = dp[k].ff ? (dp[k].inst[0] ? 5'd1 : 5'd12) : dp[k].ecall ? {3'b010, priv} : dp[k].ebreak ? 5'd3 : 5'd2;
+            disp_cause[k] = d_xt[k] ? 5'd24 : dp[k].ff ? (dp[k].inst[0] ? 5'd1 : 5'd12) : dp[k].ecall ? {3'b010, priv} : dp[k].ebreak ? 5'd3 : 5'd2;
         end
 
     //-----------------------------------------------------------------------
@@ -594,7 +637,7 @@ module M4_CORE
         .disp_exc(disp_exc), .disp_cause(disp_cause), .disp_rob(disp_rob),
         .cmp_v(cmp_v), .cmp_rob(cmp_rob), .cmp_exc(cmp_exc), .cmp_cause(cmp_cause),
         .cmp_br(c_br), .cmp_mp(cmp_mp), .cmp_ck(cmp_ck), .cmp_ftq(cmp_ftq), .cmp_tgt(cmp_tgt),
-        .irq(irq_t), .one(1'b0),
+        .irq(irq_t), .one(stp), .stop(rob_stop),
         .head_v(head_v), .head_rob(head_rob), .head_ns(head_ns), .head_m(head_m),
         .cmt_v(cmt_v), .cmt_wr(cmt_wr), .cmt_arch(cmt_arch), .cmt_new(cmt_new), .cmt_old(cmt_old),
         .cmt_pc(cmt_pc), .cmt_ck(cmt_ck), .cmt_mp(cmt_mp), .cmt_ld_n(cmt_ld_n), .cmt_st_n(cmt_st_n), .rel_n(rel_n),
@@ -1060,6 +1103,8 @@ module M4_CORE
     logic            sr_d, se_d, sw_d, sr_2, se_2, sw_2;  // with its data; its second grant, for the data (P1 S2.4)
     mqp_t            sr, se;
     logic [RW-1:0]   sw_rob, sc_rob;
+    logic [1:0]      sw_tg;                       // a trigger is on its address: {for stores, for loads} (P1 S3.4)
+    logic            sc_tg;
     logic            sw_ma, sc_ma;                // misaligned (P1 S3.1): an exception at its completion
     logic [63:0]     sw_va, sc_va;
     // (declared here for the second look-up below: slang takes no use before the declaration)
@@ -1117,7 +1162,7 @@ module M4_CORE
             sw_va <= rt_ser ? se_tv : sq_va[rt_i]; sw_rob <= rt_ser ? fi_rob : sq_rob[rt_i];
             sw_idx <= {1'b0, rt_i}; sw_at <= rt_ser; sw_d <= 1'b1; sw_2 <= 1'b0; sw_ma <= 1'b0;
         end
-        sc_ma   <= sw_ma;
+        sc_ma   <= sw_ma; sc_tg <= sw_tg[1];
         sc_rob  <= sw_rob;
         sc_va   <= sw_va; sc_idx <= sw_idx[SQW-2:0]; sc_at <= sw_at;
         sc_ppn  <= d_tr ? s_ppn : PAW'(sw_va[PAW-1:0]) >> 12;
@@ -1133,7 +1178,11 @@ module M4_CORE
     assign sw_ld = sw_at && at_ld;
     assign s_flt = tlb_chk(s_perm, 1'b0, !sw_ld, d_um, sum, mxr);
     assign sqt_v = sc_vv && !sc_at && !sc_tm;
-    assign sc_x  = sc_ma || (|sc_flt);
+    assign sc_x  = sc_ma || (|sc_flt) || sc_tg;
+    always_comb begin
+        sw_tg = '0;
+        for (int i = 0; i < 4; i++) if (tg_a[i] == sw_va) sw_tg = sw_tg | {tg_s[i], tg_l[i]};
+    end
     // the stores that wait: their addresses, and the next one to be looked up again, when no
     // question is open (its answer may be theirs) and the last one has come through
     always_ff @(posedge clk) if (sw_v && !sw_rt) sq_va[sw_idx[SQW-2:0]] <= sw_va;
@@ -1198,6 +1247,11 @@ module M4_CORE
     // .. T + 1 squashed or not made), so its result comes at T + 3, for a grant of T + 2 (the first
     // after the take-back) two cycles later. Not a device's: its store goes first, then it asks
     logic [63:0]     le_va, l1_va, l2_va;         // its address beside it (EX, M1, M2, the output), misaligned
+    logic            l1_tg, l2_tg, o_tg;          // a trigger on it (P1 S3.4)
+    always_comb begin
+        l1_tg = 1'b0;
+        for (int i = 0; i < 4; i++) if (tg_l[i] && tg_a[i] == l1_va) l1_tg = 1'b1;
+    end
     logic            l1_ma, l2_ma, o_ma;
     logic            o_x;                         // (l1_nc: as sw_nc) an exception: misaligned, or its page's
     logic [1:0]      l1_nc, l2_flt, o_flt;
@@ -1249,7 +1303,7 @@ module M4_CORE
         else        lc_v <= ok_v && o_tag.idx != '1;             // (M4_SYS's result: completed by fi_v)
     logic       lc_x;
     logic [4:0] lc_c;
-    always_ff @(posedge clk) begin lc_rob <= o_tag.rob; lc_x <= o_x; lc_c <= o_ma ? 5'd4 : o_flt[1] ? 5'd5 : 5'd13; end
+    always_ff @(posedge clk) begin lc_rob <= o_tag.rob; lc_x <= o_x; lc_c <= o_tg ? 5'd25 : o_ma ? 5'd4 : o_flt[1] ? 5'd5 : 5'd13; end
     // an uncached load: never in the D$, so a miss here; M4_SER's, not the miss register's
     logic o_uc, u_rel;
 `ifdef M4_TRACE
@@ -1266,7 +1320,8 @@ module M4_CORE
         l1_va <= le_va; l2_va <= l1_va; o_va <= l2_va;
         l1_ma <= misal(le_sz, le_va[2:0]);
         l2_ma <= l1_ma && !in_v && !fw_v;         // (these go into M2 with M1 empty)
-        o_ma  <= l2_ma; o_flt <= l2_flt; o_x <= l2_ma || (|l2_flt);
+        l2_tg <= l1_tg && !in_v && !fw_v;
+        o_ma  <= l2_ma; o_flt <= l2_flt; o_tg <= l2_tg; o_x <= l2_ma || l2_tg || (|l2_flt);
         le_sz <= lr.size; l1_sz <= le_sz; l2_sz <= l1_sz; o_sz <= l2_sz;
         le_sg <= lr.sgn;  l1_sg <= le_sg; l2_sg <= l1_sg; o_sg <= l2_sg;
     end
@@ -1284,15 +1339,20 @@ module M4_CORE
     logic [4:0]    irq_code, t_icode;
     logic          se_x;                          // M4_SER: the µop at the head has an exception
     logic [4:0]    se_c;
+    logic          s_clv, s_ivv, b_clv, b_ivv, b_xv;  // M4_SER's, M4_DBG's (never both)
+    logic [31:0]   b_xi;
+    logic [63:0]   b_xs;
+    assign cl_v = s_clv || b_clv;
+    assign iv_v = s_ivv || b_ivv;
     M4_SER #(.PAW(PAW), .RW(RW), .LTW(LTW), .CW(CW), .FW(FW)) u_ser (
         .clk(clk), .rst_n(rst_n),
         .d_v(ds_take && ds_ser), .d_mem(d_isat[0]), .d_fi(dp[0].fencei), .d_sy(dp[0].sy), .d_yop(dp[0].yop), .d_inst(dp[0].inst), .d_op(dp[0].at_op), .d_w(dp[0].mem_size == 2'd2),
         .d_rob(disp_rob[0]), .d_tag({{IDXW{dp[0].sy}}, disp_rob[0], ds_wr[0], ds_dst[0]}), .d_next(d_pcl[0]), .d_ck(ds_ckid), .d_ftq(dp[0].ftq),
-        .m_v(swk && sw_at && !sw_rt), .m_ma(sw_ma), .m_va(sw_va), .m_pa(sw_pa), .m_be(sw_be), .m_data(sw_data),
+        .m_v(swk && sw_at && !sw_rt), .m_ma(sw_ma), .m_tg(sw_tg), .m_va(sw_va), .m_pa(sw_pa), .m_be(sw_be), .m_data(sw_data),
         .m_tr(d_tr), .m_flt(sw_nc), .r_v(sc_vv && sc_at), .r_tm(sc_tm), .r_flt(sc_flt), .r_ppn(sc_ppn), .tw_v(ser_tw), .s_tr(ser_tr),
         .head_v(head_v), .head_rob(head_rob), .sq_e(sq_e), .kv(restore), .kr(restore_rob), .knb(knb), .kf(flush),
         .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
-        .cl_v(cl_v), .cl_done(cl_done), .iv_v(iv_v), .iv_done(iv_done),
+        .cl_v(s_clv), .cl_done(cl_done), .iv_v(s_ivv), .iv_done(iv_done),
         .x_v(x_v), .x_op(x_op), .x_inst(x_inst), .x_done(x_done), .x_q(x_q), .x_exc(x_exc), .x_rf(x_rf), .x_pc(x_pc), .cbze(cbze),
         .hold(irq), .cmt(|cmt_v), .act(ser_act), .c_exc(se_x), .c_cause(se_c), .c_tv(se_tv),
         .c_fi(fi_v), .c_mp(fi_mp), .c_rob(fi_rob), .c_next(fi_next), .c_nx(fi_nx), .c_ck(fi_ck), .c_ftq(fi_ftq),
@@ -1307,8 +1367,10 @@ module M4_CORE
     // An interrupt is taken before the ROB's head. With irq up M4_SER begins nothing (hold), and
     // what began before (an atomic, a device's load, a CSR write) is seen in ser_act from the
     // next cycle on, until it has committed
-    assign irq_t = irq && !ser_act && head_v;
-    always_ff @(posedge clk) t_icode <= irq_code;
+    // (rob_stop: the end of a step. Nothing of the new head can have begun)
+    assign irq_t = ((irq && !ser_act) || rob_stop) && head_v;
+    logic t_hlt;
+    always_ff @(posedge clk) begin t_icode <= irq_code; t_hlt <= irq_h || rob_stop; end
     // mtval: of the illegal instructions the first in order, of the misaligned loads and stores the
     // oldest, each kind on its own: the trap's cause says which one is the head's
     logic          td_v, tl_x, ts_x;
@@ -1358,7 +1420,7 @@ module M4_CORE
     assign d_mm     = (priv == 2'b11 ? epriv : priv) == 2'b11;
     assign f_mm     = priv == 2'b11;
     assign d_nx     = !d_mm || lock;
-    assign f_nx     = !f_mm || lock;
+    assign f_nx     = (!f_mm || lock) && !dbg_m;
     assign epriv    = mprv ? mpp : priv;          // (MPRV: in M mode alone)
     assign at_ld    = at_op == AT_LR;
     always_ff @(posedge clk or negedge rst_n)
@@ -1382,19 +1444,32 @@ module M4_CORE
         a = trap_pc + (VA-1)'(td_i[1]);
         case (trap_cause)
             5'd1, 5'd12:       t_addr = {{(64-VA){a[VA-1]}}, a, 1'b0};
-            5'd4, 5'd5, 5'd13: t_addr = tl_a;
+            5'd24:             t_addr = {{(64-VA){trap_pc[VA-1]}}, trap_pc, 1'b0};
+            5'd4, 5'd5, 5'd13, 5'd25: t_addr = tl_a;
             default:           t_addr = ts_a;
         endcase
     end
     logic [30:0][3:0] hpm_ev;
+    logic          b_run, b_res, b_end, b_ok;
+    M4_DBG u_dbg (
+        .clk(clk), .rst_n(rst_n),
+        .hart_resumereq(hart_resumereq), .hart_halted(hart_halted), .hart_running(hart_running), .hart_resumed(hart_resumed),
+        .reg_req(reg_req), .reg_wr(reg_wr), .reg_regno(reg_regno), .reg_size64(reg_size64), .reg_wdata(reg_wdata),
+        .reg_ack(reg_ack), .reg_rdata(reg_rdata), .reg_err(reg_err), .mem_wr(dbg_mem_wr),
+        .dm(dbg_m), .d_run(b_run), .d_res(b_res), .d_end(b_end), .d_ok(b_ok),
+        .x_v(b_xv), .x_inst(b_xi), .x_src(b_xs), .x_done(x_done), .x_q(x_q), .x_exc(x_exc),
+        .sq_e(sq_e), .cl_v(b_clv), .cl_done(cl_done), .iv_v(b_ivv), .iv_done(iv_done), .run_i(dbg_i)
+    );
     M4_SYS u_sys (
         .clk(clk), .rst_n(rst_n),
-        .x_v(x_v), .x_op(x_op), .x_inst(x_inst), .x_src(at_data), .x_next(fi_nx), .x_done(x_done), .x_q(x_q),
+        .x_v(x_v || b_xv), .x_op(b_xv ? Y_CSR : x_op), .x_inst(b_xv ? b_xi : x_inst), .x_src(b_xv ? b_xs : at_data), .x_next(fi_nx), .x_done(x_done), .x_q(x_q),
         .x_exc(x_exc), .x_rf(x_rf), .x_pc(x_pc), .x_tlb(x_tlb),
-        .t_v(flush), .t_int(!trap), .t_cause(trap_cause), .t_icode(t_icode), .t_pc(trap_pc),
+        .t_v(flush), .t_int(!trap), .t_cause(trap_cause), .t_icode(t_icode), .t_hlt(t_hlt), .t_pc(trap_pc),
         .t_inst(td_i), .t_addr(t_addr), .v_v(v_v), .v_pc(v_pc),
         .irq_m_soft(irq_m_soft), .irq_m_timer(irq_m_timer), .irq_m_ext(irq_m_ext), .irq_s_ext(irq_s_ext), .mtime(mtime),
-        .irq(irq), .irq_code(irq_code), .cmt_v(cmt_v), .hpm_ev(hpm_ev),
+        .irq(irq), .irq_h(irq_h), .irq_code(irq_code), .tg_x(tg_x), .tg_l(tg_l), .tg_s(tg_s), .tg_a(tg_a),
+        .d_halt(hart_haltreq), .d_rhalt(hart_resethaltreq), .d_run(b_run), .d_res(b_res), .d_end(b_end), .d_ok(b_ok), .dm(dbg_m), .one(stp),
+        .cmt_v(cmt_v), .hpm_ev(hpm_ev),
         .priv(priv), .satp(satp), .sum(sum), .mxr(mxr), .mprv(mprv), .mpp(mpp), .cbze(cbze),
         .lock(lock), .pm_pg(pm_pg), .pm_m(pm_m), .pm_deny(pm_deny)
     );
@@ -1574,7 +1649,7 @@ module M4_CORE
         cmp_v[NA+1] = lc_v; cmp_rob[NA+1] = lc_rob;          // a load
         cmp_exc[NA+1] = lc_x; cmp_cause[NA+1] = lc_c;
         cmp_v[NA+2] = sc_v && !sc_tm; cmp_rob[NA+2] = sc_rob;          // a store
-        cmp_exc[NA+2] = sc_x; cmp_cause[NA+2] = sc_ma ? 5'd6 : sc_flt[1] ? 5'd7 : 5'd15;
+        cmp_exc[NA+2] = sc_x; cmp_cause[NA+2] = sc_tg ? 5'd26 : sc_ma ? 5'd6 : sc_flt[1] ? 5'd7 : 5'd15;
         if (se_x) begin                                      // (a serial µop's: no store is in the pipe then)
             cmp_v[NA+2] = 1'b1; cmp_rob[NA+2] = fi_rob; cmp_exc[NA+2] = 1'b1; cmp_cause[NA+2] = se_c;
         end
@@ -1699,7 +1774,7 @@ module M4_CORE
         .clk(clk), .rst_n(rst_n),
         .cmt_v(cmt_v), .ld_n(cmt_ld_n), .st_n(cmt_st_n), .br(bqb), .mp(bqb & bqm), .head_v(head_v), .head_m(head_m),
         .ds_v(ds_v), .ds_ok(ds_take_d), .rob_ok(rob_ok), .sq_ok(sq_ok), .r1_v(|r1_v), .free_ok(free_ok), .ck_ok(ck_ok),
-        .restore(restore), .flush(flush), .trap(trap), .v_v(v_v), .kv(k_v), .mem(ev_mem), .ev(hpm_ev)
+        .restore(restore), .flush(flush), .trap(trap), .v_v(v_v), .kv(k_v), .mem(ev_mem), .dbg(dbg_m), .ev(hpm_ev)
     );
     always_ff @(posedge clk)
         for (int k = 0; k < W; k++) begin
@@ -1951,14 +2026,24 @@ module M4_CORE
     assign tr_xkill   = 3'(rf_v[0] && rf0_xk != X_NONE && !rf0_ok) + 3'(u_x0.ex_v && !u_x0.ex_sq && !u_x0.cap) + 3'(u_x0.f1_v && !u_x0.f2_n)
                       + 3'(u_x0.f2_v && !u_x0.f2_ok) + 3'(u_x0.hk);
     assign tr_xwait   = u_x0.h_v && u_x0.h_ph == 2'd0 && u_x0.md && !u_x0.hk && u_x0.fix_ex;
+    // debug mode and what enters it are not traced
+    logic tr_d;
+    always_comb begin
+        logic [1:0] k;
+        k = trap_cause[1:0];
+        tr_d = !trap ? t_hlt : trap_cause == 5'd3 && u_sys.eb_on;
+        if (trap && trap_cause[4:3] == 2'b11)
+            for (int i = 0; i < 4; i++)
+                if (tg_a[i] == t_addr && u_sys.t_act[i] && (k == 2'd0 ? tg_x[i] : (k[0] && tg_l[i]) || (k[1] && tg_s[i]))) tr_d = 1'b1;
+    end
     always_comb
         for (int k = 0; k < W; k++) begin
-            tr_v[k]     = cmt_v[k] || (k == 0 && flush);
+            tr_v[k]     = (cmt_v[k] || (k == 0 && flush && !tr_d)) && !dbg_m;
             tr_pc[k]    = flush && k == 0 ? {{(64-VA){trap_pc[VA-1]}}, trap_pc, 1'b0}
                                          : {{(64-VA){cmt_pc[k][VA-1]}}, cmt_pc[k], 1'b0};
             tr_insn[k]  = t_insn[cptr + RW'(k)];
             tr_trap[k]  = flush && k == 0;
-            tr_cause[k] = trap ? 64'(trap_cause) : {1'b1, 63'(t_icode)};
+            tr_cause[k] = trap ? (trap_cause[4:3] == 2'b11 ? 64'd3 : 64'(trap_cause)) : {1'b1, 63'(t_icode)};
             tr_wr[k]    = cmt_wr[k] && !(flush && k == 0);
             tr_rd[k]    = cmt_arch[k];
             tr_val[k]   = shadow[cmt_new[k]];

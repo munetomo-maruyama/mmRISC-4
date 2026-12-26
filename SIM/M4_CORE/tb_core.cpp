@@ -50,10 +50,13 @@ typedef VM4_CORE Top;
 #include "verilated.h"
 
 #include "bench.h"
+#include "dbgmodel.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <map>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -280,7 +283,7 @@ struct Uc {
         } else if (m.contains(a)) {
             if (t->u_we) m.write64(a, t->u_wdata, t->u_be);
             else t->u_rdata = m.read64(a);
-        } else err = "an uncached access to nothing";
+        } else { err = "an uncached access to nothing"; fprintf(stderr, "    (%s %llx)\n", t->u_we ? "write" : "read", (unsigned long long)a); }
         match();
     }
     void commit(const Commit& x, bool dl, uint64_t pa)      // (pa: a store's physical address)
@@ -314,6 +317,8 @@ struct Uc {
 // -from / -to (P1 S2.4: CoreMark): the cycles between the commits at two symbols;
 // -bypc: the cycles charged to the instruction whose commit ends them (as the model's OOO_BYPC)
 static std::string g_from, g_to, g_bypc;
+static long g_dbg = 0;                           // -dbg n, -dbgf m (P1 S3.4): a debugger (dbgmodel.h) halts the hart every n cycles or so
+static int g_dbgf = 0;
 static int g_iter = 0, g_irq = 0, g_argc;       // -irq n (P1 S3.1): an interrupt line raised every n cycles or so
 static char** g_argv;
 
@@ -354,10 +359,22 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     t->irq_m_soft = 0; t->irq_m_timer = 0; t->irq_m_ext = 0; t->irq_s_ext = 0; t->mtime = 0;
 #endif
     t->sim_uc_line = b.symbol("tohost") >> 6;
+    t->hart_haltreq = 0; t->hart_resethaltreq = 0; t->hart_resumereq = 0;
+    t->reg_req = 0; t->reg_wr = 0; t->reg_regno = 0; t->reg_size64 = 0; t->reg_wdata = 0;
+#ifdef M4_CPU
+    t->bm_req = 0; t->bm_wr = 0; t->bm_addr = 0; t->bm_size = 0; t->bm_wdata = 0;
+    std::unique_ptr<DbgModel<Top>> dbg;
+    if (g_dbg > 0) dbg.reset(new DbgModel<Top>(b, seed * 23 + 11 + std::hash<std::string>()(elf.substr(elf.find_last_of('/') + 1)), g_dbg, true, g_dbgf));
+#else
+    t->dbg_mem_wr = 0;
+#endif
     t->clk = 0; t->rst_n = 1;
     t->eval();
     t->rst_n = 0; t->eval();            // the asynchronous resets' edge before any clock edge
     for (int i = 0; i < 4; i++) { t->clk = 1; t->eval(); t->clk = 0; t->eval(); }
+#ifdef M4_CPU
+    if (dbg) dbg->drive(t);
+#endif
     t->rst_n = 1; t->eval();
     uint64_t by_n[4] = {0, 0, 0, 0}, cyc = 0, first = 0, insns = 0, restores = 0, trains = 0, tdrops = 0, xcap = 0, xmdu = 0, xkill = 0, xwait = 0, kvs = 0, dmiss = 0;
     uint64_t a_from = g_from.size() ? b.symbol(g_from) : 0, a_to = g_to.size() ? b.symbol(g_to) : 0;
@@ -370,7 +387,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
 #ifdef M4_CPU
         uc.drive(t, b.mem());
         ax.drive(t, b.mem());
-        if (uc.err.size()) { printf("%s: cycle %llu: %s\n", elf.c_str(), (unsigned long long)cyc, uc.err.c_str()); delete t; return 1; }
+        if (uc.err.size()) { b.dbg_fail(uc.err); printf("%s: cycle %llu: %s\n", elf.c_str(), (unsigned long long)cyc, b.error().c_str()); delete t; return 1; }
         l2r += t->ev_l2_req; l2m += t->ev_l2_miss; l2e += t->ev_l2_evict; tlm += t->ev_tlb_miss; pts += t->ev_pt;
         if (ax.err.size()) { printf("%s: cycle %llu: the memory: %s\n", elf.c_str(), (unsigned long long)cyc, ax.err.c_str()); delete t; return 1; }
 #else
@@ -398,7 +415,13 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
             t->irq_m_soft = ilines & 1; t->irq_m_timer = ilines >> 1 & 1; t->irq_m_ext = ilines >> 2 & 1; t->irq_s_ext = ilines >> 3 & 1;
 #endif
         }
+#ifdef M4_CPU
+        if (dbg) dbg->drive(t);
+#endif
         t->clk = 1; t->eval();
+#ifdef M4_CPU
+        if (dbg) dbg->sample(t);
+#endif
         // the trace after the edge
         TraceSlot s[TRACE_W];
         int n = 0;
@@ -441,6 +464,9 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
             if (s[k].pc == a_to && t_from && !t_to) { t_to = cyc; i_to = insns; }
         }
         if (n && g_bypc.size() && !t_to) { bypc[s[0].pc] += cyc - lastc; lastc = cyc; }
+#ifdef M4_CPU
+        if (dbg) dbg->trace(s, n);
+#endif
         b.commit(s, n);
         b.tick();
         t->clk = 0; t->eval();
@@ -470,6 +496,10 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
 #endif
 #undef U
     }
+#ifdef M4_CPU
+    if (dbg && v) printf("    debugger: %ld halts, %ld steps, %ld register accesses, %ld memory accesses, %ld EBREAKs, %ld triggers, %ld reset halts\n",
+                         dbg->sessions, dbg->steps, dbg->regs, dbg->mems, dbg->ebreaks, dbg->trigs, dbg->resets);
+#endif
     if (t_to) {
         printf("    from %s to %s: %llu cycles, %llu instructions, IPC %.3f", g_from.c_str(), g_to.c_str(),
                (unsigned long long)(t_to - t_from), (unsigned long long)(i_to - i_from), (double)(i_to - i_from) / (double)(t_to - t_from));
@@ -509,6 +539,8 @@ int main(int argc, char** argv)
         else if (a == "-bypc" && i + 1 < argc) g_bypc = argv[++i];
         else if (a == "-iter" && i + 1 < argc) g_iter = atoi(argv[++i]);
         else if (a == "-irq" && i + 1 < argc) g_irq = atoi(argv[++i]);
+        else if (a == "-dbg" && i + 1 < argc) g_dbg = atol(argv[++i]);
+        else if (a == "-dbgf" && i + 1 < argc) g_dbgf = atoi(argv[++i]);
         else if (a == "-preload") preload = true;
         else if (a == "-v") v = true;
         else if (a.size() && a[0] == '+') continue;       // (Verilator's)

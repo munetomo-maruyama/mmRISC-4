@@ -38,9 +38,9 @@ MUT = [
     (P, "return pa != 8'd0;", "return 1'b0;", 'beyond 4 GB is memory'),
     # what goes through the TLBs
     (C, "assign d_nx     = !d_mm || lock;", "assign d_nx     = !d_mm;", "a lock: M mode's data not checked"),
-    (C, "assign f_nx     = !f_mm || lock;", "assign f_nx     = !f_mm;", "a lock: M mode's fetch not checked"),
+    (C, "assign f_nx     = (!f_mm || lock) && !dbg_m;", "assign f_nx     = !f_mm && !dbg_m;", "a lock: M mode's fetch not checked"),
     (C, "assign d_nx     = !d_mm || lock;", "assign d_nx     = (!d_mm && satp[63]) || lock;", 'mode 0 of satp: the data not checked'),
-    (C, "assign f_nx     = !f_mm || lock;", "assign f_nx     = (!f_mm && satp[63]) || lock;", 'mode 0 of satp: the fetch not checked'),
+    (C, "assign f_nx     = (!f_mm || lock) && !dbg_m;", "assign f_nx     = ((!f_mm && satp[63]) || lock) && !dbg_m;", 'mode 0 of satp: the fetch not checked'),
     (C, "tlb_cx <= (d_nx && d_hm != d_mm) || (f_nx && f_hm != f_mm);", "tlb_cx <= (f_nx && f_hm != f_mm);", "the DTLB: M mode's pages left for the others"),
     (C, "tlb_cx <= (d_nx && d_hm != d_mm) || (f_nx && f_hm != f_mm);", "tlb_cx <= (d_nx && d_hm != d_mm);", "the ITLB: M mode's pages left for the others"),
     (C, "d_um <= satp[63] && (priv", "d_um <= (priv", "without translation: U refused by the entry's U"),
@@ -55,8 +55,8 @@ MUT = [
     (C, "assign l1_nc = va_nc(l1_va[63:32], d_sv);", "assign l1_nc = va_nc(l1_va[63:32], d_sv) & 2'b01;", 'a load beyond the memory'),
     (C, "assign sw_nc = va_nc(sw_va[63:32], d_sv);", "assign sw_nc = va_nc(sw_va[63:32], d_sv) & 2'b01;", 'a store beyond the memory'),
     (S, "|| (|s_flt) || uncached(at_pa[39:31]);", "|| (|s_flt);", 'an atomic at a device'),
-    (S, "s_flt <= m_flt; end", "s_flt <= 2'b00; end", 'an atomic beyond the memory'),
-    (F, "flt_n = !tr ? {2{uncached({1'b0, f2_pc[38:31]})}} :", "flt_n = !tr ? 2'b00 :", "M mode's fetch from a device"),
+    (S, "s_flt <= m_flt;", "s_flt <= 2'b00;", 'an atomic beyond the memory'),
+    (F, "flt_n = !tr ? {2{uncached({1'b0, f2_pc[38:31]}) && !dbg}} :", "flt_n = !tr ? 2'b00 :", "M mode's fetch from a device"),
     # the CLINT, the PLIC, their bus (the values: ../M4_UNIT/M4_MMIO)
     (Q, ".irq_m_soft(irqs[0]), .irq_m_timer(irqs[1])", ".irq_m_soft(irqs[1]), .irq_m_timer(irqs[0])", 'the timer and msip crossed'),
     (Q, "assign irqs = {p_se, p_me, p_mt, p_ms} | sim_irq;", "assign irqs = {p_me, p_se, p_mt, p_ms} | sim_irq;", "the PLIC's contexts crossed"),
