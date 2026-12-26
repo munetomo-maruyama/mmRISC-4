@@ -321,6 +321,8 @@ static long g_dbg = 0;                           // -dbg n, -dbgf m (P1 S3.4): a
 static int g_dbgf = 0;
 static int g_iter = 0, g_irq = 0, g_argc;       // -irq n (P1 S3.1): an interrupt line raised every n cycles or so
 static char** g_argv;
+static bool g_console = false, g_nols = false;  // -console (P1 S3.5): HTIF's characters printed as they come; -nols: without the reference
+static uint64_t g_progress = 0;                 // -progress n: a line every n cycles
 
 static int run(const std::string& elf, const std::string& exit_sym, uint64_t seed, uint64_t max, uint64_t hang, int rwait, int dwait, int mwait, bool preload, bool v)
 {
@@ -332,6 +334,8 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     bc.exit_sym = exit_sym;
     bc.max_cycles = max;
     bc.hang_cycles = hang;
+    bc.console = g_console;
+    bc.lockstep = !g_nols;
     Bench b(bc);
     if (b.entry() != 0x80000000ull) { printf("%s: entry %llx, not the core's reset pc\n", elf.c_str(), (unsigned long long)b.entry()); return 1; }
     VerilatedContext ctx;
@@ -469,6 +473,11 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
 #endif
         b.commit(s, n);
         b.tick();
+        if (g_progress && cyc % g_progress == 0) {
+            printf("\n@@ %llu cycles, %llu instructions, IPC %.3f; traps %llu, of them interrupts %llu; pc %llx\n", (unsigned long long)cyc,
+                   (unsigned long long)insns, (double)insns / (double)cyc, (unsigned long long)traps, (unsigned long long)irqs, (unsigned long long)(n ? s[n - 1].pc : 0));
+            fflush(stdout);
+        }
         t->clk = 0; t->eval();
     }
 #ifdef M4_CPU
@@ -542,6 +551,9 @@ int main(int argc, char** argv)
         else if (a == "-dbg" && i + 1 < argc) g_dbg = atol(argv[++i]);
         else if (a == "-dbgf" && i + 1 < argc) g_dbgf = atoi(argv[++i]);
         else if (a == "-preload") preload = true;
+        else if (a == "-console") g_console = true;
+        else if (a == "-nols") g_nols = true;
+        else if (a == "-progress" && i + 1 < argc) g_progress = strtoull(argv[++i], nullptr, 0);
         else if (a == "-v") v = true;
         else if (a.size() && a[0] == '+') continue;       // (Verilator's)
         else elfs.push_back(a);

@@ -294,6 +294,7 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 - **CoreMark**(`cm/run_cm.sh`): mmRISC-3 のトレースの ELF を `M4_CPU` で動かす。CSR がまだないので、`nocsr.py` が CSR 命令を `li rd, 0` に置き換える。結果は **5.600 CoreMark/MHz**(`-O2`)。段階ごとの値は `Plan/P1_J.md` 8.11。
 - **`tb_core` の追加の選択**:
   - `-from 記号 -to 記号`: その間のサイクル数を出す。`-iter n` をつけると CoreMark/MHz も出す。
+  - `-console`: HTIF の文字を出たときに表示する。`-progress n`: n サイクルごとに 1 行。`-nols`: Spike と照合しない(P1 S3.5、`SIM/LINUX` 用)。
   - `-bypc ファイル`: どの命令のコミットに何サイクルかかったかを pc ごとに書き出す。
 - **`cm/mb`**: 順に読む、コピー、順に書く、ポインタをたどる、ばらばらに読む、長い直線のコード。1 回目(メモリから)と 2 回目(L2 から)のサイクル数を出す。
 - **riscv-arch-test**(`arch/run_arch.sh`): **230 本すべて PASS**(S3.1 から。I、M、Zmmul、Zaamo、Zalrsc、Zca、Zcb、Zba、Zbb、Zbc、Zbs、Zicond、Zicboz、Zifencei、Zimop、Zcmop)。

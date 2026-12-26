@@ -4987,3 +4987,41 @@ The bug injection is running again. Nothing is missed so far.
 
 When all have ended, I extend the tests if anything was missed, write the results into the documents in both languages and push. After that I will ask whether to go on to S3.5.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+S3.4 (debug and triggers) is done. The rest of the bug injection has ended too: all 600 are detected. The results and the documents in both languages are pushed to dev.
+
+**Bug injection**
+
+| Group | Detected / all |
+|---|---|
+| `dbg` | 59 / 59 |
+| `plat` | 59 / 59 |
+| `vm` | 83 / 83 |
+| `priv` | 43 / 43 |
+| `cpu` | 128 / 128 |
+| `core` | 174 / 174 |
+| `M4_SYS` alone | 54 / 54 |
+
+At first 5 of `M4_SYS` alone could not be injected, because S3.4 had changed how the RTL is written. I aimed them at the present RTL and ran all 54 again.
+
+**S3.4 in short**
+- **Function**: no failure in its own tests (416 runs), OpenOCD's 61 checks (authentication off and on) and all the suites so far.
+- **Performance**: CoreMark is still 5.610 /MHz.
+- **FPGA**: 100.4 MHz, so 100 MHz is met (0.039 ns to spare).
+- **ASAP7**: medians of 958 MHz flat and 883 MHz block by block. No sign that it became slower.
+
+**The choices**
+- **Go on to S3.5 (recommended)**: boot Linux in lock-step. First comes how to build a userland without FP.
+- **More margin first**: less congestion on the FPGA, by fewer LUTs or placement directives. With only 0.039 ns to spare, a change of the RTL in S3.5 may miss 100 MHz. I think it is early enough to deal with it then.
+
+Shall I go on to S3.5 (booting Linux)?
+<!-- /answer -->
+
+## 93. 2026-12-26 21:28:57 JST
+
+```text
+Go on to S3.5
+```

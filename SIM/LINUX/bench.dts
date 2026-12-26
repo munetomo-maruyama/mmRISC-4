@@ -1,0 +1,109 @@
+/* Device tree of the simulation bench (SIM/M4_CORE's tb_core on M4_CPU), for Linux in lock-step
+ * (P1 S3.5; from mmRISC-3's SIM/LINUX/bench.dts, whose notes hold here too). What differs:
+ *   - the CPU node: mmRISC-4's instruction set as of S3 (no F and D until S4), PMP's grain of 4 KB;
+ *   - timebase-frequency 100 MHz: M4_CPU steps mtime every cycle (TICK 1) and is made for 100 MHz
+ *     on the board; Linux's tick (HZ 100) is then 1M cycles.
+ * The console is HTIF through OpenSBI (earlycon=sbi, hvc0); no device is wired to the PLIC.
+ * build.sh writes the initramfs's end below.
+ */
+/dts-v1/;
+
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	compatible = "mmrisc,mmrisc-4-bench";
+	model = "mmRISC-4 on the simulation bench";
+	chosen {
+		bootargs = "earlycon=sbi console=hvc0 rdinit=/init";
+		linux,initrd-start = <0x82000000>;
+		linux,initrd-end = <INITRD_END>;
+		stdout-path = "/htif";
+	};
+	htif {
+		compatible = "ucb,htif0";
+	};
+	L13: cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <100000000>;
+		L6: cpu@0 {
+			clock-frequency = <100000000>;
+			compatible = "mmrisc,mmrisc-4", "riscv";
+			device_type = "cpu";
+			mmu-type = "riscv,sv39";
+			reg = <0x0>;
+			riscv,isa = "rv64imac_zicboz_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_zcb_zcmop_zba_zbb_zbc_zbs_smcntrpmf_sscofpmf_sstc";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "c",
+				"zicboz", "zicntr", "zicond", "zicsr", "zifencei", "zihintntl",
+				"zihintpause", "zihpm", "zimop", "zcb", "zcmop", "zba", "zbb", "zbc", "zbs", "smcntrpmf", "sscofpmf",
+				"sstc";
+			riscv,cboz-block-size = <64>;
+			riscv,pmpgranularity = <4096>;
+			riscv,pmpregions = <8>;
+			status = "okay";
+			L4: interrupt-controller {
+				#interrupt-cells = <1>;
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+			};
+		};
+	};
+	L8: memory@80000000 {
+		device_type = "memory";
+		reg = <0x80000000 0x4000000>;	/* 64 MB */
+	};
+	/* The PMU for OpenSBI's SBI PMU extension: mhpmcounter3 / 4 count any of M4_PMU's events (mmRISC-3's
+	 * numbers); cycles and instructions are the fixed counters 0 and 2. */
+	pmu {
+		compatible = "riscv,pmu";
+		riscv,event-to-mhpmevent =
+			<0x00004 0x0 8>,	/* cache-misses: D$ fills */
+			<0x00005 0x0 5>,	/* branch-instructions */
+			<0x00006 0x0 6>,	/* branch-misses */
+			<0x10000 0x0 3>,	/* L1-dcache-loads */
+			<0x10001 0x0 8>,	/* L1-dcache-load-misses (every fill) */
+			<0x10002 0x0 4>,	/* L1-dcache-stores */
+			<0x10009 0x0 7>,	/* L1-icache-load-misses */
+			<0x10010 0x0 18>,	/* LLC-loads: L2 reads (L1 fills) */
+			<0x10011 0x0 19>,	/* LLC-load-misses: L2 misses */
+			<0x10019 0x0 10>,	/* dTLB-load-misses */
+			<0x10021 0x0 9>,	/* iTLB-load-misses */
+			<0x10028 0x0 5>,	/* branch-loads */
+			<0x10029 0x0 6>;	/* branch-load-misses */
+		riscv,event-to-mhpmcounters =
+			<0x00001 0x00001 0x01>,
+			<0x00002 0x00002 0x04>,
+			<0x00004 0x00006 0x18>,
+			<0x10000 0x10002 0x18>,
+			<0x10009 0x10009 0x18>,
+			<0x10010 0x10011 0x18>,
+			<0x10019 0x10019 0x18>,
+			<0x10021 0x10021 0x18>,
+			<0x10028 0x10029 0x18>;
+		riscv,raw-event-to-mhpmcounters =
+			<0x0 0x0 0xffffffff 0xffffffe0 0x18>;
+	};
+	L12: soc {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		compatible = "mmrisc,mmrisc-4-soc", "simple-bus";
+		ranges;
+		L2: clint@2000000 {
+			compatible = "riscv,clint0";
+			interrupts-extended = <&L4 3 &L4 7>;
+			reg = <0x2000000 0x10000>;
+			reg-names = "control";
+		};
+		L1: interrupt-controller@c000000 {
+			#interrupt-cells = <1>;
+			compatible = "riscv,plic0";
+			interrupt-controller;
+			interrupts-extended = <&L4 11 &L4 9>;
+			reg = <0xc000000 0x4000000>;
+			reg-names = "control";
+			riscv,max-priority = <7>;
+			riscv,ndev = <31>;
+		};
+	};
+};

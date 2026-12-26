@@ -293,6 +293,7 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - **CoreMark** (`cm/run_cm.sh`): the ELFs of mmRISC-3's traces on `M4_CPU`. There are no CSRs yet, so `nocsr.py` turns the CSR instructions into `li rd, 0`. The result is **5.600 CoreMark/MHz** (`-O2`); `Plan/P1.md` 8.11 has the steps.
 - **New options of `tb_core`**:
   - `-from symbol -to symbol`: the cycles between the two. With `-iter n` also CoreMark/MHz.
+  - `-console`: HTIF's characters printed as they come. `-progress n`: a line every n cycles. `-nols`: without Spike's comparison (P1 S3.5, for `SIM/LINUX`).
   - `-bypc file`: writes, for each pc, the cycles spent waiting for that instruction to commit.
 - **`cm/mb`**: reads in order, a copy, writes in order, pointers followed, reads at random, long straight code. It prints the cycles of the first pass (from memory) and the second (from the L2).
 - **riscv-arch-test** (`arch/run_arch.sh`): **all 230 tests PASS** (since S3.1: I, M, Zmmul, Zaamo, Zalrsc, Zca, Zcb, Zba, Zbb, Zbc, Zbs, Zicond, Zicboz, Zifencei, Zimop, Zcmop).
