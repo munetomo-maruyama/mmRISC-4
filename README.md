@@ -40,8 +40,7 @@ Next: P1, the scalar OoO core (`Plan/P1.md`). Vivado decides timing; openXC7 is 
 **P1 (under way, as of 2026-12-26)**: the scalar out-of-order core runs in RTL with its integer part, memory side (D$ / I$
 / L2), privileged part (M / S / U), virtual memory (Sv39), PMP, the interrupt controllers, debug and triggers, every instruction compared
 with Spike in lock-step. CoreMark is 5.61 /MHz in RTL. OpenOCD controls it by JTAG (in simulation).
-Before debug was added it met 100 MHz placed and routed in Vivado (slack 0.079 ns: `Plan/P1.md` 8.27); with debug it is
-not measured yet. Still to come: booting Linux, the FPU.
+Placed and routed in Vivado it meets 100 MHz (slack 0.039 ns: `Plan/P1.md` 8.28). Still to come: booting Linux, the FPU.
 
 ## Documents (on the dev branch)
 
