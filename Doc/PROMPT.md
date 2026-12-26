@@ -4876,3 +4876,37 @@ S3.4 is not finished yet. No error was found in the RTL. Left are the bug inject
 
 I go on when the running jobs end. I will ask for Vivado run 27 after the push.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+S3.4 (debug and triggers): the RTL, the tests and the documents in both languages are there and pushed to dev (the README to main too). Left are the bug injection that is still running and the Vivado measurement.
+
+**Checked**
+- **Its own tests**: 416 runs, no failure.
+- **OpenOCD**: all 61 checks PASS with authentication off and on.
+- **The suites so far**: no failure. CoreMark stays at 5.610 /MHz.
+- **Bug injection**: `dbg` and `plat` detect all of their 59 each. `vm`, `priv`, `cpu`, `core` and `M4_SYS` are running one after the other.
+
+**ASAP7, the whole core** (770 ps, goal 1,299 MHz, medians of three mappings)
+
+| | S3.3 | S3.4 |
+|---|---|---|
+| Flat | 904 MHz | 958 MHz |
+| Block by block | 856 MHz | 883 MHz |
+
+- There is no sign that S3.4 made the core slower. One version alone spreads over 100 to 300 MHz, so it cannot be called faster either.
+- The registers S3.4 added are not among the 50 worst endpoints of any run.
+
+**Vivado run 27**
+
+The RTL is settled, so it can start before the bug injection ends. On the Windows VM: `synth_m4.bat cpu` in `FPGA\VIVADO\M4_OOC`.
+
+S3.3 left only 0.079 ns, so 100 MHz may be missed. In that case I first consider less congestion: fewer LUTs, placement directives. The results of the bug injection go into the documents when they are there.
+<!-- /answer -->
+
+## 90. 2026-12-26 15:54:28 JST
+
+```text
+Vivado finished
+```
