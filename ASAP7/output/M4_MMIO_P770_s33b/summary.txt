@@ -1,0 +1,62 @@
+top M4_MMIO  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 3 s, STA 1 s
+cells 5148, area 607.898520 um2, flip-flops 542, 0 SRAM shapes
+buffer trees: 20 trees, 66 buffers; the largest fan-outs: 70 70 69 64 64 62 61 33 28 17
+endpoints over the period: 30, total -0.6 ns
+  the tightest registers (slack under 20 % of the period; the worst 676 endpoints read): worst slack, endpoints, name
+     -39.8    31  u_plic.pend[]
+      41.6    64  rq[]
+      51.3    31  u_plic.rdy[]
+      59.5     6  u_plic.th[]
+      68.0    23  mtime[]
+      76.2    47  u_plic.en[]
+      79.8     2  u_plic.mp[]
+      79.9     2  u_plic.mi[]
+     111.0    64  u_clint.cmp[]
+     133.7     9  u_plic.best[]
+     139.4    90  u_plic.pr[]
+all paths: worst slack -39.8 ps -> fmax 1235 MHz (810 ps), 15 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -39.8  15  c_addr[6] -> u_plic.pend[10]$_DFF_PN0_
+     -39.8  15  c_addr[6] -> u_plic.pend[11]$_DFF_PN0_
+     -39.8  15  c_addr[6] -> u_plic.pend[12]$_DFF_PN0_
+     -39.8  15  c_addr[6] -> u_plic.pend[13]$_DFF_PN0_
+     -39.8  15  c_addr[6] -> u_plic.pend[14]$_DFF_PN0_
+     -39.8  15  c_addr[6] -> u_plic.pend[15]$_DFF_PN0_
+     -39.8  15  c_addr[6] -> u_plic.pend[8]$_DFF_PN0_
+     -39.8  15  c_addr[6] -> u_plic.pend[9]$_DFF_PN0_
+     -31.0  13  c_addr[6] -> u_plic.pend[24]$_DFF_PN0_
+     -31.0  13  c_addr[6] -> u_plic.pend[25]$_DFF_PN0_
+     -31.0  13  c_addr[6] -> u_plic.pend[26]$_DFF_PN0_
+     -31.0  13  c_addr[6] -> u_plic.pend[27]$_DFF_PN0_
+     -31.0  13  c_addr[6] -> u_plic.pend[28]$_DFF_PN0_
+     -31.0  13  c_addr[6] -> u_plic.pend[29]$_DFF_PN0_
+     -31.0  13  c_addr[6] -> u_plic.pend[30]$_DFF_PN0_
+     -31.0  13  c_addr[6] -> u_plic.pend[31]$_DFF_PN0_
+      -2.3  13  c_addr[6] -> u_plic.pend[17]$_DFF_PN0_
+      -2.3  13  c_addr[6] -> u_plic.pend[1]$_DFF_PN0_
+      -2.1  15  c_addr[6] -> u_plic.pend[21]$_DFF_PN0_
+      -2.1  15  c_addr[6] -> u_plic.pend[5]$_DFF_PN0_
+  failing endpoints of these by name: u_plic.pend$_DFF_PN0_ 30
+reg2reg: worst slack 68.0 ps -> fmax 1425 MHz (702 ps), 12 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      68.0  12  mtime[3]$_DFF_PN0_ -> mtime[46]$_DFF_PN0_
+      79.8  18  u_plic.th[0]$_DFF_PN0_ -> u_plic.mp[19]$_DFF_PN0_
+      79.9  18  u_plic.th[0]$_DFF_PN0_ -> u_plic.mi[12]$_DFF_PN0_
+      79.9  18  u_plic.th[0]$_DFF_PN0_ -> u_plic.mp[18]$_DFF_PN0_
+      83.6  11  mtime[3]$_DFF_PN0_ -> mtime[45]$_DFF_PN0_
+      83.9  11  mtime[3]$_DFF_PN0_ -> mtime[54]$_DFF_PN0_
+      86.3  11  mtime[3]$_DFF_PN0_ -> mtime[55]$_DFF_PN0_
+      96.1  11  mtime[3]$_DFF_PN0_ -> mtime[38]$_DFF_PN0_
+     114.4  12  mtime[3]$_DFF_PN0_ -> mtime[36]$_DFF_PN0_
+     117.0  17  u_plic.th[0]$_DFF_PN0_ -> u_plic.mi[13]$_DFF_PN0_
+     118.1  11  mtime[3]$_DFF_PN0_ -> mtime[21]$_DFF_PN0_
+     119.4  10  mtime[3]$_DFF_PN0_ -> mtime[44]$_DFF_PN0_
+     120.4  10  mtime[3]$_DFF_PN0_ -> mtime[41]$_DFF_PN0_
+     121.9  11  mtime[3]$_DFF_PN0_ -> mtime[37]$_DFF_PN0_
+     122.3  10  mtime[3]$_DFF_PN0_ -> mtime[22]$_DFF_PN0_
+     123.0  10  mtime[3]$_DFF_PN0_ -> mtime[40]$_DFF_PN0_
+     124.4   9  mtime[3]$_DFF_PN0_ -> mtime[39]$_DFF_PN0_
+     126.8  10  mtime[3]$_DFF_PN0_ -> mtime[47]$_DFF_PN0_
+     131.9  11  mtime[3]$_DFF_PN0_ -> mtime[20]$_DFF_PN0_
+     132.1  10  mtime[3]$_DFF_PN0_ -> mtime[23]$_DFF_PN0_

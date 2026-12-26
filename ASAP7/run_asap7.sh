@@ -36,7 +36,7 @@ L=${ASAP7_LIB:-$HOME/tools/asap7/lib}
 # ABC's target: the period less the flip-flop (clock to Q, set-up) and its net's buffers
 AD=${ABC_D:-$((PER - 170))}
 O=output/${TOP}_P${PER}${TAG}; mkdir -p $O
-R=${M4_RTL:-../RTL/CPU/M4}; C=../RTL/CPU/CORE
+R=${M4_RTL:-../RTL/CPU/M4}; C=${CORE_RTL:-../RTL/CPU/CORE}      # (another copy of the RTL)
 # the libraries with the wire load WIRE (fF a sink) on the input pins
 WIRE=${WIRE:-1.0}
 LW=${L}_w$WIRE

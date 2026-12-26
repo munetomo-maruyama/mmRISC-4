@@ -34,6 +34,8 @@ MUT = [
     (L, "if (wr && h_cx && hf && w == 32'(i)", "if (wr && h_cx && hf && w[4:0] == 5'(i)", 'a completion: 5 bits of it'),
     (L, "if (wr && h_en) en[c]", "if (wr && h_en) en[0]", 'the enables of context 1 written into 0'),
     (L, "assign irq = {|best[1], |best[0]};", "assign irq = {|best[0], |best[1]};", 'the contexts crossed'),
+    (L, "ti[k] = {3'(k - M), mi[x][k - M]};", "ti[k] = {3'(k - M), 2'd0};", 'the tree\'s registers: the low bits of the number lost'),
+    (L, "mp <= mp_n; mi <= mi_n;", "mp <= mp_n; if (we) mi <= mi_n;", 'the tree\'s registers: a number not of its priority'),
     (M, "X_IN:    st <= X_END;", "X_IN:    st <= c_we ? X_IDLE : X_END;", 'a write never done'),
     (M, "if (st == X_IN)   rq   <= r_cl ? cq : pq;", "if (st == X_IN)   rq   <= cq;", 'the PLIC reads as the CLINT'),
     (M, ".we(st == X_IN && r_cl && c_we)", ".we(st == X_IN && c_we)", 'the CLINT takes the PLIC\'s writes'),

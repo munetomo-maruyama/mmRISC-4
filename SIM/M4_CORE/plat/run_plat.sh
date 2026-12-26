@@ -14,6 +14,7 @@ cd "$(dirname "$0")"
 N=${1:-50}
 [ -n "$NOBUILD" ] || PMP=$N ./build.sh || exit 1
 B=${BIN:-../obj/cpu/VM4_CPU}; B2=${BIN2:-../obj/cpu16/VM4_CPU}
+[ -n "$BIN" ] || ../fresh.sh $B $B2 || exit 1
 SEEDS="1 2 3"; BS="$B $B2"; [ -z "$FAST" ] || { SEEDS=1; BS=$B; }
 T=$(mktemp -d)
 one() { # name, bench, options, file

@@ -8,12 +8,13 @@
 //       gives the next one in the cycle (0 bubbles). A redirect, F4's
 //       override and a miss's resume come from registers, into the last LUT
 //       of pc_q's next value. The BRAMs' addresses are F1's pc (from
-//       registers), registered by the BRAMs at the end of F1
+//       registers), registered by the BRAMs at the end of F1. The ITLB (32
+//       entries, flip-flops): F1's page compared with each entry's
 //   F2  the BRAMs read (with their output registers): the I$'s data (4 ways
 //       x 512 x 128) and tags (4 ways x 128), the BTB (512, the targets of
 //       indirect jumps), TAGE (a base table and 3 tagged ones, a block an
-//       entry, a counter a parcel); the ITLB (32 entries, flip-flops) looked
-//       up, its PPN registered
+//       entry, a counter a parcel); the ITLB's PPN chosen by F1's
+//       comparison, registered
 //   F3  the I$'s tags compared, the way chosen; TAGE's provider for each
 //       parcel; the BTB's tag; an I$ or ITLB miss stops fetch there (F1 waits
 //       at its pc until miss_done)
@@ -305,8 +306,18 @@ module M4_FETCH
     end
 
     //-----------------------------------------------------------------------
-    // F2: the ITLB
+    // F1, F2: the ITLB. The comparison is F1's, from pc_q, the choice of the PPN F2's
+    // (P1 8.27: both in F2 were Vivado run 25's worst path). An entry comes in a cycle
+    // after M4_IMISS gives it (tf_*): the resume reads it later still, and a block that
+    // looked before it is within M4_IMISS's I_GAP
     //-----------------------------------------------------------------------
+    logic          tf_v;
+    logic [4:0]    tf_i;
+    logic [62:0]   tf_d;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) tf_v <= 1'b0;
+        else        tf_v <= tl_v;
+    always_ff @(posedge clk) begin tf_i <= tl_idx; tf_d <= tl_d; end
     logic [31:0]   tl_vv;
     logic [26:0]   tl_vpn [32];
     logic [27:0]   tl_ppn [32];
@@ -316,11 +327,11 @@ module M4_FETCH
     logic [6:0]    tl_perm [32], tl_perm_n [32];
     always_comb begin
         tl_vv_n = tl_vv; tl_vpn_n = tl_vpn; tl_ppn_n = tl_ppn; tl_perm_n = tl_perm;
-        if (tl_v) begin
-            tl_vv_n[tl_idx]  = tl_d[55];
-            tl_vpn_n[tl_idx] = tl_d[54:28];
-            tl_ppn_n[tl_idx] = tl_d[27:0];
-            tl_perm_n[tl_idx] = tl_d[62:56];
+        if (tf_v) begin
+            tl_vv_n[tf_i]   = tf_d[55];
+            tl_vpn_n[tf_i]  = tf_d[54:28];
+            tl_ppn_n[tf_i]  = tf_d[27:0];
+            tl_perm_n[tf_i] = tf_d[62:56];
         end
         if (tl_fl) tl_vv_n = '0;
     end
@@ -330,6 +341,14 @@ module M4_FETCH
     end
     always_ff @(posedge clk) begin tl_vpn <= tl_vpn_n; tl_ppn <= tl_ppn_n; tl_perm <= tl_perm_n; end
 
+    // F1: the entry that has pc_q's page when F2 reads it (one written now: by what comes in)
+    logic [31:0]   f2_m;
+    logic          tf_m;
+    assign tf_m = tf_d[55] && tf_d[54:28] == pc_q[VA-1:12];
+    always_ff @(posedge clk)
+        for (int i = 0; i < 32; i++)
+            f2_m[i] <= !tl_fl && (tf_v && tf_i == 5'(i) ? tf_m : tl_vv[i] && tl_vpn[i] == pc_q[VA-1:12]);
+
     logic [27:0]   ppn_n;
     logic          thit_n;
     logic [1:0]    flt_n, f3_flt, f4_flt;       // {an access fault, a fault}
@@ -337,7 +356,7 @@ module M4_FETCH
         logic [6:0] pm;
         ppn_n = {28{!tr}} & 28'(f2_pc[VA-1:12]); thit_n = !tr; pm = '0;
         for (int i = 0; i < 32; i++)
-            if (tr && tl_vv[i] && tl_vpn[i] == f2_pc[VA-1:12]) begin ppn_n = ppn_n | tl_ppn[i]; pm = pm | tl_perm[i]; thit_n = 1'b1; end
+            if (tr && f2_m[i]) begin ppn_n = ppn_n | tl_ppn[i]; pm = pm | tl_perm[i]; thit_n = 1'b1; end
         flt_n = tlb_chk(pm, 1'b1, 1'b0, um, 1'b0, 1'b0);
         flt_n = !tr ? {2{uncached({1'b0, f2_pc[38:31]})}} : thit_n ? {flt_n[1], |flt_n} : 2'b00;
     end
@@ -347,6 +366,9 @@ module M4_FETCH
         n = 0;
         for (int i = 0; i < 32; i++) if (tl_vv[i] && tl_vpn[i] == f2_pc[VA-1:12]) n++;
         if (rst_n && f2_v && tr && n > 1) $error("M4_FETCH: a page twice in the ITLB");
+        for (int i = 0; i < 32; i++)
+            if (rst_n && f2_v && f2_m[i] != (tl_vv[i] && tl_vpn[i] == f2_pc[VA-1:12])) $error("M4_FETCH: F1's comparison is not the ITLB's");
+        if (rst_n && tl_v && tl_fl) $error("M4_FETCH: an ITLB entry while it is emptied");
     end
 `endif
 

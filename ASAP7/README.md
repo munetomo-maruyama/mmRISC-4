@@ -55,7 +55,7 @@ The same RTL is mapped in two ways, since the mapping alone moves the result by 
 | **after round 2** (`f3`, `h3`) | **1,009 MHz** (-221 ps) | **-451 ns** | **857 MHz** (-397 ps) | **-615 ns** |
 
 - **Flat: better in all respects**, the area too (137.7k µm² against 140.6k). **Block by block: the total violation is about half, but the worst path is 35 ps worse** than before. Its 3 worst groups are the ROB's `flush` to the scheduler's free counts and its order.
-- Options of `run_asap7.sh`: `HIER=1` maps the core's blocks one by one and flattens after ABC, so a block's paths are not relaxed to the core's worst; nothing is optimized or buffered across blocks before placement. `FAST=1` maps for speed alone (ABC `map -r`), with `HIER` also for named blocks (`FAST="X0 DECODE"`). `M4_RTL=<dir>` takes another copy of the RTL.
+- Options of `run_asap7.sh`: `HIER=1` maps the core's blocks one by one and flattens after ABC, so a block's paths are not relaxed to the core's worst; nothing is optimized or buffered across blocks before placement. `FAST=1` maps for speed alone (ABC `map -r`), with `HIER` also for named blocks (`FAST="X0 DECODE"`). `M4_RTL=<dir>` takes another copy of the RTL (`CORE_RTL=<dir>` of `RTL/CPU/CORE`).
 - `h1` (round 1, `HIER=1` with `FAST` on every block): 925 MHz at 167.1k µm². It has no counterpart with the old RTL, so it is not in the table.
 
 ### How much one placement says: the spread (2026-12-24, `Plan/P1.md` 8.21)
@@ -80,7 +80,7 @@ Three more changes (A, B, C) were placed one at a time, and the same RTL again a
 | Flat: + A + B + C (`f6`, `f6n`, `f6m`) | 945 | 878 | 895 |
 
 - **One placement does not rank two versions of the RTL.** A slightly different mapping moved the same RTL between 559 and 1,095 MHz; a period 2 ps away moved the worst slack by up to 389 ps. The figures of the section above (936, 865, 1,009 MHz and the block-by-block ones) are single runs and carry this spread: round 2's 1,009 MHz was a lucky one.
-- Moving the period repeats the **placement** only: the netlist is the same. Another `-B` in ABC's `map` gives another netlist.
+- Moving the period repeats the **placement** only: the netlist is the same. Another `-B` in ABC's `map` gives another netlist. The same netlist also puts the macros (SRAMs) in the same places (seen on 2026-12-26): slowness that comes from a macro's place stays with another period, so check it with another `-B`.
 - To compare two versions: the same three mappings each, then the median, and the slack of the register groups that the change is about.
 
 ```bash
@@ -94,6 +94,14 @@ ABC_TEXT="strash;dch;map -B 0.85 -D @D;topo;buffer -c -N 8;upsize -D @D;dnsize -
 | Before S3.2 (`f6`, `f6b85`, `f6b95`, `h6`) | 945 | 959 | 1,060 | 959 | 916 |
 | **After S3.2** (`s32`, `s32b85`, `s32b95`, `s32h`) | 901 | 876 | 937 | **901** | 965 |
 | **After the changes of two paths** (`s34`, `s34b85`, `s34b95`, `s34h`) | 889 | 1,006 | 937 | **937** | 818 |
+| **After S3.3** (`s33`, `s33b85`, `s33b95`, `s33h`, `Plan/P1.md` 8.27) | 905 | 904 | 845 | **904** | the table below |
+
+**Block by block with three mappings too** (2026-12-26):
+
+| `HIER=1`, MHz | `map -B 0.9` | `0.85` | `0.95` | Median |
+|---|---|---|---|---|
+| Before S3.3 (`s34h`, `s34hb85`, `s34hb95`) | 818 | 818 | 653 | **818** |
+| After S3.3 (`s33h`, `s33hb85`, `s33hb95`) | 660 | 963 | 856 | **856** |
 
 The blocks alone were placed once each before (`_s0`) and after (`_s32`), in the same way. `M4_LDP` went from 1,612 to 1,309 MHz, and to 1,509 MHz with its path changed. The paths aimed at are gone, but the core's differences are within the spread. The new `M4_MMU` makes 1,824 MHz, and `M4_IMISS`, measured for the first time, 1,974 MHz.
 

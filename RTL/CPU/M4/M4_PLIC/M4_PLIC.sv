@@ -14,8 +14,10 @@
 // A source's gateway is the level kind: the line sets pending, a claim clears it, and it is
 //   not set again before the completion
 // Who a context would get, the highest priority above its threshold and of equal ones the
-//   lowest number, is a tree of comparisons (none: 0) into a register (best): irq and a claim
-//   take it from there. An access comes 2 cycles after the last one at the earliest (M4_MMIO), so
+//   lowest number, is a tree of comparisons (none: 0) in two cycles: the threshold and the first
+//   two rounds into registers (mp, mi: 8 are left), the other three into best; irq and a claim
+//   take it from there (in one cycle: 11 LUT levels, Vivado run 24's worst path, Plan/P1.md 8.27).
+//   An access is made 3 cycles after the last one at the earliest (M4_MMIO: X_END, X_IDLE), so
 //   a claim sees what the one before left
 //---------------------------------------------------------------------------
 module M4_PLIC #(
@@ -34,6 +36,7 @@ module M4_PLIC #(
     output logic [1:0]    irq
 );
     localparam int L = 32;                       // the tree's leaves
+    localparam int M = 8;                        // its nodes that are registers: M .. 2M-1
     logic [NS:1][PB-1:0] pr;
     logic [NS:1]         pend, rdy;              // rdy: the gateway lets the next one through
     logic [1:0][NS:1]    en;
@@ -60,7 +63,9 @@ module M4_PLIC #(
         q = hf ? {r, 32'd0} : {32'd0, r};
     end
 
-    logic [1:0][4:0]     best_n;
+    logic [1:0][4:0]             best_n;
+    logic [1:0][M-1:0][PB-1:0]   mp, mp_n;       // the priority, the low bits of the number
+    logic [1:0][M-1:0][1:0]      mi, mi_n;
     always_comb
         for (int x = 0; x < 2; x++) begin
             logic [2*L-1:1][PB-1:0] tp;
@@ -73,6 +78,10 @@ module M4_PLIC #(
             for (int k = L - 1; k >= 1; k--) begin                 // (equal: the left one's, the lower number)
                 tp[k] = tp[2*k + 1] > tp[2*k] ? tp[2*k + 1] : tp[2*k];
                 ti[k] = tp[2*k + 1] > tp[2*k] ? ti[2*k + 1] : ti[2*k];
+                if (k >= M && k < 2*M) begin                       // into the registers; the rounds after go on from them
+                    mp_n[x][k - M] = tp[k];     mi_n[x][k - M] = ti[k][1:0];
+                    tp[k] = mp[x][k - M];       ti[k] = {3'(k - M), mi[x][k - M]};
+                end
             end
             best_n[x] = ti[1];
         end
@@ -80,9 +89,9 @@ module M4_PLIC #(
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            pr <= '0; pend <= '0; rdy <= '1; en <= '0; th <= '0; best <= '0;
+            pr <= '0; pend <= '0; rdy <= '1; en <= '0; th <= '0; best <= '0; mp <= '0; mi <= '0;
         end else begin
-            best <= best_n;
+            best <= best_n; mp <= mp_n; mi <= mi_n;
             for (int i = 1; i <= NS; i++) begin
                 if (src[i] && rdy[i]) begin pend[i] <= 1'b1; rdy[i] <= 1'b0; end
                 if (rd && h_cx && a[2:0] == 3'd4 && best[c] == 5'(i)) pend[i] <= 1'b0;

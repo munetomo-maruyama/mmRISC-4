@@ -7,7 +7,8 @@
 // priorities, enables, thresholds, claims and completions, the gateways. Compared: every read,
 // what goes outside (and that nothing of the inside does), and in every cycle the interrupt
 // lines. The timer's line, the PLIC's and what a claim gets are registers: of the model a
-// cycle before (bq, tq).
+// cycle before (tq), the PLIC's two cycles before (bm, bq). What a claim gets has to be
+// pending, enabled and above the threshold in the model of now, too.
 //---------------------------------------------------------------------------
 #include "VM4_MMIO.h"
 #include "verilated.h"
@@ -36,7 +37,7 @@ int main(int argc, char** argv)
     auto fail = [&](const char* s, uint64_t a, uint64_t g, uint64_t w) { printf("FAIL %s: address %llx: %llx, the model %llx\n", s, (unsigned long long)a, (unsigned long long)g, (unsigned long long)w); exit(1); };
     t->clk = 0; t->rst_n = 1; t->c_v = 0; t->u_done = 0; t->ext_irq = 0; t->c_we = 0; t->c_addr = 0; t->c_be = 0; t->c_wdata = 0; t->u_rdata = 0; t->eval();
     t->rst_n = 0; t->eval(); t->clk = 1; t->eval(); t->clk = 0; t->eval(); t->rst_n = 1; t->eval();
-    uint64_t acc = 0, claims = 0, outs = 0, irqs[4] = {}; unsigned bq[2] = {}; bool tq = false;
+    uint64_t acc = 0, claims = 0, outs = 0, irqs[4] = {}; unsigned bm[2] = {}, bq[2] = {}; bool tq = false;
     bool act = false, we = false; uint64_t a = 0, d = 0; unsigned be = 0; int cnt = 0, uw = 0; bool pl = false, cl = false;
     uint64_t want = 0;
     while (acc < n) {
@@ -86,14 +87,14 @@ int main(int argc, char** argv)
                 else if (w == 0x1000) q = m.pend;
                 else if (w == 0x2000 || w == 0x2080) q = m.en[w >> 7 & 1];
                 else if (w == 0x200000 || w == 0x201000) q = m.th[w >> 12 & 1];
-                else if (w == 0x200004 || w == 0x201004) { cc = w >> 12 & 1; q = bq[cc]; if (!we && (a & 3) == 0) { claim = q; } }
+                else if (w == 0x200004 || w == 0x201004) { cc = w >> 12 & 1; q = bq[cc]; if (!we && (a & 3) == 0) { claim = q; if (q && !((m.pend & m.en[cc]) >> q & 1 && m.pr[q] > m.th[cc])) fail("a claim of what is not there now", a, q, 0); } }
                 want = half ? (uint64_t)q << 32 : q;
             }
         }
         t->eval();
         bool dn = t->c_done; uint64_t got = t->c_rdata;
         if (dn && !act) fail("done without an access", 0, 0, 0);
-        bq[0] = m.best(0); bq[1] = m.best(1); tq = m.mtime >= m.cmp;
+        bq[0] = bm[0]; bq[1] = bm[1]; bm[0] = m.best(0); bm[1] = m.best(1); tq = m.mtime >= m.cmp;
         // the edge
         uint32_t src = (uint32_t)t->ext_irq << 1;
         t->clk = 1; t->eval(); t->clk = 0; t->eval();

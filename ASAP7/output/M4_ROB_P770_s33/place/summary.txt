@@ -1,0 +1,88 @@
+top M4_ROB  period 770 ps (1299 MHz)  ASAP7 RVT TT, placed and sized (OpenROAD)
+netlist        1 s  worst slack    172.3 ps  tns       0.0 ns  cells 37637  area 4652 um2
+placed        68 s  worst slack   -374.8 ps  tns     -54.8 ns  cells 35576  area 4765 um2
+repaired      76 s  worst slack   -300.5 ps  tns     -40.4 ns  cells 36296  area 5050 um2
+sized         97 s  worst slack    -87.9 ps  tns      -7.8 ns  cells 36362  area 5057 um2
+legal        100 s  worst slack    -92.4 ps  tns      -8.6 ns  cells 36362  area 5057 um2
+final        117 s  worst slack    -84.4 ps  tns      -7.3 ns  cells 36370  area 5057 um2
+time 126 s
+endpoints over the period: 160, total -7.3 ns
+  the tightest registers (slack under 20 % of the period; the worst 4895 endpoints read): worst slack, endpoints, name
+     -84.4     2  rel_n[]
+     -83.5     2  cmt_ld_n[]
+     -83.0   114  cmt_pc[]
+     -79.3     2  cmt_st_n[]
+     -75.8     3  cmt_wr[]
+     -73.0     1  head_ns
+     -65.8    15  cmt_arch[]
+     -65.7    21  cmt_new[]
+     -60.8     1  head_m
+     -58.6    21  cmt_old[]
+     -41.3     1  head_v
+      -0.1    16  hi[]
+       4.6    24  hb[]
+       8.8     7  used[]
+      12.5     7  head[]
+      24.6     3  restore_ck[]
+      24.8     1  rob_ok
+      32.7     1  ck_ok
+      34.7     7  tail[]
+      50.5    38  restore_pc[]
+      50.6    44  ckv[]
+      50.7     5  restore_ftq[]
+      57.0     4  ck_open[]
+      60.5    43  mp[]
+      75.9     2  restore_hx[]
+     105.0   464  g_bank[].mem[][]
+     109.5     1  cmt_v[]
+     118.1     2  cmt_ck[]
+     123.1     2  cmt_mp[]
+     130.8     6  restore_rob[]
+     135.9    17  cause[][]
+     144.1     2  ck_head[]
+all paths: worst slack -84.4 ps -> fmax 1170 MHz (854 ps), 36 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -84.4  36  head[0]$_DFF_PN0_ -> rel_n[0]$_DFF_PN0_
+     -83.5  35  head[0]$_DFF_PN0_ -> cmt_ld_n[0]$_DFF_PN0_
+     -83.0  35  head[0]$_DFF_PN0_ -> cmt_pc[4]$_DFF_P_
+     -82.7  35  head[0]$_DFF_PN0_ -> cmt_pc[2]$_DFF_P_
+     -82.6  35  head[0]$_DFF_PN0_ -> cmt_pc[78]$_DFF_P_
+     -82.3  35  head[0]$_DFF_PN0_ -> cmt_pc[80]$_DFF_P_
+     -79.7  35  head[0]$_DFF_PN0_ -> cmt_pc[40]$_DFF_P_
+     -79.3  36  head[0]$_DFF_PN0_ -> cmt_st_n[0]$_DFF_PN0_
+     -76.3  35  head[0]$_DFF_PN0_ -> cmt_pc[87]$_DFF_P_
+     -76.3  35  head[0]$_DFF_PN0_ -> cmt_pc[11]$_DFF_P_
+     -75.8  35  head[0]$_DFF_PN0_ -> cmt_wr[2]$_DFF_P_
+     -75.6  35  head[0]$_DFF_PN0_ -> cmt_wr[0]$_DFF_P_
+     -74.3  35  head[0]$_DFF_PN0_ -> cmt_pc[42]$_DFF_P_
+     -74.0  35  head[0]$_DFF_PN0_ -> cmt_pc[49]$_DFF_P_
+     -73.5  35  head[0]$_DFF_PN0_ -> cmt_wr[1]$_DFF_P_
+     -73.0  33  head[0]$_DFF_PN0_ -> head_ns$_DFF_PN0_
+     -72.1  35  head[0]$_DFF_PN0_ -> cmt_pc[52]$_DFF_P_
+     -71.2  34  head[0]$_DFF_PN0_ -> cmt_pc[100]$_DFF_P_
+     -70.5  36  head[0]$_DFF_PN0_ -> cmt_st_n[1]$_DFF_PN0_
+     -69.2  35  head[0]$_DFF_PN0_ -> cmt_pc[14]$_DFF_P_
+  failing endpoints of these by name: cmt_pc$_DFF_P_ 28, cmt_new$_DFF_P_ 7, cmt_arch$_DFF_P_ 4, cmt_wr$_DFF_P_ 3, cmt_ld_n$_DFF_PN0_ 2, cmt_st_n$_DFF_PN0_ 2, rel_n$_DFF_PN0_ 1, head_ns$_DFF_PN0_ 1, head_m$_DFF_PN0_ 1, cmt_old$_DFF_P_ 1
+reg2reg: worst slack -84.4 ps -> fmax 1170 MHz (854 ps), 36 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -84.4  36  head[0]$_DFF_PN0_ -> rel_n[0]$_DFF_PN0_
+     -83.5  35  head[0]$_DFF_PN0_ -> cmt_ld_n[0]$_DFF_PN0_
+     -83.0  35  head[0]$_DFF_PN0_ -> cmt_pc[4]$_DFF_P_
+     -82.7  35  head[0]$_DFF_PN0_ -> cmt_pc[2]$_DFF_P_
+     -82.6  35  head[0]$_DFF_PN0_ -> cmt_pc[78]$_DFF_P_
+     -82.3  35  head[0]$_DFF_PN0_ -> cmt_pc[80]$_DFF_P_
+     -79.7  35  head[0]$_DFF_PN0_ -> cmt_pc[40]$_DFF_P_
+     -79.3  36  head[0]$_DFF_PN0_ -> cmt_st_n[0]$_DFF_PN0_
+     -76.3  35  head[0]$_DFF_PN0_ -> cmt_pc[87]$_DFF_P_
+     -76.3  35  head[0]$_DFF_PN0_ -> cmt_pc[11]$_DFF_P_
+     -75.8  35  head[0]$_DFF_PN0_ -> cmt_wr[2]$_DFF_P_
+     -75.6  35  head[0]$_DFF_PN0_ -> cmt_wr[0]$_DFF_P_
+     -74.3  35  head[0]$_DFF_PN0_ -> cmt_pc[42]$_DFF_P_
+     -74.0  35  head[0]$_DFF_PN0_ -> cmt_pc[49]$_DFF_P_
+     -73.5  35  head[0]$_DFF_PN0_ -> cmt_wr[1]$_DFF_P_
+     -73.0  33  head[0]$_DFF_PN0_ -> head_ns$_DFF_PN0_
+     -72.1  35  head[0]$_DFF_PN0_ -> cmt_pc[52]$_DFF_P_
+     -71.2  34  head[0]$_DFF_PN0_ -> cmt_pc[100]$_DFF_P_
+     -70.5  36  head[0]$_DFF_PN0_ -> cmt_st_n[1]$_DFF_PN0_
+     -69.2  35  head[0]$_DFF_PN0_ -> cmt_pc[14]$_DFF_P_
+  failing endpoints of these by name: cmt_pc$_DFF_P_ 28, cmt_new$_DFF_P_ 7, cmt_arch$_DFF_P_ 4, cmt_wr$_DFF_P_ 3, cmt_ld_n$_DFF_PN0_ 2, cmt_st_n$_DFF_PN0_ 2, rel_n$_DFF_PN0_ 1, head_ns$_DFF_PN0_ 1, head_m$_DFF_PN0_ 1, cmt_old$_DFF_P_ 1

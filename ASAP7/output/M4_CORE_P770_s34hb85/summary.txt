@@ -1,0 +1,112 @@
+top M4_CORE  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 231 s, STA 19 s
+cells 407031, area 54078.021900 um2, flip-flops 54577, 18 SRAM shapes
+buffer trees: 2558 trees, 8854 buffers; the largest fan-outs: 1824 1159 1020 871 782 721 663 602 556 512
+endpoints over the period: 19014, total -25846.7 ns
+  the tightest registers (slack under 20 % of the period; the worst 20000 endpoints read): worst slack, endpoints, name
+   -5855.9   210  rf_const[]
+   -5852.9     3  rf_wr[]
+   -5828.1   114  rf_lpc[]
+   -5817.2    18  rf_rob[]
+   -5811.9     1  rf0_xwr
+   -5810.8   148  rf_bi[]
+   -5799.7    18  rf_op[]
+   -5779.7    21  rf_dst[]
+   -5779.7     6  rf_shift[]
+   -5779.7     3  rf_uw[]
+   -5779.7     3  rf_word[]
+   -5779.7     9  rf_brop[]
+   -5779.7     3  rf_lrvc[]
+   -5779.7    42  rf_src[]
+   -5779.7     6  rf_use[]
+   -5769.1     4  rf0_mop[]
+   -5760.8     3  rf_jmp[]
+   -5757.1     2  rf_br[]
+   -5682.3     2  rf0_xk[]
+   -4585.5     3  rf_v[]
+   -4141.0   256  u_ldp.q_y[]
+   -4067.0    16  u_ldp.q_av[]
+   -4057.4    34  u_sch.nr[]
+   -4056.4    16  u_ldp.q_v[]
+   -4056.3    16  u_ldp.q_tv[]
+   -4051.6     5  sq_tail[]
+   -3948.4     3  rf0_idx[]
+   -3866.6    20  u_ldp.st_tag[]
+   -3862.7     1  u_rob.ck_ok
+   -3859.4     8  u_ldp.b_tgv[]
+   -3855.7     3  u_ldp.st_v[]
+   -3843.4    64  u_ldp.b_ind[]
+   -3827.0     1  u_ldp.b_in
+   -3820.1     8  tq_r1[]
+   -3817.8     5  u_rob.ck_open[]
+   -3807.3     7  u_x0.h_dst[]
+   -3807.3     6  u_x0.h_rob[]
+   -3807.3     1  u_x0.h_wr
+   -3807.3     6  u_x0.xw_idx[]
+   -3805.9     3  u_dec.r1_v[]
+   -3797.5     1  u_ldp.b_tm
+   -3795.1     2  u_ldp.b_flt[]
+   -3783.9   576  u_exu.opq[]
+   -3779.7     3  u_dec.g_v[]
+   -3778.5     2  u_x0.h_ph[]
+   -3778.5     4  tq_n[]
+   -3773.0     4  u_x0.u_mdu.op[]
+   -3772.5     1  u_x0.u_mdu.word
+   -3763.6     1  u_rob.head_v
+   -3762.5     1  u_rob.head_ns
+   -3762.1     1  u_x0.h_v
+   -3759.5     1  u_ldp.b_tlbh
+   -3738.9     4  tq_a[]
+   -3738.3     7  u_rob.tail[]
+   -3736.1     2  u_dec.r1_n[]
+   -3734.4     1  u_x0.u_mdu.start
+   -3723.1     7  u_rob.used[]
+   -3718.9    18  u_rob.disp_rob[]
+   -3713.6    34  pf_pa[]
+   -3710.3     1  u_rob.rob_ok
+all paths: worst slack -5855.9 ps -> fmax 151 MHz (6626 ps), 16 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+   -5855.9  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[129]$_DFF_P_
+   -5855.9  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[166]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[162]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[163]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[164]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[165]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[130]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[131]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[132]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[133]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[134]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[135]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[136]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[137]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[138]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[139]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[140]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[141]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[142]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[143]$_DFF_P_
+  failing endpoints of these by name: rf_const$_DFF_P_ 49, rf_wr$_DFF_P_ 1
+reg2reg: worst slack -5855.9 ps -> fmax 151 MHz (6626 ps), 16 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+   -5855.9  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[129]$_DFF_P_
+   -5855.9  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[166]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[162]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[163]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[164]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[165]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[130]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[131]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[132]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[133]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[134]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[135]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[136]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[137]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[138]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[139]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[140]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[141]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[142]$_DFF_P_
+   -5855.8  16  u_sch.nr[15]$_DFF_PN1_ -> rf_const[143]$_DFF_P_
+  failing endpoints of these by name: rf_const$_DFF_P_ 49, rf_wr$_DFF_P_ 1

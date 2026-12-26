@@ -1,0 +1,90 @@
+top M4_ROB  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 24 s, STA 3 s
+cells 37637, area 4652.157240 um2, flip-flops 4895, 0 SRAM shapes
+buffer trees: 124 trees, 393 buffers; the largest fan-outs: 159 153 141 132 85 84 78 77 77 75
+endpoints over the period: 287, total -4.7 ns
+  the tightest registers (slack under 20 % of the period; the worst 5214 endpoints read): worst slack, endpoints, name
+     -50.6     1  head_v
+     -47.7     1  head_ns
+     -40.9    64  ckv[]
+     -39.2     7  tail[]
+     -35.3    38  restore_pc[]
+     -35.3     5  restore_ftq[]
+     -35.3     2  restore_hx[]
+     -30.2    24  hb[]
+     -28.6    64  mp[]
+     -27.3     1  ck_ok
+     -22.3    16  hi[]
+     -21.5   320  cause[][]
+     -21.5     1  rob_ok
+     -18.7   114  cmt_pc[]
+     -17.5    21  cmt_new[]
+     -17.5    21  cmt_old[]
+     -17.3     3  restore_ck[]
+     -15.2     2  cmt_st_n[]
+     -14.8     7  used[]
+     -12.4     3  cmt_v[]
+     -10.5     1  head_m
+      -7.6    15  cmt_arch[]
+      -5.7     2  rel_n[]
+      -4.7     2  cmt_ld_n[]
+      -4.7     3  cmt_wr[]
+       5.7     7  head[]
+       9.6     4  ck_open[]
+      25.4    19  exc[]
+      50.8     3  cmt_mp[]
+      54.1  3915  g_bank[].mem[][]
+      73.3     3  cmt_ck[]
+      92.3     6  restore_rob[]
+     101.6     3  ck_head[]
+     101.9     1  restore
+     103.2     1  redir
+     118.4     1  head_rob[]
+     126.7     5  trap_cause[]
+     131.1     2  done[]
+all paths: worst slack -50.6 ps -> fmax 1219 MHz (821 ps), 18 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -50.6  18  cmp_rob[6] -> head_v$_DFF_PN0_
+     -47.7  18  cmp_rob[6] -> head_ns$_DFF_PN0_
+     -40.9  16  cmp_rob[6] -> ckv[3]$_DFF_P_
+     -40.9  16  cmp_rob[6] -> ckv[1]$_DFF_P_
+     -40.8  16  cmp_rob[6] -> ckv[20]$_DFF_P_
+     -39.2  17  cmp_rob[6] -> tail[5]$_DFF_PN0_
+     -35.3  17  cmp_rob[6] -> restore_pc[36]$_DFF_P_
+     -35.3  18  cmp_rob[6] -> tail[6]$_DFF_PN0_
+     -35.3  17  cmp_rob[6] -> restore_ftq[4]$_DFF_P_
+     -35.3  17  cmp_rob[6] -> restore_hx[0]$_DFF_P_
+     -35.3  17  cmp_rob[6] -> restore_hx[1]$_DFF_P_
+     -35.3  17  cmp_rob[6] -> restore_pc[1]$_DFF_P_
+     -35.3  17  cmp_rob[6] -> restore_pc[2]$_DFF_P_
+     -35.3  17  cmp_rob[6] -> restore_pc[38]$_DFF_P_
+     -35.3  17  cmp_rob[6] -> restore_pc[3]$_DFF_P_
+     -35.3  17  cmp_rob[6] -> restore_pc[10]$_DFF_P_
+     -35.3  17  cmp_rob[6] -> restore_pc[11]$_DFF_P_
+     -35.3  17  cmp_rob[6] -> restore_pc[12]$_DFF_P_
+     -35.3  17  cmp_rob[6] -> restore_pc[13]$_DFF_P_
+     -35.3  17  cmp_rob[6] -> restore_pc[14]$_DFF_P_
+  failing endpoints of these by name: restore_pc$_DFF_P_ 37, ckv$_DFF_P_ 6, tail$_DFF_PN0_ 2, restore_hx$_DFF_P_ 2, head_v$_DFF_PN0_ 1, head_ns$_DFF_PN0_ 1, restore_ftq$_DFF_P_ 1
+reg2reg: worst slack -33.1 ps -> fmax 1245 MHz (803 ps), 23 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -33.1  23  hi[6]$_DFF_PN1_ -> head_v$_DFF_PN0_
+     -32.4  23  hi[6]$_DFF_PN1_ -> head_ns$_DFF_PN0_
+     -30.2  19  head[1]$_DFF_PN0_ -> hb[4]$_DFF_PN1_
+     -30.2  19  head[1]$_DFF_PN0_ -> hb[5]$_DFF_PN1_
+     -22.3  18  head[1]$_DFF_PN0_ -> hb[13]$_DFF_PN0_
+     -22.3  18  head[1]$_DFF_PN0_ -> hi[7]$_DFF_PN0_
+     -21.5  20  head[1]$_DFF_PN0_ -> rob_ok$_DFF_PN0_
+     -20.2  18  head[1]$_DFF_PN0_ -> hb[15]$_DFF_PN0_
+     -20.2  18  head[1]$_DFF_PN0_ -> hi[9]$_DFF_PN0_
+     -18.7  19  head[0]$_DFF_PN0_ -> cmt_pc[82]$_DFF_P_
+     -18.7  19  head[0]$_DFF_PN0_ -> cmt_pc[6]$_DFF_P_
+     -17.9  19  head[0]$_DFF_PN0_ -> cmt_pc[96]$_DFF_P_
+     -17.9  19  head[0]$_DFF_PN0_ -> cmt_pc[109]$_DFF_P_
+     -17.9  19  head[0]$_DFF_PN0_ -> cmt_pc[33]$_DFF_P_
+     -17.9  19  head[0]$_DFF_PN0_ -> cmt_pc[20]$_DFF_P_
+     -17.5  19  head[0]$_DFF_PN0_ -> cmt_new[19]$_DFF_P_
+     -17.5  19  head[0]$_DFF_PN0_ -> cmt_old[18]$_DFF_P_
+     -17.4  19  head[0]$_DFF_PN0_ -> cmt_new[5]$_DFF_P_
+     -17.4  19  head[0]$_DFF_PN0_ -> cmt_old[4]$_DFF_P_
+     -16.8  18  head[1]$_DFF_PN0_ -> hb[3]$_DFF_PN1_
+  failing endpoints of these by name: cmt_pc$_DFF_P_ 24, cmt_new$_DFF_P_ 6, hb$_DFF_PN0_ 4, hi$_DFF_PN0_ 4, hb$_DFF_PN1_ 3, cmt_old$_DFF_P_ 2, cmt_st_n$_DFF_PN0_ 2, head_v$_DFF_PN0_ 1, head_ns$_DFF_PN0_ 1, rob_ok$_DFF_PN0_ 1, cmt_v$_DFF_PN0_ 1, head_m$_DFF_PN0_ 1

@@ -1,0 +1,90 @@
+top M4_SYS  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 19 s, STA 2 s
+cells 17189, area 2402.069580 um2, flip-flops 3045, 0 SRAM shapes
+buffer trees: 139 trees, 307 buffers; the largest fan-outs: 99 67 65 62 36 36 34 34 34 33
+endpoints over the period: 13, total -0.5 ns
+  the tightest registers (slack under 20 % of the period; the worst 3269 endpoints read): worst slack, endpoints, name
+    -159.3     3  pm_deny[]
+     -11.8   128  u_csr.hpm_cnt[]
+      31.0     2  u_csr.hpm_ovf[]
+      32.0     1  u_csr.mip_val[]
+      39.3   107  u_csr.rd_g[][]
+      51.0    37  v_pc[]
+      57.5    63  u_csr.sret_target[]
+      60.6    63  u_csr.mret_target[]
+      73.7    48  u_csr.mcycle[]
+      75.7    64  u_csr.stval[]
+      76.3    64  u_csr.mtval[]
+      79.0     6  u_csr.mcause_val[]
+      90.2     5  u_csr.hpm_sel[]
+     103.7    58  u_csr.minstret[]
+     103.8   333  u_pmp.a[]
+     104.5   214  u_pmp.k[]
+     104.5    13  u_csr.medeleg[]
+     106.6     4  u_csr.t_hit[]
+     106.6    24  u_csr.trig_cfg[]
+     109.9    32  u_csr.mcounteren[]
+     110.0    32  u_csr.scounteren[]
+     114.4     6  u_csr.scause_val[]
+     116.5   256  u_csr.trig_addr[]
+     118.2    63  u_csr.stvec[]
+     118.3    63  u_csr.mtvec[]
+     122.0    24  satp[]
+     126.8     2  u_csr.mstatus_val[]
+     129.8     1  u_csr.inhibit_cy
+     129.8     2  u_csr.inhibit_hpm[]
+     130.5     1  r_ill
+     131.4     7  u_csr.pmpaddr_out[]
+     132.0     2  mpp[]
+     134.9     1  u_csr.hpm_minh[]
+     134.9     1  u_csr.hpm_sinh[]
+     134.9     1  u_csr.hpm_uinh[]
+     139.2     1  u_csr.inhibit_ir
+     146.8     1  u_csr.menvcfg_stce
+     147.2     1  u_csr.menvcfg_cbze_out
+all paths: worst slack -159.3 ps -> fmax 1076 MHz (929 ps), 18 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -159.3  18  pm_pg[37] -> pm_deny[0]
+    -159.3  18  pm_pg[37] -> pm_deny[2]
+    -158.1  18  pm_pg[37] -> pm_deny[1]
+     -11.8  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[25]$_DFF_PN0_
+     -10.1  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[49]$_DFF_PN0_
+     -10.0  17  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[27]$_DFF_PN0_
+      -7.1  20  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[108]$_DFF_PN0_
+      -6.5  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[21]$_DFF_PN0_
+      -4.8  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[17]$_DFF_PN0_
+      -4.1  18  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[78]$_DFF_PN0_
+      -3.8  18  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[126]$_DFF_PN0_
+      -2.0  20  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[109]$_DFF_PN0_
+      -0.6  18  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[107]$_DFF_PN0_
+       0.3  18  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[123]$_DFF_PN0_
+       1.0  20  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[127]$_DFF_PN0_
+       2.4  18  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[122]$_DFF_PN0_
+       2.8  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[20]$_DFF_PN0_
+       5.2  17  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[11]$_DFF_PN0_
+       6.0  19  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[83]$_DFF_PN0_
+       6.2  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[16]$_DFF_PN0_
+  failing endpoints of these by name: u_csr.hpm_cnt$_DFF_PN0_ 10, pm_deny 3
+reg2reg: worst slack -11.8 ps -> fmax 1279 MHz (782 ps), 18 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -11.8  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[25]$_DFF_PN0_
+     -10.1  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[49]$_DFF_PN0_
+     -10.0  17  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[27]$_DFF_PN0_
+      -7.1  20  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[108]$_DFF_PN0_
+      -6.5  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[21]$_DFF_PN0_
+      -4.8  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[17]$_DFF_PN0_
+      -4.1  18  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[78]$_DFF_PN0_
+      -3.8  18  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[126]$_DFF_PN0_
+      -2.0  20  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[109]$_DFF_PN0_
+      -0.6  18  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[107]$_DFF_PN0_
+       0.3  18  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[123]$_DFF_PN0_
+       1.0  20  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[127]$_DFF_PN0_
+       2.4  18  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[122]$_DFF_PN0_
+       2.8  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[20]$_DFF_PN0_
+       5.2  17  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[11]$_DFF_PN0_
+       6.0  19  u_csr.hpm_sel[5]$_DFF_PN0_ -> u_csr.hpm_cnt[83]$_DFF_PN0_
+       6.2  18  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[16]$_DFF_PN0_
+       6.3  17  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[23]$_DFF_PN0_
+       6.7  17  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[14]$_DFF_PN0_
+       7.9  17  u_csr.hpm_sel[0]$_DFF_PN0_ -> u_csr.hpm_cnt[22]$_DFF_PN0_
+  failing endpoints of these by name: u_csr.hpm_cnt$_DFF_PN0_ 10

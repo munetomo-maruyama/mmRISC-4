@@ -1,0 +1,79 @@
+top M4_SYS  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 14 s, STA 1 s
+cells 13654, area 1931.325120 um2, flip-flops 2639, 0 SRAM shapes
+buffer trees: 87 trees, 220 buffers; the largest fan-outs: 78 66 37 37 37 35 34 33 33 33
+endpoints over the period: 0, total 0.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 2859 endpoints read): worst slack, endpoints, name
+      46.7    31  v_pc[]
+      59.6    63  u_csr.sret_target[]
+      61.2   128  u_csr.hpm_cnt[]
+      62.9    63  u_csr.mret_target[]
+      65.1    64  u_csr.mtval[]
+      81.5    64  satp[]
+      85.7    64  u_csr.stval[]
+      88.5    32  u_csr.mcounteren[]
+      89.1    32  u_csr.scounteren[]
+      91.0    42  u_csr.mcycle[]
+      97.3    64  u_csr.mtvec[]
+      97.3    64  u_csr.stvec[]
+     104.2     5  u_csr.mstatus_val[]
+     104.7     2  mpp[]
+     106.6    52  u_csr.minstret[]
+     109.9     6  u_csr.scause_val[]
+     114.2     2  u_csr.hpm_ovf[]
+     119.0   192  u_csr.trig_addr[]
+     126.5     1  r_ill
+     127.8     3  u_csr.frm_out[]
+     130.2    47  u_csr.rd_g[][]
+     140.1    64  u_csr.stimecmp[]
+     141.0    64  u_csr.mscratch[]
+     141.0    64  u_csr.sscratch[]
+     145.9     5  u_csr.sstatus_val[]
+     146.1     8  u_csr.medeleg[]
+     147.1     1  u_csr.menvcfg_cbze_out
+     147.1     1  u_csr.menvcfg_stce
+     153.4     2  u_csr.mcause_val[]
+all paths: worst slack 46.7 ps -> fmax 1383 MHz (723 ps), 19 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      46.7  19  u_csr.mideleg[5]$_DFF_PN0_ -> v_pc[38]$_DFF_P_
+      50.3  17  u_csr.mideleg[5]$_DFF_PN0_ -> v_pc[25]$_DFF_P_
+      50.6  17  u_csr.mideleg[5]$_DFF_PN0_ -> v_pc[17]$_DFF_P_
+      55.5  17  u_csr.mideleg[5]$_DFF_PN0_ -> v_pc[28]$_DFF_P_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[10]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[11]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[12]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[13]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[14]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[15]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[1]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[2]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[3]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[4]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[5]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[6]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[7]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[8]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[9]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[16]$_DFF_PN0_
+reg2reg: worst slack 46.7 ps -> fmax 1383 MHz (723 ps), 19 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      46.7  19  u_csr.mideleg[5]$_DFF_PN0_ -> v_pc[38]$_DFF_P_
+      50.3  17  u_csr.mideleg[5]$_DFF_PN0_ -> v_pc[25]$_DFF_P_
+      50.6  17  u_csr.mideleg[5]$_DFF_PN0_ -> v_pc[17]$_DFF_P_
+      55.5  17  u_csr.mideleg[5]$_DFF_PN0_ -> v_pc[28]$_DFF_P_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[10]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[11]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[12]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[13]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[14]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[15]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[1]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[2]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[3]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[4]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[5]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[6]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[7]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[8]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[9]$_DFF_PN0_
+      59.6  16  u_csr.mideleg[5]$_DFF_PN0_ -> u_csr.sret_target[16]$_DFF_PN0_

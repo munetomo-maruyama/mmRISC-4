@@ -94,6 +94,8 @@ MUT = [
     # the fetch
     (F, "if (tl_fl) tl_vv_n = '0;", "", 'ITLB: sfence.vma does not empty it'),
     (F, "== f3_ppn && !f3_flt[0];", "== f3_ppn;", 'fetch: a fault with instructions'),
+    (F, "(tf_v && tf_i == 5'(i) ? tf_m : tl_vv[i] && tl_vpn[i] == pc_q[VA-1:12])", "(tl_vv[i] && tl_vpn[i] == pc_q[VA-1:12])", 'ITLB: compared without the entry written now'),
+    (F, "tl_vpn[i] == pc_q[VA-1:12]);", "tl_vpn[i] == f2_pc[VA-1:12]);", "ITLB: compared with F2's page"),
     (F, "| f3_flt[0]);", ");", 'fetch: a fault is a miss of the I$'),
     (I, "a <= ma; iv <= miss_pc[12];", "a <= {1'b0, miss_pc[VA-1:6]}; iv <= miss_pc[12];", 'I$: the line at the virtual address'),
     (I, "assign rt_idx    = st == I_INV ? vi : {iv, a[11:6]};", "assign rt_idx    = st == I_INV ? vi : a[12:6];", "I$: the tag's set by the physical bit 12"),

@@ -4505,3 +4505,283 @@ While waiting I added the missing entries 82 to 84 to the English `Doc/PROMPT.md
 
 When chain B ends I check the results, fix whatever was missed, write the counts into the documents and push to dev. Please keep the PC on until then.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**S3.3 is finished on the simulation side.** The results and documents are pushed to dev (`430aa61`). It is not measured yet with Vivado and ASAP7, so whether 100 MHz is kept is still to be seen.
+
+**Bug injection** (all detected)
+
+| Part | Detected |
+|---|---|
+| The new parts (PMP, CLINT / PLIC, PMU and others) | 59 / 59 |
+| Sv39 | 81 / 81 |
+| Privileged | 43 / 43 |
+| Memory side | 128 / 128 |
+| Core | 174 / 174 |
+| Unit benches (`M4_MMIO`, `M4_SYS`) | 33 / 33, 54 / 54 |
+
+- **One of the memory side's (number 59)**: the full run said "missed". The changed RTL repeats its fault handling endlessly, and the script's 900 s limit came first. I lowered the limit of cycles a program, ran this one alone again, and it is detected. The other 127 are results from before that change of the limit.
+- **RTL**: the same as before the break (`d389dc5`). Only test scripts and documents changed this time.
+
+**Other checks**
+- **The new tests**: all run again after the change of the PMU's test: 1,632 runs, 0 failures.
+- **CoreMark**: still 5.610 /MHz.
+
+**How to go on**
+- **Measure with ASAP7 and Vivado (recommended)**: S3.3 added checks to the paths of memory accesses and fetch. Measured before S3.4 adds more, a slowdown is easier to trace. I run ASAP7 here; Vivado's run 24 needs you to run `synth_m4.bat cpu` on the Windows VM.
+- **Go on to S3.4**: debug and triggers first, and the measurement after it.
+
+Nothing is running, so the PC may be shut down.
+
+Which one next?
+<!-- /answer -->
+
+## 85. 2026-12-25 23:45:25 JST
+
+```text
+Measure with ASAP7 and Vivado
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The ASAP7 measurement has started. **You can start Vivado's run 24 now.** I read S3.3's RTL with its synthesis wrapper (`XC7_CPU`) and there was no error.
+
+**Please run: Vivado run 24** (at the Windows VM's command prompt, in this order)
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+```
+
+```bat
+synth_m4.bat cpu
+```
+
+The constraint is 10 ns, as in run 23. Send "Vivado done" when it ends. The reports can stay in `output`; I file them.
+
+**ASAP7** (running on this Linux, about 1 to 1.5 hours)
+
+| Measured | Contents |
+|---|---|
+| `M4_CORE` | the median of three mappings, and one mapped block by block. The version before: 937 and 818 MHz |
+| Blocks that S3.3 changed or added | 10, among them `M4_LDP`, `M4_FETCH`, `M4_SYS`, `M4_MMU`, `M4_MMIO`, `M4_PMU` |
+| The RTL before S3.3 | `M4_SYS`, `M4_ROB`, `M4_RENAME`, which have no figure to compare with |
+
+- ASAP7 uses a copy of the RTL, so it can run beside Vivado. I change no RTL until both have their results.
+- `run_asap7.sh` has one new option for that copy. It is not committed yet; it goes in with the results.
+- Please keep the PC on until the measurement ends.
+
+If ASAP7 ends first, I look at its worst paths and compare them with the version after S3.2.
+
+Could you run Vivado's run 24?
+<!-- /answer -->
+
+## 86. 2026-12-26 00:22:51 JST
+
+```text
+Vivado done
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Vivado's run 24 missed 100 MHz by a little. The circuit behind it is already changed, and the other measurements and tests go on.
+
+**Vivado run 24** (10 ns)
+
+| | Run 23 (S3.2) | Run 24 (S3.3) |
+|---|---|---|
+| Worst slack | +0.275 ns | **-0.194 ns** (98.1 MHz) |
+| Failing endpoints | 0 | 10 (of 161,203) |
+| LUTs | 63,982 (47.8 %) | 65,666 (49.1 %) |
+
+- **The worst path**: the PLIC that S3.3 added, where it chooses the first of 31 interrupts (11 levels). 6 of the 10 failures are here.
+- **The other 4**: the path from the ROB's restore to the scheduler, there since before (down to -0.068 ns). Without the PLIC's failures the placement has more room and they may go away, but only the next run can tell.
+
+**Changed**
+- The PLIC's choice now takes two cycles. An interrupt is reported a cycle later; the CPU's computing paths are the same.
+- In ASAP7, `M4_MMIO` alone went from 1,299 to 2,062 MHz (register to register).
+- The unit bench passes with three seeds, and the bug injection detects 35 of 35.
+
+**Running**
+- **All the tests**: `plat`, `priv`, `vm` and `run_cpu` again on the changed RTL.
+- **ASAP7's four placements of the core**: in their last stage. So far, the block-by-block one comes out much slower than the version before. When they end I look at the worst paths, to see whether S3.3 is the cause.
+
+**Please do not start** the next Vivado run (run 25) yet. The RTL may change a little more after ASAP7's results; I will ask when it is settled.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+ASAP7's measurement of the core is done. What S3.3 added is not on the core's worst paths. I change the RTL no further, so **please run Vivado's run 25**, to see whether the version with the PLIC changed is back at 100 MHz.
+
+**ASAP7, `M4_CORE`** (placed, MHz)
+
+| | Flat, three mappings | Median | Block by block |
+|---|---|---|---|
+| Before S3.3 | 889 / 1,006 / 937 | 937 | 818 |
+| **After S3.3** | 905 / 904 / 845 | **904** | **660** |
+
+- **The flat median** fell by about 4 %, within the spread seen so far. The worst paths were there before (the decoder's queue, fetch, the comparison of the loads' tags).
+- **The 660 MHz block by block** come from a single pair that stands out: a redirect to the branch history. 71 % of its delay is buffers on long wires. I take it for an outlier of the placement, but that is not certain yet: two more placements with the period moved by 2 ps are running.
+
+**The blocks alone** (one placement each; the goal is 1,299 MHz)
+
+| Block | Before | After |
+|---|---|---|
+| `M4_SYS` (PMP, CSRs) | 1,413 | 1,526 |
+| `M4_LDP` | 1,509 | 1,379 |
+| `M4_ROB` | 1,238 | 1,170 |
+| `M4_MMU` | 1,824 | 1,813 |
+| `M4_MMIO` (new; before → after the PLIC's change) | 1,299 | 2,062 |
+
+`M4_ROB` did not reach the goal before either.
+
+**Please run: Vivado run 25** (the same two commands as for run 24)
+
+Run 24's reports are filed as `cpu24_20261225`. Send "Vivado done" when it ends.
+
+All the tests on the changed RTL (`plat`, `priv`, `vm`, `run_cpu`) are still running. If one fails and the RTL has to change, run 25 has to be repeated. I commit when the tests and run 25 have their results. Please keep the PC on.
+
+Could you run Vivado's run 25?
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+Vivado's run 25 is running (synthesis done, now placing and routing); please just let it go on. What I said about ASAP7's block-by-block result needs a correction.
+
+**Correction: the slow placement was not a single stroke of bad luck**
+
+I had taken the 660 MHz for an outlier of the placement. The two runs with the period moved gave 639 and 786 MHz, both slower than the version before (818 MHz).
+
+**What I found**
+- The gates of the worst path (`redir` → branch history) are almost those from before S3.3. What differs is where an SRAM is.
+- This time the branch history's SRAM was put in a corner about 500 µm from fetch's PC. The signal crosses the chip several times, and most of the delay is wires.
+- The SRAMs were in the same places in all three runs. So moving the period does not make independent trials.
+
+Whether S3.3 made it slower cannot be said yet. So I started four more runs, two each before and after S3.3, with other mappings, which move the SRAMs too (about 40 to 60 minutes). The medians of three are compared, as for the flat ones.
+
+**All the tests (the RTL with the PLIC changed)**
+
+| Tests | State |
+|---|---|
+| `plat` | 1,632 runs, 0 failures |
+| `priv` | 910 runs, 0 failures |
+| `vm`, `run_cpu` | running, and next |
+
+Send "Vivado done" when it ends. Please keep the PC on.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The version with the PLIC changed has no problem in the test that uses the PLIC (`irq.S`). But the "0 failures" I reported for `plat` and `priv` were results of the version before the change. I take them back and run them again.
+
+**What happened**
+- The scripts of `plat`, `priv` and `vm` use the programs built by `run_cpu.sh` as they are. I ran `run_cpu` last, so the three before it ran with the PLIC from before the change.
+- I noticed because `plat`'s cycle count was the same as before to the cycle.
+
+**State on the changed RTL**
+
+| Tests | State |
+|---|---|
+| `run_cpu` | 5,400 runs, 0 failures (valid: it builds first) |
+| The PLIC's test `irq.S` | passes in 24 combinations of seed, memory delay and L2 size |
+| `plat` (1,632), `priv` (910), `vm` (1,580) | running again with the new programs |
+| Unit bench and bug injection | pass, 35 / 35 |
+
+When they are done I add a check to the three scripts that stops when the program is older than the RTL.
+
+**Also running**
+- **Vivado run 25**: placing and routing. The RTL has not changed, so it can go on.
+- **ASAP7**: the four block-by-block runs before and after S3.3.
+
+Send "Vivado done" when it ends. Please keep the PC on.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The ASAP7 measurements are done. **Nothing shows that S3.3 made the core slower.** Left are Vivado run 25 and running `vm` again.
+
+**ASAP7, `M4_CORE`** (after placement, MHz, three mappings)
+
+| | Before S3.3 | Median | After S3.3 | Median |
+|---|---|---|---|---|
+| Flat | 889 / 1,006 / 937 | 937 | 905 / 904 / 845 | **904** |
+| Block by block | 818 / 818 / 653 | 818 | 660 / 963 / 856 | **856** |
+
+- Flat it lost 4 %, block by block it gained 5 %. Both are within the spread.
+- 660 MHz was one mapping only, with the branch history's SRAM in a far corner. The version before also gets 653 MHz with one mapping.
+- The goal of 1,299 MHz is not reached yet.
+
+**Tests of the RTL with the PLIC changed**
+
+| Tests | Result |
+|---|---|
+| `run_cpu` | 5,400 runs, 0 failures |
+| `plat`, `priv` again | both exit codes: passed |
+| `vm` again | running |
+
+**Written (not committed yet)**
+- **Documents**: the results are in `Plan/P1.md` 8.27 and `ASAP7/README.md`, and in the Japanese versions. Run 25's column is empty.
+- **The test scripts**: `plat` and `priv` stop when the program is older than the RTL. `vm` gets this after its run.
+
+Vivado run 25 is placing and routing. Send "Vivado done" when it ends. If it meets 100 MHz I finish the documents and push to dev. Please keep the PC on.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+All the tests of the RTL with the PLIC changed ended without a failure. Only Vivado run 25 is left, now routing.
+
+| Tests | Result |
+|---|---|
+| `plat` | 1,632 runs, 0 failures |
+| `priv` | 910 runs, 0 failures |
+| `vm` | 1,580 runs, 0 failures |
+| `run_cpu` | 5,400 runs, 0 failures |
+
+- This time the programs were built from the changed RTL. The cycle counts of the tests that use the PLIC moved a little, which confirms it.
+- The check that stops when a program is older than the RTL is in all three: `plat`, `priv`, `vm`.
+
+Nothing of mine runs on this Linux now, so Vivado should go faster than before.
+
+Send "Vivado done" when it ends. If it meets 100 MHz I put the results into the documents and push everything to dev.
+<!-- /answer -->
+
+## 87. 2026-12-26 09:23:38 JST
+
+```text
+Vivado done
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The unit bench found both bugs without the check I added. Now I wait for the end of all the tests.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+`M4_FETCH` went from 1,282 to 1,303 MHz on ASAP7 and meets the goal of 1,299 MHz. The difference is small and each was measured once, so I only read it as: at least not worse.
+
+All the tests are still running. When they end I check that the cycle counts are the same as before, run the bug injection that touches the change, and then ask for run 26. Please do not start Vivado until then.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The RTL is changed. **You can start Vivado run 26 now.**
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+Only `plat`'s additional random programs are still running (a few minutes). After that I push to dev with the documents and report run 25's results and the change together.
+<!-- /answer -->

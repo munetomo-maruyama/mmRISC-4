@@ -1,0 +1,32 @@
+top XC7_CPU  generics {}  period 10.0 ns  impl 1  part xc7a200tsbg484-1
+worst reg2reg: slack -0.194 ns  data path 10.142 ns (logic 2.543, route 7.599)  levels 11
+  from u_cpu/u_mmio/u_plic/th_reg[0][0]/C
+  to   u_cpu/u_mmio/u_plic/best_reg[0][0]/D
+fmax (reg2reg) 98.1 MHz
+20 worst paths: slack levels endpoint
+   -0.194  11  u_cpu/u_mmio/u_plic/best_reg[0][0]/D
+   -0.194  11  u_cpu/u_mmio/u_plic/best_reg[0][2]/D
+   -0.161  10  u_cpu/u_mmio/u_plic/best_reg[1][2]/D
+   -0.068  12  u_cpu/u_core/u_sch/nr_reg[10]/D
+   -0.067  10  u_cpu/u_mmio/u_plic/best_reg[0][4]/D
+   -0.066  12  u_cpu/u_core/u_sch/nr_reg[19]/D
+   -0.064  11  u_cpu/u_mmio/u_plic/best_reg[0][3]/D
+   -0.054  12  u_cpu/u_core/u_sch/nr_reg[13]/D
+   -0.050  11  u_cpu/u_mmio/u_plic/best_reg[0][1]/D
+   -0.041  11  u_cpu/u_core/u_sch/nr_reg[9]/D
+    0.111  10  u_cpu/u_mmio/u_plic/best_reg[1][0]/D
+    0.119   0  u_cpu/u_core/u_exu/g_grp[3].g_bank[1].mem_l_reg_r1_0_63_0_2/RAMA/WADR0
+    0.119   0  u_cpu/u_core/u_exu/g_grp[3].g_bank[1].mem_l_reg_r1_0_63_0_2/RAMB/WADR0
+    0.119   0  u_cpu/u_core/u_exu/g_grp[3].g_bank[1].mem_l_reg_r1_0_63_0_2/RAMC/WADR0
+    0.119   0  u_cpu/u_core/u_exu/g_grp[3].g_bank[1].mem_l_reg_r1_0_63_0_2/RAMD/WADR0
+    0.141   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[1].mem_l_reg_r2_0_63_54_56/RAMA/WADR2
+    0.141   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[1].mem_l_reg_r2_0_63_54_56/RAMB/WADR2
+    0.141   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[1].mem_l_reg_r2_0_63_54_56/RAMC/WADR2
+    0.141   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[1].mem_l_reg_r2_0_63_54_56/RAMD/WADR2
+    0.149  10  u_cpu/u_mmio/u_plic/best_reg[1][3]/D
+| Slice LUTs                 | 65666 |     0 |        800 |    133800 | 49.08 |
+| LUT as Logic                               | 56527 |     0 |        800 |    133800 | 42.25 |
+| LUT as Memory                              |  9139 |     0 |          0 |     46200 | 19.78 |
+| Slice Registers            | 38810 |     0 |       1600 |    267600 | 14.50 |
+| Block RAM Tile    | 174.5 |     0 |          0 |       365 | 47.81 |
+| DSPs           |   26 |     0 |          0 |       740 |  3.51 |

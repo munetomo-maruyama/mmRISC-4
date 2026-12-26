@@ -17,6 +17,7 @@ N=${1:-50}
 XF="rv64mi-p-breakpoint"
 [ -n "$NOBUILD" ] || { SY=$N ./build.sh || exit 1; }
 B=${BIN:-../obj/cpu/VM4_CPU}
+[ -n "$BIN" ] || ../fresh.sh $B || exit 1
 SEEDS="1 2 3"; [ -z "$FAST" ] || SEEDS=1
 T=$(mktemp -d)
 one() { # name, options, file

@@ -1162,6 +1162,13 @@ module M4_CORE
             da_v <= !tlb_fl && !da_done && (da_v || ((al_v || as_v) && !(|da_w)));
         end
     always_ff @(posedge clk) if (!da_v) da_vpn <= al_v ? o_va[VA-1:12] : sc_va[VA-1:12];
+    // the DTLB's copy of the page asked for: M4_MMU answers two cycles after da_v or later, so it
+    // is there by then (P1 8.27: 32 entries far from da_vpn, wires alone missed 10 ns in Vivado run 25)
+    logic [VA-1:12] da_vq;
+    always_ff @(posedge clk) da_vq <= da_vpn;
+`ifndef SYNTHESIS
+    always_ff @(posedge clk) if (rst_n && da_done && da_vq != da_vpn) $error("M4_CORE: the DTLB's page");
+`endif
     logic [4:0] dt_i;                             // the DTLB's entries, in turn
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n)       dt_i <= '0;
@@ -1212,7 +1219,7 @@ module M4_CORE
         .o2_v(o2_v), .o2_ok(o2_ok), .o2_rp(o2_rp), .o2_data(o2_data), .o2_tag(o2_tag),
         .cw_v(dcw_v), .cw_way(dcw_way), .cw_addr(dcw_addr), .cw_be(dcw_be), .cw_data(dcw_data),
         .tw_v(dtw_v), .tw_way(dtw_way), .tw_set(dtw_set), .tw_ppn(dtw_ppn), .tw_valid(dtw_valid),
-        .tlb_fl(tlb_fl), .tlbw_v(da_done), .tlbw_idx(dt_i), .tlbw_vpn(da_vpn), .tlbw_ppn(da_ppn), .tlbw_valid(1'b1), .tlbw_perm(da_perm),
+        .tlb_fl(tlb_fl), .tlbw_v(da_done), .tlbw_idx(dt_i), .tlbw_vpn(da_vq), .tlbw_ppn(da_ppn), .tlbw_valid(1'b1), .tlbw_perm(da_perm),
         .s_vpn(sw_va[VA-1:12]), .s_hit(s_hit), .s_ppn(s_ppn), .s_perm(s_perm),
         .sqa_v(sqa_v), .sqa_idx(sq_tail[SQW-2:0]), .sqa2_v(sqa2_v), .sqa2_idx(sq_tail[SQW-2:0] + 4'd1), .sqf(sqf_l),
         .sqw_v(sw_v && !sw_at && !sw_rt), .sqw_idx(sw_idx[SQW-2:0]), .sqw_pa(sw_pa[11:3]), .sqw_be(sw_be), .sqw_data(sw_data), .sqw_dv(sw_d),
