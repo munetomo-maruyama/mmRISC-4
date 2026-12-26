@@ -1,0 +1,2922 @@
+Startpoint: u_fetch.pc_q[6]$_DFF_PN0_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_fetch.pc_q[38]$_DFF_PN0_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_fetch.pc_q[6]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+     2   69.3   69.3 v u_fetch.pc_q[6]$_DFF_PN0_/QN (DFFASRHQNx1_ASAP7_75t_R)
+     9   43.5  112.8 v fobuf_631/Y (BUFx8_ASAP7_75t_R)
+    12   47.1  159.9 v fobuf_612/Y (BUFx4_ASAP7_75t_R)
+     6   52.4  212.2 ^ _339104_/Y (INVx1_ASAP7_75t_R)
+     4   53.9  266.2 ^ _427539_/Y (AND3x2_ASAP7_75t_R)
+     4   50.7  316.9 ^ _427651_/Y (AND3x2_ASAP7_75t_R)
+     3   47.3  364.2 ^ _427762_/Y (AND3x2_ASAP7_75t_R)
+     4   49.5  413.6 ^ _427984_/Y (AND3x2_ASAP7_75t_R)
+     4   50.6  464.2 ^ _428095_/Y (AND3x2_ASAP7_75t_R)
+     4   56.1  520.3 ^ _428206_/Y (AND3x1_ASAP7_75t_R)
+     4   55.1  575.4 ^ _428539_/Y (AND3x2_ASAP7_75t_R)
+     4   49.4  624.8 ^ _428873_/Y (AND3x2_ASAP7_75t_R)
+     2   41.8  666.6 ^ _429206_/Y (AND3x1_ASAP7_75t_R)
+     3   44.4  711.0 ^ _429539_/Y (AND3x2_ASAP7_75t_R)
+     3   44.1  755.1 ^ _429873_/Y (AND3x2_ASAP7_75t_R)
+     3   44.2  799.4 ^ _430206_/Y (AND3x2_ASAP7_75t_R)
+     3   44.1  843.5 ^ _430539_/Y (AND3x2_ASAP7_75t_R)
+     3   43.1  886.5 ^ _430872_/Y (AND3x2_ASAP7_75t_R)
+     2   41.5  928.0 ^ _431206_/Y (AND3x1_ASAP7_75t_R)
+     4   40.3  968.4 ^ _431317_/Y (AND2x2_ASAP7_75t_R)
+     1   17.3  985.7 v _431428_/Y (INVx1_ASAP7_75t_R)
+     1   33.6 1019.2 v _431761_/Y (OR3x1_ASAP7_75t_R)
+     1   21.5 1040.8 v _432206_/Y (AND3x1_ASAP7_75t_R)
+     2   32.4 1073.2 v _432317_/Y (AO21x1_ASAP7_75t_R)
+     1   28.9 1102.2 v _635910_/Y (AO21x1_ASAP7_75t_R)
+     1   40.3 1142.4 v _635912_/Y (OA211x2_ASAP7_75t_R)
+     1   17.1 1159.5 ^ _635922_/Y (OAI22x1_ASAP7_75t_R)
+          0.0 1159.5 ^ u_fetch.pc_q[38]$_DFF_PN0_/D (DFFASRHQNx1_ASAP7_75t_R)
+              1159.5   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_fetch.pc_q[38]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+        -22.8  747.2   library setup time
+               747.2   data required time
+-------------------------------------------------------------
+               747.2   data required time
+              -1159.5   data arrival time
+-------------------------------------------------------------
+              -412.4   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[181]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     2   25.9 1057.6 v _588316_/Y (NOR2x2_ASAP7_75t_R)
+     8   25.9 1083.4 ^ _588634_/Y (INVx5_ASAP7_75t_R)
+     1   24.2 1107.7 ^ _590279_/Y (AO21x1_ASAP7_75t_R)
+     1   24.0 1131.7 ^ _590280_/Y (AND2x2_ASAP7_75t_R)
+     1   23.4 1155.1 ^ _590281_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1155.1 ^ obs_wb_d[181]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1155.1   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[181]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.4  755.6   library setup time
+               755.6   data required time
+-------------------------------------------------------------
+               755.6   data required time
+              -1155.1   data arrival time
+-------------------------------------------------------------
+              -399.5   slack (VIOLATED)
+
+
+Startpoint: u_x0.xb[3]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_x0.u_mdu.result[37]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_x0.xb[3]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     8   72.8   72.8 v u_x0.xb[3]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    12   50.5  123.3 v fobuf_6299/Y (BUFx4_ASAP7_75t_R)
+     8   68.9  192.2 ^ _542273_/Y (NOR2x1_ASAP7_75t_R)
+     5   72.9  265.0 ^ _637151_/Y (AND3x1_ASAP7_75t_R)
+     3   53.6  318.7 ^ _637154_/Y (AND3x2_ASAP7_75t_R)
+     3   48.1  366.8 ^ _637157_/Y (AND3x1_ASAP7_75t_R)
+     6   59.3  426.1 ^ _637161_/Y (AND3x2_ASAP7_75t_R)
+     3   52.7  478.8 ^ _637174_/Y (AND3x1_ASAP7_75t_R)
+     4   52.2  531.0 ^ _637177_/Y (AND3x2_ASAP7_75t_R)
+     4   68.1  599.1 ^ _637181_/Y (AND5x1_ASAP7_75t_R)
+     4   74.1  673.1 ^ _637186_/Y (AND5x1_ASAP7_75t_R)
+     3   61.4  734.5 ^ _637219_/Y (AND4x1_ASAP7_75t_R)
+     7   89.1  823.7 ^ _637240_/Y (AND5x1_ASAP7_75t_R)
+     4   64.7  888.4 ^ _637280_/Y (AND3x1_ASAP7_75t_R)
+     2   38.1  926.5 ^ _639203_/Y (AND2x2_ASAP7_75t_R)
+     3   18.2  944.7 v _639213_/Y (INVx2_ASAP7_75t_R)
+     2   34.1  978.8 v _639214_/Y (AO21x1_ASAP7_75t_R)
+     3   32.7 1011.6 v _639215_/Y (AND2x2_ASAP7_75t_R)
+     8   40.9 1052.5 v _639217_/Y (BUFx3_ASAP7_75t_R)
+     8   58.7 1111.2 v _639218_/Y (BUFx2_ASAP7_75t_R)
+     1   30.8 1141.9 ^ _425060_/Y (AOI22x1_ASAP7_75t_R)
+          0.0 1141.9 ^ u_x0.u_mdu.result[37]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1141.9   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_x0.u_mdu.result[37]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -20.3  749.7   library setup time
+               749.7   data required time
+-------------------------------------------------------------
+               749.7   data required time
+              -1141.9   data arrival time
+-------------------------------------------------------------
+              -392.2   slack (VIOLATED)
+
+
+Startpoint: u_rob.head[0]$_DFF_PN0_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_ser.head_v$_DFF_PN0_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_rob.head[0]$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+     2   69.3   69.3 v u_rob.head[0]$_DFF_PN0_/QN (DFFASRHQNx1_ASAP7_75t_R)
+     7   41.8  111.1 v fobuf_2811/Y (BUFx8_ASAP7_75t_R)
+    12   47.5  158.6 v fobuf_2796/Y (BUFx4_ASAP7_75t_R)
+     5   51.5  210.2 ^ _374696_/Y (INVx1_ASAP7_75t_R)
+     5   54.7  264.9 v _374707_/Y (NOR2x1_ASAP7_75t_R)
+     8   53.6  318.5 v _375417_/Y (BUFx2_ASAP7_75t_R)
+     1   39.9  358.4 v _383352_/Y (AO22x1_ASAP7_75t_R)
+     1   27.1  385.5 v _383374_/Y (OA21x2_ASAP7_75t_R)
+     1   51.9  437.4 v _383385_/Y (OR5x1_ASAP7_75t_R)
+     1   28.8  466.3 v _383541_/Y (AO21x1_ASAP7_75t_R)
+     5   44.4  510.6 v _383552_/Y (AND4x1_ASAP7_75t_R)
+     2   34.7  545.3 v _383563_/Y (AND3x1_ASAP7_75t_R)
+     5   45.0  590.4 ^ _383574_/Y (INVx1_ASAP7_75t_R)
+     8   70.6  660.9 v _383585_/Y (NOR2x1_ASAP7_75t_R)
+     7   85.4  746.3 ^ _383596_/Y (INVx1_ASAP7_75t_R)
+     8   91.6  837.9 v _383607_/Y (NOR2x1_ASAP7_75t_R)
+     3   55.6  893.6 ^ _385763_/Y (INVx1_ASAP7_75t_R)
+     8   57.1  950.7 ^ _387207_/Y (BUFx2_ASAP7_75t_R)
+     1   41.1  991.8 ^ _588359_/Y (OA211x2_ASAP7_75t_R)
+     1   27.1 1018.9 ^ _588360_/Y (OA22x2_ASAP7_75t_R)
+     1   13.8 1032.6 v _588361_/Y (OAI21x1_ASAP7_75t_R)
+     2   39.4 1072.1 v _588363_/Y (AO22x1_ASAP7_75t_R)
+     1   36.0 1108.1 v _588426_/Y (OR3x1_ASAP7_75t_R)
+     1   44.3 1152.4 v _588518_/Y (OR5x1_ASAP7_75t_R)
+          0.0 1152.4 v u_ser.head_v$_DFF_PN0_/D (DFFASRHQNx1_ASAP7_75t_R)
+              1152.4   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_ser.head_v$_DFF_PN0_/CLK (DFFASRHQNx1_ASAP7_75t_R)
+         -8.7  761.3   library setup time
+               761.3   data required time
+-------------------------------------------------------------
+               761.3   data required time
+              -1152.4   data arrival time
+-------------------------------------------------------------
+              -391.2   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[12]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[111]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[12]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     6   75.7   75.7 ^ u_exu.selq[12]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   47.1  122.8 ^ fobuf_5156/Y (BUFx4_ASAP7_75t_R)
+     3   32.2  155.0 v _407495_/Y (INVx1_ASAP7_75t_R)
+     1   33.4  188.4 v _407517_/Y (OA21x2_ASAP7_75t_R)
+     7   30.0  218.4 v _407528_/Y (AND2x4_ASAP7_75t_R)
+     2   37.0  255.4 v _467306_/Y (OA22x2_ASAP7_75t_R)
+     2   36.7  292.1 v _467340_/Y (XOR2x2_ASAP7_75t_R)
+     1   20.3  312.4 ^ _467351_/Y (NAND2x1_ASAP7_75t_R)
+     2   24.9  337.3 v _467362_/Y (OAI21x1_ASAP7_75t_R)
+     2   39.3  376.6 v _467451_/Y (MAJx2_ASAP7_75t_R)
+     2   35.1  411.7 v _467517_/Y (MAJx2_ASAP7_75t_R)
+     2   34.7  446.3 v _467573_/Y (AO21x1_ASAP7_75t_R)
+     3   40.8  487.2 v _467664_/Y (MAJx2_ASAP7_75t_R)
+     3   41.2  528.3 v _467797_/Y (AO21x1_ASAP7_75t_R)
+     2   39.1  567.4 v _467919_/Y (AO21x2_ASAP7_75t_R)
+     2   33.1  600.5 v _467986_/Y (AO21x2_ASAP7_75t_R)
+     2   33.1  633.6 v _468063_/Y (AO21x2_ASAP7_75t_R)
+     2   24.7  658.3 ^ _468074_/Y (NAND2x1_ASAP7_75t_R)
+     2   24.8  683.1 v _468085_/Y (NAND2x1_ASAP7_75t_R)
+     3   40.1  723.2 v _468163_/Y (AO21x2_ASAP7_75t_R)
+     4   41.4  764.5 v _468307_/Y (AO21x2_ASAP7_75t_R)
+     2   32.3  796.9 ^ _473541_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.9  816.8 v _473552_/Y (INVx3_ASAP7_75t_R)
+     3   36.7  853.5 ^ _473574_/Y (AOI21x1_ASAP7_75t_R)
+     2   18.5  872.0 v _473585_/Y (INVx3_ASAP7_75t_R)
+     2   30.2  902.2 ^ _473607_/Y (AOI21x1_ASAP7_75t_R)
+     4   23.3  925.4 v _473618_/Y (INVx3_ASAP7_75t_R)
+     4   39.3  964.8 ^ _476162_/Y (AOI21x1_ASAP7_75t_R)
+     3   44.9 1009.7 ^ _476262_/Y (OA21x2_ASAP7_75t_R)
+     2   33.3 1042.9 ^ _481030_/Y (OA21x2_ASAP7_75t_R)
+     2   24.5 1067.5 v _481041_/Y (NOR2x1_ASAP7_75t_R)
+     1   22.2 1089.6 ^ _481574_/Y (NOR2x1_ASAP7_75t_R)
+     1   40.0 1129.7 v _481585_/Y (XNOR2x2_ASAP7_75t_R)
+     1   25.4 1155.1 v _481674_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1155.1 v obs_wb_d[111]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1155.1   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[111]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+         -5.9  764.1   library setup time
+               764.1   data required time
+-------------------------------------------------------------
+               764.1   data required time
+              -1155.1   data arrival time
+-------------------------------------------------------------
+              -391.0   slack (VIOLATED)
+
+
+Startpoint: u_x0.xb[3]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_x0.u_mdu.result[32]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_x0.xb[3]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     8   72.8   72.8 v u_x0.xb[3]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    12   50.5  123.3 v fobuf_6299/Y (BUFx4_ASAP7_75t_R)
+     8   68.9  192.2 ^ _542273_/Y (NOR2x1_ASAP7_75t_R)
+     5   72.9  265.0 ^ _637151_/Y (AND3x1_ASAP7_75t_R)
+     3   53.6  318.7 ^ _637154_/Y (AND3x2_ASAP7_75t_R)
+     3   48.1  366.8 ^ _637157_/Y (AND3x1_ASAP7_75t_R)
+     6   59.3  426.1 ^ _637161_/Y (AND3x2_ASAP7_75t_R)
+     3   52.7  478.8 ^ _637174_/Y (AND3x1_ASAP7_75t_R)
+     4   52.2  531.0 ^ _637177_/Y (AND3x2_ASAP7_75t_R)
+     4   68.1  599.1 ^ _637181_/Y (AND5x1_ASAP7_75t_R)
+     4   74.1  673.1 ^ _637186_/Y (AND5x1_ASAP7_75t_R)
+     3   61.4  734.5 ^ _637219_/Y (AND4x1_ASAP7_75t_R)
+     7   89.1  823.7 ^ _637240_/Y (AND5x1_ASAP7_75t_R)
+     4   64.7  888.4 ^ _637280_/Y (AND3x1_ASAP7_75t_R)
+     2   38.1  926.5 ^ _639203_/Y (AND2x2_ASAP7_75t_R)
+     3   18.2  944.7 v _639213_/Y (INVx2_ASAP7_75t_R)
+     2   34.1  978.8 v _639214_/Y (AO21x1_ASAP7_75t_R)
+     3   32.7 1011.6 v _639215_/Y (AND2x2_ASAP7_75t_R)
+     8   40.9 1052.5 v _639217_/Y (BUFx3_ASAP7_75t_R)
+     8   58.7 1111.2 v _639218_/Y (BUFx2_ASAP7_75t_R)
+     1   29.4 1140.6 ^ _424582_/Y (AOI22x1_ASAP7_75t_R)
+          0.0 1140.6 ^ u_x0.u_mdu.result[32]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1140.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_x0.u_mdu.result[32]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -19.7  750.3   library setup time
+               750.3   data required time
+-------------------------------------------------------------
+               750.3   data required time
+              -1140.6   data arrival time
+-------------------------------------------------------------
+              -390.3   slack (VIOLATED)
+
+
+Startpoint: u_x0.xb[3]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_x0.u_mdu.result[33]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_x0.xb[3]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     8   72.8   72.8 v u_x0.xb[3]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    12   50.5  123.3 v fobuf_6299/Y (BUFx4_ASAP7_75t_R)
+     8   68.9  192.2 ^ _542273_/Y (NOR2x1_ASAP7_75t_R)
+     5   72.9  265.0 ^ _637151_/Y (AND3x1_ASAP7_75t_R)
+     3   53.6  318.7 ^ _637154_/Y (AND3x2_ASAP7_75t_R)
+     3   48.1  366.8 ^ _637157_/Y (AND3x1_ASAP7_75t_R)
+     6   59.3  426.1 ^ _637161_/Y (AND3x2_ASAP7_75t_R)
+     3   52.7  478.8 ^ _637174_/Y (AND3x1_ASAP7_75t_R)
+     4   52.2  531.0 ^ _637177_/Y (AND3x2_ASAP7_75t_R)
+     4   68.1  599.1 ^ _637181_/Y (AND5x1_ASAP7_75t_R)
+     4   74.1  673.1 ^ _637186_/Y (AND5x1_ASAP7_75t_R)
+     3   61.4  734.5 ^ _637219_/Y (AND4x1_ASAP7_75t_R)
+     7   89.1  823.7 ^ _637240_/Y (AND5x1_ASAP7_75t_R)
+     4   64.7  888.4 ^ _637280_/Y (AND3x1_ASAP7_75t_R)
+     2   38.1  926.5 ^ _639203_/Y (AND2x2_ASAP7_75t_R)
+     3   18.2  944.7 v _639213_/Y (INVx2_ASAP7_75t_R)
+     2   34.1  978.8 v _639214_/Y (AO21x1_ASAP7_75t_R)
+     3   32.7 1011.6 v _639215_/Y (AND2x2_ASAP7_75t_R)
+     8   40.9 1052.5 v _639217_/Y (BUFx3_ASAP7_75t_R)
+     8   58.7 1111.2 v _639218_/Y (BUFx2_ASAP7_75t_R)
+     1   29.4 1140.6 ^ _424683_/Y (AOI22x1_ASAP7_75t_R)
+          0.0 1140.6 ^ u_x0.u_mdu.result[33]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1140.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_x0.u_mdu.result[33]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -19.7  750.3   library setup time
+               750.3   data required time
+-------------------------------------------------------------
+               750.3   data required time
+              -1140.6   data arrival time
+-------------------------------------------------------------
+              -390.3   slack (VIOLATED)
+
+
+Startpoint: u_x0.xb[3]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_x0.u_mdu.result[34]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_x0.xb[3]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     8   72.8   72.8 v u_x0.xb[3]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    12   50.5  123.3 v fobuf_6299/Y (BUFx4_ASAP7_75t_R)
+     8   68.9  192.2 ^ _542273_/Y (NOR2x1_ASAP7_75t_R)
+     5   72.9  265.0 ^ _637151_/Y (AND3x1_ASAP7_75t_R)
+     3   53.6  318.7 ^ _637154_/Y (AND3x2_ASAP7_75t_R)
+     3   48.1  366.8 ^ _637157_/Y (AND3x1_ASAP7_75t_R)
+     6   59.3  426.1 ^ _637161_/Y (AND3x2_ASAP7_75t_R)
+     3   52.7  478.8 ^ _637174_/Y (AND3x1_ASAP7_75t_R)
+     4   52.2  531.0 ^ _637177_/Y (AND3x2_ASAP7_75t_R)
+     4   68.1  599.1 ^ _637181_/Y (AND5x1_ASAP7_75t_R)
+     4   74.1  673.1 ^ _637186_/Y (AND5x1_ASAP7_75t_R)
+     3   61.4  734.5 ^ _637219_/Y (AND4x1_ASAP7_75t_R)
+     7   89.1  823.7 ^ _637240_/Y (AND5x1_ASAP7_75t_R)
+     4   64.7  888.4 ^ _637280_/Y (AND3x1_ASAP7_75t_R)
+     2   38.1  926.5 ^ _639203_/Y (AND2x2_ASAP7_75t_R)
+     3   18.2  944.7 v _639213_/Y (INVx2_ASAP7_75t_R)
+     2   34.1  978.8 v _639214_/Y (AO21x1_ASAP7_75t_R)
+     3   32.7 1011.6 v _639215_/Y (AND2x2_ASAP7_75t_R)
+     8   40.9 1052.5 v _639217_/Y (BUFx3_ASAP7_75t_R)
+     8   58.7 1111.2 v _639218_/Y (BUFx2_ASAP7_75t_R)
+     1   29.4 1140.6 ^ _424776_/Y (AOI22x1_ASAP7_75t_R)
+          0.0 1140.6 ^ u_x0.u_mdu.result[34]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1140.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_x0.u_mdu.result[34]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -19.7  750.3   library setup time
+               750.3   data required time
+-------------------------------------------------------------
+               750.3   data required time
+              -1140.6   data arrival time
+-------------------------------------------------------------
+              -390.3   slack (VIOLATED)
+
+
+Startpoint: u_x0.xb[3]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_x0.u_mdu.result[35]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_x0.xb[3]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     8   72.8   72.8 v u_x0.xb[3]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    12   50.5  123.3 v fobuf_6299/Y (BUFx4_ASAP7_75t_R)
+     8   68.9  192.2 ^ _542273_/Y (NOR2x1_ASAP7_75t_R)
+     5   72.9  265.0 ^ _637151_/Y (AND3x1_ASAP7_75t_R)
+     3   53.6  318.7 ^ _637154_/Y (AND3x2_ASAP7_75t_R)
+     3   48.1  366.8 ^ _637157_/Y (AND3x1_ASAP7_75t_R)
+     6   59.3  426.1 ^ _637161_/Y (AND3x2_ASAP7_75t_R)
+     3   52.7  478.8 ^ _637174_/Y (AND3x1_ASAP7_75t_R)
+     4   52.2  531.0 ^ _637177_/Y (AND3x2_ASAP7_75t_R)
+     4   68.1  599.1 ^ _637181_/Y (AND5x1_ASAP7_75t_R)
+     4   74.1  673.1 ^ _637186_/Y (AND5x1_ASAP7_75t_R)
+     3   61.4  734.5 ^ _637219_/Y (AND4x1_ASAP7_75t_R)
+     7   89.1  823.7 ^ _637240_/Y (AND5x1_ASAP7_75t_R)
+     4   64.7  888.4 ^ _637280_/Y (AND3x1_ASAP7_75t_R)
+     2   38.1  926.5 ^ _639203_/Y (AND2x2_ASAP7_75t_R)
+     3   18.2  944.7 v _639213_/Y (INVx2_ASAP7_75t_R)
+     2   34.1  978.8 v _639214_/Y (AO21x1_ASAP7_75t_R)
+     3   32.7 1011.6 v _639215_/Y (AND2x2_ASAP7_75t_R)
+     8   40.9 1052.5 v _639217_/Y (BUFx3_ASAP7_75t_R)
+     8   58.7 1111.2 v _639218_/Y (BUFx2_ASAP7_75t_R)
+     1   29.4 1140.6 ^ _424869_/Y (AOI22x1_ASAP7_75t_R)
+          0.0 1140.6 ^ u_x0.u_mdu.result[35]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1140.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_x0.u_mdu.result[35]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -19.7  750.3   library setup time
+               750.3   data required time
+-------------------------------------------------------------
+               750.3   data required time
+              -1140.6   data arrival time
+-------------------------------------------------------------
+              -390.3   slack (VIOLATED)
+
+
+Startpoint: u_x0.xb[3]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_x0.u_mdu.result[36]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_x0.xb[3]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     8   72.8   72.8 v u_x0.xb[3]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    12   50.5  123.3 v fobuf_6299/Y (BUFx4_ASAP7_75t_R)
+     8   68.9  192.2 ^ _542273_/Y (NOR2x1_ASAP7_75t_R)
+     5   72.9  265.0 ^ _637151_/Y (AND3x1_ASAP7_75t_R)
+     3   53.6  318.7 ^ _637154_/Y (AND3x2_ASAP7_75t_R)
+     3   48.1  366.8 ^ _637157_/Y (AND3x1_ASAP7_75t_R)
+     6   59.3  426.1 ^ _637161_/Y (AND3x2_ASAP7_75t_R)
+     3   52.7  478.8 ^ _637174_/Y (AND3x1_ASAP7_75t_R)
+     4   52.2  531.0 ^ _637177_/Y (AND3x2_ASAP7_75t_R)
+     4   68.1  599.1 ^ _637181_/Y (AND5x1_ASAP7_75t_R)
+     4   74.1  673.1 ^ _637186_/Y (AND5x1_ASAP7_75t_R)
+     3   61.4  734.5 ^ _637219_/Y (AND4x1_ASAP7_75t_R)
+     7   89.1  823.7 ^ _637240_/Y (AND5x1_ASAP7_75t_R)
+     4   64.7  888.4 ^ _637280_/Y (AND3x1_ASAP7_75t_R)
+     2   38.1  926.5 ^ _639203_/Y (AND2x2_ASAP7_75t_R)
+     3   18.2  944.7 v _639213_/Y (INVx2_ASAP7_75t_R)
+     2   34.1  978.8 v _639214_/Y (AO21x1_ASAP7_75t_R)
+     3   32.7 1011.6 v _639215_/Y (AND2x2_ASAP7_75t_R)
+     8   40.9 1052.5 v _639217_/Y (BUFx3_ASAP7_75t_R)
+     8   58.7 1111.2 v _639218_/Y (BUFx2_ASAP7_75t_R)
+     1   29.4 1140.6 ^ _424966_/Y (AOI22x1_ASAP7_75t_R)
+          0.0 1140.6 ^ u_x0.u_mdu.result[36]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1140.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_x0.u_mdu.result[36]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -19.7  750.3   library setup time
+               750.3   data required time
+-------------------------------------------------------------
+               750.3   data required time
+              -1140.6   data arrival time
+-------------------------------------------------------------
+              -390.3   slack (VIOLATED)
+
+
+Startpoint: u_x0.xb[3]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_x0.u_mdu.result[38]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_x0.xb[3]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     8   72.8   72.8 v u_x0.xb[3]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    12   50.5  123.3 v fobuf_6299/Y (BUFx4_ASAP7_75t_R)
+     8   68.9  192.2 ^ _542273_/Y (NOR2x1_ASAP7_75t_R)
+     5   72.9  265.0 ^ _637151_/Y (AND3x1_ASAP7_75t_R)
+     3   53.6  318.7 ^ _637154_/Y (AND3x2_ASAP7_75t_R)
+     3   48.1  366.8 ^ _637157_/Y (AND3x1_ASAP7_75t_R)
+     6   59.3  426.1 ^ _637161_/Y (AND3x2_ASAP7_75t_R)
+     3   52.7  478.8 ^ _637174_/Y (AND3x1_ASAP7_75t_R)
+     4   52.2  531.0 ^ _637177_/Y (AND3x2_ASAP7_75t_R)
+     4   68.1  599.1 ^ _637181_/Y (AND5x1_ASAP7_75t_R)
+     4   74.1  673.1 ^ _637186_/Y (AND5x1_ASAP7_75t_R)
+     3   61.4  734.5 ^ _637219_/Y (AND4x1_ASAP7_75t_R)
+     7   89.1  823.7 ^ _637240_/Y (AND5x1_ASAP7_75t_R)
+     4   64.7  888.4 ^ _637280_/Y (AND3x1_ASAP7_75t_R)
+     2   38.1  926.5 ^ _639203_/Y (AND2x2_ASAP7_75t_R)
+     3   18.2  944.7 v _639213_/Y (INVx2_ASAP7_75t_R)
+     2   34.1  978.8 v _639214_/Y (AO21x1_ASAP7_75t_R)
+     3   32.7 1011.6 v _639215_/Y (AND2x2_ASAP7_75t_R)
+     8   40.9 1052.5 v _639217_/Y (BUFx3_ASAP7_75t_R)
+     8   58.7 1111.2 v _639218_/Y (BUFx2_ASAP7_75t_R)
+     1   29.4 1140.6 ^ _425155_/Y (AOI22x1_ASAP7_75t_R)
+          0.0 1140.6 ^ u_x0.u_mdu.result[38]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1140.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_x0.u_mdu.result[38]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -19.7  750.3   library setup time
+               750.3   data required time
+-------------------------------------------------------------
+               750.3   data required time
+              -1140.6   data arrival time
+-------------------------------------------------------------
+              -390.3   slack (VIOLATED)
+
+
+Startpoint: u_x0.xb[3]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_x0.u_mdu.result[63]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_x0.xb[3]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     8   72.8   72.8 v u_x0.xb[3]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    12   50.5  123.3 v fobuf_6299/Y (BUFx4_ASAP7_75t_R)
+     8   68.9  192.2 ^ _542273_/Y (NOR2x1_ASAP7_75t_R)
+     5   72.9  265.0 ^ _637151_/Y (AND3x1_ASAP7_75t_R)
+     3   53.6  318.7 ^ _637154_/Y (AND3x2_ASAP7_75t_R)
+     3   48.1  366.8 ^ _637157_/Y (AND3x1_ASAP7_75t_R)
+     6   59.3  426.1 ^ _637161_/Y (AND3x2_ASAP7_75t_R)
+     3   52.7  478.8 ^ _637174_/Y (AND3x1_ASAP7_75t_R)
+     4   52.2  531.0 ^ _637177_/Y (AND3x2_ASAP7_75t_R)
+     4   68.1  599.1 ^ _637181_/Y (AND5x1_ASAP7_75t_R)
+     4   74.1  673.1 ^ _637186_/Y (AND5x1_ASAP7_75t_R)
+     3   61.4  734.5 ^ _637219_/Y (AND4x1_ASAP7_75t_R)
+     7   89.1  823.7 ^ _637240_/Y (AND5x1_ASAP7_75t_R)
+     4   64.7  888.4 ^ _637280_/Y (AND3x1_ASAP7_75t_R)
+     2   38.1  926.5 ^ _639203_/Y (AND2x2_ASAP7_75t_R)
+     3   18.2  944.7 v _639213_/Y (INVx2_ASAP7_75t_R)
+     2   34.1  978.8 v _639214_/Y (AO21x1_ASAP7_75t_R)
+     3   32.7 1011.6 v _639215_/Y (AND2x2_ASAP7_75t_R)
+     8   40.9 1052.5 v _639217_/Y (BUFx3_ASAP7_75t_R)
+     8   58.7 1111.2 v _639218_/Y (BUFx2_ASAP7_75t_R)
+     1   29.4 1140.6 ^ _639222_/Y (AOI22x1_ASAP7_75t_R)
+          0.0 1140.6 ^ u_x0.u_mdu.result[63]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1140.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_x0.u_mdu.result[63]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -19.7  750.3   library setup time
+               750.3   data required time
+-------------------------------------------------------------
+               750.3   data required time
+              -1140.6   data arrival time
+-------------------------------------------------------------
+              -390.3   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[33]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: l1_va[49]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[33]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     6   70.0   70.0 v u_exu.selq[33]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   50.7  120.7 v fobuf_9565/Y (BUFx4_ASAP7_75t_R)
+     1   26.9  147.6 ^ _628462_/Y (NAND2x1_ASAP7_75t_R)
+     2   48.4  196.0 ^ _628495_/Y (AND4x1_ASAP7_75t_R)
+     3   42.2  238.2 v _628517_/Y (XOR2x2_ASAP7_75t_R)
+     2   36.1  274.3 v _628628_/Y (AO21x1_ASAP7_75t_R)
+     2   36.9  311.3 v _628739_/Y (AO21x1_ASAP7_75t_R)
+     2   34.1  345.3 v _628850_/Y (OA21x2_ASAP7_75t_R)
+     2   34.2  379.5 v _628961_/Y (AO21x1_ASAP7_75t_R)
+     2   34.0  413.6 v _629072_/Y (OA21x2_ASAP7_75t_R)
+     2   34.2  447.8 v _629183_/Y (AO21x1_ASAP7_75t_R)
+     2   34.0  481.8 v _629294_/Y (OA21x2_ASAP7_75t_R)
+     2   34.2  516.0 v _629405_/Y (AO21x1_ASAP7_75t_R)
+     2   34.0  550.1 v _629517_/Y (OA21x2_ASAP7_75t_R)
+     2   34.2  584.3 v _629628_/Y (AO21x1_ASAP7_75t_R)
+     2   34.0  618.3 v _629739_/Y (OA21x2_ASAP7_75t_R)
+     2   34.4  652.8 v _629839_/Y (AO21x1_ASAP7_75t_R)
+     3   40.8  693.6 v _629906_/Y (MAJx2_ASAP7_75t_R)
+     3   38.0  731.6 v _630028_/Y (AO21x2_ASAP7_75t_R)
+     5   43.2  774.8 v _630150_/Y (AO21x2_ASAP7_75t_R)
+     4   48.7  823.5 v _631206_/Y (AO21x1_ASAP7_75t_R)
+     4   52.0  875.5 v _631217_/Y (AO21x1_ASAP7_75t_R)
+     4   54.3  929.8 v _631250_/Y (AO21x1_ASAP7_75t_R)
+     2   24.1  954.0 ^ _631261_/Y (INVx2_ASAP7_75t_R)
+     3   36.6  990.6 ^ _631862_/Y (OA21x2_ASAP7_75t_R)
+     3   38.0 1028.6 ^ _631873_/Y (OA21x2_ASAP7_75t_R)
+     2   15.7 1044.3 v _631884_/Y (INVx2_ASAP7_75t_R)
+     2   33.8 1078.1 v _632128_/Y (AO21x1_ASAP7_75t_R)
+     1   31.4 1109.5 v _632150_/Y (AO21x1_ASAP7_75t_R)
+     1   36.7 1146.2 ^ _632161_/Y (XOR2x2_ASAP7_75t_R)
+          0.0 1146.2 ^ l1_va[49]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1146.2   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ l1_va[49]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -13.6  756.4   library setup time
+               756.4   data required time
+-------------------------------------------------------------
+               756.4   data required time
+              -1146.2   data arrival time
+-------------------------------------------------------------
+              -389.8   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[33]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: l1_va[53]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[33]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     6   70.0   70.0 v u_exu.selq[33]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   50.7  120.7 v fobuf_9565/Y (BUFx4_ASAP7_75t_R)
+     1   26.9  147.6 ^ _628462_/Y (NAND2x1_ASAP7_75t_R)
+     2   48.4  196.0 ^ _628495_/Y (AND4x1_ASAP7_75t_R)
+     3   42.2  238.2 v _628517_/Y (XOR2x2_ASAP7_75t_R)
+     2   36.1  274.3 v _628628_/Y (AO21x1_ASAP7_75t_R)
+     2   36.9  311.3 v _628739_/Y (AO21x1_ASAP7_75t_R)
+     2   34.1  345.3 v _628850_/Y (OA21x2_ASAP7_75t_R)
+     2   34.2  379.5 v _628961_/Y (AO21x1_ASAP7_75t_R)
+     2   34.0  413.6 v _629072_/Y (OA21x2_ASAP7_75t_R)
+     2   34.2  447.8 v _629183_/Y (AO21x1_ASAP7_75t_R)
+     2   34.0  481.8 v _629294_/Y (OA21x2_ASAP7_75t_R)
+     2   34.2  516.0 v _629405_/Y (AO21x1_ASAP7_75t_R)
+     2   34.0  550.1 v _629517_/Y (OA21x2_ASAP7_75t_R)
+     2   34.2  584.3 v _629628_/Y (AO21x1_ASAP7_75t_R)
+     2   34.0  618.3 v _629739_/Y (OA21x2_ASAP7_75t_R)
+     2   34.4  652.8 v _629839_/Y (AO21x1_ASAP7_75t_R)
+     3   40.8  693.6 v _629906_/Y (MAJx2_ASAP7_75t_R)
+     3   38.0  731.6 v _630028_/Y (AO21x2_ASAP7_75t_R)
+     5   43.2  774.8 v _630150_/Y (AO21x2_ASAP7_75t_R)
+     4   48.7  823.5 v _631206_/Y (AO21x1_ASAP7_75t_R)
+     4   52.0  875.5 v _631217_/Y (AO21x1_ASAP7_75t_R)
+     4   54.3  929.8 v _631250_/Y (AO21x1_ASAP7_75t_R)
+     2   24.1  954.0 ^ _631261_/Y (INVx2_ASAP7_75t_R)
+     3   36.6  990.6 ^ _631862_/Y (OA21x2_ASAP7_75t_R)
+     3   38.0 1028.6 ^ _631873_/Y (OA21x2_ASAP7_75t_R)
+     2   15.7 1044.3 v _631884_/Y (INVx2_ASAP7_75t_R)
+     2   33.8 1078.1 v _631895_/Y (AO21x1_ASAP7_75t_R)
+     1   31.4 1109.5 v _631928_/Y (AO21x1_ASAP7_75t_R)
+     1   36.7 1146.2 ^ _631939_/Y (XOR2x2_ASAP7_75t_R)
+          0.0 1146.2 ^ l1_va[53]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1146.2   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ l1_va[53]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -13.6  756.4   library setup time
+               756.4   data required time
+-------------------------------------------------------------
+               756.4   data required time
+              -1146.2   data arrival time
+-------------------------------------------------------------
+              -389.8   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[20]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[187]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[20]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     6   70.0   70.0 v u_exu.selq[20]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    10   44.0  114.1 v fobuf_955/Y (BUFx4_ASAP7_75t_R)
+     1   37.0  151.1 v _345860_/Y (AO22x1_ASAP7_75t_R)
+     1   29.0  180.1 v _345871_/Y (AO21x1_ASAP7_75t_R)
+     5   46.4  226.5 ^ _345883_/Y (NOR2x1_ASAP7_75t_R)
+     4   35.9  262.5 v _345894_/Y (INVx2_ASAP7_75t_R)
+     1   23.3  285.8 ^ _587010_/Y (NAND2x1_ASAP7_75t_R)
+     2   40.1  325.8 ^ _587011_/Y (AND3x1_ASAP7_75t_R)
+     1   33.8  359.7 v _587012_/Y (XOR2x2_ASAP7_75t_R)
+     2   21.2  380.8 ^ _587013_/Y (INVx1_ASAP7_75t_R)
+     2   33.8  414.6 ^ _587015_/Y (OA21x2_ASAP7_75t_R)
+     1   14.2  428.8 v _587016_/Y (INVx1_ASAP7_75t_R)
+     2   33.8  462.6 v _587023_/Y (MAJx2_ASAP7_75t_R)
+     2   33.6  496.3 v _587029_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  534.1 v _587036_/Y (MAJx2_ASAP7_75t_R)
+     3   41.1  575.2 v _587048_/Y (AO21x1_ASAP7_75t_R)
+     2   41.2  616.4 v _587063_/Y (AO21x1_ASAP7_75t_R)
+     1   20.2  636.6 ^ _587064_/Y (NAND2x1_ASAP7_75t_R)
+     2   30.5  667.2 ^ _587065_/Y (AND2x2_ASAP7_75t_R)
+     5   33.4  700.6 v _587068_/Y (OAI21x1_ASAP7_75t_R)
+     2   43.6  744.2 v _588618_/Y (AO21x1_ASAP7_75t_R)
+     3   39.4  783.6 v _588620_/Y (AO21x2_ASAP7_75t_R)
+     1   24.5  808.0 v _588622_/Y (AND3x1_ASAP7_75t_R)
+     3   33.9  841.9 ^ _588623_/Y (NOR2x1_ASAP7_75t_R)
+     3   20.6  862.5 v _588624_/Y (INVx3_ASAP7_75t_R)
+     3   38.5  901.0 v _589135_/Y (AO21x2_ASAP7_75t_R)
+     4   41.7  942.8 v _589357_/Y (AO21x2_ASAP7_75t_R)
+     3   38.9  981.6 v _590113_/Y (AO21x2_ASAP7_75t_R)
+     2   35.5 1017.1 v _590904_/Y (AO21x1_ASAP7_75t_R)
+     2   26.2 1043.3 ^ _590905_/Y (NAND2x1_ASAP7_75t_R)
+     1   29.0 1072.4 ^ _590948_/Y (AND2x2_ASAP7_75t_R)
+     1   29.1 1101.5 v _590958_/Y (XOR2x2_ASAP7_75t_R)
+     1   25.3 1126.8 v _590959_/Y (AO21x1_ASAP7_75t_R)
+     1   26.6 1153.4 v _590967_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1153.4 v obs_wb_d[187]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1153.4   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[187]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+         -5.8  764.2   library setup time
+               764.2   data required time
+-------------------------------------------------------------
+               764.2   data required time
+              -1153.4   data arrival time
+-------------------------------------------------------------
+              -389.2   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[17]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[113]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[17]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     3   65.6   65.6 v u_exu.selq[17]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   47.6  113.2 v fobuf_8202/Y (BUFx4_ASAP7_75t_R)
+     6   54.9  168.0 ^ _463018_/Y (INVx1_ASAP7_75t_R)
+     1   40.2  208.2 ^ _466451_/Y (OA21x2_ASAP7_75t_R)
+     7   73.6  281.8 ^ _466484_/Y (AND3x1_ASAP7_75t_R)
+     2   47.5  329.3 v _469840_/Y (XOR2x2_ASAP7_75t_R)
+     2   36.9  366.1 v _469851_/Y (MAJx2_ASAP7_75t_R)
+     2   34.7  400.8 v _469908_/Y (AO21x1_ASAP7_75t_R)
+     2   37.6  438.4 v _469930_/Y (MAJx2_ASAP7_75t_R)
+     2   32.4  470.9 v _469974_/Y (OA21x2_ASAP7_75t_R)
+     2   34.1  505.0 v _470019_/Y (AO21x1_ASAP7_75t_R)
+     3   37.2  542.2 v _470085_/Y (OA21x2_ASAP7_75t_R)
+     4   40.6  582.8 v _470296_/Y (AO21x2_ASAP7_75t_R)
+     3   42.2  625.0 v _470485_/Y (AO21x1_ASAP7_75t_R)
+     3   44.9  669.9 v _470663_/Y (AO21x1_ASAP7_75t_R)
+     4   45.0  714.9 v _470862_/Y (AO21x2_ASAP7_75t_R)
+     4   42.0  756.9 v _471041_/Y (AO21x2_ASAP7_75t_R)
+     3   39.2  796.1 v _471230_/Y (AO21x2_ASAP7_75t_R)
+     5   43.4  839.6 v _473785_/Y (AO21x2_ASAP7_75t_R)
+     4   43.6  883.2 v _474896_/Y (AO21x2_ASAP7_75t_R)
+     5   52.5  935.7 v _479897_/Y (AO21x1_ASAP7_75t_R)
+     2   44.0  979.7 v _482296_/Y (AO21x1_ASAP7_75t_R)
+     2   26.6 1006.3 ^ _482319_/Y (NAND2x1_ASAP7_75t_R)
+     1   29.4 1035.7 ^ _482829_/Y (AND2x2_ASAP7_75t_R)
+     1   37.1 1072.7 v _482840_/Y (XNOR2x2_ASAP7_75t_R)
+     1   25.4 1098.1 v _482851_/Y (AO21x1_ASAP7_75t_R)
+     1   26.7 1124.8 v _482862_/Y (AO21x1_ASAP7_75t_R)
+     1   27.4 1152.2 v _482874_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1152.2 v obs_wb_d[113]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1152.2   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[113]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+         -5.9  764.1   library setup time
+               764.1   data required time
+-------------------------------------------------------------
+               764.1   data required time
+              -1152.2   data arrival time
+-------------------------------------------------------------
+              -388.1   slack (VIOLATED)
+
+
+Startpoint: u_fetch.f4_d[63]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_fetch.f5_tq[189]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_fetch.f4_d[63]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     4   72.4   72.4 ^ u_fetch.f4_d[63]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    10   46.2  118.6 ^ fobuf_9594/Y (BUFx4_ASAP7_75t_R)
+     3   34.6  153.2 v _635077_/Y (INVx1_ASAP7_75t_R)
+     2   46.3  199.5 v _635079_/Y (OR3x1_ASAP7_75t_R)
+     5   60.1  259.6 v _643647_/Y (OR3x1_ASAP7_75t_R)
+     3   47.0  306.7 v _643684_/Y (AO21x2_ASAP7_75t_R)
+     3   33.2  339.9 v _646509_/Y (AND2x2_ASAP7_75t_R)
+     2   35.9  375.8 v _646510_/Y (MAJx2_ASAP7_75t_R)
+     2   35.1  410.9 v _646511_/Y (MAJx2_ASAP7_75t_R)
+     2   33.6  444.5 v _646514_/Y (AO21x2_ASAP7_75t_R)
+     2   27.5  472.0 v _646515_/Y (AND2x2_ASAP7_75t_R)
+     2   33.5  505.5 v _646517_/Y (AO21x1_ASAP7_75t_R)
+     2   37.1  542.6 v _646520_/Y (AO21x1_ASAP7_75t_R)
+     2   28.2  570.8 ^ _646521_/Y (NAND2x1_ASAP7_75t_R)
+     2   33.6  604.4 ^ _646522_/Y (AND2x2_ASAP7_75t_R)
+     3   32.4  636.7 ^ _646525_/Y (AO21x2_ASAP7_75t_R)
+     3   28.5  665.2 v _646526_/Y (NOR2x1_ASAP7_75t_R)
+     1   21.3  686.5 ^ _646529_/Y (INVx1_ASAP7_75t_R)
+     1   29.0  715.5 ^ _646533_/Y (OA21x2_ASAP7_75t_R)
+     3   15.4  731.0 v _646534_/Y (INVx2_ASAP7_75t_R)
+     3   40.1  771.1 v _646545_/Y (AO21x1_ASAP7_75t_R)
+     2   40.6  811.7 v _646555_/Y (AO21x1_ASAP7_75t_R)
+     2   17.8  829.5 ^ _646556_/Y (INVx2_ASAP7_75t_R)
+     3   36.1  865.6 ^ _646568_/Y (OA21x2_ASAP7_75t_R)
+     1   11.1  876.7 v _646569_/Y (INVx2_ASAP7_75t_R)
+     5   52.7  929.4 v _646574_/Y (AO32x2_ASAP7_75t_R)
+     2   35.0  964.4 v _646575_/Y (AND2x2_ASAP7_75t_R)
+     2   23.8  988.2 ^ _646576_/Y (AOI21x1_ASAP7_75t_R)
+     3   40.8 1028.9 ^ _646577_/Y (AO21x1_ASAP7_75t_R)
+     1   18.2 1047.1 v _646581_/Y (AOI21x1_ASAP7_75t_R)
+     1   34.8 1081.9 v _646582_/Y (OR3x1_ASAP7_75t_R)
+     1   42.7 1124.6 v _646584_/Y (OA211x2_ASAP7_75t_R)
+     1   17.0 1141.6 ^ _646586_/Y (OAI21x1_ASAP7_75t_R)
+          0.0 1141.6 ^ u_fetch.f5_tq[189]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1141.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_fetch.f5_tq[189]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -15.9  754.1   library setup time
+               754.1   data required time
+-------------------------------------------------------------
+               754.1   data required time
+              -1141.6   data arrival time
+-------------------------------------------------------------
+              -387.4   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[17]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[123]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[17]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     3   65.6   65.6 v u_exu.selq[17]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   47.6  113.2 v fobuf_8202/Y (BUFx4_ASAP7_75t_R)
+     6   54.9  168.0 ^ _463018_/Y (INVx1_ASAP7_75t_R)
+     1   40.2  208.2 ^ _466451_/Y (OA21x2_ASAP7_75t_R)
+     7   73.6  281.8 ^ _466484_/Y (AND3x1_ASAP7_75t_R)
+     2   47.5  329.3 v _469840_/Y (XOR2x2_ASAP7_75t_R)
+     2   36.9  366.1 v _469851_/Y (MAJx2_ASAP7_75t_R)
+     2   34.7  400.8 v _469908_/Y (AO21x1_ASAP7_75t_R)
+     2   37.6  438.4 v _469930_/Y (MAJx2_ASAP7_75t_R)
+     2   32.4  470.9 v _469974_/Y (OA21x2_ASAP7_75t_R)
+     2   34.1  505.0 v _470019_/Y (AO21x1_ASAP7_75t_R)
+     3   37.2  542.2 v _470085_/Y (OA21x2_ASAP7_75t_R)
+     4   40.6  582.8 v _470296_/Y (AO21x2_ASAP7_75t_R)
+     3   42.2  625.0 v _470485_/Y (AO21x1_ASAP7_75t_R)
+     3   44.9  669.9 v _470663_/Y (AO21x1_ASAP7_75t_R)
+     4   45.0  714.9 v _470862_/Y (AO21x2_ASAP7_75t_R)
+     4   42.0  756.9 v _471041_/Y (AO21x2_ASAP7_75t_R)
+     3   39.2  796.1 v _471230_/Y (AO21x2_ASAP7_75t_R)
+     5   43.4  839.6 v _473785_/Y (AO21x2_ASAP7_75t_R)
+     4   48.7  888.3 v _478573_/Y (AO21x1_ASAP7_75t_R)
+     3   47.1  935.4 v _481119_/Y (AO21x1_ASAP7_75t_R)
+     4   46.0  981.4 v _486618_/Y (AO21x2_ASAP7_75t_R)
+     3   41.4 1022.8 v _488962_/Y (AO21x1_ASAP7_75t_R)
+     1   33.5 1056.2 v _489329_/Y (AO21x1_ASAP7_75t_R)
+     1   36.8 1093.0 ^ _489362_/Y (XOR2x2_ASAP7_75t_R)
+     1   23.1 1116.0 ^ _489517_/Y (AO21x1_ASAP7_75t_R)
+     1   23.6 1139.6 ^ _489528_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1139.6 ^ obs_wb_d[123]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1139.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[123]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1139.6   data arrival time
+-------------------------------------------------------------
+              -384.2   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[169]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     8   48.2 1079.9 ^ _587353_/Y (BUFx2_ASAP7_75t_R)
+     1   35.3 1115.1 ^ _589315_/Y (AO221x1_ASAP7_75t_R)
+     1   24.0 1139.1 ^ _589316_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1139.1 ^ obs_wb_d[169]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1139.1   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[169]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1139.1   data arrival time
+-------------------------------------------------------------
+              -383.7   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[175]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     8   48.2 1079.9 ^ _587353_/Y (BUFx2_ASAP7_75t_R)
+     1   35.3 1115.1 ^ _589658_/Y (AO221x1_ASAP7_75t_R)
+     1   24.0 1139.1 ^ _589659_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1139.1 ^ obs_wb_d[175]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1139.1   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[175]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1139.1   data arrival time
+-------------------------------------------------------------
+              -383.7   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[160]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     8   48.2 1079.9 ^ _587353_/Y (BUFx2_ASAP7_75t_R)
+     1   35.3 1115.1 ^ _587354_/Y (AO221x1_ASAP7_75t_R)
+     1   24.0 1139.1 ^ _587358_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1139.1 ^ obs_wb_d[160]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1139.1   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[160]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1139.1   data arrival time
+-------------------------------------------------------------
+              -383.7   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[168]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     8   48.2 1079.9 ^ _587353_/Y (BUFx2_ASAP7_75t_R)
+     1   35.3 1115.1 ^ _589269_/Y (AO221x1_ASAP7_75t_R)
+     1   24.0 1139.1 ^ _589270_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1139.1 ^ obs_wb_d[168]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1139.1   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[168]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1139.1   data arrival time
+-------------------------------------------------------------
+              -383.7   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[170]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     8   48.2 1079.9 ^ _587353_/Y (BUFx2_ASAP7_75t_R)
+     1   35.3 1115.1 ^ _589378_/Y (AO221x1_ASAP7_75t_R)
+     1   24.0 1139.1 ^ _589379_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1139.1 ^ obs_wb_d[170]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1139.1   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[170]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1139.1   data arrival time
+-------------------------------------------------------------
+              -383.7   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[172]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     8   48.2 1079.9 ^ _587353_/Y (BUFx2_ASAP7_75t_R)
+     1   35.3 1115.1 ^ _589511_/Y (AO221x1_ASAP7_75t_R)
+     1   24.0 1139.1 ^ _589512_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1139.1 ^ obs_wb_d[172]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1139.1   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[172]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1139.1   data arrival time
+-------------------------------------------------------------
+              -383.7   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[174]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     8   48.2 1079.9 ^ _587353_/Y (BUFx2_ASAP7_75t_R)
+     1   35.3 1115.1 ^ _589622_/Y (AO221x1_ASAP7_75t_R)
+     1   24.0 1139.1 ^ _589623_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1139.1 ^ obs_wb_d[174]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1139.1   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[174]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1139.1   data arrival time
+-------------------------------------------------------------
+              -383.7   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[176]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     8   48.2 1079.9 ^ _587353_/Y (BUFx2_ASAP7_75t_R)
+     1   35.3 1115.1 ^ _589819_/Y (AO221x1_ASAP7_75t_R)
+     1   24.0 1139.1 ^ _589821_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1139.1 ^ obs_wb_d[176]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1139.1   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[176]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1139.1   data arrival time
+-------------------------------------------------------------
+              -383.7   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[17]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[117]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[17]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     3   65.6   65.6 v u_exu.selq[17]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   47.6  113.2 v fobuf_8202/Y (BUFx4_ASAP7_75t_R)
+     6   54.9  168.0 ^ _463018_/Y (INVx1_ASAP7_75t_R)
+     1   40.2  208.2 ^ _466451_/Y (OA21x2_ASAP7_75t_R)
+     7   73.6  281.8 ^ _466484_/Y (AND3x1_ASAP7_75t_R)
+     2   47.5  329.3 v _469840_/Y (XOR2x2_ASAP7_75t_R)
+     2   36.9  366.1 v _469851_/Y (MAJx2_ASAP7_75t_R)
+     2   34.7  400.8 v _469908_/Y (AO21x1_ASAP7_75t_R)
+     2   37.6  438.4 v _469930_/Y (MAJx2_ASAP7_75t_R)
+     2   32.4  470.9 v _469974_/Y (OA21x2_ASAP7_75t_R)
+     2   34.1  505.0 v _470019_/Y (AO21x1_ASAP7_75t_R)
+     3   37.2  542.2 v _470085_/Y (OA21x2_ASAP7_75t_R)
+     4   40.6  582.8 v _470296_/Y (AO21x2_ASAP7_75t_R)
+     3   42.2  625.0 v _470485_/Y (AO21x1_ASAP7_75t_R)
+     3   44.9  669.9 v _470663_/Y (AO21x1_ASAP7_75t_R)
+     4   45.0  714.9 v _470862_/Y (AO21x2_ASAP7_75t_R)
+     4   42.0  756.9 v _471041_/Y (AO21x2_ASAP7_75t_R)
+     3   39.2  796.1 v _471230_/Y (AO21x2_ASAP7_75t_R)
+     5   43.4  839.6 v _473785_/Y (AO21x2_ASAP7_75t_R)
+     4   43.6  883.2 v _474896_/Y (AO21x2_ASAP7_75t_R)
+     5   52.5  935.7 v _479897_/Y (AO21x1_ASAP7_75t_R)
+     1   36.2  971.9 v _484740_/Y (AND2x2_ASAP7_75t_R)
+     2   22.2  994.1 ^ _484751_/Y (NOR2x1_ASAP7_75t_R)
+     3   34.4 1028.5 v _484763_/Y (NOR2x1_ASAP7_75t_R)
+     1   40.4 1068.9 v _485663_/Y (OR3x1_ASAP7_75t_R)
+     1   28.9 1097.8 v _485685_/Y (AO21x1_ASAP7_75t_R)
+     1   17.2 1115.0 ^ _485696_/Y (NAND2x1_ASAP7_75t_R)
+     1   24.0 1139.0 ^ _485707_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1139.0 ^ obs_wb_d[117]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1139.0   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[117]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1139.0   data arrival time
+-------------------------------------------------------------
+              -383.6   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[37]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_ser.m_va[61]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[37]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[37]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   46.8  115.4 v fobuf_4928/Y (BUFx4_ASAP7_75t_R)
+     7   26.6  142.0 ^ _523094_/Y (INVx4_ASAP7_75t_R)
+     1   29.6  171.6 ^ _527317_/Y (OA21x2_ASAP7_75t_R)
+     1   12.7  184.3 v _527428_/Y (INVx1_ASAP7_75t_R)
+     2   32.0  216.3 ^ _527539_/Y (AOI221x1_ASAP7_75t_R)
+     3   40.6  256.9 v _527651_/Y (NOR2x1_ASAP7_75t_R)
+     2   37.2  294.1 v _527762_/Y (AND2x2_ASAP7_75t_R)
+     2   34.4  328.5 v _527873_/Y (AO21x1_ASAP7_75t_R)
+     2   36.8  365.3 v _528984_/Y (AO21x1_ASAP7_75t_R)
+     2   36.9  402.2 v _530317_/Y (AO21x1_ASAP7_75t_R)
+     2   36.8  439.0 v _531428_/Y (AO21x1_ASAP7_75t_R)
+     2   37.5  476.5 v _532539_/Y (MAJx2_ASAP7_75t_R)
+     2   33.5  510.0 v _533650_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  547.8 v _534762_/Y (MAJx2_ASAP7_75t_R)
+     4   40.8  588.5 v _536762_/Y (AO21x2_ASAP7_75t_R)
+     4   42.1  630.7 v _553094_/Y (AO21x2_ASAP7_75t_R)
+     3   42.3  672.9 v _553761_/Y (AO21x1_ASAP7_75t_R)
+     3   44.9  717.8 v _554094_/Y (AO21x1_ASAP7_75t_R)
+     4   45.6  763.5 v _554428_/Y (AO21x2_ASAP7_75t_R)
+     3   44.7  808.2 v _555650_/Y (AO21x1_ASAP7_75t_R)
+     1   15.5  823.7 ^ _357668_/Y (INVx2_ASAP7_75t_R)
+     2   31.4  855.1 ^ _357673_/Y (OA21x2_ASAP7_75t_R)
+     2   14.2  869.3 v _357706_/Y (INVx2_ASAP7_75t_R)
+     3   38.5  907.8 v _357812_/Y (AO21x1_ASAP7_75t_R)
+     3   44.9  952.7 v _357946_/Y (AO21x1_ASAP7_75t_R)
+     3   44.6  997.2 v _358081_/Y (AO21x2_ASAP7_75t_R)
+     2   14.7 1011.9 ^ _358114_/Y (INVx3_ASAP7_75t_R)
+     2   31.1 1043.0 ^ _358350_/Y (OA21x2_ASAP7_75t_R)
+     1   10.4 1053.4 v _358381_/Y (INVx2_ASAP7_75t_R)
+     1   26.3 1079.7 v _358384_/Y (AO21x1_ASAP7_75t_R)
+     1   36.6 1116.3 ^ _358385_/Y (XOR2x2_ASAP7_75t_R)
+     1   22.4 1138.7 ^ _358416_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1138.7 ^ u_ser.m_va[61]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1138.7   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_ser.m_va[61]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1138.7   data arrival time
+-------------------------------------------------------------
+              -383.3   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[171]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     7   30.8 1062.5 v _589200_/Y (INVx2_ASAP7_75t_R)
+     1   51.0 1113.5 v _589442_/Y (OA211x2_ASAP7_75t_R)
+     1   17.0 1130.5 ^ _589444_/Y (OAI21x1_ASAP7_75t_R)
+          0.0 1130.5 ^ obs_wb_d[171]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1130.5   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[171]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -21.2  748.8   library setup time
+               748.8   data required time
+-------------------------------------------------------------
+               748.8   data required time
+              -1130.5   data arrival time
+-------------------------------------------------------------
+              -381.7   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[179]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   24.8  873.3 v _588636_/Y (INVx2_ASAP7_75t_R)
+     3   42.2  915.5 v _588645_/Y (AO21x1_ASAP7_75t_R)
+     3   46.3  961.8 v _589374_/Y (AO21x1_ASAP7_75t_R)
+     2   30.6  992.4 ^ _590129_/Y (AOI21x1_ASAP7_75t_R)
+     2   30.5 1022.8 v _590130_/Y (NOR2x1_ASAP7_75t_R)
+     1   22.0 1044.8 ^ _590167_/Y (NOR2x1_ASAP7_75t_R)
+     1   39.8 1084.6 v _590168_/Y (XNOR2x2_ASAP7_75t_R)
+     1   33.4 1118.0 v _590169_/Y (AO221x1_ASAP7_75t_R)
+     1   27.3 1145.3 v _590170_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1145.3 v obs_wb_d[179]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1145.3   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[179]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+         -5.9  764.1   library setup time
+               764.1   data required time
+-------------------------------------------------------------
+               764.1   data required time
+              -1145.3   data arrival time
+-------------------------------------------------------------
+              -381.2   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[164]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     2   25.9 1057.6 v _588316_/Y (NOR2x2_ASAP7_75t_R)
+     8   25.9 1083.4 ^ _588634_/Y (INVx5_ASAP7_75t_R)
+     1   30.4 1113.8 ^ _588933_/Y (OA22x2_ASAP7_75t_R)
+     1   22.5 1136.3 ^ _588934_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1136.3 ^ obs_wb_d[164]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1136.3   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[164]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1136.3   data arrival time
+-------------------------------------------------------------
+              -380.9   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[182]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     7   30.8 1062.5 v _589200_/Y (INVx2_ASAP7_75t_R)
+     1   48.9 1111.4 v _590337_/Y (OA211x2_ASAP7_75t_R)
+     1   17.3 1128.7 ^ _590340_/Y (OAI21x1_ASAP7_75t_R)
+          0.0 1128.7 ^ obs_wb_d[182]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1128.7   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[182]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -21.2  748.8   library setup time
+               748.8   data required time
+-------------------------------------------------------------
+               748.8   data required time
+              -1128.7   data arrival time
+-------------------------------------------------------------
+              -380.0   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[184]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     7   30.8 1062.5 v _589200_/Y (INVx2_ASAP7_75t_R)
+     1   48.9 1111.4 v _590831_/Y (OA211x2_ASAP7_75t_R)
+     1   17.1 1128.6 ^ _590833_/Y (OAI21x1_ASAP7_75t_R)
+          0.0 1128.6 ^ obs_wb_d[184]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1128.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[184]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -21.2  748.8   library setup time
+               748.8   data required time
+-------------------------------------------------------------
+               748.8   data required time
+              -1128.6   data arrival time
+-------------------------------------------------------------
+              -379.8   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[167]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     7   30.8 1062.5 v _589200_/Y (INVx2_ASAP7_75t_R)
+     1   48.9 1111.4 v _589212_/Y (OA211x2_ASAP7_75t_R)
+     1   17.0 1128.4 ^ _589214_/Y (OAI21x1_ASAP7_75t_R)
+          0.0 1128.4 ^ obs_wb_d[167]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1128.4   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[167]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -21.2  748.8   library setup time
+               748.8   data required time
+-------------------------------------------------------------
+               748.8   data required time
+              -1128.4   data arrival time
+-------------------------------------------------------------
+              -379.6   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[173]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     7   30.8 1062.5 v _589200_/Y (INVx2_ASAP7_75t_R)
+     1   48.9 1111.4 v _589565_/Y (OA211x2_ASAP7_75t_R)
+     1   17.0 1128.4 ^ _589567_/Y (OAI21x1_ASAP7_75t_R)
+          0.0 1128.4 ^ obs_wb_d[173]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1128.4   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[173]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -21.2  748.8   library setup time
+               748.8   data required time
+-------------------------------------------------------------
+               748.8   data required time
+              -1128.4   data arrival time
+-------------------------------------------------------------
+              -379.6   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[37]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_ser.m_va[57]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[37]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[37]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   46.8  115.4 v fobuf_4928/Y (BUFx4_ASAP7_75t_R)
+     7   26.6  142.0 ^ _523094_/Y (INVx4_ASAP7_75t_R)
+     1   29.6  171.6 ^ _527317_/Y (OA21x2_ASAP7_75t_R)
+     1   12.7  184.3 v _527428_/Y (INVx1_ASAP7_75t_R)
+     2   32.0  216.3 ^ _527539_/Y (AOI221x1_ASAP7_75t_R)
+     3   40.6  256.9 v _527651_/Y (NOR2x1_ASAP7_75t_R)
+     2   37.2  294.1 v _527762_/Y (AND2x2_ASAP7_75t_R)
+     2   34.4  328.5 v _527873_/Y (AO21x1_ASAP7_75t_R)
+     2   36.8  365.3 v _528984_/Y (AO21x1_ASAP7_75t_R)
+     2   36.9  402.2 v _530317_/Y (AO21x1_ASAP7_75t_R)
+     2   36.8  439.0 v _531428_/Y (AO21x1_ASAP7_75t_R)
+     2   37.5  476.5 v _532539_/Y (MAJx2_ASAP7_75t_R)
+     2   33.5  510.0 v _533650_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  547.8 v _534762_/Y (MAJx2_ASAP7_75t_R)
+     4   40.8  588.5 v _536762_/Y (AO21x2_ASAP7_75t_R)
+     4   42.1  630.7 v _553094_/Y (AO21x2_ASAP7_75t_R)
+     3   42.3  672.9 v _553761_/Y (AO21x1_ASAP7_75t_R)
+     3   44.9  717.8 v _554094_/Y (AO21x1_ASAP7_75t_R)
+     4   45.6  763.5 v _554428_/Y (AO21x2_ASAP7_75t_R)
+     3   44.7  808.2 v _555650_/Y (AO21x1_ASAP7_75t_R)
+     1   15.5  823.7 ^ _357668_/Y (INVx2_ASAP7_75t_R)
+     2   31.4  855.1 ^ _357673_/Y (OA21x2_ASAP7_75t_R)
+     2   14.2  869.3 v _357706_/Y (INVx2_ASAP7_75t_R)
+     3   38.5  907.8 v _357812_/Y (AO21x1_ASAP7_75t_R)
+     3   44.9  952.7 v _357946_/Y (AO21x1_ASAP7_75t_R)
+     3   44.6  997.2 v _358081_/Y (AO21x2_ASAP7_75t_R)
+     2   38.2 1035.4 v _358213_/Y (AO21x1_ASAP7_75t_R)
+     1   20.4 1055.8 ^ _358246_/Y (NAND2x1_ASAP7_75t_R)
+     1   27.0 1082.9 ^ _358247_/Y (OA21x2_ASAP7_75t_R)
+     1   30.3 1113.1 v _358248_/Y (XOR2x2_ASAP7_75t_R)
+     1   16.0 1129.1 ^ _358278_/Y (OAI21x1_ASAP7_75t_R)
+          0.0 1129.1 ^ u_ser.m_va[57]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1129.1   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_ser.m_va[57]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -19.3  750.7   library setup time
+               750.7   data required time
+-------------------------------------------------------------
+               750.7   data required time
+              -1129.1   data arrival time
+-------------------------------------------------------------
+              -378.4   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[191]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     7   30.8 1062.5 v _589200_/Y (INVx2_ASAP7_75t_R)
+     1   29.3 1091.8 v _591174_/Y (OA21x2_ASAP7_75t_R)
+     1   17.8 1109.7 ^ _591185_/Y (NAND2x1_ASAP7_75t_R)
+     1   24.1 1133.7 ^ _591186_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1133.7 ^ obs_wb_d[191]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1133.7   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[191]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1133.7   data arrival time
+-------------------------------------------------------------
+              -378.3   slack (VIOLATED)
+
+
+Startpoint: u_fetch.f4_d[63]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_fetch.f5_tq[185]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_fetch.f4_d[63]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     4   72.4   72.4 ^ u_fetch.f4_d[63]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    10   46.2  118.6 ^ fobuf_9594/Y (BUFx4_ASAP7_75t_R)
+     3   34.6  153.2 v _635077_/Y (INVx1_ASAP7_75t_R)
+     2   46.3  199.5 v _635079_/Y (OR3x1_ASAP7_75t_R)
+     5   60.1  259.6 v _643647_/Y (OR3x1_ASAP7_75t_R)
+     3   47.0  306.7 v _643684_/Y (AO21x2_ASAP7_75t_R)
+     3   33.2  339.9 v _646509_/Y (AND2x2_ASAP7_75t_R)
+     2   35.9  375.8 v _646510_/Y (MAJx2_ASAP7_75t_R)
+     2   35.1  410.9 v _646511_/Y (MAJx2_ASAP7_75t_R)
+     2   33.6  444.5 v _646514_/Y (AO21x2_ASAP7_75t_R)
+     2   27.5  472.0 v _646515_/Y (AND2x2_ASAP7_75t_R)
+     2   33.5  505.5 v _646517_/Y (AO21x1_ASAP7_75t_R)
+     2   37.1  542.6 v _646520_/Y (AO21x1_ASAP7_75t_R)
+     2   28.2  570.8 ^ _646521_/Y (NAND2x1_ASAP7_75t_R)
+     2   33.6  604.4 ^ _646522_/Y (AND2x2_ASAP7_75t_R)
+     3   32.4  636.7 ^ _646525_/Y (AO21x2_ASAP7_75t_R)
+     3   28.5  665.2 v _646526_/Y (NOR2x1_ASAP7_75t_R)
+     1   21.3  686.5 ^ _646529_/Y (INVx1_ASAP7_75t_R)
+     1   29.0  715.5 ^ _646533_/Y (OA21x2_ASAP7_75t_R)
+     3   15.4  731.0 v _646534_/Y (INVx2_ASAP7_75t_R)
+     3   40.1  771.1 v _646545_/Y (AO21x1_ASAP7_75t_R)
+     2   40.6  811.7 v _646555_/Y (AO21x1_ASAP7_75t_R)
+     2   17.8  829.5 ^ _646556_/Y (INVx2_ASAP7_75t_R)
+     3   36.1  865.6 ^ _646568_/Y (OA21x2_ASAP7_75t_R)
+     1   11.1  876.7 v _646569_/Y (INVx2_ASAP7_75t_R)
+     5   52.7  929.4 v _646574_/Y (AO32x2_ASAP7_75t_R)
+     2   34.2  963.6 ^ _440333_/Y (AOI22x1_ASAP7_75t_R)
+     2   28.0  991.6 v _440334_/Y (NOR2x1_ASAP7_75t_R)
+     1   33.3 1024.9 v _440345_/Y (AO21x1_ASAP7_75t_R)
+     1   30.5 1055.3 v _440346_/Y (XOR2x2_ASAP7_75t_R)
+     1   25.5 1080.8 v _440347_/Y (AO21x1_ASAP7_75t_R)
+     1   28.9 1109.7 v _440348_/Y (AO21x1_ASAP7_75t_R)
+     1   19.8 1129.6 ^ _440350_/Y (AOI22x1_ASAP7_75t_R)
+          0.0 1129.6 ^ u_fetch.f5_tq[185]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1129.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_fetch.f5_tq[185]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -18.4  751.6   library setup time
+               751.6   data required time
+-------------------------------------------------------------
+               751.6   data required time
+              -1129.6   data arrival time
+-------------------------------------------------------------
+              -377.9   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[183]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     2   25.9 1057.6 v _588316_/Y (NOR2x2_ASAP7_75t_R)
+     8   25.9 1083.4 ^ _588634_/Y (INVx5_ASAP7_75t_R)
+     1   24.3 1107.8 ^ _590373_/Y (AO21x1_ASAP7_75t_R)
+     1   23.6 1131.4 ^ _590381_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1131.4 ^ obs_wb_d[183]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1131.4   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[183]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.4  755.6   library setup time
+               755.6   data required time
+-------------------------------------------------------------
+               755.6   data required time
+              -1131.4   data arrival time
+-------------------------------------------------------------
+              -375.8   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[163]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     2   25.9 1057.6 v _588316_/Y (NOR2x2_ASAP7_75t_R)
+     8   25.9 1083.4 ^ _588634_/Y (INVx5_ASAP7_75t_R)
+     1   24.3 1107.8 ^ _588776_/Y (AO21x1_ASAP7_75t_R)
+     1   23.6 1131.4 ^ _588783_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1131.4 ^ obs_wb_d[163]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1131.4   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[163]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.4  755.6   library setup time
+               755.6   data required time
+-------------------------------------------------------------
+               755.6   data required time
+              -1131.4   data arrival time
+-------------------------------------------------------------
+              -375.8   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[165]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     2   25.9 1057.6 v _588316_/Y (NOR2x2_ASAP7_75t_R)
+     8   25.9 1083.4 ^ _588634_/Y (INVx5_ASAP7_75t_R)
+     1   24.3 1107.8 ^ _589007_/Y (AO21x1_ASAP7_75t_R)
+     1   23.6 1131.4 ^ _589014_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1131.4 ^ obs_wb_d[165]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1131.4   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[165]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.4  755.6   library setup time
+               755.6   data required time
+-------------------------------------------------------------
+               755.6   data required time
+              -1131.4   data arrival time
+-------------------------------------------------------------
+              -375.8   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[166]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     2   25.9 1057.6 v _588316_/Y (NOR2x2_ASAP7_75t_R)
+     8   25.9 1083.4 ^ _588634_/Y (INVx5_ASAP7_75t_R)
+     1   24.3 1107.8 ^ _589144_/Y (AO21x1_ASAP7_75t_R)
+     1   23.6 1131.4 ^ _589159_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1131.4 ^ obs_wb_d[166]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1131.4   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[166]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.4  755.6   library setup time
+               755.6   data required time
+-------------------------------------------------------------
+               755.6   data required time
+              -1131.4   data arrival time
+-------------------------------------------------------------
+              -375.8   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[162]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     2   25.9 1057.6 v _588316_/Y (NOR2x2_ASAP7_75t_R)
+     8   25.9 1083.4 ^ _588634_/Y (INVx5_ASAP7_75t_R)
+     1   24.3 1107.8 ^ _588635_/Y (AO21x1_ASAP7_75t_R)
+     1   23.5 1131.3 ^ _588650_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1131.3 ^ obs_wb_d[162]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1131.3   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[162]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.4  755.6   library setup time
+               755.6   data required time
+-------------------------------------------------------------
+               755.6   data required time
+              -1131.3   data arrival time
+-------------------------------------------------------------
+              -375.7   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[25]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[190]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     5   68.6   68.6 v u_exu.selq[25]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   51.1  119.7 v fobuf_907/Y (BUFx4_ASAP7_75t_R)
+     1   24.1  143.8 ^ _345683_/Y (NAND2x2_ASAP7_75t_R)
+     1   14.5  158.3 v _345694_/Y (NAND2x1_ASAP7_75t_R)
+     5   64.9  223.2 v _345738_/Y (OR4x2_ASAP7_75t_R)
+     5   24.3  247.5 ^ _345749_/Y (INVx5_ASAP7_75t_R)
+     1   11.7  259.2 v _345760_/Y (NAND2x2_ASAP7_75t_R)
+     2   26.6  285.8 v _345772_/Y (OA21x2_ASAP7_75t_R)
+     2   34.7  320.5 v _345905_/Y (MAJx2_ASAP7_75t_R)
+     2   33.4  354.0 v _346038_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  391.8 v _346171_/Y (MAJx2_ASAP7_75t_R)
+     3   38.3  430.1 v _346471_/Y (AO21x2_ASAP7_75t_R)
+     2   34.6  464.7 v _346805_/Y (AO21x2_ASAP7_75t_R)
+     2   33.0  497.7 v _346949_/Y (AO21x2_ASAP7_75t_R)
+     2   35.6  533.3 v _347105_/Y (AO21x1_ASAP7_75t_R)
+     2   29.4  562.7 ^ _347127_/Y (AOI21x1_ASAP7_75t_R)
+     2   25.5  588.2 v _347160_/Y (OAI21x1_ASAP7_75t_R)
+     2   28.5  616.7 ^ _347193_/Y (AOI21x1_ASAP7_75t_R)
+     2   39.0  655.6 ^ _347371_/Y (OA21x2_ASAP7_75t_R)
+     2   13.1  668.7 v _587245_/Y (INVx3_ASAP7_75t_R)
+     2   28.3  697.1 ^ _587248_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.8  716.9 v _587249_/Y (INVx3_ASAP7_75t_R)
+     2   28.2  745.1 ^ _587335_/Y (AOI21x1_ASAP7_75t_R)
+     2   19.3  764.4 v _587336_/Y (INVx2_ASAP7_75t_R)
+     2   30.3  794.7 ^ _587338_/Y (AOI21x1_ASAP7_75t_R)
+     3   19.7  814.3 v _587339_/Y (INVx3_ASAP7_75t_R)
+     3   34.2  848.6 ^ _587342_/Y (AOI21x1_ASAP7_75t_R)
+     3   45.8  894.4 ^ _587347_/Y (OA21x2_ASAP7_75t_R)
+     2   13.8  908.2 v _587348_/Y (INVx3_ASAP7_75t_R)
+     1   27.6  935.7 v _587349_/Y (AO21x1_ASAP7_75t_R)
+     6   54.0  989.7 ^ _587350_/Y (XOR2x2_ASAP7_75t_R)
+     8   42.0 1031.7 ^ _587352_/Y (AND2x4_ASAP7_75t_R)
+     7   30.8 1062.5 v _589200_/Y (INVx2_ASAP7_75t_R)
+     1   29.4 1091.9 v _591142_/Y (OA21x2_ASAP7_75t_R)
+     1   14.9 1106.8 ^ _591143_/Y (NAND2x1_ASAP7_75t_R)
+     1   24.2 1131.0 ^ _591144_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1131.0 ^ obs_wb_d[190]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1131.0   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[190]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.6  755.4   library setup time
+               755.4   data required time
+-------------------------------------------------------------
+               755.4   data required time
+              -1131.0   data arrival time
+-------------------------------------------------------------
+              -375.6   slack (VIOLATED)
+
+
+Startpoint: u_fetch.f4_d[47]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_fetch.f5_tq[226]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_fetch.f4_d[47]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     4   72.4   72.4 ^ u_fetch.f4_d[47]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     9   44.0  116.4 ^ fobuf_9598/Y (BUFx4_ASAP7_75t_R)
+     4   40.1  156.6 v _634917_/Y (INVx1_ASAP7_75t_R)
+     3   38.5  195.1 ^ _634921_/Y (NOR2x1_ASAP7_75t_R)
+     2   47.0  242.1 ^ _634922_/Y (AND3x1_ASAP7_75t_R)
+     8   38.2  280.3 ^ _634923_/Y (BUFx4f_ASAP7_75t_R)
+     3   37.6  318.0 ^ _643913_/Y (OA21x2_ASAP7_75t_R)
+     3   30.2  348.1 v _646880_/Y (NOR2x1_ASAP7_75t_R)
+     2   41.5  389.6 v _646881_/Y (MAJx2_ASAP7_75t_R)
+     2   35.8  425.3 v _646885_/Y (AO21x1_ASAP7_75t_R)
+     1   20.0  445.3 ^ _646886_/Y (NAND2x1_ASAP7_75t_R)
+     2   30.2  475.6 ^ _646887_/Y (AND2x2_ASAP7_75t_R)
+     2   19.8  495.4 v _646890_/Y (OAI21x1_ASAP7_75t_R)
+     3   40.7  536.1 v _646891_/Y (MAJx2_ASAP7_75t_R)
+     2   36.9  573.0 v _646895_/Y (AO21x1_ASAP7_75t_R)
+     1   20.0  592.9 ^ _646896_/Y (NAND2x1_ASAP7_75t_R)
+     2   29.7  622.7 ^ _646897_/Y (AND2x2_ASAP7_75t_R)
+     1   14.2  636.8 v _646898_/Y (INVx1_ASAP7_75t_R)
+     2   33.6  670.4 v _646899_/Y (MAJx2_ASAP7_75t_R)
+     3   31.4  701.8 v _646900_/Y (AND2x2_ASAP7_75t_R)
+     1   17.6  719.4 ^ _440558_/Y (NAND2x1_ASAP7_75t_R)
+     1   32.3  751.7 ^ _440560_/Y (OA211x2_ASAP7_75t_R)
+     3   24.0  775.7 v _440561_/Y (INVx1_ASAP7_75t_R)
+     3   44.9  820.5 v _440614_/Y (AO21x1_ASAP7_75t_R)
+     3   45.3  865.8 v _440659_/Y (AO21x1_ASAP7_75t_R)
+     3   37.4  903.1 v _440701_/Y (AND2x2_ASAP7_75t_R)
+     3   44.6  947.7 v _440741_/Y (OA211x2_ASAP7_75t_R)
+     2   35.6  983.3 v _440794_/Y (AO21x1_ASAP7_75t_R)
+     2   29.7 1013.0 v _440796_/Y (AND2x2_ASAP7_75t_R)
+     1   28.0 1041.1 v _440802_/Y (AO21x1_ASAP7_75t_R)
+     1   29.4 1070.5 v _440803_/Y (XNOR2x2_ASAP7_75t_R)
+     1   35.1 1105.6 v _440807_/Y (OA211x2_ASAP7_75t_R)
+     1   17.0 1122.6 ^ _440809_/Y (OAI22x1_ASAP7_75t_R)
+          0.0 1122.6 ^ u_fetch.f5_tq[226]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1122.6   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_fetch.f5_tq[226]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -21.8  748.2   library setup time
+               748.2   data required time
+-------------------------------------------------------------
+               748.2   data required time
+              -1122.6   data arrival time
+-------------------------------------------------------------
+              -374.4   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[4]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[45]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[4]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     6   70.0   70.0 v u_exu.selq[4]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   45.2  115.3 v fobuf_9535/Y (BUFx4_ASAP7_75t_R)
+     1   27.2  142.4 ^ _640695_/Y (NAND2x1_ASAP7_75t_R)
+     1   18.0  160.4 v _640706_/Y (OAI21x1_ASAP7_75t_R)
+     1   33.5  194.0 v _640717_/Y (AO21x1_ASAP7_75t_R)
+     8   39.1  233.0 ^ _640728_/Y (NOR2x2_ASAP7_75t_R)
+     2   40.3  273.3 ^ _492996_/Y (OA22x2_ASAP7_75t_R)
+     2   35.3  308.6 v _493007_/Y (XOR2x2_ASAP7_75t_R)
+     2   33.5  342.1 v _493051_/Y (AO21x2_ASAP7_75t_R)
+     2   34.8  376.9 v _493151_/Y (MAJx2_ASAP7_75t_R)
+     2   35.2  412.0 v _493219_/Y (MAJx2_ASAP7_75t_R)
+     2   33.6  445.6 v _493296_/Y (AO21x2_ASAP7_75t_R)
+     3   37.8  483.5 v _493363_/Y (MAJx2_ASAP7_75t_R)
+     3   41.2  524.7 v _493518_/Y (AO21x1_ASAP7_75t_R)
+     2   39.1  563.8 v _493674_/Y (AO21x2_ASAP7_75t_R)
+     2   33.1  596.9 v _493740_/Y (AO21x2_ASAP7_75t_R)
+     2   33.1  630.0 v _493818_/Y (AO21x2_ASAP7_75t_R)
+     2   25.7  655.8 ^ _493829_/Y (NAND2x1_ASAP7_75t_R)
+     2   27.2  683.0 v _493840_/Y (OAI21x1_ASAP7_75t_R)
+     5   52.7  735.7 v _493929_/Y (AO21x2_ASAP7_75t_R)
+     3   41.0  776.8 v _494107_/Y (AO21x2_ASAP7_75t_R)
+     4   40.4  817.2 v _499684_/Y (AO21x2_ASAP7_75t_R)
+     4   42.2  859.4 v _499695_/Y (AO21x2_ASAP7_75t_R)
+     4   43.0  902.4 v _499706_/Y (AO21x2_ASAP7_75t_R)
+     4   42.7  945.2 ^ _499773_/Y (AOI21x1_ASAP7_75t_R)
+     2   42.7  987.9 ^ _504096_/Y (OA21x2_ASAP7_75t_R)
+     2   27.4 1015.3 ^ _504107_/Y (OR2x2_ASAP7_75t_R)
+     1   24.9 1040.2 ^ _504652_/Y (AND2x2_ASAP7_75t_R)
+     1   26.6 1066.8 ^ _504663_/Y (XNOR2x2_ASAP7_75t_R)
+     1   12.6 1079.3 v _504751_/Y (AOI21x1_ASAP7_75t_R)
+     1   31.3 1110.7 v _504763_/Y (AO21x1_ASAP7_75t_R)
+     1   17.1 1127.7 ^ _504774_/Y (NAND2x1_ASAP7_75t_R)
+          0.0 1127.7 ^ obs_wb_d[45]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1127.7   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[45]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -16.2  753.8   library setup time
+               753.8   data required time
+-------------------------------------------------------------
+               753.8   data required time
+              -1127.7   data arrival time
+-------------------------------------------------------------
+              -373.9   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[12]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[112]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[12]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     6   75.7   75.7 ^ u_exu.selq[12]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   47.1  122.8 ^ fobuf_5156/Y (BUFx4_ASAP7_75t_R)
+     3   32.2  155.0 v _407495_/Y (INVx1_ASAP7_75t_R)
+     1   33.4  188.4 v _407517_/Y (OA21x2_ASAP7_75t_R)
+     7   30.0  218.4 v _407528_/Y (AND2x4_ASAP7_75t_R)
+     2   37.0  255.4 v _467306_/Y (OA22x2_ASAP7_75t_R)
+     2   36.7  292.1 v _467340_/Y (XOR2x2_ASAP7_75t_R)
+     1   20.3  312.4 ^ _467351_/Y (NAND2x1_ASAP7_75t_R)
+     2   24.9  337.3 v _467362_/Y (OAI21x1_ASAP7_75t_R)
+     2   39.3  376.6 v _467451_/Y (MAJx2_ASAP7_75t_R)
+     2   35.1  411.7 v _467517_/Y (MAJx2_ASAP7_75t_R)
+     2   34.7  446.3 v _467573_/Y (AO21x1_ASAP7_75t_R)
+     3   40.8  487.2 v _467664_/Y (MAJx2_ASAP7_75t_R)
+     3   41.2  528.3 v _467797_/Y (AO21x1_ASAP7_75t_R)
+     2   39.1  567.4 v _467919_/Y (AO21x2_ASAP7_75t_R)
+     2   33.1  600.5 v _467986_/Y (AO21x2_ASAP7_75t_R)
+     2   33.1  633.6 v _468063_/Y (AO21x2_ASAP7_75t_R)
+     2   24.7  658.3 ^ _468074_/Y (NAND2x1_ASAP7_75t_R)
+     2   24.8  683.1 v _468085_/Y (NAND2x1_ASAP7_75t_R)
+     3   40.1  723.2 v _468163_/Y (AO21x2_ASAP7_75t_R)
+     4   41.4  764.5 v _468307_/Y (AO21x2_ASAP7_75t_R)
+     4   42.4  806.9 v _468640_/Y (AO21x2_ASAP7_75t_R)
+     5   44.9  851.8 v _468952_/Y (AO21x2_ASAP7_75t_R)
+     4   49.1  900.9 v _474696_/Y (AO21x1_ASAP7_75t_R)
+     4   48.6  949.4 v _474785_/Y (AO21x2_ASAP7_75t_R)
+     3   40.7  990.1 v _477340_/Y (AO21x2_ASAP7_75t_R)
+     1   18.9 1009.0 ^ _482062_/Y (NAND2x1_ASAP7_75t_R)
+     2   21.3 1030.3 v _482073_/Y (INVx1_ASAP7_75t_R)
+     2   27.4 1057.7 ^ _482208_/Y (OAI21x1_ASAP7_75t_R)
+     1   35.4 1093.1 ^ _482219_/Y (AND3x1_ASAP7_75t_R)
+     1   15.9 1109.1 v _482341_/Y (OAI21x1_ASAP7_75t_R)
+     1   18.1 1127.2 ^ _482352_/Y (NAND2x1_ASAP7_75t_R)
+          0.0 1127.2 ^ obs_wb_d[112]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1127.2   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[112]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -15.4  754.6   library setup time
+               754.6   data required time
+-------------------------------------------------------------
+               754.6   data required time
+              -1127.2   data arrival time
+-------------------------------------------------------------
+              -372.6   slack (VIOLATED)
+
+
+Startpoint: u_fetch.f4_d[47]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_fetch.f5_tq[224]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_fetch.f4_d[47]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     4   72.4   72.4 ^ u_fetch.f4_d[47]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     9   44.0  116.4 ^ fobuf_9598/Y (BUFx4_ASAP7_75t_R)
+     4   40.1  156.6 v _634917_/Y (INVx1_ASAP7_75t_R)
+     3   38.5  195.1 ^ _634921_/Y (NOR2x1_ASAP7_75t_R)
+     2   47.0  242.1 ^ _634922_/Y (AND3x1_ASAP7_75t_R)
+     8   38.2  280.3 ^ _634923_/Y (BUFx4f_ASAP7_75t_R)
+     3   37.6  318.0 ^ _643913_/Y (OA21x2_ASAP7_75t_R)
+     3   30.2  348.1 v _646880_/Y (NOR2x1_ASAP7_75t_R)
+     2   41.5  389.6 v _646881_/Y (MAJx2_ASAP7_75t_R)
+     2   35.8  425.3 v _646885_/Y (AO21x1_ASAP7_75t_R)
+     1   20.0  445.3 ^ _646886_/Y (NAND2x1_ASAP7_75t_R)
+     2   30.2  475.6 ^ _646887_/Y (AND2x2_ASAP7_75t_R)
+     2   19.8  495.4 v _646890_/Y (OAI21x1_ASAP7_75t_R)
+     3   40.7  536.1 v _646891_/Y (MAJx2_ASAP7_75t_R)
+     2   36.9  573.0 v _646895_/Y (AO21x1_ASAP7_75t_R)
+     1   20.0  592.9 ^ _646896_/Y (NAND2x1_ASAP7_75t_R)
+     2   29.7  622.7 ^ _646897_/Y (AND2x2_ASAP7_75t_R)
+     1   14.2  636.8 v _646898_/Y (INVx1_ASAP7_75t_R)
+     2   33.6  670.4 v _646899_/Y (MAJx2_ASAP7_75t_R)
+     3   31.4  701.8 v _646900_/Y (AND2x2_ASAP7_75t_R)
+     1   16.3  718.1 ^ _646901_/Y (INVx1_ASAP7_75t_R)
+     3   34.8  752.9 ^ _646906_/Y (OA21x2_ASAP7_75t_R)
+     3   25.9  778.8 v _646910_/Y (OAI21x1_ASAP7_75t_R)
+     3   45.0  823.9 v _646921_/Y (AO21x1_ASAP7_75t_R)
+     3   46.3  870.1 v _646933_/Y (AO21x1_ASAP7_75t_R)
+     4   50.6  920.7 v _646943_/Y (AO21x1_ASAP7_75t_R)
+     2   49.8  970.5 v _440769_/Y (AO32x1_ASAP7_75t_R)
+     2   29.5 1000.0 ^ _440770_/Y (NAND2x1_ASAP7_75t_R)
+     1   30.4 1030.4 ^ _440783_/Y (OA21x2_ASAP7_75t_R)
+     1   29.4 1059.8 v _440785_/Y (XOR2x2_ASAP7_75t_R)
+     1   26.0 1085.8 v _440786_/Y (OA21x2_ASAP7_75t_R)
+     1   21.0 1106.9 v _440787_/Y (OA21x2_ASAP7_75t_R)
+     1   16.1 1123.0 ^ _440789_/Y (OAI22x1_ASAP7_75t_R)
+          0.0 1123.0 ^ u_fetch.f5_tq[224]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1123.0   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_fetch.f5_tq[224]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -19.5  750.5   library setup time
+               750.5   data required time
+-------------------------------------------------------------
+               750.5   data required time
+              -1123.0   data arrival time
+-------------------------------------------------------------
+              -372.5   slack (VIOLATED)
+
+
+Startpoint: u_exu.selq[17]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: obs_wb_d[104]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_exu.selq[17]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     3   65.6   65.6 v u_exu.selq[17]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    11   47.6  113.2 v fobuf_8202/Y (BUFx4_ASAP7_75t_R)
+     6   54.9  168.0 ^ _463018_/Y (INVx1_ASAP7_75t_R)
+     1   40.2  208.2 ^ _466451_/Y (OA21x2_ASAP7_75t_R)
+     7   73.6  281.8 ^ _466484_/Y (AND3x1_ASAP7_75t_R)
+     2   47.5  329.3 v _469840_/Y (XOR2x2_ASAP7_75t_R)
+     2   36.9  366.1 v _469851_/Y (MAJx2_ASAP7_75t_R)
+     2   34.7  400.8 v _469908_/Y (AO21x1_ASAP7_75t_R)
+     2   37.6  438.4 v _469930_/Y (MAJx2_ASAP7_75t_R)
+     2   32.4  470.9 v _469974_/Y (OA21x2_ASAP7_75t_R)
+     2   34.1  505.0 v _470019_/Y (AO21x1_ASAP7_75t_R)
+     3   37.2  542.2 v _470085_/Y (OA21x2_ASAP7_75t_R)
+     4   40.6  582.8 v _470296_/Y (AO21x2_ASAP7_75t_R)
+     3   42.0  624.8 v _471352_/Y (AO21x1_ASAP7_75t_R)
+     3   53.6  678.3 v _471363_/Y (AO221x1_ASAP7_75t_R)
+     3   54.3  732.6 v _471374_/Y (AO221x1_ASAP7_75t_R)
+     3   54.5  787.2 v _471385_/Y (AO221x1_ASAP7_75t_R)
+     3   45.8  832.9 v _471430_/Y (AO21x1_ASAP7_75t_R)
+     1   34.3  867.2 v _471441_/Y (AO21x1_ASAP7_75t_R)
+     7   55.9  923.1 ^ _471452_/Y (XOR2x2_ASAP7_75t_R)
+     7   52.4  975.5 ^ _471463_/Y (AND2x2_ASAP7_75t_R)
+     5   56.6 1032.1 v _473740_/Y (NOR2x1_ASAP7_75t_R)
+     2   41.5 1073.6 ^ _477440_/Y (NOR2x1_ASAP7_75t_R)
+     1   28.1 1101.6 ^ _477451_/Y (AO21x1_ASAP7_75t_R)
+     1   23.6 1125.2 ^ _477573_/Y (AO21x1_ASAP7_75t_R)
+          0.0 1125.2 ^ obs_wb_d[104]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1125.2   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ obs_wb_d[104]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -14.5  755.5   library setup time
+               755.5   data required time
+-------------------------------------------------------------
+               755.5   data required time
+              -1125.2   data arrival time
+-------------------------------------------------------------
+              -369.7   slack (VIOLATED)
+
+
+Startpoint: u_fetch.f4_d[31]$_DFF_P_
+            (rising edge-triggered flip-flop clocked by clk)
+Endpoint: u_fetch.f5_tq[265]$_DFF_P_
+          (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout  Delay   Time   Description
+-------------------------------------------------------------
+          0.0    0.0   clock clk (rise edge)
+          0.0    0.0   clock network delay (ideal)
+          0.0    0.0 ^ u_fetch.f4_d[31]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     4   72.4   72.4 ^ u_fetch.f4_d[31]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    10   46.1  118.5 ^ fobuf_7887/Y (BUFx4_ASAP7_75t_R)
+     6   35.0  153.5 v _634959_/Y (INVx2_ASAP7_75t_R)
+     3   35.9  189.5 ^ _634961_/Y (NOR2x1_ASAP7_75t_R)
+     2   47.5  237.0 ^ _634978_/Y (AND3x1_ASAP7_75t_R)
+     8   38.2  275.1 ^ _634979_/Y (BUFx4f_ASAP7_75t_R)
+     4   42.4  317.5 ^ _643799_/Y (OA21x2_ASAP7_75t_R)
+     2   28.2  345.7 v _647232_/Y (NOR2x1_ASAP7_75t_R)
+     2   34.0  379.7 v _647233_/Y (AND2x2_ASAP7_75t_R)
+     2   34.1  413.8 v _647234_/Y (AO21x1_ASAP7_75t_R)
+     3   41.0  454.8 v _647235_/Y (MAJx2_ASAP7_75t_R)
+     2   36.3  491.1 v _647238_/Y (AO21x1_ASAP7_75t_R)
+     2   30.7  521.8 v _647240_/Y (AND2x2_ASAP7_75t_R)
+     2   33.8  555.6 v _647241_/Y (AO21x1_ASAP7_75t_R)
+     2   37.2  592.9 v _647244_/Y (AO21x1_ASAP7_75t_R)
+     2   31.7  624.5 v _647245_/Y (AND2x2_ASAP7_75t_R)
+     3   31.3  655.8 ^ _647246_/Y (AOI21x1_ASAP7_75t_R)
+     3   38.2  694.0 ^ _647249_/Y (AO21x2_ASAP7_75t_R)
+     3   29.8  723.8 v _647251_/Y (NOR2x1_ASAP7_75t_R)
+     1   25.2  749.0 ^ _647254_/Y (AOI21x1_ASAP7_75t_R)
+     3   20.0  769.0 v _647255_/Y (INVx2_ASAP7_75t_R)
+     4   41.5  810.5 v _647266_/Y (AO21x2_ASAP7_75t_R)
+     3   42.9  853.4 v _647276_/Y (AO21x1_ASAP7_75t_R)
+     4   44.1  897.5 v _647286_/Y (AO21x2_ASAP7_75t_R)
+     3   48.3  945.8 v _647290_/Y (AO32x1_ASAP7_75t_R)
+     2   47.4  993.2 v _647300_/Y (AO32x1_ASAP7_75t_R)
+     1   34.7 1027.9 v _647301_/Y (MAJx2_ASAP7_75t_R)
+     1   35.5 1063.4 ^ _647303_/Y (XOR2x2_ASAP7_75t_R)
+     1   24.8 1088.2 ^ _647309_/Y (AO21x1_ASAP7_75t_R)
+     1   15.7 1103.9 v _647310_/Y (AOI21x1_ASAP7_75t_R)
+     1   19.6 1123.5 ^ _647313_/Y (OAI21x1_ASAP7_75t_R)
+          0.0 1123.5 ^ u_fetch.f5_tq[265]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+              1123.5   data arrival time
+
+        770.0  770.0   clock clk (rise edge)
+          0.0  770.0   clock network delay (ideal)
+          0.0  770.0   clock reconvergence pessimism
+               770.0 ^ u_fetch.f5_tq[265]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+        -16.2  753.8   library setup time
+               753.8   data required time
+-------------------------------------------------------------
+               753.8   data required time
+              -1123.5   data arrival time
+-------------------------------------------------------------
+              -369.7   slack (VIOLATED)
+
+

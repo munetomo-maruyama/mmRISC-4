@@ -344,3 +344,14 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - The other bug injections on S3.3's RTL: `mutate_sys.py` 43/43, `mutate_vm.py` 81/81, `mutate_cpu.py` 128/128 (number 59 run again alone), `mutate_core.py` 174/174 (`Plan/P1.md` 8.26).
 - Changes in the bench: the CLINT and the PLIC do not show on the port outside. A 32-bit store to 0x1100_0000 drives the PLIC's sources (bit s is source s). Spike's PMP has the grain of 4 KB too.
 - The PMP part of `vm.S`, left out in S3.2, is back.
+
+## Debug and the triggers: `dbg` (S3.4, 2026-12-26)
+
+- **`dbg/build.sh`** builds the programs and **`dbg/run_dbg.sh [n]`** runs them on `M4_CPU` (`results/dbg.txt`). Before it: `./run_cpu.sh`, and the `build.sh` of `priv`, `plat` and `vm`.
+  - Without a debugger: `dbg/dir`'s `trig.S` (the triggers: M and S mode, `lr`, `sc`, AMOs, `cbo.zero`, `tcontrol`, hit) and `ebrk.S`, and riscv-tests' `rv64mi-p-breakpoint`
+  - With a debugger (`tb_core -dbg <interval> -dbgf <features>`, the model is `dbgmodel.h`): the two above, `wfi.S` (halts and steps in a WFI), `sq.S` (halts among stores that miss), 5 directed programs of `plat` and `vm`, riscv-tests' mi / si / ua / ui, and n random programs (default 15) of `priv`, `plat` and `vm` each
+- **The debugger's model** halts the core every 60 to 1,500 cycles, reads and writes registers and memory, puts them back, and resumes or steps 1 to 3 instructions. It also uses halts by `ebreak`, triggers of its own, and the halt right after the reset. The program must do what it does without a debugger.
+- **Result**: 416 runs, all PASS.
+- **Bug injection** (`dbg/mutate_dbg.py`): 17 of the first 60 were missed. One (the line of debug mode's instruction buffer) was taken off the list, the tests got cases for the others: now **59 of 59 detected** (`results/mutate_dbg.txt`). Three need a software breakpoint or a trigger of the program's own and are checked with `SIM/OCD/run_ocd.sh`.
+- **`SIM/OCD/run_ocd.sh`** connects the real OpenOCD by JTAG (remote_bitbang) to `DBG_TOP` + `M4_CPU`: 61 checks of registers, memory, steps, breakpoints, watchpoints, memory while the core runs, the program's own triggers, and `reset halt`. PASS with authentication off and on (`SIM/OCD/results.txt`).
+- `rv64mi-p-breakpoint` is in `priv` now too.

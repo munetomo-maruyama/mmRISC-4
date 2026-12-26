@@ -29,6 +29,12 @@
 #      trigger at the address it names (another one in its line: not compared here, though Spike
 #      stores the 64 bytes one by one and stops at any of them); amoswap.w on a load and a store trigger both
 #  14  behind a branch predicted wrong: a trigger on the path not taken does not fire
+#  15  on an EBREAK: the trigger first (with its hit bit), then the EBREAK
+#  16  an address one byte on, a pc that differs in bit 40 alone: none
+#  18  a store trigger on a misaligned word: first the breakpoint, then misaligned
+#  19  an execute and a load trigger with one address: the hit bit of the first alone
+#  20  a load that misses, then a load on a trigger that hits: the second one's
+#  17  a load on the address before the trigger is set, then AMOs and LRs elsewhere: none
 #  12  the hit bits: every breakpoint's trigger read with hit set by the handler
 # The trap handler (M) sums mcause and mtval and counts; the parts add the
 # expected tvals (s10) as they go; for a breakpoint it reads tcontrol and each
@@ -73,6 +79,7 @@ _start:
     li      s8, 0                       # a hit seen
     li      s9, 0                       # tcontrol wrong in the handler
     li      s10, 0                      # the tvals expected
+    li      s2, 0                       # the hits counted
     li      t0, 8                       # tcontrol.MTE, mstatus.MIE (mie 0: no interrupt)
     csrs    tcontrol, t0
     csrw    mie, zero
@@ -312,10 +319,96 @@ x14:ld      a1, 40(s11)
     csrw    tselect, t0
     csrw    tdata1, zero
 
+    # ---- 15: a trigger on an EBREAK: before it (its hit bit), then the EBREAK's own
+1:  la      t0, trap2
+    csrw    mtvec, t0
+    li      a6, 0
+    la      t1, x15
+    TRIG    0, t1, TM | TX
+x15:ebreak
+    la      t0, trap
+    csrw    mtvec, t0
+    li      t0, 5                       # (trap2: 1 with a hit, 4 without)
+    beq     a6, t0, 1f
+    li      t0, 1                       # (a debugger that takes the EBREAK: the trigger's alone)
+    beq     a6, t0, 1f
+    FAIL    15
+
+    # ---- 16: a load's and a store's address, all of its bits: none
+1:  addi    t1, s11, 41
+    TRIG    0, t1, TM | TLD | TST
+    ld      a1, 40(s11)
+    sd      a1, 40(s11)
+    lhu     a1, 42(s11)
+    la      t1, x16 + 1
+    TRIG    0, t1, TM | TX
+    li      t0, 1                       # (and a pc's bit 40)
+    slli    t0, t0, 40
+    la      t1, x16
+    add     t1, t1, t0
+    TRIG    1, t1, TM | TX
+x16:nop
+    csrw    tdata1, zero
+    li      t0, 0
+    csrw    tselect, t0
+    # ---- 17: a load before the trigger, then results that come from elsewhere than the D$'s pipe: none
+    csrw    tdata1, zero
+    addi    t1, s11, 56
+    addi    a4, s11, 40
+    .rept   64                          # (every place of the load queue has had one)
+    ld      a1, 0(t1)
+    .endr
+    TRIG    0, t1, TM | TLD
+    amoadd.d a1, zero, (a4)
+    lr.d    a1, (a4)
+    amoor.w a1, zero, (a4)
+    csrw    tdata1, zero
+    TRIG    0, a4, TM | TST             # (an LR on a store trigger: none)
+    lr.d    a1, (a4)
+    csrw    tdata1, zero
+    li      t0, 16
+    beq     s5, t0, 1f
+    FAIL    16
+
+    # ---- 18: a store trigger on a misaligned word's address: the breakpoint, then misaligned (skipped)
+1:  addi    t1, s11, 42
+    TRIG    0, t1, TM | TST
+    add     s10, s10, t1
+    add     s10, s10, t1
+    sw      a1, 0(t1)
+    li      t0, 18
+    beq     s5, t0, 1f
+    FAIL    18
+
+    # ---- 19: an execute trigger, and a load trigger on the same address: the first one's hit alone
+1:  la      t1, x19
+    TRIG    0, t1, TM | TX
+    TRIG    1, t1, TM | TLD
+    add     s10, s10, t1
+    mv      s6, s2
+x19:nop
+    li      t0, 19
+    beq     s5, t0, 1f
+    FAIL    19
+1:  addi    s6, s6, 1
+    beq     s2, s6, 1f
+    FAIL    19
+
+    # ---- 20: a load that misses, then one on a trigger that hits: the second one's breakpoint
+1:  ld      a1, 0(s11)
+    TRIG    0, s11, TM | TLD
+    add     s10, s10, s11
+    la      a4, far
+    ld      a2, 0(a4)
+    ld      a1, 0(s11)
+    li      t0, 20
+    beq     s5, t0, 1f
+    FAIL    20
+
     # ---- the end: the sums, the hits, tcontrol in the handler
 1:  bnez    s9, 9f
     beqz    s8, 8f
-    li      t0, 15 * 3 + 4              # 15 breakpoints, 1 misaligned load
+    li      t0, 18 * 3 + 4 + 6          # 18 breakpoints, 1 misaligned load, 1 misaligned store
     beq     s3, t0, 1f
     FAIL    12
 1:  beq     s4, s10, 1f
@@ -363,6 +456,7 @@ trap:
     srli    t6, t6, 20
     andi    t6, t6, 1
     or      s8, s8, t6
+    add     s2, s2, t6
     csrw    tdata1, zero
     addi    t4, t4, 1
     li      t6, 4
@@ -377,6 +471,20 @@ trap:
     li      t6, 3 << 11
     csrs    mstatus, t6
     mret
+    # 15's handler
+    .balign 4
+trap2:
+    csrr    t5, tdata1
+    csrw    tdata1, zero
+    srli    t5, t5, 20
+    andi    t5, t5, 1
+    addi    a6, a6, 1
+    bnez    t5, 1f
+    addi    a6, a6, 3
+    csrr    t6, mepc
+    addi    t6, t6, 4
+    csrw    mepc, t6
+1:  mret
     .option pop
 
     .section .tohost, "aw", @progbits
@@ -390,3 +498,5 @@ fromhost: .dword 0
     .balign 64
 dat:    .dword 0x1111, 0x2222, 0x3333, 0, 0x4444, 0x5555, 0x6666, 0x7777
 line:   .dword 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
+    .balign 4096
+far:    .dword 0x99

@@ -95,6 +95,7 @@ ABC_TEXT="strash;dch;map -B 0.85 -D @D;topo;buffer -c -N 8;upsize -D @D;dnsize -
 | **After S3.2** (`s32`, `s32b85`, `s32b95`, `s32h`) | 901 | 876 | 937 | **901** | 965 |
 | **After the changes of two paths** (`s34`, `s34b85`, `s34b95`, `s34h`) | 889 | 1,006 | 937 | **937** | 818 |
 | **After S3.3** (`s33`, `s33b85`, `s33b95`, `s33h`, `Plan/P1.md` 8.27) | 905 | 904 | 845 | **904** | the table below |
+| **After S3.4** (`s36`, `s36b85`, `s36b95`, `Plan/P1.md` 8.28) | 958 | 1,005 | 696 | **958** | the table below |
 
 **Block by block with three mappings too** (2026-12-26):
 
@@ -102,6 +103,7 @@ ABC_TEXT="strash;dch;map -B 0.85 -D @D;topo;buffer -c -N 8;upsize -D @D;dnsize -
 |---|---|---|---|---|
 | Before S3.3 (`s34h`, `s34hb85`, `s34hb95`) | 818 | 818 | 653 | **818** |
 | After S3.3 (`s33h`, `s33hb85`, `s33hb95`) | 660 | 963 | 856 | **856** |
+| After S3.4 (`s36h`, `s36hb85`, `s36hb95`) | 883 | 857 | 988 | **883** |
 
 The blocks alone were placed once each before (`_s0`) and after (`_s32`), in the same way. `M4_LDP` went from 1,612 to 1,309 MHz, and to 1,509 MHz with its path changed. The paths aimed at are gone, but the core's differences are within the spread. The new `M4_MMU` makes 1,824 MHz, and `M4_IMISS`, measured for the first time, 1,974 MHz.
 

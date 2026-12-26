@@ -8,7 +8,8 @@
 #   OPENOCD=<path>        OpenOCD (riscv-openocd; default: openocd)
 #   PORT=<n>              remote_bitbang's port (44853; the second run's is the next one)
 #
-# Logs: obj/build.log, sim0.log / openocd0.log, sim1.log / openocd1.log (authentication on).
+# Logs in obj: build.log, sim0.log / openocd0.log, sim1.log / openocd1.log (authentication on).
+#   M4_RTL=<dir> OBJ=<dir> OUT=<file>: another copy of RTL/CPU/M4 (../M4_CORE/dbg/mutate_dbg.py)
 #---------------------------------------------------------------------------
 cd "$(dirname "$0")"
 HERE=$(pwd)
@@ -23,14 +24,14 @@ verilator --binary --timing -j 8 -O2 --top-module tb_OCD --Mdir $O -Wno-fatal -W
 [ -x $O/Vtb_OCD ] || { echo "run_ocd: build failed (see $O/build.log)"; exit 1; }
 [ "$1" = build ] && exit 0
 one() {
-    $O/Vtb_OCD +port=$((PORT + $1)) +auth=$1 > sim$1.log 2>&1 &
+    $O/Vtb_OCD +port=$((PORT + $1)) +auth=$1 > $O/sim$1.log 2>&1 &
     local sim=$!
     sleep 2
-    AUTH=$1 IMAGE=$O/image$1.bin timeout 600 $OPENOCD -f openocd_sim.cfg -c "remote_bitbang port $((PORT + $1)); gdb_port disabled; tcl_port disabled; telnet_port disabled" -f test_ocd.tcl > openocd$1.log 2>&1
+    AUTH=$1 IMAGE=$O/image$1.bin timeout 600 $OPENOCD -f openocd_sim.cfg -c "remote_bitbang port $((PORT + $1)); gdb_port disabled; tcl_port disabled; telnet_port disabled" -f test_ocd.tcl > $O/openocd$1.log 2>&1
     kill $sim 2>/dev/null; wait $sim 2>/dev/null
     local n="authentication $([ $1 = 1 ] && echo on || echo off)"
-    if grep -q "OPENOCD TEST RESULT : PASS" openocd$1.log; then echo "run_ocd: $n: PASS ($(grep -c '\[ OK \]' openocd$1.log) checks)"
-    else echo "run_ocd: $n: FAIL (see openocd$1.log)"; fi
+    if grep -q "OPENOCD TEST RESULT : PASS" $O/openocd$1.log; then echo "run_ocd: $n: PASS ($(grep -c '\[ OK \]' $O/openocd$1.log) checks)"
+    else echo "run_ocd: $n: FAIL (see $O/openocd$1.log)"; fi
 }
 (one 0 & one 1 & wait) | sort > ${OUT:-results.txt}
 cat ${OUT:-results.txt}

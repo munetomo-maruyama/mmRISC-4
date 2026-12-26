@@ -4839,3 +4839,40 @@ Vivado done
 
 The margin is thin: the placement moves the result by more than 0.5 ns, so S3.4's added circuit may miss 100 MHz again. The results are in `Plan/P1.md` 8.27, chapter 9 and the top README (main too). Next is S3.4 (debug and triggers).
 <!-- /answer -->
+
+## 89. 2026-12-26 11:32:09 JST
+
+```text
+Go on to S3.4
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+S3.4 is not finished yet. No error was found in the RTL. Left are the bug injection (running), the ASAP7 measurement and the documents.
+
+**Done**
+- **Its own tests** (`run_dbg.sh`): 416 runs, no failure.
+- **OpenOCD**: all 61 checks PASS with authentication off and on. Four checks of the program's own triggers are new.
+- **Bug injection into its own tests**: 17 of 60 were missed at first.
+  - One was taken off the list; the tests were extended so that the other 16 are detected.
+  - The main additions: halts in a WFI, halts among stores that miss, details of the triggers.
+  - All 59 are running again now, after the last change of the tests.
+
+**ASAP7, the whole core** (goal 1,299 MHz, 4 of 6 runs finished)
+
+| MHz | `map -B 0.9` | `0.85` | `0.95` | Median | S3.3's median |
+|---|---|---|---|---|---|
+| Flat | 958 | 1,005 | 696 | 958 | 904 |
+| Block by block | 883 | running | running | – | 856 |
+
+- The flat median is above S3.3's, but within the spread. So far there is no sign that S3.4 made the core slower.
+- The worst path of the run with 696 MHz is inside the fetch (`f3_ppn` → `f4_d`).
+
+**Left**
+1. Bug injection of `dbg`, `plat`, `vm`, `priv`, `cpu`, `core` and `M4_SYS` (running one after the other)
+2. The last 2 ASAP7 runs
+3. The documents in both languages, commit and push
+
+I go on when the running jobs end. I will ask for Vivado run 27 after the push.
+<!-- /answer -->

@@ -345,3 +345,14 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 - S3.3 の RTL でのほかのバグ注入: `mutate_sys.py` 43/43、`mutate_vm.py` 81/81、`mutate_cpu.py` 128/128(59 番は単独で流し直した)、`mutate_core.py` 174/174(`Plan/P1_J.md` 8.26)。
 - ベンチの変更: CLINT と PLIC は外のポートに出ない。0x1100_0000 への 32 ビットのストアが PLIC の線を動かす(ビット s が線 s)。Spike の PMP の粒度も 4 KB。
 - S3.2 で外してあった `vm.S` の PMP の部分を戻した。
+
+## デバッグとトリガ: `dbg`(S3.4、2026-12-26)
+
+- **`dbg/build.sh`** がプログラムを作り、**`dbg/run_dbg.sh [n]`** が `M4_CPU` で流す(`results/dbg.txt`)。先に `./run_cpu.sh` と、`priv`、`plat`、`vm` の `build.sh` を実行する。
+  - デバッガなし: `dbg/dir` の `trig.S`(トリガ。M / S モード、`lr`、`sc`、AMO、`cbo.zero`、`tcontrol`、hit)と `ebrk.S`、riscv-tests の `rv64mi-p-breakpoint`
+  - デバッガあり(`tb_core -dbg <間隔> -dbgf <機能>`、モデルは `dbgmodel.h`): 上の 2 本、`wfi.S`(WFI の中での停止とステップ)、`sq.S`(ミスするストアが続くところでの停止)、`plat` と `vm` の決まったプログラム 5 本、riscv-tests の mi / si / ua / ui、`priv` / `plat` / `vm` のランダム n 本(既定 15)ずつ
+- **デバッガのモデル**: 60〜1,500 サイクルごとにコアを止め、レジスタとメモリを読み書きして元に戻し、再開するか 1〜3 命令だけ進める。`ebreak` での停止、デバッガのトリガ、リセット直後の停止も使う。プログラムの結果は、デバッガがないときと同じでなければならない。
+- **結果**: 416 回、すべて PASS。
+- **バグ注入**(`dbg/mutate_dbg.py`): 最初の 60 件のうち 17 件を見逃した。1 件(デバッグモードの命令バッファのライン)は一覧から外し、ほかはテストを足した。今は **59 件中 59 件を検出**(`results/mutate_dbg.txt`)。3 件はソフトウェアブレークポイントやプログラム自身のトリガが要るので、`SIM/OCD/run_ocd.sh` で調べる。
+- **`SIM/OCD/run_ocd.sh`**: 本物の OpenOCD を JTAG(remote_bitbang)で `DBG_TOP` + `M4_CPU` につなぐ。レジスタ、メモリ、ステップ、ブレークポイント、ウォッチポイント、走っている間のメモリ、プログラム自身のトリガ、`reset halt` の 61 項目。認証オフとオンで PASS(`SIM/OCD/results.txt`)。
+- `rv64mi-p-breakpoint` は `priv` にも加わった。

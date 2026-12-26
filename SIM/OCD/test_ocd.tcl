@@ -141,6 +141,30 @@ chk "pc at hw breakpoint again" "0x0000000080001008" [lindex [reg pc] 2]
 chk "a0 at hw breakpoint again" "0x0000000000000002" [lindex [reg a0] 2]
 rbp 0x80001008
 
+# a trigger of the debugger that is not hit, and one of the program's (action 0) that is: the program's
+# breakpoint, not a halt. Its handler: a jump to itself
+mww 0x80001200 0x0000006f
+bp 0x80001240 4 hw
+reg mtvec 0x80001200
+reg tselect 1
+reg tdata2 0x80001004
+reg tdata1 0x2000000000000044
+reg tcontrol 8
+reg mie 0
+reg mstatus 0x1808
+reg pc 0x80001000
+resume
+sleep 20
+chk "the program's breakpoint is not a halt" "running" [riscv.cpu curstate]
+halt
+chk "pc in the handler" "0x0000000080001200" [lindex [reg pc] 2]
+chk "mcause (breakpoint)" "0x3" [format 0x%x [lindex [reg mcause] 2]]
+chk "mepc at the program's trigger" "0x80001004" [format 0x%x [lindex [reg mepc] 2]]
+reg tselect 1
+reg tdata1 0
+reg mstatus 0x1800
+rbp 0x80001240
+
 # watchpoints: a store, then a load. The hart halts in front of the access
 mww 0x80001100 0x00150513
 mww 0x80001104 0x00a63023

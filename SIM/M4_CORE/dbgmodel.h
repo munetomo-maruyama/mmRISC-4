@@ -8,7 +8,7 @@
 //   - dpc is the reference's pc, dcsr.cause the halt's (3 haltreq, 4 a step);
 //   - a few random accesses, each checked: a GPR read (64 or 32 bits) is the reference's;
 //     a GPR or CSR (mscratch, sscratch) written, read back, and written back (each write put
-//     into the reference too); a CSR read is the reference's (those both keep alike); a CSR that
+//     into the reference too); a CSR read is the reference's (those both keep alike; fcsr with mstatus.FS 0 too); a CSR that
 //     does not exist, a write to a read-only one, a register number past the GPRs (the FPRs: S4): errors;
 //   - on M4_CPU, memory: a word read (text or data, cached or dirty) is the reference's; one
 //     written (and the bench's architectural memory with it), read back, and written back;
@@ -46,7 +46,7 @@ public:
     {
         wait = 1 + (long)(rng() % (2 * every));
         if (feats & 1) { static const uint64_t E[] = {1u << 15, 1u << 13, 1u << 12}; for (auto e : E) if (rng() & 1) eb |= e; if (!eb) eb = 1u << 15; }
-        if ((feats & 4) && (rng() & 1)) { rh = true; st = HALTING; tmo = 200000; allow = 1 << 5; }
+        if ((feats & 4) && (rng() & 1)) { rh = rhl = true; st = HALTING; tmo = 200000; allow = 1 << 5; }
         uint64_t th = b.symbol("tohost");
         if (th) uc_line = th >> 6;
         text = b.entry();
@@ -58,7 +58,7 @@ public:
     void drive(T* d)
     {
         d->hart_haltreq = haltreq;
-        d->hart_resethaltreq = rh;
+        d->hart_resethaltreq = rhl;
         d->hart_resumereq = resumereq; resumereq = false;
         d->reg_req = 0;
 #ifdef M4_CPU
@@ -83,6 +83,7 @@ public:
     void trace(const TraceSlot* s, int n)
     {
         if (b.done() || n == 0) return;
+        for (int k = 0; k < n; k++) if (!s[k].trap && s[k].st.v) { lst = s[k].st.addr; lstd = s[k].st.data; }
         if (rh && st == HALTING) { b.dbg_fail("debugger: an instruction ran before the reset halt"); return; }
         if (!(stepping && (st == RESUMING || st == HALTING))) return;
         if (s[0].trap) {
@@ -172,7 +173,8 @@ private:
     bool mem;
     int feats;
     uint64_t eb = 0;                   // the dcsr.ebreak* bits set from the first halt on
-    bool rh = false;                   // resethaltreq (this run)
+    bool rh = false, rhl = false;      // resethaltreq: the halt still to come; the line itself, up for the whole run
+    uint64_t lst = 0, lstd = 0;        // the last store's address, its data
     bool tarm = false;
     bool irq_on = false;               // SSIP made pending for the steps (feats 8)
     uint64_t mip_s = 0, mie_s = 0, mst_s = 0;          // (the core's, by the port)
@@ -217,6 +219,15 @@ private:
     void plan(Lockstep* r, bool full)
     {
         q.clear();
+        // now and then the last store's bytes first (a halt shows after the stores before it are written)
+        uint64_t ov, sat = 0;
+        if (mem && r && lst == 0x02004000 && rng() % 3) {       // (mtimecmp: uncached, on another path than the stores)
+            Act a; a.k = RMEM; a.addr = lst; a.size = 3; a.v = lstd; a.chk = true; q.push_back(a);
+        }
+        else if (mem && r && lst && !r->pending() && rng() % 3 == 0 && r->csr(0x180, &sat) && !(sat >> 60) && (lst >> 31) == 1 && (lst >> 6) != uc_line
+            && r->peek(lst & ~7ull, 8, &ov)) {
+            Act a; a.k = RMEM; a.addr = lst & ~7ull; a.size = 3; a.v = ov; a.chk = true; q.push_back(a);
+        }
         q.push_back(rd(0x7b1, true, r ? r->pc() : 0, r != nullptr));           // dpc
         q.push_back(rd(0x7b0, true, 0, false));                                // dcsr (its cause: FIX 3)
         q.push_back(rd(0x7a0, true, 0, false));                                // tselect (as the program left it)
@@ -242,7 +253,7 @@ private:
             }
             case 4: {                                                      // a CSR both keep alike
                 static const uint16_t C[] = {0x340, 0x140, 0x341, 0x141, 0x305, 0x105, 0x342, 0x142, 0x343, 0x143, 0x180,
-                                             0x302, 0x303, 0x304, 0xB02};   // (minstret: debug mode's sequences not counted)
+                                             0x302, 0x303, 0x304, 0xB02, 0x003};   // (minstret: debug mode's sequences not counted)
                 uint16_t n = C[rng() % (sizeof C / sizeof C[0])]; q.push_back(rd(n, true, refv(r, n)));
                 break;
             }
@@ -349,9 +360,12 @@ private:
                 v.push_back(wr(0x7b1, true, dpc + len));
                 ebreaks++;
             }
-            if (cause == 2 && tarm) {                                       // the debugger's trigger: the program's back
+            if (cause == 2 && !tarm) { b.dbg_fail("debugger: a trigger's halt, and none of the debugger's is set"); return false; }
+            if (cause == 2) {                                       // the debugger's trigger: the program's back
                 tarm = false;
-                v.push_back(wr(0x7a0, true, 3)); v.push_back(wr(0x7a1, true, 0)); v.push_back(wr(0x7a2, true, t2s));
+                v.push_back(wr(0x7a0, true, 3));
+                { Act a = rd(0x7a1, true, 1u << 20); a.mask = 1u << 20; v.push_back(a); }          // (its hit bit)
+                v.push_back(wr(0x7a1, true, 0)); v.push_back(wr(0x7a2, true, t2s));
                 v.push_back(wr(0x7a1, true, t1s)); v.push_back(wr(0x7a0, true, tsel));
                 trigs++;
             }

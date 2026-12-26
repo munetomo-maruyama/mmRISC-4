@@ -5,8 +5,10 @@
 #
 #   ./run_dbg.sh [n]    dir/*.S to their exit with code 0 (seeds 1 to 4, the memory without any wait
 #                       and 0 to 40 cycles late), then under a debugger (../dbgmodel.h) that halts the
-#                       hart every 60, 300, 1500 cycles or so with everything on (-dbgf 15): dir/*.S,
-#                       riscv-tests' rv64mi, rv64si, rv64ua and rv64ui programs, and n random programs (default 15) of
+#                       hart every 60, 300, 1500 cycles or so with everything on (-dbgf 15; dir/*.S also
+#                       without what changes their result: a step with mstatus.MIE set, for ebrk.S the
+#                       EBREAKs taken by the debugger; to their exit with code 0): dir/*.S,
+#                       ../plat's and ../vm's directed ones without the interrupts', riscv-tests' rv64mi, rv64si, rv64ua and rv64ui programs, and n random programs (default 15) of
 #                       ../priv (interrupts), ../vm (Sv39) and ../plat (PMP) each, on the design's L2 and
 #                       the small one. Built before: ../build_core.sh cpu (and cpu16, by ../run_cpu.sh),
 #                       and those suites' programs (their build.sh)
@@ -32,8 +34,17 @@ for s in $SEEDS; do for m in 0 40; do for f in work/dir-*.elf ../priv/work/rv64m
 done; done; done
 for s in $SEEDS; do for d in 60 300 1500; do for m in 0 40; do
     b=$B; [ $((s % 2)) = 0 ] && b=$B2
-    for f in work/dir-*.elf; do echo "b-$(basename $f .elf)-$s-$d-$m@$b@-seed $s -dbg $d -dbgf 15 -mwait $m -hang 100000 -max 20000000@$f@"; done
+    for f in work/dir-*.elf; do
+        echo "b-$(basename $f .elf)-$s-$d-$m@$b@-seed $s -dbg $d -dbgf 15 -mwait $m -hang 100000 -max 20000000@$f@"
+        k=7; [ $f = work/dir-ebrk.elf ] && k=6
+        echo "b-$(basename $f .elf)-$s-$d-$m-7@$b@-seed $s -dbg $d -dbgf $k -mwait $m -hang 100000 -max 20000000@$f@exit 0"
+    done
 done; done; done
+# the directed ones of PMP (entries locked) and Sv39, WFI, stores that miss
+for f in work/d-wfi.elf work/d-sq.elf ../plat/work/dir-pmpx.elf ../plat/work/dir-acc.elf ../vm/work/dir-vm.elf ../vm/work/dir-vma.elf ../vm/work/dir-vmx.elf; do
+    echo "b-$(basename $f .elf)@$B@-seed 7 -dbg 200 -dbgf 6 -mwait 0 -hang 100000 -max 20000000@$f@exit 0"
+    [ -n "$FAST" ] || echo "b-$(basename $f .elf)-2@$B2@-seed 8 -dbg 1000 -dbgf 6 -mwait 40 -hang 100000 -max 20000000@$f@exit 0"
+done
 for f in ../priv/work/rv64{mi,si,ua,ui}-p-*.elf; do
     echo "b-$(basename $f .elf)@$B@-seed 5 -dbg 100 -dbgf 15 -mwait 0 -hang 100000 -max 20000000@$f@"
     [ -n "$FAST" ] || echo "b-$(basename $f .elf)-2@$B2@-seed 6 -dbg 400 -dbgf 15 -mwait 40 -hang 100000 -max 20000000@$f@"

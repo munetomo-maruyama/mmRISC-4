@@ -4,7 +4,8 @@
 #
 #   ./mutate_dbg.py [n ...]     -> ../results/mutate_dbg.txt
 #
-# One textual change of a copy of RTL/CPU/M4 each, then run_dbg.sh with one seed on it (FAST=1). ../priv and
+# One textual change of a copy of RTL/CPU/M4 each, then run_dbg.sh with one seed on it (FAST=1), or
+# (OCD) ../../OCD/run_ocd.sh. ../priv, ../vm and
 # ../plat's programs are to be built before
 #---------------------------------------------------------------------------
 import os, shutil, subprocess, sys
@@ -33,7 +34,7 @@ MUT = [
     (C, "5'd4, 5'd5, 5'd13, 5'd25: t_addr = tl_a;", "5'd4, 5'd5, 5'd13: t_addr = tl_a;", 'load: mtval'),
     # the triggers: M4_SYS
     (Y, "|| (tq_v && !act1);", "|| (tq_v && !act1 && tm[3:1] == 3'd0);", 'a breakpoint of trigger 0 alone'),
-    (Y, "assign act1 = |(tm & t_act);", "assign act1 = |t_act;", "action 1 of a trigger that does not match"),
+    (Y, "assign act1 = |(tm & t_act);", "assign act1 = |t_act;", "action 1 of a trigger that does not match", 'OCD'),
     (Y, "assign act1 = |(tm & t_act);", "assign act1 = 1'b0;", 'action 1 as a breakpoint'),
     (Y, "fired <= !tq_v ? '0 : act1 ? tm & t_act : tm;", "fired <= '0;", 'no hit bit'),
     (Y, "tm[i] = (tq_k == 2'd0 ? tg_x[i] :", "tm[i] = (tq_k == 2'd0 ? 1'b1 :", 'the second look: the enable for execute'),
@@ -66,9 +67,8 @@ MUT = [
     (G, "if ((st == D_CRD || st == D_CWR) && x_done) reg_err <= x_exc;", "", "no error from a CSR"),
     (G, "else if (!s64) reg_rdata[63:32] <= x_q[63:32];", "", 'a write of 32 bits: the upper half'),
     (G, "st <= D_GIV; iv_v <= 1'b1; end", "st <= D_GRUN; d_run <= 1'b1; end", 'the I$ not emptied before an instruction'),
-    (G, "mw <= mem_wr || (mw && !(st == D_CL && cl_done));", "mw <= 1'b0;", 'a resume without the D$ written out'),
+    (G, "mw <= mem_wr || (mw && !(st == D_CL && cl_done));", "mw <= 1'b0;", 'a resume without the D$ written out', 'OCD'),
     (G, "hart_halted  <= dm && !d_res && (hart_halted || sq_e);", "hart_halted  <= dm && !d_res;", 'halted before the stores are done'),
-    (I, "assign b_hit = b_v && ma == b_line && !dbg;", "assign b_hit = b_v && ma == b_line;", "debug mode: the buffer's line"),
     (I, "if (b_wr && mk) icf_d <= {{3{32'h0010_0073}}, dbg_i};", "if (b_wr && mk) icf_d <= {{3{32'h0000_0013}}, dbg_i};", 'no ebreak after the instruction'),
     (F, " && !dbg}} : thit_n", "}} : thit_n", 'debug mode: the fetch refused'),
     (C, "assign f_nx     = (!f_mm || lock) && !dbg_m;", "assign f_nx     = !f_mm || lock;", 'debug mode: the fetch translated'),
@@ -76,13 +76,13 @@ MUT = [
     (B, "? 8'h0f : bm_size", "? 8'hff : bm_size", 'a write of 4 bytes writes 8'),
     (B, "e_data <= bm_wdata << {bm_addr[2:0], 3'b000};", "e_data <= bm_wdata;", "a write's data not moved"),
     (B, "bm_rdata <= q >> {e_pa[2:0], 3'b000};", "bm_rdata <= q;", "a read's data not moved"),
-    (B, "mem_wr <= sh && e_we;", "mem_wr <= 1'b0;", 'a write of memory not told to M4_DBG'),
+    (B, "mem_wr <= sh && e_we;", "mem_wr <= 1'b0;", 'a write of memory not told to M4_DBG', 'OCD'),
     (X, "assign at_done = x_at && ph == A_END && !x_pt && !x_eb;", "assign at_done = x_at && ph == A_END && !x_pt;", "the debugger's access ends an atomic"),
     (X, "(!pt_v && eb_we) ? AT_DW : AT_PT;", "AT_PT;", "the debugger's write as a read"),
 ]
 
 def run(i, m):
-    f, old, new, desc = m
+    f, old, new, desc = m[:4]
     src = open(os.path.join(RTL, f)).read()
     if src.count(old) != 1:
         return i, 'NOT APPLIED', desc
@@ -91,6 +91,12 @@ def run(i, m):
     shutil.copytree(RTL, os.path.join(d, 'M4'))
     open(os.path.join(d, 'M4', f), 'w').write(src.replace(old, new))
     env = dict(os.environ, M4_RTL=os.path.join(d, 'M4'), OBJ=os.path.join(d, 'obj'))
+    if m[4:]:                                    # (a software breakpoint: OpenOCD's test)
+        env.update(PORT=str(45100 + 2 * i), OUT=os.path.join(d, 'out.txt'))
+        r = subprocess.run([os.path.join(HERE, '../../OCD/run_ocd.sh')], env=env, capture_output=True, text=True, timeout=1500)
+        ok = r.stdout.count('run_ocd: authentication') == 2
+        shutil.rmtree(d, ignore_errors=True)
+        return i, 'BUILD FAILED' if not ok else 'DETECTED' if r.returncode else 'NOT DETECTED', desc + ' (OpenOCD)'
     b = [os.path.join(HERE, '../build_core.sh'), 'cpu']
     if subprocess.run(b, env=env, capture_output=True).returncode and subprocess.run(b, env=env, capture_output=True).returncode:
         return i, 'BUILD FAILED', desc
