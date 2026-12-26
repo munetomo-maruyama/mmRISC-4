@@ -4785,3 +4785,57 @@ synth_m4.bat cpu
 
 Only `plat`'s additional random programs are still running (a few minutes). After that I push to dev with the documents and report run 25's results and the change together.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**Run 25 missed 100 MHz (94.7 MHz, slack -0.555 ns).** I changed the paths that caused it, tested, and pushed to dev (`8de9554`). Whether the changed version meets 100 MHz is not known until run 26.
+
+| | Run 23 (S3.2) | Run 24 (S3.3) | Run 25 (the PLIC changed) |
+|---|---|---|---|
+| Worst slack | +0.275 ns | -0.194 ns | **-0.555 ns** |
+| Failing endpoints | 0 | 10 | 35 |
+| Estimate right after placement | +0.501 ns | +0.091 ns | +0.030 ns |
+
+**Causes**
+- The PLIC is gone from the worst paths, but fetch's ITLB, not touched this time, became the worst: the comparison with 32 entries and the choice of the physical page in one cycle.
+- 74 to 96 % of the failing paths' delay is wires. The router also warns that because of congestion it puts completing the routing before the timing.
+- The slack right after placement is about 0, so even with only the PLIC different the result moves by more than 0.5 ns with the placement.
+
+**Changes** (the same number of pipeline stages)
+- **The ITLB's comparison**: moved to the stage before (F1); F2 only chooses the physical page.
+- **The writes into the ITLB and the DTLB**: a register on the way.
+
+**Checks**
+- **All the suites**: `run_cpu`, `run_core`, `plat`, `priv` and `vm` have 0 failures.
+- **Performance**: CoreMark stays at 5.610 /MHz. Only tests with ITLB misses moved, by less than 0.1 % in cycles.
+- **Bug injection**: all 10 that touch the change (2 of them new) are detected. The other 73 for `vm` are results on the RTL before the change.
+- **ASAP7**: `M4_FETCH` alone 1,282 → 1,303 MHz, measured once each, so it only means: not worse.
+
+The documents say that run 26 is not measured yet, and the top README is copied to main.
+
+If you have not started run 26 yet, please run these two lines.
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+If it meets 100 MHz, S3.3 is done and S3.4 (debug and triggers) is next. If it misses again, I would look at reducing the congestion first (fewer LUTs, placement directives) rather than at one path after another.
+
+Please send "Vivado done" when it ends. Has run 26 ended?
+<!-- /answer -->
+
+## 88. 2026-12-26 11:30:17 JST
+
+```text
+Vivado done
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**Run 26 meets 100 MHz** (slack +0.079 ns, 100.8 MHz, no failing endpoint, hold met too; 65,419 LUTs). With this S3.3 is done. The ITLB and the TLBs' writes are gone from the 20 worst paths, and the router's congestion warning did not come.
+
+The margin is thin: the placement moves the result by more than 0.5 ns, so S3.4's added circuit may miss 100 MHz again. The results are in `Plan/P1.md` 8.27, chapter 9 and the top README (main too). Next is S3.4 (debug and triggers).
+<!-- /answer -->
