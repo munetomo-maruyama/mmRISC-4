@@ -53,9 +53,9 @@ module tb_M4_FETCH;
     logic [VA-1:1]      miss_pc;
     logic [3:0]         tw_v;  logic [3:0][9:0] tw_idx;  logic [3:0][33:0] tw_d;   // (whole vectors written)
     logic               bw_v;  logic [8:0] bw_idx; logic [51:0] bw_d;
-    logic               rf_v;  logic [1:0] rf_way; logic [8:0] rf_addr; logic [127:0] rf_d;
+    logic               rf_v;  logic [1:0] rf_way; logic [7+M4_PKG::IXB:0] rf_addr; logic [127:0] rf_d;
     logic               rt_all = 1'b0;
-    logic               rt_v;  logic [1:0] rt_way; logic [6:0] rt_idx;  logic [28:0] rt_d;
+    logic               rt_v;  logic [1:0] rt_way; logic [5+M4_PKG::IXB:0] rt_idx;  logic [28:0] rt_d;
     logic               tl_v;  logic [4:0] tl_idx; logic [62:0] tl_d;
     // (P1 S3.2) translated, as S mode's; each ITLB entry with a permission
     logic               tr = 1'b1, um = 1'b0, tl_fl = 1'b0, dbg = 1'b0;
@@ -350,17 +350,17 @@ module tb_M4_FETCH;
                    rs_st = 7; n_mt++;
                end else begin
                    rs_way = $urandom_range(0, 3);
-                   rt_v = 1; rt_way = 2'(rs_way); rt_idx = 7'(rs_a >> 6); rt_d = {1'b0, ppn_of(rs_a)};
+                   rt_v = 1; rt_way = 2'(rs_way); rt_idx = (6+M4_PKG::IXB)'(rs_a >> 6); rt_d = {1'b0, ppn_of(rs_a)};
                    rs_st = 2; n_mi++;
                end
             2, 3, 4, 5: begin
                    longint la = (rs_a & ~longint'(63)) + 16 * (rs_st - 2);
-                   rf_v = 1; rf_way = 2'(rs_way); rf_addr = 9'(la >> 4);
+                   rf_v = 1; rf_way = 2'(rs_way); rf_addr = (8+M4_PKG::IXB)'(la >> 4);
                    for (int q = 0; q < 8; q++) rf_d[16*q +: 16] = par_at(la + 2 * q);
                    rs_st++;
                end
             6: begin
-                   rt_v = 1; rt_way = 2'(rs_way); rt_idx = 7'(rs_a >> 6); rt_d = {1'b1, ppn_of(rs_a)};
+                   rt_v = 1; rt_way = 2'(rs_way); rt_idx = (6+M4_PKG::IXB)'(rs_a >> 6); rt_d = {1'b1, ppn_of(rs_a)};
                    rs_st = 7;
                end
             7: begin
@@ -370,7 +370,7 @@ module tb_M4_FETCH;
         endcase
         // invalidations now and then, when not refilling
         if (rs_st == 0 && !miss_v) begin
-            if ($urandom_range(0, 299) == 0) begin rt_v = 1; rt_way = 2'($urandom); rt_idx = 7'($urandom); rt_d = {1'b0, ppn_of(BASE + 4096 * $urandom_range(0, 15))}; end
+            if ($urandom_range(0, 299) == 0) begin rt_v = 1; rt_way = 2'($urandom); rt_idx = (6+M4_PKG::IXB)'($urandom); rt_d = {1'b0, ppn_of(BASE + 4096 * $urandom_range(0, 15))}; end
             if ($urandom_range(0, 499) == 0) begin tl_v = 1; tl_idx = 5'($urandom); tl_d = {7'd0, 1'b0, 27'((BASE >> 12) + $urandom_range(0, 15)), 28'($urandom)}; end
         end
     endtask
@@ -462,6 +462,7 @@ module tb_M4_FETCH;
                  n_blk, n_red, n_ovr, n_mi, n_mt, n_hin, n_call, n_ret, n_btb, n_t[0], n_t[1], n_t[2], n_t[3]);
         if (n_blk < NCYC / 8) err("too few blocks");
         if (n_err == 0) $display("PASS"); else $display("FAIL: %0d errors", n_err);
+        if (n_err != 0) $fatal(1);          // (the exit code: the bug injection reads it)
         $finish;
     end
 endmodule

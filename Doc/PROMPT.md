@@ -5025,3 +5025,219 @@ Shall I go on to S3.5 (booting Linux)?
 ```text
 Go on to S3.5
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+S3.5 is done. **Linux boots to the shell with every instruction compared with Spike, runs commands and powers off.** There was no mismatch, and the RTL needed no change. This ends S3. The results and the documents in both languages are pushed to dev, the README to main too.
+
+**The boots** (about 135 M instructions each)
+
+| Run | L2 | Memory delay (cycles) | Cycles | IPC | Result |
+|---|---|---|---|---|---|
+| a | 512 KB | 0 to 40 | 181 M | 0.746 | PASS |
+| b | 512 KB | 0 to 10 | 173 M | 0.779 | PASS |
+| c | 16 KB | 0 | 172 M | 0.787 | PASS |
+
+The bench got options, for the console among others. After that I ran `run_cpu`, `run_core`, `priv`, `vm`, `plat` and `dbg` again: no failure. The RTL is the same, so I did not run the bug injection, ASAP7 or Vivado again.
+
+**Decided**
+- **A userland without FP**: BusyBox is built again for `rv64imac` / `lp64`. The build checks that it has no F or D instruction.
+- **Faulting entries that stay in the L1 TLBs**: left as it is. Linux executes `sfence.vma` after adding a page, and the three boots showed no problem.
+- **TLB entries for larger pages, and ASIDs**: not yet. The page-table walker works in 3.8 % of all cycles.
+
+**A weakness found: the boot is slow**
+
+It takes about 26 % more cycles than mmRISC-3 under nearly the same conditions.
+- **Instructions**: the front end loses 33 % of the issue slots. I take the misses of the I$ (32 KB) to be the main cause. mmRISC-3's I$ has 128 KB.
+- **Stores**: in 27 % of all cycles dispatch waits for room in the store queue, because stores to lines that are not in the D$ are handled one by one.
+
+CoreMark fits in both caches, so its 5.61 /MHz does not show this.
+
+**The choices**
+- **The cache misses first (recommended)**: fetching the stores' lines ahead, a stronger prefetch for the I$, a larger I$. I measure what each brings first and put in only what works. It helps large programs directly. The FPGA has only 0.039 ns to spare, so after a change of the RTL Vivado measures again.
+- **Go on to S4**: the FPU first, the cache misses later.
+
+Which shall it be?
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+What ended just now only waited for a measurement to finish. S3.5's results stand, and nothing is running any more.
+
+Next is either the cache misses first (recommended) or S4 (the FPU).
+
+Which shall it be?
+<!-- /answer -->
+
+## 94. 2026-12-27 00:37:42 JST
+
+```text
+Deal with the cache misses first
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+What goes in is decided and is in the RTL. The final version is still being checked, and nothing is committed yet.
+
+**A correction of the earlier diagnosis**
+
+I reported that the wait for room in the store queue came from store misses. That was wrong. Most of it was the time in which serial instructions such as `fence` and the atomics keep what is behind them waiting until they finish. 8.29 of `Plan/P1` is corrected in both languages.
+
+**What each brings** (the first 35.5 M instructions of Linux's boot)
+
+| Change | Cycles | In? |
+|---|---|---|
+| Fetching the stores' lines ahead | −0.8 % | No |
+| Not waiting for a `fence` that has nothing to do with devices | −2.5 % | **Yes** |
+| Also, `cbo.zero` without reading the line | −3.0 % together | **Yes** |
+| Those two + I$ 64 KB | **−6.7 %** together | **64 KB decided** |
+| Those two + I$ 128 KB | −9.2 % together | No |
+
+- **Why 64 KB**: `M4_FETCH` alone, placed three times for each size in ASAP7, has a median of 1,233 MHz with 64 KB and 940 MHz with 128 KB. The loss in frequency is larger than the cycles 128 KB saves.
+- **What the `fence` assumes**: one core, and no DMA that shares the caches. When either is added, this has to be looked at again.
+
+**Checked so far**
+- **The final version with 64 KB**: `run_cpu`'s 5,400 runs have no failure, and the unit benches pass. CoreMark is still 5.610 /MHz.
+- **The prototype with 128 KB**: Linux booted in all three runs with the comparison on, in about 11 % fewer cycles. 64 KB is expected to save less.
+
+**Running, and left**
+- **Running**: the other suites with 64 KB, the three boots of Linux, the placement of the whole core in ASAP7.
+- **ASAP7 so far**: 2 of the 6 are done, 807 and 947 MHz. The version before had 958 and 1,005 MHz under the same conditions. The placements spread widely, so I judge whether it got slower when the rest are in.
+- **After that**: the bug injection follows by itself. When all results are in, I finish the documents, push, and ask for Vivado's run 28.
+
+There is nothing for you to decide now.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+With the final 64 KB version too, Linux booted in all three runs with every instruction compared with Spike and no mismatch. The boot takes 7.5 to 7.9 % fewer cycles.
+
+| Run | Before | After (64 KB) | Change | IPC |
+|---|---|---|---|---|
+| a (L2 512 KB, delay 0 to 40) | 181.1 M | 166.8 M | −7.9 % | 0.746 → 0.809 |
+| b (L2 512 KB, delay 0 to 10) | 173.4 M | 160.3 M | −7.6 % | 0.779 → 0.842 |
+| c (L2 16 KB, no delay) | 171.6 M | 158.7 M | −7.5 % | 0.787 → 0.850 |
+
+The prototype with 128 KB saved about 11 %, so over the whole boot the difference to 64 KB is a little under 4 %. The difference in ASAP7's frequency is much larger, so it stays at 64 KB.
+
+The `priv` tests are done too, without a failure. `vm`, `plat`, `dbg`, `run_core` and ASAP7's other 4 placements are not finished. The bug injection follows the tests; when all is in, I finish the documents and push.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+All the existing tests have run on the final RTL, without a failure.
+
+| Test | Runs | Failures |
+|---|---|---|
+| `run_cpu` | 5,400 | 0 |
+| `run_core` | 1,500 | 0 |
+| `priv` | 912 | 0 |
+| `vm` | 1,580 | 0 |
+| `plat` | 1,632 | 0 |
+| `dbg` | 416 | 0 |
+| Booting Linux | 3 | 0 |
+
+**The whole core in ASAP7** (goal 1,299 MHz, 2 to go)
+
+| Placement | The version before | Now |
+|---|---|---|
+| Flat (3) | 958 / 1,005 / 696, median 958 MHz | 807 / 947 / 930, median **930 MHz** |
+| Block by block | median 883 MHz | the first one 720 MHz |
+
+The flat median is only 3 % lower, within the spread so far. But more of `M4_FETCH`'s paths are among the near-worst than before, and the 720 MHz block by block is low too. When the other 2 are in, I judge whether this comes from the larger I$.
+
+The bug injection has just begun. When all is in, I finish the documents and push.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+All six of ASAP7's placements are in, and it now looks more as if the whole core has become slower. **The I$'s 64 KB goes back to "to be confirmed" for now.**
+
+| `M4_CORE` (3 mappings, MHz) | The version before (32 KB) | Now (64 KB) | Change of the median |
+|---|---|---|---|
+| Flat | 958 / 1,005 / 696 | 807 / 947 / 930 | 958 → 930 (−3 %) |
+| Block by block | 883 / 857 / 988 | 720 / 745 / 831 | 883 → **745** (−16 %) |
+
+- **Hard to put down to the spread alone**: block by block, all three of the new ones are below all three of the old ones.
+- **A likely cause**: the I$'s arrays make the core's area about 15 % larger, which lengthens the wires. Many of the worst paths are in places this work did not change (from the issue queue to the decoder, the loads' pipeline). This is still a guess.
+
+Even if the I$ saves about 4 % of the boot's cycles, it is not worth such a loss in frequency. So I have started to place **the present RTL with only the I$ put back to 32 KB**, in the same six ways.
+
+- If the speed comes back with 32 KB, the I$'s size is the cause and it goes back to 32 KB. The changes of `fence` and `cbo.zero` stay (−3.0 % in the first 35.5 M instructions of the boot).
+- If not, the cause is another change or the spread, and I look into that.
+
+The bug injection goes on with the 64 KB RTL. If the I$ goes back to 32 KB, the existing tests and Linux's boot are run again, and the bug injection too where it is concerned.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+ASAP7's results are in, but **they do not show that the I$'s size is what made the core slower.** Calling it the likely cause last time was too early.
+
+| `M4_CORE` (placed, MHz) | The version before (32 KB) | The present RTL, 64 KB | The present RTL, 32 KB |
+|---|---|---|---|
+| Flat | 958 / 1,005 / 696 (median 958) | 807 / 947 / 930 (930) | 1,043 / 819 / 365 (**819**) |
+| Block by block | 883 / 857 / 988 (883) | 720 / 745 / 831 (745) | 885 / 941 / 662 (**885**) |
+
+- **The whole core**: the results contradict each other: block by block 32 KB is faster, flat 64 KB is. The same RTL spreads from 365 to 1,043 MHz, so three of each are not enough. I am adding three more block by block, where the difference shows, for both sizes.
+- **`M4_FETCH` alone**: here the difference is clear. 32 KB makes 1,296 to 1,301 MHz, 64 KB 1,204 to 1,280 MHz. 64 KB misses the goal of 1,299 MHz, but it is faster than the whole core is now, so it does not limit the core yet.
+
+**Bug injection**
+
+| Target | Detected |
+|---|---|
+| `core` | 174 / 174 |
+| `plat` | 59 / 59 |
+| `sys` | 43 / 43 |
+| `vm` | 82 / 83. For the other one the place to change was out of date, and it was not applied. Corrected, it is detected |
+| `cpu` | 138 / 140. The other 2 (`fence`) are being run again |
+| `dbg` | running |
+
+The 2 of the `fence` were a fault of the test setup. `M4_DECODE`'s unit bench printed the failure but returned success in its exit code. I corrected it together with five other benches that had the same fault, and made sure that all six pass on the right RTL.
+
+When the added placements are done, I decide the I$'s size, write the documents, push, and ask for Vivado's run 28. Nothing is committed yet. There is nothing for you to decide now.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The other 2 of the `fence` are detected too. With that, every injected bug is detected except in `dbg`, which is still running.
+
+| Target | Detected |
+|---|---|
+| `cpu` (with this work's 12) | 140 / 140 |
+| `core` | 174 / 174 |
+| `vm` | 83 / 83 |
+| `plat` | 59 / 59 |
+| `sys` | 43 / 43 |
+| `dbg` | running (59 in all) |
+
+2 of `cpu` and 1 of `vm` come from running just those 3 again after the bench and the script were corrected.
+
+**What is left**
+- **ASAP7**: three more placements each for 32 KB and 64 KB are running. They decide the I$'s size.
+- **If it goes back to 32 KB**: the existing tests, Linux's boot and the bug injection concerned are run again.
+- **Documents**: the README of `SIM/M4_CORE` has this work's section (both languages), and Plan 8.30 has an English draft. I finish it with ASAP7's results.
+
+I commit when the size is decided and the documents are complete. Then I ask for Vivado's run 28.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The bug injection is done: all 558 are detected.** The last one, `dbg`, has 59 of 59.
+
+| `cpu` | `core` | `vm` | `plat` | `dbg` | `sys` |
+|---|---|---|---|---|---|
+| 140 / 140 | 174 / 174 | 83 / 83 | 59 / 59 | 59 / 59 | 43 / 43 |
+
+These are the results of the RTL with the 64 KB I$.
+
+What is left is to decide between 32 KB and 64 KB for the I$. ASAP7's placements for it are still running. When they are done, I decide the size, finish the documents, push, and ask for Vivado's run 28.
+<!-- /answer -->

@@ -1,0 +1,80 @@
+top M4_FETCH  period 770 ps (1299 MHz)  ASAP7 RVT TT, placed and sized (OpenROAD)
+netlist        2 s  worst slack    136.6 ps  tns       0.0 ns  cells 40748  area 39925 um2
+placed       377 s  worst slack   -167.0 ps  tns     -10.7 ns  cells 39207  area 40104 um2
+repaired     383 s  worst slack    -99.7 ps  tns      -6.2 ns  cells 40357  area 40453 um2
+sized        388 s  worst slack    -27.8 ps  tns      -0.3 ns  cells 40372  area 40455 um2
+legal        399 s  worst slack    -24.1 ps  tns      -0.3 ns  cells 40372  area 40455 um2
+final        403 s  worst slack     -0.0 ps  tns      -0.0 ns  cells 40381  area 40456 um2
+time 408 s
+endpoints over the period: 0, total 0.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 8288 endpoints read): worst slack, endpoints, name
+       0.0    38  pc_q[]
+       2.4     1  out_ovr
+      11.8    41  hist[]
+      14.3   977  g_uw[].p_d[][]
+      23.7     1  miss_v
+      24.5     1  u_wt[]
+      26.3    94  f4_d[]
+      26.4     1  f5_call
+      29.9   245  f5_tq[]
+      32.5     1  hin
+      34.0   147  f4_D[][]
+      36.2     1  miss_q
+      39.7   280  g_uw[].q_t[][]
+      42.6    38  f2_pn[]
+      52.1    16  p_b[]
+      55.9     1  f4_v
+      60.3     2  f5_first[]
+      64.7    22  g_uw[].q_st[]
+      81.4     1  out_st[]
+      93.6    89  g_uw[].p_t[][]
+     101.6     5  g_uw[].q_a[]
+     105.1     1  fh[]
+     112.0     1  g_uw[].p_a[]
+     118.4     1  f2_pt
+     124.9     3  g_tt[].tm
+     137.8     2  f2_po[]
+all paths: worst slack 0.0 ps -> fmax 1299 MHz (770 ps), 31 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+       0.0  31  pc_q[4]$_DFF_PN0_ -> pc_q[34]$_DFF_PN0_
+       0.5  31  pc_q[4]$_DFF_PN0_ -> pc_q[32]$_DFF_PN0_
+       0.9  31  pc_q[4]$_DFF_PN0_ -> pc_q[26]$_DFF_PN0_
+       1.4  31  pc_q[4]$_DFF_PN0_ -> pc_q[29]$_DFF_PN0_
+       1.9  28  pc_q[5]$_DFF_PN0_ -> pc_q[17]$_DFF_PN0_
+       2.0  31  pc_q[4]$_DFF_PN0_ -> pc_q[37]$_DFF_PN0_
+       2.4  25  f4_s0[0]$_DFF_P_ -> out_ovr$_DFF_PN0_
+       2.8  28  pc_q[5]$_DFF_PN0_ -> pc_q[38]$_DFF_PN0_
+       3.2  31  pc_q[4]$_DFF_PN0_ -> pc_q[25]$_DFF_PN0_
+       3.9  28  pc_q[5]$_DFF_PN0_ -> pc_q[33]$_DFF_PN0_
+       3.9  31  pc_q[4]$_DFF_PN0_ -> pc_q[35]$_DFF_PN0_
+       4.1  28  pc_q[5]$_DFF_PN0_ -> pc_q[23]$_DFF_PN0_
+       4.4  29  pc_q[5]$_DFF_PN0_ -> pc_q[18]$_DFF_PN0_
+       5.1  28  pc_q[5]$_DFF_PN0_ -> pc_q[31]$_DFF_PN0_
+       5.4  28  pc_q[5]$_DFF_PN0_ -> pc_q[14]$_DFF_PN0_
+       5.8  28  pc_q[5]$_DFF_PN0_ -> pc_q[15]$_DFF_PN0_
+       5.8  29  pc_q[5]$_DFF_PN0_ -> pc_q[30]$_DFF_PN0_
+       5.9  28  pc_q[5]$_DFF_PN0_ -> pc_q[19]$_DFF_PN0_
+       6.1  28  pc_q[5]$_DFF_PN0_ -> pc_q[21]$_DFF_PN0_
+       6.3  28  pc_q[5]$_DFF_PN0_ -> pc_q[36]$_DFF_PN0_
+reg2reg: worst slack 0.0 ps -> fmax 1299 MHz (770 ps), 31 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+       0.0  31  pc_q[4]$_DFF_PN0_ -> pc_q[34]$_DFF_PN0_
+       0.5  31  pc_q[4]$_DFF_PN0_ -> pc_q[32]$_DFF_PN0_
+       0.9  31  pc_q[4]$_DFF_PN0_ -> pc_q[26]$_DFF_PN0_
+       1.4  31  pc_q[4]$_DFF_PN0_ -> pc_q[29]$_DFF_PN0_
+       1.9  28  pc_q[5]$_DFF_PN0_ -> pc_q[17]$_DFF_PN0_
+       2.0  31  pc_q[4]$_DFF_PN0_ -> pc_q[37]$_DFF_PN0_
+       2.4  25  f4_s0[0]$_DFF_P_ -> out_ovr$_DFF_PN0_
+       2.8  28  pc_q[5]$_DFF_PN0_ -> pc_q[38]$_DFF_PN0_
+       3.2  31  pc_q[4]$_DFF_PN0_ -> pc_q[25]$_DFF_PN0_
+       3.9  28  pc_q[5]$_DFF_PN0_ -> pc_q[33]$_DFF_PN0_
+       3.9  31  pc_q[4]$_DFF_PN0_ -> pc_q[35]$_DFF_PN0_
+       4.1  28  pc_q[5]$_DFF_PN0_ -> pc_q[23]$_DFF_PN0_
+       4.4  29  pc_q[5]$_DFF_PN0_ -> pc_q[18]$_DFF_PN0_
+       5.1  28  pc_q[5]$_DFF_PN0_ -> pc_q[31]$_DFF_PN0_
+       5.4  28  pc_q[5]$_DFF_PN0_ -> pc_q[14]$_DFF_PN0_
+       5.8  28  pc_q[5]$_DFF_PN0_ -> pc_q[15]$_DFF_PN0_
+       5.8  29  pc_q[5]$_DFF_PN0_ -> pc_q[30]$_DFF_PN0_
+       5.9  28  pc_q[5]$_DFF_PN0_ -> pc_q[19]$_DFF_PN0_
+       6.1  28  pc_q[5]$_DFF_PN0_ -> pc_q[21]$_DFF_PN0_
+       6.3  28  pc_q[5]$_DFF_PN0_ -> pc_q[36]$_DFF_PN0_

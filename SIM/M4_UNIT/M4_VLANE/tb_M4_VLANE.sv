@@ -150,6 +150,7 @@ module tb_M4_VLANE;
         $display("uops %0d (multiplier %0d, vqdot %0d), writes %0d, cycles held in R %0d", n_uop, n_mul, n_q, n_wr, n_stall);
         if (n_uop < NCYC / 3) err("too few µops");
         if (n_err == 0) $display("PASS"); else $display("FAIL: %0d errors", n_err);
+        if (n_err != 0) $fatal(1);          // (the exit code: the bug injection reads it)
         $finish;
     end
 endmodule

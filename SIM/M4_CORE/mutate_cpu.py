@@ -35,7 +35,7 @@ RTL = os.path.normpath(os.path.join(HERE, '../../RTL/CPU/M4'))
 PROGS = [os.path.join(HERE, 's1/work/%s-%d.elf' % (k, i)) for k, n in (('wb', 20), ('mem', 5), ('br', 3), ('at', 12), ('uc', 12), ('fi', 12)) for i in range(1, n + 1)]
 L, D, I, C = 'M4_L2/M4_L2.sv', 'M4_DMISS/M4_DMISS.sv', 'M4_IMISS/M4_IMISS.sv', 'M4_CORE/M4_CORE.sv'
 S, U, P, Q, F, G = 'M4_SER/M4_SER.sv', 'M4_UC/M4_UC.sv', 'M4_LDP/M4_LDP.sv', 'M4_DECODE/M4_DECODE.sv', 'M4_FETCH/M4_FETCH.sv', 'M4_PKG/M4_PKG.sv'
-UNIT = {L: 'M4_L2', D: 'M4_DMISS'}
+UNIT = {L: 'M4_L2', D: 'M4_DMISS', Q: 'M4_DECODE'}
 N = 'M4_TRAIN/M4_TRAIN.sv'
 PERF, MB, CM = 'perf', 'mb', 'cm'
 MBP = [os.path.join(HERE, 'cm/mb/work/%d.elf' % i) for i in range(1, 7)]
@@ -67,8 +67,8 @@ MUT = [
     (D, "assign tw_v     = d_clr || n_go || (st == F_TAG && !cw_f);", "assign tw_v     = d_clr || n_go || st == F_TAG;", 'D$: the tag valid in the cycle of the last word\'s write'),
     (D, "assign x_lk    = (x_sel ? !x_uc && !x_end : p_go && !p_uc) && !look && !tw_v && st != F_INIT;", "assign x_lk    = (x_sel ? !x_uc && !x_end : p_go && !p_uc) && !tw_v && st != F_INIT;", 'D$: the store\'s look-up with the line\'s address'),
     (D, "assign x_lk    = (x_sel ? !x_uc && !x_end : p_go && !p_uc) && !look && !tw_v && st != F_INIT;", "assign x_lk    = (x_sel ? !x_uc && !x_end : p_go && !p_uc) && !look && st != F_INIT;", 'D$: the store\'s look-up beside a tag\'s write'),
-    (D, "assign x_wr    = x_hit && !x_at && !r_v;", "assign x_wr    = x_hit && !x_at;", 'D$: a store beside a fill\'s word'),
-    (D, "cw_be   <= (r_v || ph == A_ZERO) ? 8'hff : x_be;", "cw_be   <= 8'hff;", 'D$: a store writes the whole word'),
+    (D, "assign x_wr    = x_hit && !x_at && !rr_v;", "assign x_wr    = x_hit && !x_at;", 'D$: a store beside a fill\'s word'),
+    (D, "cw_be   <= (rr_v || ph == A_ZERO) ? 8'hff : x_be;", "cw_be   <= 8'hff;", 'D$: a store writes the whole word'),
     (D, "assign tw_valid = st == F_TAG;", "assign tw_valid = 1'b1;", 'D$: the victim\'s way valid during the fill'),
     (D, "nw[st == F_INIT ? ini : f_line[6 +: SI]] <= st == F_INIT ? '0 : f_way + WI'(1);", "nw[st == F_INIT ? ini : f_line[6 +: SI]] <= '0;", 'D$: always way 0 filled', PERF),
     (D, "{f_vt, f_line[6 +: SI]}; e_way", "f_line; e_way", 'D$: the victim written to the new line\'s address'),
@@ -100,7 +100,7 @@ MUT = [
     (D, "a_w ? {2{a_n[31:0]}} : a_n;", "a_n;", 'AMO: the upper word not written'),
     (D, "begin a_k <= a_k + 3'd1; if (&a_k) ph <= A_END; end", "begin a_k <= a_k + 3'd1; if (a_k == 3'd6) ph <= A_END; end", 'cbo.zero: 7 words'),
     (D, "ph == A_ZERO ? a_k : x_pa[5:3]", "x_pa[5:3]", 'cbo.zero: one word'),
-    (D, "(r_v || ph == A_ZERO) ? 8'hff : x_be;", "r_v ? 8'hff : x_be;", 'cbo.zero: a word\'s bytes only'),
+    (D, "(rr_v || ph == A_ZERO) ? 8'hff : x_be;", "rr_v ? 8'hff : x_be;", 'cbo.zero: a word\'s bytes only'),
     (D, "assign w_go    = x_wr || a_wr;", "assign w_go    = x_wr || (a_wr && ph != A_ZERO);", 'cbo.zero: the line stays clean, not written'),
     (D, "(w_go && x_way == WI'(w))", "(x_wr && x_way == WI'(w))", 'atomic: the line stays clean'),
     (G, "lt = (a[63] != b[63]) ? ((op == AT_MIN || op == AT_MAX) ? a[63] : b[63]) : a[62:0] < b[62:0];", "lt = (a[63] != b[63]) ? a[63] : a[62:0] < b[62:0];", 'AMO: minu / maxu signed'),
@@ -121,7 +121,7 @@ MUT = [
     (D, "st_n == F_CS || st_n == F_CW || ns_n == N_LOOK", "st_n == F_CS || ns_n == N_LOOK", 'fence.i: the tags of another line in F_CW'),
     # fence.i in the I$
     (I, "assign rt_all    = st == I_INV;", "assign rt_all    = 1'b0;", 'fence.i: one way of the I$ only'),
-    (I, "if (&vi) st <= I_IDLE; end", "if (vi == 7'd126) st <= I_IDLE; end", 'fence.i: the last set of the I$ stays'),
+    (I, "if (&vi) st <= I_IDLE; end", "if (vi == (6+IXB)'(-2)) st <= I_IDLE; end", 'fence.i: the last set of the I$ stays'),
     (I, "assign rt_idx    = st == I_INV ? vi : {iv, a[11:6]};", "assign rt_idx    = {iv, a[11:6]};", 'fence.i: one set of the I$ only'),
     (F, "(rt_all || rt_way == 2'(w))", "(rt_way == 2'(w))", 'fence.i: the I$ without rt_all'),
     # the serial unit
@@ -155,8 +155,8 @@ MUT = [
     (D, "&& n_line[6 +: SI] != f_line[6 +: SI] && !n_wt;", "&& n_line[6 +: SI] != f_line[6 +: SI];", 'next line: its victim beside another write out'),
     (D, "ns == N_DEC && st == F_RUN && !n_hit &&", "ns == N_DEC && st == F_RUN &&", 'next line: fetched though it is there'),
     (D, "F_DONE: st_n = ns == N_NONE ? F_IDLE : ns == N_ASK ? F_RUN : F_NW;", "F_DONE: st_n = F_IDLE;", 'next line: forgotten'),
-    (D, "assign n_pick  = st == F_RUN && !rd_v && ns == N_NONE && (ld_v || x_nm);", "assign n_pick  = 1'b0;", 'next line: never beside a fill', MB),
-    (D, "assign x_nm    = x_miss && x_pa[PAW-1:6] != f_line;", "assign x_nm    = x_miss;", 'next line: the line being filled, for a store', MB),
+    (D, "assign n_pick  = st == F_RUN && !f_z && !rd_v && ns == N_NONE && (ld_v || x_nm);", "assign n_pick  = 1'b0;", 'next line: never beside a fill', MB),
+    (D, "assign x_nm    = x_miss && x_pa[PAW-1:6] != f_line && !(x_at && a_op == AT_ZERO);", "assign x_nm    = x_miss && !(x_at && a_op == AT_ZERO);", 'next line: the line being filled, for a store', MB),
     (D, "f_ld <= n_ld; f_way <= n_way;", "f_ld <= n_ld;", 'next line: into the way of the one before'),
     (D, "(x_v && !x_end && !(x_sel && !look && !tw_v && !x_at)) ||", "(x_v && !x_end) ||", 'store: the next not looked up beside a write', MB),
     (D, "assign p_go    = p_v && (!x_v || x_end);", "assign p_go    = p_v;", 'store: the next over the one in hand'),
@@ -189,6 +189,19 @@ MUT = [
     (L, "always_ff @(posedge clk) if (we[b]) dm[wa[b][c]] <= wd[b][c*16 +: 16];",
      "always_ff @(posedge clk) if (we[b] && c != 3) dm[wa[b][c]] <= wd[b][c*16 +: 16];",
      'L2: the top slice never written'),
+    # P1 8.30: cbo.zero's line not read, the larger I$, fences without a device
+    (D, "assign z_v  = st == F_RUN && f_z && !(e_on && !e_k[3] && e_k[2:0] <= f_k);", "assign z_v  = st == F_RUN && f_z;", 'cbo.zero: zeros over the victim not read yet'),
+    (D, "a_k <= x_zf ? 3'd7 : 3'd0;", "a_k <= 3'd7;", 'cbo.zero: one word of a line that is there'),
+    (D, "if (at_take)              x_zf <= 1'b0;", "if (1'b0)                 x_zf <= 1'b0;", 'cbo.zero: the one after a line of zeros too short'),
+    (D, "if ((d_clr && !f_z) || n_go) rd_v <= 1'b1;", "if (d_clr || n_go) rd_v <= 1'b1;", 'cbo.zero: its line read all the same'),
+    (D, "&& !(x_at && a_op == AT_ZERO);", ";", 'cbo.zero: its line read beside another fill'),
+    (D, "assign n_pick  = st == F_RUN && !f_z && !rd_v", "assign n_pick  = st == F_RUN && !rd_v", 'cbo.zero: another line asked for beside it'),
+    (D, "cw_data <= z_v ? 64'd0 : r_v ? r_data", "cw_data <= rr_v ? r_data", 'cbo.zero: what the L2 last gave'),
+    (D, "f_z <= pick && !pick_ld && x_at && a_op == AT_ZERO;", "f_z <= pick && !pick_ld && x_at;", 'atomic: its line zeroed'),
+    (D, "f_z <= pick && !pick_ld && x_at && a_op == AT_ZERO;", "f_z <= pick && x_at && a_op == AT_ZERO;", 'cbo.zero: a load\'s line zeroed beside it'),
+    (I, "iv <= miss_pc[11+IXB:12];", "iv <= IXB'(miss_pc[12]);", 'I$: filled into another set (two bits of the index)'),
+    (Q, "assign fe = fe0 && (|{xi[27:26], xi[23:22]});", "assign fe = fe0 && (|xi[27:26]);", 'fence: a device after it not seen'),
+    (Q, "assign fe = fe0 && (|{xi[27:26], xi[23:22]});", "assign fe = fe0;", 'fence: one of memory alone waits too'),
 ]
 
 

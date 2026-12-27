@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-`SIM/M4_CORE` の `tb_core`(`M4_CPU`)で、Spike と 1 命令ごとに照合しながら Linux をシェルまで起動し、いくつかのコマンドを実行して電源を切る。mmRISC-3 の `SIM/LINUX` が元。結果は `results.txt`、経緯は `Plan/P1_J.md` 8.29。
+`SIM/M4_CORE` の `tb_core`(`M4_CPU`)で、Spike と 1 命令ごとに照合しながら Linux をシェルまで起動し、いくつかのコマンドを実行して電源を切る。mmRISC-3 の `SIM/LINUX` が元。結果は `results.txt`、経緯は `Plan/P1_J.md` 8.29、I$ を 64 KB にしてからは 8.30。
 
 ## イメージ
 

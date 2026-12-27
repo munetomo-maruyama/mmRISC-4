@@ -20,7 +20,7 @@
 | Width | fetch 32 B, rename / commit 4, issue 6 | **fetch 16 B, decode / rename / commit 3, integer issue 5 + FP + vector** |
 | Pipeline | about 12 integer stages, 13 to 25 LUT levels a stage | **about 14 integer stages, 6 LUT levels or fewer a stage (8 at most)** |
 | Load-use | 2 | **3** (adopted in P0; 4 for loads forwarded from a store) |
-| L1 / L2 | 128 KB + 128 KB / 512 KB | **32 KB + 32 KB / 512 KB**, hardware prefetch |
+| L1 / L2 | 128 KB + 128 KB / 512 KB | **64 KB (I) + 32 KB (D) / 512 KB** (I$: D14, 2026-12-27), hardware prefetch |
 | CPU clock on the FPGA | 50 MHz | **100 MHz** (first 125 MHz, 115 MHz from 2026-12-09, 100 MHz since 2026-12-22; chapter 2) |
 | Estimate in N2 | about 0.6 GHz | **about 2 GHz** (shown by the ratio of logic levels and by synthesis in an open 7 nm PDK) |
 | CoreMark | 8.409 /MHz, 420 /s (`-O2`) | **about 6.5 /MHz as RTL, about 750 /s (`-O2`, 115 MHz)** (target 5.5 or more); about 13,000 in N2 |
@@ -237,7 +237,7 @@ bandwidth, and the vector unit is enough for them.
 
 | Item | Proposal | Reason |
 |---|---|---|
-| I$ | 32 KB, **4 ways × 8 KB** (changed in P0, `M4_FETCH`): 128-bit rows, the tag the PPN; the index's bit 12 is virtual (a synonym only makes a second copy in a read-only cache; fence.i invalidates the whole I$) | a size readable in 2 to 3 cycles at 2 GHz class; block RAM goes to AI |
+| I$ | **64 KB, 4 ways × 16 KB** (D14, 2026-12-27; 32 KB until then, `M4_FETCH`): 128-bit rows, the tag the PPN; the index's bits 13 and 12 are virtual (a synonym only makes a second copy in a read-only cache; fence.i invalidates the whole I$) | a size readable in 2 to 3 cycles at 2 GHz class; block RAM goes to AI |
 | D$ | 32 KB, **8 ways (4 KB a way = a page: VIPT without synonyms, the tag is the PPN; changed in P0)**, write back, 1 load + 1 store port (2 loads by banking optional), 8 MSHRs | |
 | L2 | 512 KB, 8 ways, 256 bits wide, three requesters: scalar D$ / I$ and vector | holds the AI weights |
 | Prefetch | stride in the L1D, next line + stream in the L2 | AI and memcpy-like code |
@@ -337,6 +337,7 @@ is the decision. **D9 to D13 were decided in P0, and the spec frozen on 2026-12-
 | D11 | Bypass (P0, 2026-12-08) | **full bypass between the 3 ALUs** | clustering (−10 to −16 % in the model) |
 | D12 | Timing sign-off (P0, 2026-12-07) | **Vivado**; openXC7 (Yosys + slang) kept in parallel to check synthesis in Yosys and the shape of paths | openXC7 only (0.5 to 1.0 times Vivado's Fmax, too wide a spread) |
 | D13 | Cache shapes (P0) | **D$ 8 ways × 4 KB (VIPT, tag = PPN); I$ 4 ways × 8 KB** | 4-way D$, 8-way I$ |
+| D14 | The I$'s size (P1, 2026-12-27) | **64 KB, 4 ways × 16 KB** (32 KB before; `Plan/P1.md` 8.30) | 32 KB (Linux's boot takes about 4 % more cycles; `M4_FETCH` alone 1,299 MHz against 1,233, the whole core without a clear difference), 128 KB (about 3 % fewer cycles than 64 KB, but `M4_FETCH` slows to 940 MHz in ASAP7) |
 
 ---
 

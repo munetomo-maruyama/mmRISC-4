@@ -276,6 +276,7 @@ module tb_M4_SCHED;
         $display("grants per port: ALU0 %0d ALU1 %0d ALU2 %0d LD %0d ST %0d",
                  ngrant[0], ngrant[1], ngrant[2], ngrant[3], ngrant[4]);
         if (errors == 0) $display("PASS"); else $display("FAIL: %0d errors", errors);
+        if (errors != 0) $fatal(1);          // (the exit code: the bug injection reads it)
         $finish;
     end
 endmodule

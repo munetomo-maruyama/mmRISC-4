@@ -1,0 +1,90 @@
+top M4_DECODE  period 770 ps (1299 MHz)  ASAP7 RVT TT, placed and sized (OpenROAD)
+netlist        1 s  worst slack     52.5 ps  tns       0.0 ns  cells 38874  area 7166 um2
+placed       464 s  worst slack   -197.6 ps  tns     -79.1 ns  cells 36869  area 7282 um2
+repaired     471 s  worst slack   -163.1 ps  tns     -58.6 ns  cells 38229  area 7664 um2
+sized        481 s  worst slack     -3.6 ps  tns      -0.0 ns  cells 38313  area 7673 um2
+legal        483 s  worst slack     -5.8 ps  tns      -0.0 ns  cells 38313  area 7673 um2
+final        487 s  worst slack     -0.8 ps  tns      -0.0 ns  cells 38325  area 7674 um2
+time 492 s
+endpoints over the period: 3, total -0.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 5152 endpoints read): worst slack, endpoints, name
+      -0.8    15  wra[]
+      -0.3     7  wo[]
+      -0.2     6  wg[]
+       0.4    16  wx0[]
+       2.0   256  q_rare[][]
+       2.4   644  q_pos[][]
+       2.8   256  q_rvc[][]
+       3.3    16  wck[]
+       3.3   114  dg[]
+       7.1   256  q_x0[][]
+       9.8   256  q_mm[][]
+      16.0   256  q_ck[][]
+      16.2    16  wmm[]
+      17.2    14  q_hbase
+      17.5     8  wn[]
+      19.3     5  a1[]
+      30.0   256  q_cill[][]
+      35.0     5  a3[]
+      37.0     6  nd[]
+      37.2     5  a0[]
+      38.2     5  a2[]
+      43.2     3  g_slot[].c_ill
+      47.0   231  q_w
+      50.6    27  d1_par[]
+      51.1   111  q_par
+      61.7    63  g_slot[].xi[]
+      75.1     3  g_slot[].rvc
+      80.6   112  r1_u[]
+      93.7     2  wof[]
+     105.0     4  d1_ff[]
+     118.3    32  q_n[][]
+     127.9     8  q_rptr[][]
+     131.3     1  q_tk[]
+     132.1     2  q_ff[][]
+all paths: worst slack -0.8 ps -> fmax 1297 MHz (771 ps), 23 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      -0.8  23  f_st[1] -> wra[4]$_DFF_P_
+      -0.3  21  f_st[1] -> wo[0]$_DFF_PN1_
+      -0.2  24  a2[0]$_DFF_PN0_ -> wg[0]$_DFF_PN0_
+       0.3  21  f_st[1] -> wra[3]$_DFF_P_
+       0.4  23  f_st[1] -> wx0[0]$_DFF_P_
+       1.2  26  f_st[1] -> wg[6]$_DFF_PN0_
+       2.0  23  f_st[1] -> q_rare[17][4]$_DFF_P_
+       2.3  23  f_st[1] -> q_rare[27][4]$_DFF_P_
+       2.4  20  f_st[1] -> q_pos[1][0]$_DFF_P_
+       2.4  20  f_st[1] -> q_pos[3][0]$_DFF_P_
+       2.4  23  f_st[1] -> q_rare[16][4]$_DFF_P_
+       2.6  23  f_st[1] -> q_rare[26][4]$_DFF_P_
+       2.8  20  f_st[1] -> q_rvc[9][3]$_DFF_P_
+       2.8  20  f_st[1] -> q_pos[2][0]$_DFF_P_
+       2.8  23  f_st[1] -> q_rare[24][4]$_DFF_P_
+       2.9  20  f_st[1] -> q_pos[6][0]$_DFF_P_
+       2.9  20  f_st[1] -> q_pos[5][0]$_DFF_P_
+       2.9  20  f_st[1] -> q_rvc[29][3]$_DFF_P_
+       3.0  20  f_st[1] -> q_pos[7][0]$_DFF_P_
+       3.1  20  f_st[1] -> q_rvc[14][3]$_DFF_P_
+  failing endpoints of these by name: wra$_DFF_P_ 1, wo$_DFF_PN1_ 1, wg$_DFF_PN0_ 1
+reg2reg: worst slack -0.2 ps -> fmax 1298 MHz (770 ps), 24 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      -0.2  24  a2[0]$_DFF_PN0_ -> wg[0]$_DFF_PN0_
+       3.3  28  wg[1]$_DFF_PN0_ -> wck[15]$_DFF_P_
+       3.3  25  a1[0]$_DFF_PN1_ -> dg[432]$_DFF_P_
+       3.4  25  a1[0]$_DFF_PN1_ -> dg[408]$_DFF_P_
+       3.5  25  a1[0]$_DFF_PN1_ -> dg[416]$_DFF_P_
+       3.6  24  a2[0]$_DFF_PN0_ -> wo[3]$_DFF_PN0_
+       3.7  25  a1[0]$_DFF_PN1_ -> dg[439]$_DFF_P_
+       4.0  25  a1[0]$_DFF_PN1_ -> dg[436]$_DFF_P_
+       4.0  25  a1[0]$_DFF_PN1_ -> dg[422]$_DFF_P_
+       4.0  25  a1[0]$_DFF_PN1_ -> dg[424]$_DFF_P_
+       4.1  25  a1[0]$_DFF_PN1_ -> dg[434]$_DFF_P_
+       4.2  25  a1[0]$_DFF_PN1_ -> dg[413]$_DFF_P_
+       4.4  25  a1[0]$_DFF_PN1_ -> dg[433]$_DFF_P_
+       4.5  25  a1[0]$_DFF_PN1_ -> dg[410]$_DFF_P_
+       4.6  25  a1[0]$_DFF_PN1_ -> dg[414]$_DFF_P_
+       4.8  25  a1[0]$_DFF_PN1_ -> dg[431]$_DFF_P_
+       4.8  25  a1[0]$_DFF_PN1_ -> dg[428]$_DFF_P_
+       4.8  25  a1[0]$_DFF_PN1_ -> dg[420]$_DFF_P_
+       5.0  25  a1[0]$_DFF_PN1_ -> dg[430]$_DFF_P_
+       8.4  24  a2[0]$_DFF_PN0_ -> wo[0]$_DFF_PN1_
+  failing endpoints of these by name: wg$_DFF_PN0_ 1

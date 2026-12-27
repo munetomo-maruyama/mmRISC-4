@@ -359,3 +359,13 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 - ほかのバグ注入(S3.4 の RTL): `mutate_plat.py` 59/59、`mutate_vm.py` 83/83、`mutate_sys.py` 43/43、`mutate_cpu.py` 128/128、`mutate_core.py` 174/174、`M4_UNIT/M4_SYS/mutate.py` 54/54。
 - **長いバグ注入を中断できるようにした**(`part.py`): `PART=obj/part_cpu.txt ./mutate_cpu.py` は結果を 1 件ごとに残し、同じコマンドで続きから始める。スクリプトか RTL が変わっていれば最初から。`mutate_core.py` も同じ。
 - `rv64mi-p-breakpoint` は `priv` にも加わった。
+
+## Linux で見えたキャッシュミスへの対策(2026-12-27、`Plan/P1_J.md` 8.30)
+
+- **I$ のインデックスのうちページより上のビット数**は `M4_PKG` の `IXB`。`tb_core.cpp` にも同じ定数があるので、両方を変えること。
+- **`fi`**: 最後の関数を、fence.i の無効化が最後に通る I$ の最終セットに置いた。
+- **`M4_UNIT/M4_DECODE`**: `pred` と `succ` がランダムな fence。I と O のビットがなければ、ALU の no-op として出てこなければならない。
+- **`M4_UNIT/M4_DMISS`**: ミスした `cbo.zero` のラインを L2 から読んではならない。書かれるゼロも調べる。
+- **この RTL での既存のテスト**: `run_cpu` 5,400、`run_core` 1,500、`priv` 912、`vm` 1,580、`plat` 1,632、`dbg` 416 回、失敗 0。`dbg` は `priv`、`vm`、`plat` のプログラムを使うので単独で流すこと。それらを作っている最中だと失敗する。
+- **6 つの単体ベンチが、FAIL と表示しても終了コード 0 を返していた**(`M4_DECODE`、`M4_FETCH`、`M4_VLANE`、`M4_SCHED`、`M4_EXU`、`M4_X0` のベンチ。`M4_X0` の `run.sh` は表示を読むので正しかった)。バグ注入は終了コードを見るため、fence の 2 件を見逃しに数えていた。`$fatal` で終わるように直し、正しい RTL では 6 つとも PASS。
+- **バグ注入**: `mutate_cpu.py` **140 件中 140 件**(新しい 12 件: `cbo.zero` 8、I$ のインデックス 2、fence 2)、`mutate_core.py` 174/174、`mutate_sys.py` 43/43、`mutate_plat.py` 59/59、`mutate_vm.py` 83/83、`mutate_dbg.py` 59/59。`mutate_cpu.py` の 138 と 139 番(上の終了コード)と `mutate_vm.py` の 71 番(書き換える文字列が RTL と合わなくなっていた)は、直したあとに単独で流し、`results/` のその行を置き換えた。

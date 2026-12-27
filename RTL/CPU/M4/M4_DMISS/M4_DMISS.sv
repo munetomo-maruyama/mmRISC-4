@@ -56,6 +56,9 @@
 //     A_LK   looked up, until it hits, the line machine idle and no write out
 //     A_RD   the copy read; A_OLD the word taken; A_NEW computed; A_WR written
 //            (LR: not); A_ZERO 8 words of 0 instead of these
+//     cbo.zero's line, when it is not there, is not read (P1 8.30; f_z): F_RUN writes its 8 words with
+//            zeros of its own (z_v, behind the victim's read), and A_ZERO the last one again (x_zf),
+//            which makes the line dirty
 //     A_END  at_done, at_q: the old value, an SC's 0 (done) or 1 (not)
 //   The reservation: LR sets it to its address; an SC succeeds if it is set to
 //   the SC's own, and clears it (nothing else does: one hart, Spike's rule).
@@ -201,6 +204,8 @@ module M4_DMISS
     at_t              ph;
     logic [2:0]       a_k;
     logic [63:0]      a_o, a_n, a_wd;    // the old value, the new one, at its place
+    logic f_z, x_zf;                     // cbo.zero: the line in hand is its, not read; it came so
+    logic z_v, rr_v;                     // a word of zeros for it; a fill's word, from the L2 or so
     logic             a_go, a_lock, a_wr, w_go;
 
     //-----------------------------------------------------------------------
@@ -282,7 +287,7 @@ module M4_DMISS
 `else
     assign sim_uc = 1'b0;
 `endif
-    assign x_wr    = x_hit && !x_at && !r_v;
+    assign x_wr    = x_hit && !x_at && !rr_v;
     assign w_go    = x_wr || a_wr;
     logic p_uc;
     assign p_uc    = uncached(p_pa[39:31]) || sim_uc;
@@ -325,7 +330,10 @@ module M4_DMISS
         else begin
             case (ph)
                 A_LK:   if (x_v && x_at && a_op == AT_SC && !(rs_v && rs_a == a_a)) ph <= A_END;
-                        else if (a_go) ph <= a_op == AT_ZERO ? A_ZERO : (a_op == AT_SC || a_op == AT_DW) ? A_NEW : A_RD;
+                        else if (a_go) begin
+                            a_k <= x_zf ? 3'd7 : 3'd0;
+                            ph  <= a_op == AT_ZERO ? A_ZERO : (a_op == AT_SC || a_op == AT_DW) ? A_NEW : A_RD;
+                        end
                 A_RD:   ph <= A_OLD;
                 A_OLD:  ph <= (a_op == AT_LR || a_op == AT_PT) ? A_END : A_NEW;
                 A_NEW:  ph <= A_WR;
@@ -356,8 +364,9 @@ module M4_DMISS
     logic cw_f;                          // cw_* is a fill's
     logic pick, pick_ld, ev_go, cl_go, c_any, x_nm;
     // the next line: in F_RUN, the line's own request taken; not the store's if it waits for this line
-    assign x_nm    = x_miss && x_pa[PAW-1:6] != f_line;
-    assign n_pick  = st == F_RUN && !rd_v && ns == N_NONE && (ld_v || x_nm);
+    // (not cbo.zero's: nothing to read ahead)
+    assign x_nm    = x_miss && x_pa[PAW-1:6] != f_line && !(x_at && a_op == AT_ZERO);
+    assign n_pick  = st == F_RUN && !f_z && !rd_v && ns == N_NONE && (ld_v || x_nm);
     assign n_dty   = n_vv && dq[n_way];
     assign n_wt    = e_on;                                      // after the write out under way (not n_dty's: dq -> tw_v -> M4_LDP's tags)
     assign n_go    = ns == N_DEC && st == F_RUN && !n_hit && n_line[6 +: SI] != f_line[6 +: SI] && !n_wt;
@@ -373,7 +382,7 @@ module M4_DMISS
             F_IDLE: if (pick) st_n = F_LOOK; else if (cl_go) st_n = F_CS;
             F_LOOK: st_n = F_DEC;
             F_DEC:  st_n = f_hit ? F_DONE : F_RUN;
-            F_RUN:  if (r_v && f_k == 3'd7) st_n = F_TAG;
+            F_RUN:  if (rr_v && f_k == 3'd7) st_n = F_TAG;
             // (the last word is in cw_* in this cycle: the tag a cycle after it)
             // (not for a store's: the next line's first word may come 4 cycles after the last)
             F_TAG:  if (!cw_f) st_n = F_DONE;
@@ -409,9 +418,9 @@ module M4_DMISS
             st <= st_n; ns <= ns_n;
             if (st == F_INIT) ini <= ini + SI'(1);
             if (pick || n_pick) last <= pick_ld;
-            if (st == F_RUN && r_v) f_k <= f_k + 3'd1;
+            if (st == F_RUN && rr_v) f_k <= f_k + 3'd1;
             cl_done <= st == F_CE && !e_on;
-            if (d_clr || n_go) rd_v <= 1'b1;
+            if ((d_clr && !f_z) || n_go) rd_v <= 1'b1;
             else if (rd_rdy) rd_v <= 1'b0;
         end
     always_ff @(posedge clk) begin
@@ -442,19 +451,30 @@ module M4_DMISS
     //-----------------------------------------------------------------------
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin cw_v <= 1'b0; st_done <= 1'b0; end
-        else begin cw_v <= r_v || w_go; st_done <= x_wr || (x_uc && us_done); end
+        else begin cw_v <= rr_v || w_go; st_done <= x_wr || (x_uc && us_done); end
     always_ff @(posedge clk) begin
-        cw_f    <= r_v;
-        cw_way  <= r_v ? f_way : x_way;
-        cw_addr <= r_v ? {f_line[6 +: SI], f_k} : {x_pa[11:6], ph == A_ZERO ? a_k : x_pa[5:3]};
-        cw_be   <= (r_v || ph == A_ZERO) ? 8'hff : x_be;
-        cw_data <= r_v ? r_data : x_at ? a_wd : x_d;
+        cw_f    <= rr_v;
+        cw_way  <= rr_v ? f_way : x_way;
+        cw_addr <= rr_v ? {f_line[6 +: SI], f_k} : {x_pa[11:6], ph == A_ZERO ? a_k : x_pa[5:3]};
+        cw_be   <= (rr_v || ph == A_ZERO) ? 8'hff : x_be;
+        cw_data <= z_v ? 64'd0 : r_v ? r_data : x_at ? a_wd : x_d;
     end
 
     //-----------------------------------------------------------------------
     // a dirty victim's write out
     //-----------------------------------------------------------------------
     logic [3:0]       e_k;               // words asked of the copy
+    // a cbo.zero's line in hand: a word of zeros a cycle, behind the victim's words as they are read
+    assign z_v  = st == F_RUN && f_z && !(e_on && !e_k[3] && e_k[2:0] <= f_k);
+    assign rr_v = r_v || z_v;            // (never both: nothing is asked of the L2 beside it)
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin f_z <= 1'b0; x_zf <= 1'b0; end
+        else begin
+            if (st == F_IDLE)         f_z <= pick && !pick_ld && x_at && a_op == AT_ZERO;
+            else if (st == F_DONE)    f_z <= 1'b0;
+            if (at_take)              x_zf <= 1'b0;
+            else if (st == F_TAG && f_z) x_zf <= 1'b1;
+        end
     logic             e_q;               // one asked last cycle
     logic [2:0]       e_kq;
     logic [WI-1:0]    e_way;
@@ -488,10 +508,10 @@ module M4_DMISS
 `ifndef SYNTHESIS
     // a victim's word is read before the fill writes over it
     always_ff @(posedge clk)
-        if (rst_n && r_v && e_on && !e_k[3] && e_way == f_way && e_line[6 +: SI] == f_line[6 +: SI] && f_k >= e_k[2:0])
+        if (rst_n && rr_v && e_on && !e_k[3] && e_way == f_way && e_line[6 +: SI] == f_line[6 +: SI] && f_k >= e_k[2:0])
             $error("M4_DMISS: the fill's word %0d before the victim's is read (%0d)", f_k, e_k);
     always_ff @(posedge clk)
-        if (rst_n && r_v && st != F_RUN) $error("M4_DMISS: a word with no fill");
+        if (rst_n && r_v && (st != F_RUN || f_z)) $error("M4_DMISS: a word with no fill");
     always_ff @(posedge clk)
         if (rst_n && look && l_line != (ns == N_LOOK || ns == N_DEC ? n_line : f_line)) $error("M4_DMISS: another line looked up");
     always_ff @(posedge clk)

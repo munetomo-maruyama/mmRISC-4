@@ -32,6 +32,10 @@
 package M4_PKG;
 
     localparam int VA = 39;
+    // the I$: 4 ways of 64 << IXB sets; its index has IXB bits of the virtual address above the
+    // page (1: 32 KB, 2: 64 KB, 3: 128 KB. P1 8.30: Linux's boot asks for more than 32 KB, and
+    // 128 KB makes M4_FETCH slower in ASAP7)
+    localparam int IXB = 2;
     // debug mode (P1 S3.4): where M4_DBG's instructions are fetched
     localparam logic [VA-1:1] DBG_PC = 38'h400;      // 0x800
 

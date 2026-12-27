@@ -97,7 +97,7 @@ MUT = [
     (F, "(tf_v && tf_i == 5'(i) ? tf_m : tl_vv[i] && tl_vpn[i] == pc_q[VA-1:12])", "(tl_vv[i] && tl_vpn[i] == pc_q[VA-1:12])", 'ITLB: compared without the entry written now'),
     (F, "tl_vpn[i] == pc_q[VA-1:12]);", "tl_vpn[i] == f2_pc[VA-1:12]);", "ITLB: compared with F2's page"),
     (F, "| f3_flt[0]);", ");", 'fetch: a fault is a miss of the I$'),
-    (I, "a <= ma; iv <= miss_pc[12];", "a <= {1'b0, miss_pc[VA-1:6]}; iv <= miss_pc[12];", 'I$: the line at the virtual address'),
+    (I, "a <= ma; iv <= miss_pc[11+IXB:12];", "a <= {1'b0, miss_pc[VA-1:6]}; iv <= miss_pc[11+IXB:12];", 'I$: the line at the virtual address'),
     (I, "assign rt_idx    = st == I_INV ? vi : {iv, a[11:6]};", "assign rt_idx    = st == I_INV ? vi : a[12:6];", "I$: the tag's set by the physical bit 12"),
     (I, "st <= live && miss_v ? I_DONE : I_GAP;", "st <= I_IDLE;", 'ITLB: written, no miss_done'),
     (F, "if (!missing) begin miss_pc", "begin miss_pc", "fetch: a miss does not keep its address"),

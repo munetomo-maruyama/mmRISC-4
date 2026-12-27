@@ -141,6 +141,7 @@ module tb_M4_X0;
         repeat (100) @(posedge clk);
         if (ndone != iss) begin bad++; $display("%0d issued, %0d done", iss, ndone); end
         $display("tb_M4_X0: %0d operations (%0d on M4_MDU), %0d errors: %s", iss, nmdu, bad, bad == 0 ? "PASS" : "FAIL");
+        if (bad != 0) $fatal(1);
         $finish;
     end
 endmodule

@@ -480,7 +480,7 @@ module M4_DECODE
         assign c_ill = d1_cill[k];
         assign xi    = d1_w[k];
 
-        logic        d_ill, we_rd, is_mdu, is_load, is_store, fe, fei, cbo, ecall, ebreak, mret, sret, wfi;
+        logic        d_ill, we_rd, is_mdu, is_load, is_store, fe, fe0, fei, cbo, ecall, ebreak, mret, sret, wfi;
         logic        is_fp_load, is_fp_store, use_rs1, use_rs2, a_uw, b_sel, word_op, is_branch, is_jal, is_jalr;
         logic        mem_signed, l_sfence, l_csr, l_csr_imm_sel, l_csr_wr, l_csr_rd, l_fp, l_fp_fmt, l_fp_we_rd;
         logic        l_fp_int_signed, l_fp_int_w;
@@ -500,7 +500,7 @@ module M4_DECODE
              .is_branch(is_branch), .is_jal(is_jal), .is_jalr(is_jalr), .br_op(br_op),
              .is_mdu(is_mdu), .mdu_op(mdu_op),
              .is_load(is_load), .is_store(is_store), .mem_cmd(l_mem_cmd), .mem_size(mem_size), .mem_signed(mem_signed),
-             .is_fence(fe), .is_fence_i(fei), .is_cbo_zero(cbo), .is_ecall(ecall), .is_ebreak(ebreak),
+             .is_fence(fe0), .is_fence_i(fei), .is_cbo_zero(cbo), .is_ecall(ecall), .is_ebreak(ebreak),
              .is_mret(mret), .is_sret(sret), .is_sfence(l_sfence), .is_wfi(wfi), .illegal(d_ill),
              .is_fp(l_fp), .fp_arith(), .fp_op(l_fp_op), .fp_fmt(l_fp_fmt), .fp_rm(l_fp_rm),
              .use_fs1(l_use_fs[0]), .use_fs2(l_use_fs[1]), .use_fs3(l_use_fs[2]), .fp_we_rd(l_fp_we_rd),
@@ -513,6 +513,10 @@ module M4_DECODE
         logic        u_fpl, u_fps;
         /* verilator lint_on UNUSEDSIGNAL */
         assign imm_full = d_imm;
+        // a fence without a device (I, O) before or after it does nothing here: one hart, and nobody else
+        // sees the order of its memory accesses (P1 8.30; a second hart, or a DMA into the caches, would).
+        // The others wait at the ROB's head (M4_SER)
+        assign fe = fe0 && (|{xi[27:26], xi[23:22]});
         assign u_fpl = is_fp_load; assign u_fps = is_fp_store;
 
         // the slow ALU's operations (what M4_ALU does not do: P1 S1.3, the x0 port):

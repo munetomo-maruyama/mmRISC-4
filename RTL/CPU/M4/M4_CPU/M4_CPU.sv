@@ -123,9 +123,9 @@ module M4_CPU
     logic [63:0]        at_data, at_q, ul_data, us_data;
     logic [39:0]        ul_pa;
     logic [1:0]         ul_size;
-    logic [8:0]         icf_addr;
+    logic [7+IXB:0]     icf_addr;
     logic [127:0]       icf_d;
-    logic [6:0]         rt_idx;
+    logic [5+IXB:0]     rt_idx;
     logic [28:0]        rt_d;
     logic [4:0]         tl_idx;
     logic [62:0]        tl_d;

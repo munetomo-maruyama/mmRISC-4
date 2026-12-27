@@ -313,6 +313,7 @@ module tb_M4_EXU;
                  NCYC, n_alu, n_br, n_jmp, n_ld, n_x0, n_byp);
         if (errors == 0) $display("PASS");
         else             $display("FAIL: %0d errors", errors);
+        if (errors != 0) $fatal(1);          // (the exit code: the bug injection reads it)
         $finish;
     end
 endmodule

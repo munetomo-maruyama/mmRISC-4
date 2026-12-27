@@ -22,7 +22,7 @@
 //          come after the buffer's (own: whose the next words are, in order)
 //
 // The lines are physical (miss_ppn: the page M4_FETCH's ITLB gave). The I$'s index has
-// bit 12 of the virtual address (iv): a line may be in two sets, which does no harm
+// IXB bits of the virtual address above the page (iv): a line may be in 2**IXB sets, which does no harm
 // (nothing writes the I$ but this; fence.i empties all of it).
 //
 // When the miss that asked is gone, I_GAP waits 4 cycles after the tag: a
@@ -33,11 +33,13 @@
 // ebreaks, in each 16 bytes. M4_DBG empties the I$ before and after.
 //
 // fence.i (P1 S2.3): inv_v, held until inv_done: between two lines, the tags of
-// every way invalid, a set a cycle (128). The D$ is written back by then, so a
+// every way invalid, a set a cycle (64 << IXB). The D$ is written back by then, so a
 // line asked for afterwards is the new one; one under way is finished first (the
 // buffer's too, then the buffer is emptied).
 //---------------------------------------------------------------------------
-module M4_IMISS #(
+module M4_IMISS
+    import M4_PKG::IXB;
+#(
     parameter int VA  = 39,
     parameter int PAW = 40
 )(
@@ -50,12 +52,12 @@ module M4_IMISS #(
     output logic             miss_done,
     output logic             icf_v,      // 16 bytes of a way
     output logic [1:0]       icf_way,
-    output logic [8:0]       icf_addr,
+    output logic [7+IXB:0]   icf_addr,
     output logic [127:0]     icf_d,
     output logic             rt_v,       // a tag
     output logic [1:0]       rt_way,
     output logic             rt_all,     // every way
-    output logic [6:0]       rt_idx,
+    output logic [5+IXB:0]   rt_idx,
     output logic [28:0]      rt_d,
     output logic             tl_v,       // an ITLB entry
     output logic [4:0]       tl_idx,
@@ -82,13 +84,14 @@ module M4_IMISS #(
     typedef enum logic [2:0] { I_IDLE, I_TLB, I_RUN, I_TAG, I_GAP, I_DONE, I_INV, I_BUF } st_t;
     st_t              st;
     logic [PAW-1:6]   a, ma;             // the line; the miss's
-    logic             iv, a_t;           // bit 12 of its virtual address; an ITLB miss
+    logic [IXB-1:0]   iv;                // its index's bits above the page
+    logic             a_t;               // an ITLB miss
     logic             live;              // the miss that asked is still there
     logic [1:0]       way;
     logic [4:0]       te;
     logic [2:0]       k;
     logic [1:0]       g;
-    logic [6:0]       vi;                // the walk's set
+    logic [5+IXB:0]   vi;                // the walk's set
     logic             same;
     // the next line's buffer
     logic             b_v, b_w;          // it holds (or will hold) b_line; words still to come
@@ -138,7 +141,7 @@ module M4_IMISS #(
             if (st == I_INV || b_go) nx <= 1'b0;
             else if ((st == I_RUN && rd_v && !rd_b && rd_rdy) || (b_wr && !mk && (&k[2:1]))) nx <= !(&a[11:6]);
         end
-    assign same = miss_v && miss_tlb == a_t && (a_t ? miss_pc[VA-1:12] == iw_vpn : (ma == a && miss_pc[12] == iv));
+    assign same = miss_v && miss_tlb == a_t && (a_t ? miss_pc[VA-1:12] == iw_vpn : (ma == a && miss_pc[11+IXB:12] == iv));
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
             st <= I_IDLE; live <= 1'b0; way <= '0; te <= '0; k <= '0; g <= '0; vi <= '0; inv_done <= 1'b0; rd_v <= 1'b0; icf_v <= 1'b0;
@@ -158,7 +161,7 @@ module M4_IMISS #(
                 I_TAG:  if (!icf_v) begin way <= way + 2'd1; g <= '0; st <= live ? I_DONE : I_GAP; end
                 I_GAP:  begin g <= g + 2'd1; if (&g) st <= same ? I_DONE : I_IDLE; end
                 I_DONE: st <= I_IDLE;
-                I_INV:  begin vi <= vi + 7'd1; if (&vi) st <= I_IDLE; end
+                I_INV:  begin vi <= vi + (6+IXB)'(1); if (&vi) st <= I_IDLE; end
                 default: st <= I_IDLE;
             endcase
             inv_done <= st == I_INV && (&vi);
@@ -166,7 +169,7 @@ module M4_IMISS #(
             else if (rd_rdy)  rd_v <= 1'b0;
         end
     always_ff @(posedge clk) begin
-        if (st == I_IDLE) begin a <= ma; iv <= miss_pc[12]; a_t <= miss_tlb; iw_vpn <= miss_pc[VA-1:12]; end
+        if (st == I_IDLE) begin a <= ma; iv <= miss_pc[11+IXB:12]; a_t <= miss_tlb; iw_vpn <= miss_pc[VA-1:12]; end
         if (st == I_IDLE) mk <= dbg;
         if (b_wr && mk) icf_d <= {{3{32'h0010_0073}}, dbg_i};
         else if (b_wr) icf_d <= {bf1[k[2:1]], bf0[k[2:1]]};

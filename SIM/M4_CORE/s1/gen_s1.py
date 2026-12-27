@@ -298,6 +298,8 @@ def s23(kind, rnd, regs, n, out):
     out += ['    li x5, 1', '    sd x5, 0(x26)', '    j pass']
     if kind == 'fi':
         for f in range(nfn):
+            if f == nfn - 1:                               # the last one in the I$'s last set (up to 32 KB a way: P1 8.30)
+                out += ['    .balign 32768', 'fnt:', '    .org fnt + 32704']
             out += ['    .balign 4', '    .option push', '    .option norvc'] + ['    nop'] * rnd.randrange(4) + ['fn%d:' % f]
             out += ['    ' + alu(rnd, [x for x in free]) for _ in range(0)]
             out += ['    xori %s, %s, %d' % (rnd.choice(free), rnd.choice(free), rnd.randint(-999, 999)) for _ in range(22)]

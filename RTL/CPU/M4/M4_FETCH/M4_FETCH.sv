@@ -11,7 +11,7 @@
 //       registers), registered by the BRAMs at the end of F1. The ITLB (32
 //       entries, flip-flops): F1's page compared with each entry's
 //   F2  the BRAMs read (with their output registers): the I$'s data (4 ways
-//       x 512 x 128) and tags (4 ways x 128), the BTB (512, the targets of
+//       x 1024 x 128) and tags (4 ways x 256; M4_PKG's IXB), the BTB (512, the targets of
 //       indirect jumps), TAGE (a base table and 3 tagged ones, a block an
 //       entry, a counter a parcel); the ITLB's PPN chosen by F1's
 //       comparison, registered
@@ -29,8 +29,8 @@
 //       push or pop (bypassed to F4's block), the uBTB's training
 //
 // No stall inside: F1 starts a block only with fq_ok (the fetch queue has
-// room for the blocks in flight). The I$ is virtually indexed (bits 12:6;
-// bit 12 is above the page: an alias of an instruction line is harmless,
+// room for the blocks in flight). The I$ is virtually indexed (bits 13:6;
+// 13:12 are above the page: an alias of an instruction line is harmless,
 // fence.i invalidates all of it). The tables are written from outside: tw_*
 // (TAGE, a write port a table) and bw_* (BTB), the core's training from commit
 // (P1 S1.2b); rf_* and rt_* (I$ refill), tl_* (ITLB). The uBTB trains itself.
@@ -95,12 +95,12 @@ module M4_FETCH
     input  logic [51:0]        bw_d,         // {v, tag 10, off 3, target 38}
     input  logic               rf_v,
     input  logic [1:0]         rf_way,
-    input  logic [8:0]         rf_addr,      // va[12:4]
+    input  logic [7+IXB:0]     rf_addr,      // va[11+IXB:4]
     input  logic [127:0]       rf_d,
     input  logic               rt_v,
     input  logic [1:0]         rt_way,
     input  logic               rt_all,       // every way (fence.i's walk)
-    input  logic [6:0]         rt_idx,       // va[12:6]
+    input  logic [5+IXB:0]     rt_idx,       // va[11+IXB:6]
     input  logic [28:0]        rt_d,         // {v, ppn 28}
     input  logic               tl_v,
     input  logic [4:0]         tl_idx,
@@ -239,12 +239,13 @@ module M4_FETCH
     //-----------------------------------------------------------------------
     // the BRAMs: addresses from F1's registers, read in F2, output registers
     //-----------------------------------------------------------------------
-    logic [8:0]  a_dat, a_btb;
-    logic [6:0]  a_tag;
+    logic [8:0]  a_btb;
+    logic [7+IXB:0] a_dat;
+    logic [5+IXB:0] a_tag;
     logic [9:0]  a_t0, a_tg [1:TNT];
     always_comb begin
-        a_dat = pc_q[12:4];
-        a_tag = pc_q[12:6];
+        a_dat = pc_q[11+IXB:4];
+        a_tag = pc_q[11+IXB:6];
         a_btb = pc_q[12:4];
         a_t0  = pc_q[13:4];
         for (int j = 1; j <= TNT; j++) a_tg[j] = tg_idx(j, pc_q[13:4], fh);
@@ -252,9 +253,9 @@ module M4_FETCH
     logic [127:0] d_q [4];
     logic [28:0]  t_q [4];
     for (genvar w = 0; w < 4; w++) begin : g_icw
-        (* ram_style = "block" *) logic [127:0] dm [512];
-        (* ram_style = "block" *) logic [28:0]  tm [128];
-        initial begin for (int i = 0; i < 512; i++) dm[i] = '0; for (int i = 0; i < 128; i++) tm[i] = '0; end
+        (* ram_style = "block" *) logic [127:0] dm [256 << IXB];
+        (* ram_style = "block" *) logic [28:0]  tm [64 << IXB];
+        initial begin for (int i = 0; i < (256 << IXB); i++) dm[i] = '0; for (int i = 0; i < (64 << IXB); i++) tm[i] = '0; end
         logic [127:0] d1;
         logic [28:0]  t1;
         always_ff @(posedge clk) begin

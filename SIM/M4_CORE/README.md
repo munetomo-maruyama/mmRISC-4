@@ -358,3 +358,13 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - The other bug injections on S3.4's RTL: `mutate_plat.py` 59/59, `mutate_vm.py` 83/83, `mutate_sys.py` 43/43, `mutate_cpu.py` 128/128, `mutate_core.py` 174/174, `M4_UNIT/M4_SYS/mutate.py` 54/54.
 - **A long bug injection can be stopped** (`part.py`): `PART=obj/part_cpu.txt ./mutate_cpu.py` keeps every result, and the same command goes on where it was; if the script or the RTL has changed, from the beginning. `mutate_core.py` likewise.
 - `rv64mi-p-breakpoint` is in `priv` now too.
+
+## The cache misses Linux showed (2026-12-27, `Plan/P1.md` 8.30)
+
+- **The I$'s index bits above the page** are `M4_PKG`'s `IXB`. `tb_core.cpp` has the same constant: change both.
+- **`fi`**: the last function now sits in the I$'s last set, where fence.i's walk ends.
+- **`M4_UNIT/M4_DECODE`**: fences with random `pred` and `succ`. Without I and O bits they must come out as a no-op of the ALU's.
+- **`M4_UNIT/M4_DMISS`**: the line of a `cbo.zero` that misses must not be read from the L2, and its zeros are checked.
+- **The suites on this RTL**: `run_cpu` 5,400, `run_core` 1,500, `priv` 912, `vm` 1,580, `plat` 1,632, `dbg` 416 runs, no failure. Run `dbg` alone: it uses the programs of `priv`, `vm` and `plat`, and fails while they are being built.
+- **Six unit benches printed FAIL but returned exit code 0** (`M4_DECODE`, `M4_FETCH`, `M4_VLANE`, `M4_SCHED`, `M4_EXU`, `M4_X0`'s bench; `M4_X0`'s `run.sh` read the text and was right). The bug injection reads the exit code, so two mutations of the fence counted as missed. The benches now end with `$fatal`, and all six pass on the design.
+- **Bug injection**: `mutate_cpu.py` **140 of 140** (12 new: `cbo.zero` 8, the I$'s index 2, the fence 2), `mutate_core.py` 174/174, `mutate_sys.py` 43/43, `mutate_plat.py` 59/59, `mutate_vm.py` 83/83, `mutate_dbg.py` 59/59. Numbers 138 and 139 of `mutate_cpu.py` (the exit code above) and 71 of `mutate_vm.py` (its text no longer matched the RTL) were run again alone after the correction, and their lines in `results/` replaced.

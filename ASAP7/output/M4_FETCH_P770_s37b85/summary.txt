@@ -1,0 +1,86 @@
+top M4_FETCH  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 24 s, STA 3 s
+cells 41114, area 5971.968000 um2, flip-flops 7251, 5 SRAM shapes
+buffer trees: 203 trees, 833 buffers; the largest fan-outs: 489 430 348 321 218 207 118 86 80 75
+endpoints over the period: 1656, total -59.7 ns
+  the tightest registers (slack under 20 % of the period; the worst 8769 endpoints read): worst slack, endpoints, name
+    -184.4    38  pc_q[]
+    -135.7    38  f2_pn[]
+     -87.0   295  f5_tq[]
+     -64.8   197  f4_D[][]
+     -64.6    32  g_uw[].q_st[]
+     -63.8  1216  g_uw[].p_d[][]
+     -63.8   294  g_uw[].q_t[][]
+     -52.9     1  f4_seq
+     -52.1     1  out_ovr
+     -42.3     1  f5_call
+     -42.0     1  u_wt[]
+     -35.3   154  g_uw[].p_t[][]
+     -32.1    16  p_b[]
+     -32.0     3  f2_po[]
+     -31.0    16  g_uw[].q_a[]
+     -26.2    16  g_uw[].p_a[]
+     -25.1     1  hin
+     -20.9     1  fh[]
+       0.9     1  f2_pt
+       4.8     2  f2_ps[]
+       8.9    57  hist[]
+      11.0     2  f5_first[]
+      27.5    35  out_next[]
+      33.3     2  out_st[]
+      73.2     2  bm
+      73.2     8  g_icw[].dm
+      73.2     2  t0m
+      74.8    21  out_rtop[]
+      88.6    38  out_rsec[]
+      97.3   237  ras[]
+      98.8     1  f2_pc[]
+     105.3     1  out_end[]
+     117.0     2  f5_inc[]
+     146.6     4  g_icw[].tm
+all paths: worst slack -184.4 ps -> fmax 1048 MHz (954 ps), 23 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -184.4  23  pc_q[4]$_DFF_PN0_ -> pc_q[12]$_DFF_PN0_
+    -183.8  23  pc_q[4]$_DFF_PN0_ -> pc_q[9]$_DFF_PN0_
+    -183.7  23  pc_q[4]$_DFF_PN0_ -> pc_q[10]$_DFF_PN0_
+    -180.3  24  pc_q[4]$_DFF_PN0_ -> pc_q[24]$_DFF_PN0_
+    -180.2  24  pc_q[4]$_DFF_PN0_ -> pc_q[28]$_DFF_PN0_
+    -180.1  24  pc_q[4]$_DFF_PN0_ -> pc_q[20]$_DFF_PN0_
+    -180.1  24  pc_q[4]$_DFF_PN0_ -> pc_q[18]$_DFF_PN0_
+    -179.9  24  pc_q[4]$_DFF_PN0_ -> pc_q[22]$_DFF_PN0_
+    -179.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[16]$_DFF_PN0_
+    -179.4  24  pc_q[4]$_DFF_PN0_ -> pc_q[29]$_DFF_PN0_
+    -179.4  24  pc_q[4]$_DFF_PN0_ -> pc_q[14]$_DFF_PN0_
+    -176.8  22  pc_q[4]$_DFF_PN0_ -> pc_q[38]$_DFF_PN0_
+    -176.0  22  pc_q[4]$_DFF_PN0_ -> pc_q[21]$_DFF_PN0_
+    -175.6  22  pc_q[4]$_DFF_PN0_ -> pc_q[17]$_DFF_PN0_
+    -175.6  22  pc_q[4]$_DFF_PN0_ -> pc_q[19]$_DFF_PN0_
+    -175.6  22  pc_q[4]$_DFF_PN0_ -> pc_q[23]$_DFF_PN0_
+    -173.8  24  pc_q[4]$_DFF_PN0_ -> pc_q[8]$_DFF_PN0_
+    -172.4  23  pc_q[4]$_DFF_PN0_ -> pc_q[34]$_DFF_PN0_
+    -172.4  23  pc_q[4]$_DFF_PN0_ -> pc_q[36]$_DFF_PN0_
+    -168.6  22  pc_q[4]$_DFF_PN0_ -> pc_q[32]$_DFF_PN0_
+  failing endpoints of these by name: pc_q$_DFF_PN0_ 36, f2_pn$_DFF_P_ 14
+reg2reg: worst slack -184.4 ps -> fmax 1048 MHz (954 ps), 23 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -184.4  23  pc_q[4]$_DFF_PN0_ -> pc_q[12]$_DFF_PN0_
+    -183.8  23  pc_q[4]$_DFF_PN0_ -> pc_q[9]$_DFF_PN0_
+    -183.7  23  pc_q[4]$_DFF_PN0_ -> pc_q[10]$_DFF_PN0_
+    -180.3  24  pc_q[4]$_DFF_PN0_ -> pc_q[24]$_DFF_PN0_
+    -180.2  24  pc_q[4]$_DFF_PN0_ -> pc_q[28]$_DFF_PN0_
+    -180.1  24  pc_q[4]$_DFF_PN0_ -> pc_q[20]$_DFF_PN0_
+    -180.1  24  pc_q[4]$_DFF_PN0_ -> pc_q[18]$_DFF_PN0_
+    -179.9  24  pc_q[4]$_DFF_PN0_ -> pc_q[22]$_DFF_PN0_
+    -179.5  24  pc_q[4]$_DFF_PN0_ -> pc_q[16]$_DFF_PN0_
+    -179.4  24  pc_q[4]$_DFF_PN0_ -> pc_q[29]$_DFF_PN0_
+    -179.4  24  pc_q[4]$_DFF_PN0_ -> pc_q[14]$_DFF_PN0_
+    -176.8  22  pc_q[4]$_DFF_PN0_ -> pc_q[38]$_DFF_PN0_
+    -176.0  22  pc_q[4]$_DFF_PN0_ -> pc_q[21]$_DFF_PN0_
+    -175.6  22  pc_q[4]$_DFF_PN0_ -> pc_q[17]$_DFF_PN0_
+    -175.6  22  pc_q[4]$_DFF_PN0_ -> pc_q[19]$_DFF_PN0_
+    -175.6  22  pc_q[4]$_DFF_PN0_ -> pc_q[23]$_DFF_PN0_
+    -173.8  24  pc_q[4]$_DFF_PN0_ -> pc_q[8]$_DFF_PN0_
+    -172.4  23  pc_q[4]$_DFF_PN0_ -> pc_q[34]$_DFF_PN0_
+    -172.4  23  pc_q[4]$_DFF_PN0_ -> pc_q[36]$_DFF_PN0_
+    -168.6  22  pc_q[4]$_DFF_PN0_ -> pc_q[32]$_DFF_PN0_
+  failing endpoints of these by name: pc_q$_DFF_PN0_ 36, f2_pn$_DFF_P_ 14

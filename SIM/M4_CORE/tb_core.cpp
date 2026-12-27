@@ -67,6 +67,7 @@ template <class Wd> static uint64_t w64(const Wd& w, int k) { return (uint64_t)w
 
 #ifndef M4_CPU
 // the miss handler's model
+static const int IXB = 2;              // M4_PKG's: the I$'s index above the page
 struct Refill {
     std::mt19937_64 rng;
     int st = 0, wait = 0, way = 0;
@@ -94,7 +95,7 @@ struct Refill {
                 st = 7;
             } else {
                 way = rng() % 4;
-                t->rt_v = 1; t->rt_way = way; t->rt_idx = (line >> 6) & 127; t->rt_d = (line >> 12) & ((1u << 28) - 1);
+                t->rt_v = 1; t->rt_way = way; t->rt_idx = (line >> 6) & ((64 << IXB) - 1); t->rt_d = (line >> 12) & ((1u << 28) - 1);
                 n_ic++;
                 st = 2;
             }
@@ -103,13 +104,13 @@ struct Refill {
             uint64_t la = line + 16 * (st - 2);
             uint32_t d[4];
             m.read(la, d, 16);
-            t->icf_v = 1; t->icf_way = way; t->icf_addr = (la >> 4) & 511;
+            t->icf_v = 1; t->icf_way = way; t->icf_addr = (la >> 4) & ((256 << IXB) - 1);
             for (int i = 0; i < 4; i++) t->icf_d[i] = d[i];
             st++;
             break;
         }
         case 6:
-            t->rt_v = 1; t->rt_way = way; t->rt_idx = (line >> 6) & 127;
+            t->rt_v = 1; t->rt_way = way; t->rt_idx = (line >> 6) & ((64 << IXB) - 1);
             t->rt_d = (1u << 28) | ((line >> 12) & ((1u << 28) - 1));
             st = 7;
             // -preload: the next line of the same page (the ITLB maps a page: a line of the next
@@ -122,7 +123,7 @@ struct Refill {
             st = 0;
             break;
         case 8:                                 // the next line's tag invalid first
-            t->rt_v = 1; t->rt_way = way; t->rt_idx = (line >> 6) & 127; t->rt_d = (line >> 12) & ((1u << 28) - 1);
+            t->rt_v = 1; t->rt_way = way; t->rt_idx = (line >> 6) & ((64 << IXB) - 1); t->rt_d = (line >> 12) & ((1u << 28) - 1);
             st = 2;
             break;
         }

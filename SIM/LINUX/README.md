@@ -2,7 +2,7 @@
 
 [日本語](README_J.md)
 
-Linux boots to the shell on `SIM/M4_CORE`'s `tb_core` (`M4_CPU`), every instruction compared with Spike, runs a few commands and powers off. It comes from mmRISC-3's `SIM/LINUX`. The results are in `results.txt`, the story in `Plan/P1.md` 8.29.
+Linux boots to the shell on `SIM/M4_CORE`'s `tb_core` (`M4_CPU`), every instruction compared with Spike, runs a few commands and powers off. It comes from mmRISC-3's `SIM/LINUX`. The results are in `results.txt`, the story in `Plan/P1.md` 8.29 and, since the I$ has 64 KB, 8.30.
 
 ## The image
 

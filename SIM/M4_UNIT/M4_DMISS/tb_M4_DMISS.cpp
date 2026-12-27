@@ -25,6 +25,7 @@
 //---------------------------------------------------------------------------
 #include "VM4_DMISS.h"
 #include "verilated.h"
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -134,6 +135,8 @@ int main(int argc, char** argv)
         nsoon += t.ld_soon; npair += rq.size() == 2;
         if (t.rd_v && t.rd_rdy) {
             uint64_t rl = t.rd_line; rq.push_back({rl, 7 + (rng() & 1 ? 0 : (int)(rng() % 40))}); nrd++;
+            // cbo.zero's line is never read for it (P1 8.30)
+            if (at && aop == 13 && rl == ax.pa >> 3 && std::find(lq.begin(), lq.end(), rl) == lq.end() && !(pt && pa >> 3 == rl)) bad("cbo.zero: its line read");
             if (!l2.count(rl)) { bad("a line nobody asked for"); l2[rl] = Line{}; ref[rl] = Line{}; }
             if (l2[rl] != ref[rl]) bad("a line read while the L2 does not have the program's words");
         }
@@ -167,6 +170,7 @@ int main(int argc, char** argv)
             pt = false; npt++; idle = 0;
         }
         if (pt) pvs.push_back(ref[pa >> 3][pa & 7]);
+        if (pt && at && aop == 13 && pa >> 3 == ax.pa >> 3) pvs.push_back(0);          // (either side of the cbo.zero)
         if (t.at_done) {
             uint64_t al = ax.pa >> 3, key = (ax.pa << 1) | ((ax.be & 1) ? 0 : 1);
             Line& r = ref[al]; uint64_t& m = r[ax.pa & 7];
@@ -205,7 +209,9 @@ int main(int argc, char** argv)
                 x.l = ((uint64_t)t.tw_ppn << 6) | t.tw_set;
                 if (find(x.l) >= 0) bad("a line in two ways");
                 x.v = true;
-                if (!ref.count(x.l) || x.d != ref[x.l]) bad("a line valid without the program's words");
+                // (cbo.zero's own line comes as zeros, valid a little before the answer: P1 8.30)
+                bool z = at && aop == 13 && x.l == ax.pa >> 3 && x.d == Line{};
+                if (!ref.count(x.l) || (!z && x.d != ref[x.l])) bad("a line valid without the program's words");
             } else x.v = false;
         }
         if (wdone) {

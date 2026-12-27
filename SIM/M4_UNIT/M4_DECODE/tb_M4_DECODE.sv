@@ -121,7 +121,11 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
                 else if (j < 83) put32(p, {7'b0000001, s2, s1, 3'b000, d, 7'b0110011}, C_X0, d, s1, s2, 1, 1);       // mul
                 else if (j < 85) put32(p, {7'b0000001, s2, s1, 3'b100, d, 7'b0110011}, C_X0, d, s1, s2, 1, 1);       // div
                 else if (j < 88) put32(p, {12'h340, s1, 3'b001, d, 7'b1110011}, C_AMO, d, s1, s1, 1, 0, 0, 1, 1, 0, 1); // csrrw mscratch (P1 S3.1: rs1 as an atomic's data, a checkpoint after it)
-                else if (j < 90) put32(p, {4'b0000, 4'b1111, 4'b1111, 5'd0, 3'b000, 5'd0, 7'b0001111}, C_X0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1); // fence
+                else if (j < 90) begin                            // fence: without I and O a no-op of the ALU's (P1 8.30), alone all the same
+                    logic [7:0] ps = $urandom_range(0, 1) != 0 ? 8'($urandom) : 8'($urandom) & 8'h33;
+                    bit io = |(ps & 8'hcc);
+                    put32(p, {4'b0000, ps, 5'd0, 3'b000, 5'd0, 7'b0001111}, io ? C_X0 : C_ALU, 0, 0, 0, 0, 0, 0, 1, 0, 0, io);
+                end
                 else if (j < 92) put32(p, {5'b00000, 2'b00, s2, s1, 3'b011, d, 7'b0101111}, C_AMO, d, s1, s2, 1, 1, 0, 1, 0, 0, 1); // amoadd.d
                 else if (j < 94) put32(p, 32'h00000073, C_NONE, 0, 0, 0, 0, 0, 0, 1);                                // ecall
                 else if (j < 95) put32(p, 32'h00100073, C_NONE, 0, 0, 0, 0, 0, 0, 1);                                // ebreak
@@ -405,6 +409,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
         $display("%0d µops, %0d blocks, %0d redirects, %0d flushes, %0d hin, %0d partial takes, %0d groups of 3, %0d rare, %0d ck, %0d FTQ reads, %0d released, %0d blocks dropped at a redirect, %0d x0 (%0d in slots 0 and 1), %0d groups with memory µops in slots 0 and 1",
                  n_uop, n_blk, n_red, n_fl, n_hin, n_part, n_g3, n_rare, n_ck, n_rq, n_rel, n_drop, n_x0, n_x0p, n_m2);
         if (n_err == 0) $display("PASS"); else $display("FAIL (%0d errors)", n_err);
+        if (n_err != 0) $fatal(1);          // (the exit code: the bug injection reads it)
         $finish;
     end
 endmodule

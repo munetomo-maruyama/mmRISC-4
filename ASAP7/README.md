@@ -96,6 +96,8 @@ ABC_TEXT="strash;dch;map -B 0.85 -D @D;topo;buffer -c -N 8;upsize -D @D;dnsize -
 | **After the changes of two paths** (`s34`, `s34b85`, `s34b95`, `s34h`) | 889 | 1,006 | 937 | **937** | 818 |
 | **After S3.3** (`s33`, `s33b85`, `s33b95`, `s33h`, `Plan/P1.md` 8.27) | 905 | 904 | 845 | **904** | the table below |
 | **After S3.4** (`s36`, `s36b85`, `s36b95`, `Plan/P1.md` 8.28) | 958 | 1,005 | 696 | **958** | the table below |
+| **With the cache misses dealt with, I$ 64 KB** (`s37`, `s37b85`, `s37b95`, `Plan/P1.md` 8.30) | 807 | 947 | 930 | **930** | the table below |
+| The same RTL, I$ 32 KB (`x32`, `x32b85`, `x32b95`) | 1,043 | 819 | 365 | **819** | the table below |
 
 **Block by block with three mappings too** (2026-12-26):
 
@@ -104,6 +106,23 @@ ABC_TEXT="strash;dch;map -B 0.85 -D @D;topo;buffer -c -N 8;upsize -D @D;dnsize -
 | Before S3.3 (`s34h`, `s34hb85`, `s34hb95`) | 818 | 818 | 653 | **818** |
 | After S3.3 (`s33h`, `s33hb85`, `s33hb95`) | 660 | 963 | 856 | **856** |
 | After S3.4 (`s36h`, `s36hb85`, `s36hb95`) | 883 | 857 | 988 | **883** |
+| I$ 64 KB (`s37h`, `s37hb85`, `s37hb95`) | 720 | 745 | 831 | 745 |
+| The same RTL, I$ 32 KB (`x32h`, `x32hb85`, `x32hb95`) | 885 | 941 | 662 | 885 |
+
+**The I$'s size** (2026-12-27, `Plan/P1.md` 8.30). Three more mappings were placed for each size:
+
+| `HIER=1`, MHz | `0.8` (`b80`) | `0.85` | `0.875` (`b87`) | `0.9` | `0.925` (`b92`) | `0.95` | Median of 6 |
+|---|---|---|---|---|---|---|---|
+| I$ 32 KB (`x32h…`) | 989 | 941 | 851 | 885 | 807 | 662 | **868** |
+| I$ 64 KB (`s37h…`) | 666 | 745 | 910 | 720 | 877 | 831 | **788** |
+
+| `M4_FETCH` alone, MHz | `0.9` | `0.85` | `0.95` | Median |
+|---|---|---|---|---|
+| 32 KB (`s36`, `x32b85`, `x32b95`) | 1,301 | 1,296 | 1,299 | **1,299** |
+| 64 KB (`x64`, `x64b85`, `x64b95`) | 1,204 | 1,280 | 1,233 | **1,233** |
+| 128 KB (`s37`, `s37b85`, `s37b95`) | 940 | 1,166 | 863 | **940** |
+
+`s37` is 128 KB for `M4_FETCH`, but 64 KB for `M4_CORE`. The block shows the size's cost; in the core the spread hides it. **Three mappings are not enough to tell versions of the core apart by 10 or 20 %.**
 
 The blocks alone were placed once each before (`_s0`) and after (`_s32`), in the same way. `M4_LDP` went from 1,612 to 1,309 MHz, and to 1,509 MHz with its path changed. The paths aimed at are gone, but the core's differences are within the spread. The new `M4_MMU` makes 1,824 MHz, and `M4_IMISS`, measured for the first time, 1,974 MHz.
 
