@@ -139,6 +139,18 @@ The blocks alone were placed once each before (`_s0`) and after (`_s32`), in the
 
 So these blocks are within 14 ps of the goal by themselves, or meet it. `M4_X0`'s area grows by about 1.65 times. For the blocks that already met the goal, mapping for speed gives no more.
 
+### The FPU's units (S4.1, 2026-12-27, `Plan/P1.md` 8.31)
+
+The blocks alone, 770 ps, one mapping. They are not in the core yet.
+
+| Block | First version (`_f1`), synthesized | Now (`_f2`; `M4_FMA`: `_f3`), synthesized | **Now, placed** |
+|---|---|---|---|
+| `M4_FMA` | 1,006 MHz | 1,206 MHz | **1,331 MHz** |
+| `M4_FMSC` | 1,160 MHz | 1,178 MHz | **1,404 MHz** |
+| `M4_FDS` | 1,155 MHz | 1,423 MHz | **1,602 MHz** |
+
+For comparison: mmRISC-2's `FPU_PIPE` makes about 250 MHz, synthesized (`FPU_PIPE_P770_mm3`).
+
 ## The flow
 
 | Step | Tool | What |

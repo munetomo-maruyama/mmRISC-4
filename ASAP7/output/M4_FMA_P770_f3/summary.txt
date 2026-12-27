@@ -1,0 +1,89 @@
+top M4_FMA  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 16 s, STA 1 s
+cells 22117, area 2767.050720 um2, flip-flops 1610, 0 SRAM shapes
+buffer trees: 202 trees, 976 buffers; the largest fan-outs: 268 214 190 156 155 139 121 118 72 55
+endpoints over the period: 66, total -1.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 1749 endpoints read): worst slack, endpoints, name
+     -58.9    46  u_mul.a3[]
+     -41.2    12  f1_s[]
+     -20.6    64  out_d[]
+     -18.8     1  z_far
+     -16.5     3  f5_o[]
+      -8.5     3  f5_t[]
+      -6.5    11  f1_ep[]
+      -5.1    65  u_inc.g_l[].p[]
+      -1.4    42  f1_z[]
+       3.3     1  f5_tz
+       5.0     4  f1_y[]
+       7.3     8  f4_n[]
+       9.7     5  out_dfl[]
+      13.6    63  f1_i[]
+      21.3     1  f5_l
+      21.5     1  f1_zs
+      24.4     4  f1_x[]
+      35.0    75  u_mul.s[]
+      38.5    70  u_mul.c[]
+      45.1     1  f5_g
+      48.1     1  f1_ps
+      52.4     1  u_mul.a[]
+      62.6     1  f4_z
+      64.0     1  f5_gu
+      75.0    56  f3_w0[]
+      75.5     1  neg
+      75.8     3  f1_k[]
+      75.9     1  f2_st
+      87.2    99  f2_al[]
+      98.0    11  f3_w1[]
+      98.0    72  f3_lim[]
+     101.6     6  u_mul.b1[]
+     109.6     8  u_mul.b2[]
+     111.3    29  out_q[]
+     121.9    25  u_hi.g_l[].p[]
+     132.6     6  u_mul.b3[]
+     146.3     1  out_fl[]
+all paths: worst slack -58.9 ps -> fmax 1206 MHz (829 ps), 18 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -58.9  18  in_fmt[1] -> u_mul.a3[53]$_DFF_P_
+     -57.3  16  in_fmt[1] -> u_mul.a3[42]$_DFF_P_
+     -51.9  16  in_fmt[1] -> u_mul.a3[50]$_DFF_P_
+     -50.6  18  in_fmt[1] -> u_mul.a3[52]$_DFF_P_
+     -43.3  17  in_fmt[1] -> u_mul.a3[24]$_DFF_P_
+     -41.2  17  in_fmt[1] -> f1_s[10]$_DFF_P_
+     -40.2  18  in_fmt[1] -> u_mul.a3[54]$_DFF_P_
+     -36.8  17  in_fmt[1] -> f1_s[11]$_DFF_P_
+     -36.7  16  in_fmt[1] -> f1_s[8]$_DFF_P_
+     -33.0  16  in_fmt[1] -> u_mul.a3[20]$_DFF_P_
+     -31.7  17  in_fmt[1] -> u_mul.a3[48]$_DFF_P_
+     -29.7  17  in_fmt[1] -> u_mul.a3[44]$_DFF_P_
+     -28.6  15  in_fmt[1] -> u_mul.a3[41]$_DFF_P_
+     -26.8  15  in_fmt[1] -> u_mul.a3[38]$_DFF_P_
+     -26.7  17  in_fmt[1] -> f1_s[9]$_DFF_P_
+     -24.5  16  in_fmt[1] -> u_mul.a3[34]$_DFF_P_
+     -23.7  15  in_fmt[1] -> u_mul.a3[26]$_DFF_P_
+     -23.2  15  in_fmt[1] -> u_mul.a3[49]$_DFF_P_
+     -22.0  17  in_fmt[1] -> u_mul.a3[51]$_DFF_P_
+     -21.4  15  in_fmt[1] -> u_mul.a3[46]$_DFF_P_
+  failing endpoints of these by name: u_mul.a3$_DFF_P_ 23, out_d 9, u_inc.g_l.p$_DFF_P_ 7, f1_s$_DFF_P_ 6, f5_t$_DFF_P_ 2, z_far$_DFF_P_ 1, f5_o$_DFF_P_ 1, f1_ep$_DFF_P_ 1
+reg2reg: worst slack -16.5 ps -> fmax 1271 MHz (786 ps), 21 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -16.5  21  f4_n[0]$_DFF_P_ -> f5_o[2]$_DFF_P_
+      -8.5  21  f4_n[0]$_DFF_P_ -> f5_t[1]$_DFF_P_
+      -5.1  19  f4_n[0]$_DFF_P_ -> u_inc.g_l[0].p[54]$_DFF_P_
+      -5.1  19  f4_n[0]$_DFF_P_ -> u_inc.g_l[0].p[56]$_DFF_P_
+      -4.9  23  f4_n[0]$_DFF_P_ -> f5_t[0]$_DFF_P_
+      -4.7  20  f4_n[0]$_DFF_P_ -> u_inc.g_l[0].p[62]$_DFF_P_
+      -3.4  19  f4_n[0]$_DFF_P_ -> u_inc.g_l[0].p[52]$_DFF_P_
+      -3.4  19  f4_n[0]$_DFF_P_ -> u_inc.g_l[0].p[55]$_DFF_P_
+      -3.4  19  f4_n[0]$_DFF_P_ -> u_inc.g_l[0].p[57]$_DFF_P_
+      -3.4  19  f4_n[0]$_DFF_P_ -> u_inc.g_l[0].p[59]$_DFF_P_
+       2.4  21  f4_n[0]$_DFF_P_ -> u_inc.g_l[0].p[64]$_DFF_P_
+       2.9  20  f4_n[0]$_DFF_P_ -> u_inc.g_l[0].p[63]$_DFF_P_
+       3.3  18  f4_n[0]$_DFF_P_ -> f5_tz$_DFF_P_
+       3.9  21  f4_n[0]$_DFF_P_ -> f5_o[1]$_DFF_P_
+       4.1  21  f4_n[0]$_DFF_P_ -> f5_t[2]$_DFF_P_
+       4.9  21  f4_n[0]$_DFF_P_ -> f5_o[0]$_DFF_P_
+       7.3  18  neg$_DFF_P_ -> f4_n[1]$_DFF_P_
+      11.8  20  f4_n[0]$_DFF_P_ -> u_inc.g_l[0].p[61]$_DFF_P_
+      18.0  20  f4_n[0]$_DFF_P_ -> u_inc.g_l[0].p[60]$_DFF_P_
+      20.0  18  neg$_DFF_P_ -> f4_n[0]$_DFF_P_
+  failing endpoints of these by name: u_inc.g_l.p$_DFF_P_ 7, f5_t$_DFF_P_ 2, f5_o$_DFF_P_ 1

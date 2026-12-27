@@ -5284,3 +5284,35 @@ Would you run Vivado's run 28?
 ```text
 Vivado done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**Run 28 meets 100 MHz, but with only 0.005 ns to spare.**
+
+| | run 27 (the last one) | run 28 (I$ of 64 KB) |
+|---|---|---|
+| Worst slack | +0.039 ns | **+0.005 ns** |
+| Highest frequency | 100.4 MHz | 100.1 MHz |
+| Failing endpoints | 0 | 0 (hold is met too) |
+| Estimate right after placement | +0.502 ns | +0.030 ns |
+| LUTs | 67,456 | 67,484 (50.4 %) |
+| BRAM | 174.5 | 182.5 (50.0 %) |
+
+- **What the larger I$ does**: 8 more BRAM tiles, almost the same LUTs, and its paths are not the worst. The result moves by 0.5 ns or more with the placement, so one run does not tell whether this change made it slower. The same RTL may miss next time.
+- **The worst path** goes from the instruction buffer's output to the decoder, the same place for the third time since run 26. 80 % of its delay is wires.
+
+The result is in 8.30 of [Plan/P1.md](../Plan/P1.md), pushed to dev (`220f76f`) and main (the READMEs only, `7241cb6`). This ends the work on the cache misses.
+
+**What next**
+- **On to S4 (the FPU) (recommended)**: more logic for the FPU changes the placement, and probably the worst path. Measuring after S4 and mending what fails together means less work done twice. I think it is likely to miss 100 MHz then.
+- **The path first**: mend the path that was the worst three times, make some room, then start S4. The existing tests and Vivado have to be run once more.
+
+What shall I do next?
+<!-- /answer -->
+
+## 96. 2026-12-27 10:53:40 JST
+
+```text
+Go on to S4
+```

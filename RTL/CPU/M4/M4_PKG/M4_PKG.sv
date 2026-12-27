@@ -88,6 +88,68 @@ package M4_PKG;
     localparam logic [2:0] Y_CSR = 3'd0, Y_MRET = 3'd1, Y_SRET = 3'd2, Y_WFI = 3'd3, Y_SFENCE = 3'd4;
     localparam logic [1:0] X_NONE = 2'd0, X_ALUR = 2'd1, X_MUL = 2'd2, X_MDU = 2'd3;
 
+    // ---- floating point (P1 S4.1): the formats (the ISA's fmt), the operations of M4_FMA, M4_FDS
+    //      and M4_FMSC. 0 to 23 are CORE_DEC's fp_op; 20 is every FP to FP conversion
+    localparam logic [1:0] FF_S = 2'd0, FF_D = 2'd1, FF_H = 2'd2;
+    localparam logic [4:0] FO_ADD = 5'd0, FO_SUB = 5'd1, FO_MUL = 5'd2, FO_DIV = 5'd3, FO_SQRT = 5'd4,
+                           FO_MADD = 5'd5, FO_MSUB = 5'd6, FO_NMSUB = 5'd7, FO_NMADD = 5'd8,
+                           FO_SGNJ = 5'd9, FO_SGNJN = 5'd10, FO_SGNJX = 5'd11, FO_MIN = 5'd12, FO_MAX = 5'd13,
+                           FO_EQ = 5'd14, FO_LT = 5'd15, FO_LE = 5'd16, FO_CLASS = 5'd17, FO_MVXF = 5'd18,
+                           FO_MVFX = 5'd19, FO_CVTFF = 5'd20, FO_CVTFI = 5'd22, FO_CVTIF = 5'd23,
+                           FO_LI = 5'd24, FO_MINM = 5'd25, FO_MAXM = 5'd26, FO_LEQ = 5'd27, FO_LTQ = 5'd28,
+                           FO_ROUND = 5'd29, FO_ROUNDNX = 5'd30, FO_CVTMOD = 5'd31;     // Zfa
+
+    // a value as the units see it. sig: the hidden bit and the fraction, left aligned (a subnormal is
+    // not normalized: its hidden bit is 0); ex: the biased exponent, a subnormal's 1. A narrow value
+    // that is not NaN boxed is the canonical NaN
+    typedef struct packed {
+        logic        s, zero, inf, nan, snan;
+        logic [10:0] ex;
+        logic [52:0] sig;
+    } fpv_t;
+    function automatic fpv_t fp_unpack(input logic [63:0] v, input logic [1:0] f);
+        fpv_t        r;
+        logic [10:0] e;
+        logic [51:0] fr;
+        logic        box, ones, ez, fz;
+        case (f)
+            FF_D:    begin box = 1'b1;       r.s = v[63]; e = v[62:52];        fr = v[51:0];          ones = &v[62:52]; end
+            FF_S:    begin box = &v[63:32];  r.s = v[31]; e = {3'd0, v[30:23]}; fr = {v[22:0], 29'd0}; ones = &v[30:23]; end
+            default: begin box = &v[63:16];  r.s = v[15]; e = {6'd0, v[14:10]}; fr = {v[9:0], 42'd0};  ones = &v[14:10]; end
+        endcase
+        ez     = e == 11'd0;
+        fz     = fr == 52'd0;
+        r.s    = r.s && box;
+        r.zero = box && ez && fz;
+        r.inf  = box && ones && fz;
+        r.nan  = !box || (ones && !fz);
+        r.snan = box && ones && !fz && !fr[51];
+        r.ex   = {e[10:1], e[0] || ez};
+        r.sig  = {!ez, fr};
+        return r;
+    endfunction
+    function automatic logic [10:0] fp_bias(input logic [1:0] f);
+        return f == FF_D ? 11'd1023 : f == FF_S ? 11'd127 : 11'd15;
+    endfunction
+    // a result in D's layout ({sign, exponent, fraction}, both fields at D's places) in its own, NaN boxed
+    function automatic logic [63:0] fp_pack(input logic [1:0] f, input logic s, input logic [10:0] e, input logic [51:0] fr);
+        case (f)
+            FF_D:    return {s, e, fr};
+            FF_S:    return {32'hffff_ffff, s, e[7:0], fr[51:29]};
+            default: return {48'hffff_ffff_ffff, s, e[4:0], fr[51:42]};
+        endcase
+    endfunction
+    // whether to round up: the last bit kept, the next one, the rest
+    function automatic logic fp_inc(input logic [2:0] rm, input logic s, input logic l, input logic g, input logic r);
+        case (rm)
+            3'b000:  return g && (r || l);
+            3'b010:  return s && (g || r);
+            3'b011:  return !s && (g || r);
+            3'b100:  return g;
+            default: return 1'b0;
+        endcase
+    endfunction
+
     typedef struct packed {
         // where it is
         logic [VA-1:1] pc;

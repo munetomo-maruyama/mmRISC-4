@@ -1,0 +1,66 @@
+top M4_FMSC  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 6 s, STA 1 s
+cells 5586, area 675.899640 um2, flip-flops 514, 0 SRAM shapes
+buffer trees: 13 trees, 50 buffers; the largest fan-outs: 117 66 62 46 43 42 32 28 23 17
+endpoints over the period: 79, total -3.3 ns
+  the tightest registers (slack under 20 % of the period; the worst 648 endpoints read): worst slack, endpoints, name
+     -78.7    64  out_d[]
+     -56.2    11  g1_sh[]
+     -27.2     1  g1_lt
+     -15.9     3  g1_b[]
+     -13.5     8  g1_a[]
+     -11.5     1  g1_eq
+      -9.6    11  g1_n[]
+       7.3     1  g2_st
+      24.0     2  out_dfl[]
+      30.2    64  u_inc.g_l[].p[]
+      60.8    64  out_q[]
+      64.1     1  g2_g
+      91.2    56  g2_x[]
+     106.0     3  g1_cb[]
+     122.0     1  g2_l
+all paths: worst slack -78.7 ps -> fmax 1178 MHz (849 ps), 16 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -78.7  16  g2_neg$_DFF_P_ -> out_d[0]
+     -78.7  16  g2_neg$_DFF_P_ -> out_d[1]
+     -78.7  16  g2_neg$_DFF_P_ -> out_d[2]
+     -78.7  16  g2_neg$_DFF_P_ -> out_d[3]
+     -78.7  16  g2_neg$_DFF_P_ -> out_d[4]
+     -78.7  16  g2_neg$_DFF_P_ -> out_d[5]
+     -78.7  16  g2_neg$_DFF_P_ -> out_d[6]
+     -78.7  16  g2_neg$_DFF_P_ -> out_d[7]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[11]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[14]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[31]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[32]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[42]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[43]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[44]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[47]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[48]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[49]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[50]
+     -70.9  17  g2_neg$_DFF_P_ -> out_d[52]
+  failing endpoints of these by name: out_d 47, g1_sh$_DFF_P_ 3
+reg2reg: worst slack 7.3 ps -> fmax 1311 MHz (763 ps), 20 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+       7.3  20  g1_a[65]$_DFF_P_ -> g2_st$_DFF_P_
+      30.2  15  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[32]$_DFF_P_
+      30.2  15  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[33]$_DFF_P_
+      30.2  15  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[35]$_DFF_P_
+      30.2  15  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[36]$_DFF_P_
+      30.2  15  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[39]$_DFF_P_
+      30.2  15  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[40]$_DFF_P_
+      41.0  18  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[9]$_DFF_P_
+      41.7  16  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[16]$_DFF_P_
+      46.0  15  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[57]$_DFF_P_
+      46.0  15  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[58]$_DFF_P_
+      49.3  18  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[11]$_DFF_P_
+      53.3  18  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[19]$_DFF_P_
+      54.4  17  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[8]$_DFF_P_
+      58.9  17  g1_a[65]$_DFF_P_ -> u_inc.g_l[0].p[1]$_DFF_P_
+      60.3  16  g1_a[65]$_DFF_P_ -> u_inc.g_l[6].p[0]$_DFF_P_
+      60.8  16  g2_neg$_DFF_P_ -> out_q[0]$_DFF_P_
+      60.8  16  g2_neg$_DFF_P_ -> out_q[1]$_DFF_P_
+      60.8  16  g2_neg$_DFF_P_ -> out_q[2]$_DFF_P_
+      60.8  16  g2_neg$_DFF_P_ -> out_q[3]$_DFF_P_

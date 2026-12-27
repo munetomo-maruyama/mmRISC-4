@@ -1,0 +1,112 @@
+top FPU_PIPE  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 313 s, STA 2 s
+cells 41756, area 5197.959540 um2, flip-flops 3246, 0 SRAM shapes
+buffer trees: 86 trees, 551 buffers; the largest fan-outs: 475 224 214 206 125 108 88 69 69 69
+endpoints over the period: 1830, total -1863.7 ns
+  the tightest registers (slack under 20 % of the period; the worst 3307 endpoints read): worst slack, endpoints, name
+   -3214.6   138  p2_c[]
+   -2022.2   128  u_round.sig_in[]
+   -1978.1    14  u_round.exp_in[]
+   -1947.0   129  sum_r[]
+   -1929.5     1  u_round.sticky_in
+   -1653.6    62  pp_hh[]
+   -1579.9    55  pp_lh[]
+   -1577.7    55  pp_hl[]
+   -1517.7    47  pp_ll[]
+   -1473.6    14  dv_exp[]
+   -1383.9    53  c_sig[]
+   -1336.7    83  prod[]
+   -1314.6    57  dv_rem[]
+   -1314.5    57  sq_rad[]
+   -1297.9    53  x_sig[]
+   -1276.0    53  b_sig[]
+   -1276.0    56  dv_div[]
+   -1252.9    14  c_exp[]
+   -1204.3    49  out_result[]
+    -972.3    13  sq_exp[]
+    -972.2    15  x_exp[]
+    -957.5    14  b_exp[]
+    -845.2     1  u_round.q_carry
+    -837.8     1  u_round.q_inc
+    -790.5   128  al_ls[]
+    -780.0     1  u_round.q_inexact
+    -725.8     8  ds_cnt[]
+    -719.1    17  p2_f[]
+    -692.7    64  sq_root[]
+    -687.7    66  sq_rem[]
+    -660.6   128  dv_quo[]
+    -622.2     1  ds_cmt
+    -609.0    53  u_round.q_mant[]
+    -596.1     1  ds_run
+    -593.4     3  ds_rm[]
+    -593.4     8  ds_tag[]
+    -593.4     1  dv_sign
+    -592.2   119  al_gt[]
+    -592.1     1  al_sgn_gt
+    -573.8     1  al_sgn_ls
+    -559.0    14  p4_cexp[]
+    -546.9     1  ds_fmt
+    -532.4     1  al_st
+    -526.9     1  is_sqrt_r
+    -431.3     1  c_snan
+    -405.8     1  c_nan
+    -388.9     1  p1_ds_eng
+    -383.3     1  c_inf
+    -324.5    10  u_round.q_ef_1[]
+    -321.5     1  c_zero
+    -312.2    11  u_round.q_ef_0[]
+    -260.5     1  b_nan
+    -237.0     1  c_sign
+    -230.7     1  b_sign
+    -221.6     1  b_snan
+    -216.0     1  b_inf
+    -205.7     1  b_zero
+    -204.6     1  p1_fmt
+    -170.3     1  x_inf
+    -168.1     1  x_snan
+all paths: worst slack -3214.6 ps -> fmax 251 MHz (3985 ps), 131 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+   -3214.6 131  p1_a[0]$_DFF_P_ -> p2_c[73]$_DFF_P_
+   -3208.9 131  p1_a[0]$_DFF_P_ -> p2_c[77]$_DFF_P_
+   -3208.9 131  p1_a[0]$_DFF_P_ -> p2_c[78]$_DFF_P_
+   -3208.5 131  p1_a[0]$_DFF_P_ -> p2_c[85]$_DFF_P_
+   -3208.3 131  p1_a[0]$_DFF_P_ -> p2_c[86]$_DFF_P_
+   -3208.3 131  p1_a[0]$_DFF_P_ -> p2_c[83]$_DFF_P_
+   -3207.8 131  p1_a[0]$_DFF_P_ -> p2_c[61]$_DFF_P_
+   -3207.0 131  p1_a[0]$_DFF_P_ -> p2_c[57]$_DFF_P_
+   -3206.0 131  p1_a[0]$_DFF_P_ -> p2_c[48]$_DFF_P_
+   -3205.0 131  p1_a[0]$_DFF_P_ -> p2_c[69]$_DFF_P_
+   -3204.8 131  p1_a[0]$_DFF_P_ -> p2_c[67]$_DFF_P_
+   -3203.8 131  p1_a[0]$_DFF_P_ -> p2_c[74]$_DFF_P_
+   -3203.8 130  p1_a[0]$_DFF_P_ -> p2_c[54]$_DFF_P_
+   -3203.2 130  p1_a[0]$_DFF_P_ -> p2_c[46]$_DFF_P_
+   -3202.6 131  p1_a[0]$_DFF_P_ -> p2_c[89]$_DFF_P_
+   -3202.6 131  p1_a[0]$_DFF_P_ -> p2_c[50]$_DFF_P_
+   -3202.1 131  p1_a[0]$_DFF_P_ -> p2_c[80]$_DFF_P_
+   -3202.0 131  p1_a[0]$_DFF_P_ -> p2_c[88]$_DFF_P_
+   -3200.6 130  p1_a[0]$_DFF_P_ -> p2_c[56]$_DFF_P_
+   -3200.3 131  p1_a[0]$_DFF_P_ -> p2_c[82]$_DFF_P_
+  failing endpoints of these by name: p2_c$_DFF_P_ 50
+reg2reg: worst slack -3214.6 ps -> fmax 251 MHz (3985 ps), 131 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+   -3214.6 131  p1_a[0]$_DFF_P_ -> p2_c[73]$_DFF_P_
+   -3208.9 131  p1_a[0]$_DFF_P_ -> p2_c[77]$_DFF_P_
+   -3208.9 131  p1_a[0]$_DFF_P_ -> p2_c[78]$_DFF_P_
+   -3208.5 131  p1_a[0]$_DFF_P_ -> p2_c[85]$_DFF_P_
+   -3208.3 131  p1_a[0]$_DFF_P_ -> p2_c[86]$_DFF_P_
+   -3208.3 131  p1_a[0]$_DFF_P_ -> p2_c[83]$_DFF_P_
+   -3207.8 131  p1_a[0]$_DFF_P_ -> p2_c[61]$_DFF_P_
+   -3207.0 131  p1_a[0]$_DFF_P_ -> p2_c[57]$_DFF_P_
+   -3206.0 131  p1_a[0]$_DFF_P_ -> p2_c[48]$_DFF_P_
+   -3205.0 131  p1_a[0]$_DFF_P_ -> p2_c[69]$_DFF_P_
+   -3204.8 131  p1_a[0]$_DFF_P_ -> p2_c[67]$_DFF_P_
+   -3203.8 131  p1_a[0]$_DFF_P_ -> p2_c[74]$_DFF_P_
+   -3203.8 130  p1_a[0]$_DFF_P_ -> p2_c[54]$_DFF_P_
+   -3203.2 130  p1_a[0]$_DFF_P_ -> p2_c[46]$_DFF_P_
+   -3202.6 131  p1_a[0]$_DFF_P_ -> p2_c[89]$_DFF_P_
+   -3202.6 131  p1_a[0]$_DFF_P_ -> p2_c[50]$_DFF_P_
+   -3202.1 131  p1_a[0]$_DFF_P_ -> p2_c[80]$_DFF_P_
+   -3202.0 131  p1_a[0]$_DFF_P_ -> p2_c[88]$_DFF_P_
+   -3200.6 130  p1_a[0]$_DFF_P_ -> p2_c[56]$_DFF_P_
+   -3200.3 131  p1_a[0]$_DFF_P_ -> p2_c[82]$_DFF_P_
+  failing endpoints of these by name: p2_c$_DFF_P_ 50

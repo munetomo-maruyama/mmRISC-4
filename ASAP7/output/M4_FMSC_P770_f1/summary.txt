@@ -1,0 +1,67 @@
+top M4_FMSC  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 7 s, STA 1 s
+cells 5437, area 658.418220 um2, flip-flops 514, 0 SRAM shapes
+buffer trees: 13 trees, 51 buffers; the largest fan-outs: 119 77 65 44 43 43 35 28 19 18
+endpoints over the period: 66, total -3.8 ns
+  the tightest registers (slack under 20 % of the period; the worst 648 endpoints read): worst slack, endpoints, name
+     -92.2    64  out_d[]
+     -23.8    11  g1_sh[]
+       1.1     1  g1_lt
+       5.8    11  g1_n[]
+      15.1     1  g2_st
+      25.4     4  g1_a[]
+      26.3     1  g1_eq
+      29.8     3  g1_b[]
+      41.4    63  out_q[]
+      46.2    61  g2_iv[]
+      70.3     1  g2_g
+      71.2    48  g2_x[]
+     103.9     1  g2_l
+     131.8     6  g1_cb[]
+     132.0     2  g1_ca[]
+     148.6     1  out_dfl[]
+all paths: worst slack -92.2 ps -> fmax 1160 MHz (862 ps), 14 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -92.2  14  g2_neg$_DFF_P_ -> out_d[59]
+     -90.9  14  g2_neg$_DFF_P_ -> out_d[44]
+     -90.9  14  g2_neg$_DFF_P_ -> out_d[45]
+     -90.9  14  g2_neg$_DFF_P_ -> out_d[46]
+     -90.9  14  g2_neg$_DFF_P_ -> out_d[48]
+     -90.9  14  g2_neg$_DFF_P_ -> out_d[49]
+     -90.9  14  g2_neg$_DFF_P_ -> out_d[50]
+     -90.9  14  g2_neg$_DFF_P_ -> out_d[52]
+     -90.9  14  g2_neg$_DFF_P_ -> out_d[53]
+     -90.8  14  g2_neg$_DFF_P_ -> out_d[32]
+     -90.8  14  g2_neg$_DFF_P_ -> out_d[33]
+     -90.8  14  g2_neg$_DFF_P_ -> out_d[34]
+     -90.8  14  g2_neg$_DFF_P_ -> out_d[35]
+     -90.8  14  g2_neg$_DFF_P_ -> out_d[38]
+     -90.8  14  g2_neg$_DFF_P_ -> out_d[40]
+     -90.8  14  g2_neg$_DFF_P_ -> out_d[42]
+     -79.1  16  g2_neg$_DFF_P_ -> out_d[26]
+     -78.3  14  g2_neg$_DFF_P_ -> out_d[47]
+     -78.0  16  g2_neg$_DFF_P_ -> out_d[51]
+     -75.8  14  g2_neg$_DFF_P_ -> out_d[54]
+  failing endpoints of these by name: out_d 50
+reg2reg: worst slack 15.1 ps -> fmax 1325 MHz (755 ps), 20 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      15.1  20  g1_a[65]$_DFF_P_ -> g2_st$_DFF_P_
+      41.4  14  g2_neg$_DFF_P_ -> out_q[44]$_DFF_P_
+      41.4  14  g2_neg$_DFF_P_ -> out_q[45]$_DFF_P_
+      41.4  14  g2_neg$_DFF_P_ -> out_q[46]$_DFF_P_
+      41.4  14  g2_neg$_DFF_P_ -> out_q[48]$_DFF_P_
+      41.4  14  g2_neg$_DFF_P_ -> out_q[49]$_DFF_P_
+      41.4  14  g2_neg$_DFF_P_ -> out_q[50]$_DFF_P_
+      41.4  14  g2_neg$_DFF_P_ -> out_q[52]$_DFF_P_
+      41.4  14  g2_neg$_DFF_P_ -> out_q[53]$_DFF_P_
+      41.5  14  g2_neg$_DFF_P_ -> out_q[40]$_DFF_P_
+      41.5  14  g2_neg$_DFF_P_ -> out_q[42]$_DFF_P_
+      41.5  14  g2_neg$_DFF_P_ -> out_q[32]$_DFF_P_
+      41.5  14  g2_neg$_DFF_P_ -> out_q[33]$_DFF_P_
+      41.5  14  g2_neg$_DFF_P_ -> out_q[34]$_DFF_P_
+      41.5  14  g2_neg$_DFF_P_ -> out_q[35]$_DFF_P_
+      41.5  14  g2_neg$_DFF_P_ -> out_q[38]$_DFF_P_
+      43.0  14  g2_neg$_DFF_P_ -> out_q[59]$_DFF_P_
+      46.2  15  g1_a[65]$_DFF_P_ -> g2_iv[63]$_DFF_P_
+      46.4  15  g1_a[65]$_DFF_P_ -> g2_iv[35]$_DFF_P_
+      46.4  15  g1_a[65]$_DFF_P_ -> g2_iv[38]$_DFF_P_

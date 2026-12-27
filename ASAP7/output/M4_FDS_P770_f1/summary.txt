@@ -1,0 +1,57 @@
+top M4_FDS  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 5 s, STA 1 s
+cells 6480, area 758.830680 um2, flip-flops 407, 0 SRAM shapes
+buffer trees: 7 trees, 42 buffers; the largest fan-outs: 210 87 55 37 18 10 9
+endpoints over the period: 174, total -10.2 ns
+  the tightest registers (slack under 20 % of the period; the worst 490 endpoints read): worst slack, endpoints, name
+     -96.0    58  t[]
+     -66.8    56  a[]
+     -66.7    55  b[]
+     -56.0    13  ex[]
+     -45.1     2  q[]
+all paths: worst slack -96.0 ps -> fmax 1155 MHz (866 ps), 25 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -96.0  25  sq$_DFF_P_ -> t[21]$_DFF_P_
+     -96.0  25  sq$_DFF_P_ -> t[19]$_DFF_P_
+     -95.7  24  sq$_DFF_P_ -> t[11]$_DFF_P_
+     -95.7  24  sq$_DFF_P_ -> t[9]$_DFF_P_
+     -94.4  25  sq$_DFF_P_ -> t[15]$_DFF_P_
+     -94.4  25  sq$_DFF_P_ -> t[17]$_DFF_P_
+     -94.3  25  sq$_DFF_P_ -> t[25]$_DFF_P_
+     -94.3  25  sq$_DFF_P_ -> t[13]$_DFF_P_
+     -94.3  25  sq$_DFF_P_ -> t[7]$_DFF_P_
+     -93.4  26  sq$_DFF_P_ -> t[28]$_DFF_P_
+     -93.4  26  sq$_DFF_P_ -> t[30]$_DFF_P_
+     -93.2  25  sq$_DFF_P_ -> t[27]$_DFF_P_
+     -92.5  23  sq$_DFF_P_ -> t[34]$_DFF_P_
+     -92.3  23  sq$_DFF_P_ -> t[36]$_DFF_P_
+     -92.3  25  sq$_DFF_P_ -> t[54]$_DFF_P_
+     -91.9  22  sq$_DFF_P_ -> t[53]$_DFF_P_
+     -91.7  23  sq$_DFF_P_ -> t[46]$_DFF_P_
+     -91.6  23  sq$_DFF_P_ -> t[44]$_DFF_P_
+     -91.5  23  sq$_DFF_P_ -> t[48]$_DFF_P_
+     -91.2  23  sq$_DFF_P_ -> t[35]$_DFF_P_
+  failing endpoints of these by name: t$_DFF_P_ 50
+reg2reg: worst slack -96.0 ps -> fmax 1155 MHz (866 ps), 25 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -96.0  25  sq$_DFF_P_ -> t[21]$_DFF_P_
+     -96.0  25  sq$_DFF_P_ -> t[19]$_DFF_P_
+     -95.7  24  sq$_DFF_P_ -> t[11]$_DFF_P_
+     -95.7  24  sq$_DFF_P_ -> t[9]$_DFF_P_
+     -94.4  25  sq$_DFF_P_ -> t[15]$_DFF_P_
+     -94.4  25  sq$_DFF_P_ -> t[17]$_DFF_P_
+     -94.3  25  sq$_DFF_P_ -> t[25]$_DFF_P_
+     -94.3  25  sq$_DFF_P_ -> t[13]$_DFF_P_
+     -94.3  25  sq$_DFF_P_ -> t[7]$_DFF_P_
+     -93.4  26  sq$_DFF_P_ -> t[28]$_DFF_P_
+     -93.4  26  sq$_DFF_P_ -> t[30]$_DFF_P_
+     -93.2  25  sq$_DFF_P_ -> t[27]$_DFF_P_
+     -92.5  23  sq$_DFF_P_ -> t[34]$_DFF_P_
+     -92.3  23  sq$_DFF_P_ -> t[36]$_DFF_P_
+     -92.3  25  sq$_DFF_P_ -> t[54]$_DFF_P_
+     -91.9  22  sq$_DFF_P_ -> t[53]$_DFF_P_
+     -91.7  23  sq$_DFF_P_ -> t[46]$_DFF_P_
+     -91.6  23  sq$_DFF_P_ -> t[44]$_DFF_P_
+     -91.5  23  sq$_DFF_P_ -> t[48]$_DFF_P_
+     -91.2  23  sq$_DFF_P_ -> t[35]$_DFF_P_
+  failing endpoints of these by name: t$_DFF_P_ 50
