@@ -24,7 +24,7 @@ DBG_TOP
 | `DBG_DM` | Debug Module: ハート1つ、datacount 4、プログラムバッファなし、abstractauto、Access Register、Access MemoryとSBA(40ビットの物理アドレス、8〜64ビット)、認証 |
 | `DBG_TOP` | 4つをつなぐ。リセット: `rst_dbg_n`(デバッグロジックの)、`jtag_trst_n`(TAPの)、`rst_n`(システムの。ndmresetとhartresetと合わせてM4_CPUの`rst_bus_n`になる)。mmRISC-3のものから、止まりの記録器のポートを除いた。IDCODE 0x46d6d001 |
 
-ハートの側はコアにある: `RTL/CPU/M4/M4_SYS`(停止、ステップ、EBREAK、トリガ)、`M4_DBG`(レジスタ、再開)、
+ハートの側はコアにある: `RTL/CPU/M4/M4_SYS`(停止、ステップ、EBREAK、トリガ)、`M4_DBG`(整数とFPのレジスタ、再開)、
 `M4_DBM`(メモリ)。
 
 - **リセットはライトバックのキャッシュを空にする**(D$、L2)。プログラムは`reset halt`の後にロードする、前ではなく。

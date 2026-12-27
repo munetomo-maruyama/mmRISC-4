@@ -169,7 +169,7 @@ module M4_CPU
     assign ev_mem = {ev_wk, ev_ti, ev_tlb_miss, ev_l2_miss, ev_l2_req, d_v && d_rdy, i_v && i_rdy};
 
     logic               dbg_m, dbg_mem_wr;       // debug mode; the debugger wrote memory
-    logic [31:0]        dbg_i;                   // the instruction to run in it
+    logic [2:0][31:0]   dbg_i;                   // the instructions to run in it
     M4_CORE #(.RESET_PC(RESET_PC)) u_core (
         .clk(clk), .rst_n(rst_n),
         .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_ppn(miss_ppn), .miss_done(miss_done),

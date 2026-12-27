@@ -1,8 +1,8 @@
-# SIM/LINUX: ベンチで Linux(P1 S3.5)
+# SIM/LINUX: ベンチで Linux(P1 S3.5、S4.3)
 
 [English](README.md)
 
-`SIM/M4_CORE` の `tb_core`(`M4_CPU`)で、Spike と 1 命令ごとに照合しながら Linux をシェルまで起動し、いくつかのコマンドを実行して電源を切る。mmRISC-3 の `SIM/LINUX` が元。結果は `results.txt`、経緯は `Plan/P1_J.md` 8.29、I$ を 64 KB にしてからは 8.30。
+`SIM/M4_CORE` の `tb_core`(`M4_CPU`)で、Spike と 1 命令ごとに照合しながら Linux をシェルまで起動し、いくつかのコマンドを実行して電源を切る。mmRISC-3 の `SIM/LINUX` が元。結果は `results.txt`、経緯は `Plan/P1_J.md` 8.29、I$ を 64 KB にしてからは 8.30、FP を使うユーザランドは 8.33。
 
 ## イメージ
 
@@ -12,12 +12,12 @@
 |---|---|---|
 | 0x8000_0000 | OpenSBI の `fw_jump`、`bench.dts` を内蔵 | mmRISC-2 の OpenSBI(3593a5f)とそのパッチ |
 | 0x8020_0000 | カーネル | mmRISC-2 のもの(litex-hub/linux 7.2.0-rc2)とそのボードの設定に、SBI コンソールを足したもの |
-| 0x8200_0000 | initramfs | **FP なしで作り直した BusyBox 1.36.1** と `overlay/` |
+| 0x8200_0000 | initramfs | BusyBox 1.36.1、FP のテスト `overlay/fpt.c`、`overlay/` |
 | 0x8240_0000 | Linux へのデバイスツリー | OpenSBI が内蔵のものをコピーする |
 
-- **FP を使わないユーザランド**: FPU は S4 からで(コアには S4.2 で入った。Linux で使うのは S4.3)、BusyBox を `rv64imac` / `lp64`(引数を整数レジスタで渡す ABI)で静的に作る。ツールチェーンが、この ABI の C ライブラリを持っている。`build.sh` は、BusyBox に F / D の命令が 1 つもないことを逆アセンブルで確かめる。
-- **カーネルは `CONFIG_FPU` のまま。** デバイスツリーに F と D がないので、カーネルは FPU に触らない。S4 でも同じカーネルを使える。
-- `bench.dts` は、命令セット(F / D なし)、PMP の粒度 4 KB、`mtime` の 100 MHz(毎サイクル 1 進む)が mmRISC-3 と違う。HZ は 100 なので、ティックは 100 万サイクルごと。
+- **FP を使うユーザランド**(S4.3 から。それまでは `rv64imac` / `lp64`): BusyBox と `fpt` を `rv64gc` / `lp64d` で静的に作る。`fpt` は、プロセスの切り替え(システムコールとタイマ)、`fork`、シグナルをまたいだ FP レジスタと `fcsr`、数学ライブラリ、丸めとフラグ、境界をまたぐ FP のアクセス、半精度を調べる。`run_linux.sh` は `FPT PASS` を求める。
+- **カーネル**は S3.5 と同じ(`CONFIG_FPU`)。デバイスツリーに F、D、Zfh、Zfa を加えた。OpenSBI は `rv64gc` で作る(境界をまたぐ FP のロードとストアを代行する)。
+- `bench.dts` は、PMP の粒度 4 KB、`mtime` の 100 MHz(毎サイクル 1 進む)が mmRISC-3 と違う。HZ は 100 なので、ティックは 100 万サイクルごと。
 - コンソールは HTIF(`tohost`)。OpenSBI の SBI コンソールを通る。
 - 最後の `poweroff` は HTIF の終了になる。ベンチは終了コードとコンソールの出力を Spike と比べる。
 

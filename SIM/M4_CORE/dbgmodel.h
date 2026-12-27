@@ -7,9 +7,10 @@
 // where the hart halted: its next instruction not stepped):
 //   - dpc is the reference's pc, dcsr.cause the halt's (3 haltreq, 4 a step);
 //   - a few random accesses, each checked: a GPR read (64 or 32 bits) is the reference's;
+//     an FPR (S4.3) as a GPR when mstatus.FS is on (written: FS dirty in both), an error when it is off;
 //     a GPR or CSR (mscratch, sscratch) written, read back, and written back (each write put
 //     into the reference too); a CSR read is the reference's (those both keep alike; fcsr with mstatus.FS 0 too); a CSR that
-//     does not exist, a write to a read-only one, a register number past the GPRs (the FPRs: S4): errors;
+//     does not exist, a write to a read-only one, a register number past the FPRs: errors;
 //   - on M4_CPU, memory: a word read (text or data, cached or dirty) is the reference's; one
 //     written (and the bench's architectural memory with it), read back, and written back;
 //   - then a resume, or 1 to 3 steps (dcsr.step: each halts after one instruction, the trace
@@ -232,6 +233,8 @@ private:
         q.push_back(rd(0x7b0, true, 0, false));                                // dcsr (its cause: FIX 3)
         q.push_back(rd(0x7a0, true, 0, false));                                // tselect (as the program left it)
         { Act f; f.k = FIX; f.fix = 3; q.push_back(f); }
+        uint64_t mst = 0;
+        bool fon = r && r->csr(0x300, &mst) && ((mst >> 13) & 3);              // mstatus.FS is on
         int nops = full ? 1 + (int)(rng() % 5) : (int)(rng() % 2);
         if (r && r->pending()) nops = 0;    // (the reference is past the next instruction: no register to check or put)
         for (int i = 0; i < nops && r; i++) {
@@ -240,9 +243,9 @@ private:
             uint64_t v = rng();
             switch (kind) {
             case 0: { uint16_t n = 0x1000 + (uint16_t)(rng() % 32); q.push_back(rd(n, s64, refv(r, n))); break; }
-            case 1: { uint16_t n = 0x1000 + (uint16_t)(rng() % 32); q.push_back(rd(n, s64, refv(r, n))); break; }
-            case 2: case 3: {                                              // a GPR written and back
-                bool fp = false;                                   // (S4)
+            case 1: { uint16_t n = (fon ? 0x1020 : 0x1000) + (uint16_t)(rng() % 32); q.push_back(rd(n, s64, refv(r, n))); break; }
+            case 2: case 3: {                                              // a GPR or an FPR written and back
+                bool fp = fon && kind == 3;
                 uint16_t n = (fp ? 0x1020 : 0x1000) + (uint16_t)(fp ? rng() % 32 : 1 + rng() % 31);
                 uint64_t o = refv(r, n), nv = s64 ? v : ((o & ~0xffffffffull) | (v & 0xffffffffull));
                 q.push_back(wr(n, s64, v)); put(r, n, nv);
@@ -269,7 +272,10 @@ private:
                 switch (rng() % 3) {
                 case 0: a = rd(0x7c0, true, 0, false); break;              // no such CSR
                 case 1: a = wr(0xf14, true, v); break;                     // mhartid: read-only
-                default: a = rd(0x1020 + (uint16_t)(rng() % 64), true, 0, false); break;   // past the GPRs
+                default: {                                                 // past the FPRs, or an FPR with FS off
+                    uint16_t n = (fon ? 0x1040 : 0x1020) + (uint16_t)(rng() % 64);
+                    a = rng() & 1 ? rd(n, s64, 0, false) : wr(n, s64, v); break;
+                }
                 }
                 a.err = true; a.chk = false; q.push_back(a);
                 break;

@@ -24,7 +24,7 @@ DBG_TOP
 | `DBG_DM` | The Debug Module: 1 hart, datacount 4, no program buffer, abstractauto, Access Register, Access Memory and SBA (40-bit physical addresses, 8 to 64 bits), authentication |
 | `DBG_TOP` | The four wired together, with the resets: `rst_dbg_n` (the debug logic's), `jtag_trst_n` (the TAP's), `rst_n` (the system's; with ndmreset and hartreset it makes `rst_bus_n`, M4_CPU's). As mmRISC-3's without its stall recorder's port. IDCODE 0x46d6d001 |
 
-The hart's side is in the core: `RTL/CPU/M4/M4_SYS` (halts, steps, EBREAK, triggers), `M4_DBG` (registers, the resume),
+The hart's side is in the core: `RTL/CPU/M4/M4_SYS` (halts, steps, EBREAK, triggers), `M4_DBG` (integer and FP registers, the resume),
 `M4_DBM` (memory).
 
 - **A reset empties the write-back caches** (the D$, the L2). Load a program after `reset halt`, not before.

@@ -30,7 +30,7 @@
 // is answered without filling the line again into another way.
 //
 // Debug mode (P1 S3.4, dbg): every line asked for is made here, not read: dbg_i, then
-// ebreaks, in each 16 bytes. M4_DBG empties the I$ before and after.
+// an ebreak, in each 16 bytes. M4_DBG empties the I$ before and after.
 //
 // fence.i (P1 S2.3): inv_v, held until inv_done: between two lines, the tags of
 // every way invalid, a set a cycle (64 << IXB). The D$ is written back by then, so a
@@ -68,9 +68,9 @@ module M4_IMISS
     input  logic             iw_done,
     input  logic [PAW-1:12]  iw_ppn,
     input  logic [6:0]       iw_perm,
-    // debug mode: the instruction to run
+    // debug mode: the instructions to run
     input  logic             dbg,
-    input  logic [31:0]      dbg_i,
+    input  logic [2:0][31:0] dbg_i,
     // fence.i
     input  logic             inv_v,
     output logic             inv_done,
@@ -171,7 +171,7 @@ module M4_IMISS
     always_ff @(posedge clk) begin
         if (st == I_IDLE) begin a <= ma; iv <= miss_pc[11+IXB:12]; a_t <= miss_tlb; iw_vpn <= miss_pc[VA-1:12]; end
         if (st == I_IDLE) mk <= dbg;
-        if (b_wr && mk) icf_d <= {{3{32'h0010_0073}}, dbg_i};
+        if (b_wr && mk) icf_d <= {32'h0010_0073, dbg_i};
         else if (b_wr) icf_d <= {bf1[k[2:1]], bf0[k[2:1]]};
         else if (i_r) icf_d <= {r_data, icf_d[127:64]};            // (the first word ends up low)
         icf_addr <= {iv, a[11:6], k[2:1]};

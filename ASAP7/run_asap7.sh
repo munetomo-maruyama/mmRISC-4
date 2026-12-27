@@ -19,6 +19,9 @@
 # RF_MIN=<bits>: LUT-RAM arrays of at least so many bits as register-file macros (sram.py); 1024 with
 #   the placement (place_asap7.sh)
 # HIER=1: M4_CORE's blocks mapped one by one, flattened after (below)
+# PARAM="NAME=value ...": the top's parameters. Default: the core's, where they are not the module's own
+#   defaults (below; from 2026-12-27 on. Before, the modules' defaults: M4_SCHED with a memory queue of 8
+#   entries, without SPLIT and MCONS, M4_ROB with 5 completion ports and so on). PARAM=- : none
 # Library: ASAP7 7.5-track RVT, TT corner (0.7 V, 25 C), NLDM;
 # WIRE=<fF> a sink added to the input pins as the wires' load (default 1.0; WIRE=0 none).
 # ~1.3 GHz here is taken as ~2 GHz in N2 (Doc/TARGET_SPEC.md 2).
@@ -58,10 +61,23 @@ if [ -n "$HIER" ]; then
   KEEP="$KEEP;"; UNKEEP="setattr -mod -unset keep_hierarchy *; flatten;"
 fi
 
+# the core's parameters (M4_CORE.sv)
+em=$(sed -n 's/.*EA = 8, EM = \([0-9]*\),.*/\1/p' $R/M4_CORE/M4_CORE.sv)
+case $TOP in
+  M4_SCHED)  DP="EM=$em KD=5 LLAT=3 SHADOW=3 MCONS=1 SPLIT=1";;
+  M4_ROB)    DP="NCK=16 NCMP=8";;
+  M4_RENAME) DP="NCK=16 PAYW=187";;
+  M4_EXU)    DP="NBR=3";;
+  M4_X0)     DP="IDXW=6";;
+  M4_LDP)    DP="EXB=1 TAGW=22";;
+  M4_SER)    DP="LTW=22 CW=4";;
+  *)         DP=;;
+esac
+PG=; for p in $([ "$PARAM" = - ] || echo ${PARAM:-$DP}); do PG="$PG -G $p"; done
 t0=$(date +%s)
 if [ -z "$STA_ONLY" ]; then      # (STA_ONLY=1: time the netlist that is there)
 # 1: read and flatten; the memories kept whole
-$Y -q -l $O/yosys1.log -p "read_slang $KH -DM4_ASIC $R/M4_PKG/M4_PKG.sv $C/*/*.sv $(ls $R/*/*.sv | grep -v M4_PKG | tr '\n' ' ') --top $TOP; \
+$Y -q -l $O/yosys1.log -p "read_slang $KH $PG -DM4_ASIC $R/M4_PKG/M4_PKG.sv $C/*/*.sv $(ls $R/*/*.sv | grep -v M4_PKG | tr '\n' ' ') --top $TOP; \
   chformal -remove; hierarchy -top $TOP; proc; $KEEP flatten; opt -fast; \
   setattr -unset ram_style a:ram_style=distributed; memory -nomap; opt -fast; write_json $O/s1.json"
 # 2: the SRAMs

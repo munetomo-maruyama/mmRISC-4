@@ -383,3 +383,11 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - **The existing suites on this RTL**: `run_cpu` 5,400, `run_core` 1,500, `priv` 912, `vm` 1,648, `plat` 1,632, `dbg` 416 runs, no failure.
 - **The existing bug injections**: `mutate_core.py` 174/174, `mutate_cpu.py` 140/140, `mutate_vm.py` 83/83, `mutate_plat.py` 59/59, `mutate_dbg.py` 59/59, `mutate_sys.py` 43/43. Number 19 of `mutate_vm.py` and 31 of `mutate_plat.py` were missed at first; directed tests for them were added to `vm/dir/vma.S` and `plat/dir/pmpx.S`, only these two were run again, and their lines in `results/` replaced.
 - **`standin`**: the PMP grain of the Spike that stands in for the core is now the core's (`rv64mi-p-pmpaddr` failed).
+
+## S4.3 (2026-12-27, `Plan/P1.md` 8.33)
+
+- **`dbg`**: the debugger's model (`dbgmodel.h`) reads and writes the FP registers too, and checks for the error when `FS` is Off. With the FP programs added: 522 runs, all PASS. It needs `fp/build.sh` before it as well.
+- **`SIM/OCD/run_ocd.sh`**: 69 checks, with FP registers read and written and an FP instruction stepped. PASS with authentication off and on. The expected `misa` has F and D now (the test was not run in S4.2 and had the old value).
+- **`fp/dir/ifmiss.S`** (new): hands the value of a load that missed straight to FP. Added because number 50 of `mutate_fp.py` was missed (random programs had hit it by chance). `run_fp.sh`: 1,272 runs, all PASS.
+- **The other tests**: `run_cpu` 5,400, `run_core` 1,500, `priv` 912, `vm` 1,648, `plat` 1,632, arch-test's 614, the unit benches, standin: no failure.
+- **Bug injection**: `mutate_dbg` 65, `mutate_fp` 74, `mutate_core` 174, `mutate_cpu` 140, `mutate_vm` 83, `mutate_plat` 59 and `mutate_sys` 43: all 638 detected. 31 and 32 of `mutate_vm.py` were missed at first: the part of `vm/dir/vma.S` written for them had a wrong address. It is corrected, and all were run again.

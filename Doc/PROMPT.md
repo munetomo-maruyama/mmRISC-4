@@ -5410,3 +5410,250 @@ The documents are written, and the directed tests alone are confirmed to hit the
 
 `vm` and `plat` are running again. When they end I check the results and push.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**S4.2 is done: the FPU (F, D, Zfh, Zfa) works inside the core.** CoreMark stays at 5.610 /MHz, with the same cycle counts. The whole core's clock in ASAP7 and the FPGA's timing and LUTs are not measured yet.
+
+**Tests** (lock-step included, no failure anywhere)
+
+| Test | Result |
+|---|---|
+| riscv-arch-test | all 614 PASS (F 84, D 116, Zfh 123 and others) |
+| The new FP tests (34 of riscv-tests, and random ones) | 1,268 runs |
+| The existing tests (`run_cpu`, `run_core`, `priv`, `vm`, `plat`, `dbg`) | 11,508 runs |
+| Bug injection | all detected: 74 for the FPU in the core, 57 for the units, 612 existing ones |
+
+- **Two of the existing injections were missed at first.** Random programs had hit them by chance; with the FP instructions added, the sequences changed and no longer did. I added directed tests that always hit them to `vma.S` and `pmpx.S`, ran only these two again, and both are detected.
+- **For the FPU in the core, 9 of the first 80 were missed.** 3 are detected after adding tests; 6 do not change any result and were taken off the list with the reason written down.
+
+**ASAP7** (placed, the goal is 1,299 MHz)
+
+| Block | Clock |
+|---|---|
+| `M4_FPC` (new: the FP queue, registers and units) | 1,321 MHz |
+| `M4_RENAME` | 1,481 MHz |
+| `M4_SYS` | 1,436 MHz |
+| `M4_SCHED` | 1,304 MHz |
+| `M4_ROB` | **1,256 MHz** |
+| `M4_DECODE` | **1,217 MHz** |
+
+`M4_ROB` and `M4_DECODE` miss the goal. Each is a single measurement, which varies by several per cent.
+
+**To decide in S4.3**
+- **The memory queue**: an FP store holds an entry while it waits for its data, which slows FP loops. Going from 10 to 16 entries takes 18 % off `axpy`'s cycles and 6 % off `matmul`'s, but it is the same circuit as the integer issue, so the clock may suffer.
+- **The FPGA**: run 28 had only 0.005 ns to spare, so with the FPU it will probably miss 100 MHz.
+
+The details are in [Plan/P1.md](../Plan/P1.md) 8.32. Pushed to dev (`c16e74c`); main has only its READMEs updated.
+
+There are two ways to go on.
+- **S4.3** (recommended): Linux programs that use FP, the FP registers from the debugger, the memory queue, the whole core in ASAP7; then Vivado run 29 once, when the RTL is settled.
+- **Vivado run 29 first**: it shows now how much the FPU costs the FPGA. S4.3 changes the RTL, so it would have to be run again.
+
+Which one next?
+<!-- /answer -->
+
+## 98. 2026-12-27 19:46:45 JST
+
+```text
+Go on to S4.3
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Linux, all the tests and the whole core in ASAP7 are running. The bug injections follow the tests. I expect 5 to 6 hours until everything has finished. I check the results as they come and go on.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The 14 unit benches all pass, `M4_SCHED` with the core's parameters included. `cpu`, `core`, `priv`, `vm` and `plat` have no failure either. FP, the debugger and arch-test follow.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+All the tests ended without a failure, and the bug injection has started. The whole core's second mapping in ASAP7 makes 867 MHz. Waiting for the rest.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+S4.3's RTL, tests and draft documents are done. What is left is the bug injection: `mutate_core` is at about 40 of 174; `cpu`, `vm`, `plat` and the second run of FP follow.
+
+- **Tests**: no failure. The three runs of Linux with FP matched Spike to the end.
+- **ASAP7**: the whole core's median is 867 MHz; without the FPU it was 930 MHz. The difference is within the spread between mappings.
+- **Bug injection**: the debugger's 65 and `sys`'s 43 are all detected. One of FP's 74 was missed. I added a test that always hits it and confirmed the detection; all 74 are run again at the end.
+
+When the bug injection ends I finish the documents and push.
+<!-- /answer -->
+
+## 99. 2026-12-27 23:39:32 JST
+
+```text
+Now and from now on, while waiting for the many tests to finish, please show at regular intervals how many of how many (what %) are complete, and a rough estimate of the time until all are complete.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+From now on I show the progress every 15 minutes. I also saved this to memory, so that later long tests are handled the same way.
+
+**23:40: 267 of 712 done (37 %), about 3 hours left (end expected around 02:40)**
+
+| Bug injection | Done |
+|---|---|
+| Debugger | 65 / 65 |
+| FP (first run) | 74 / 74 |
+| `sys` | 43 / 43 |
+| `core` | 85 / 174 (running) |
+| `cpu` | 0 / 140 |
+| `vm` | 0 / 83 |
+| `plat` | 0 / 59 |
+| FP (again, with the added test) | 0 / 74 |
+
+- The ordinary tests have all finished; only the bug injection is left.
+- The times for `cpu`, `vm` and `plat` are still guesses. They are replaced by measurements once each has started, so the end will move a little.
+- The only miss is the one in FP, already dealt with. The last run confirms it.
+
+15 minutes is my choice; tell me if you want another interval.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**23:55: 325 of 712 done (45 %), about 2.7 hours left (end expected around 02:35)**
+
+`core` is at 143 / 174. No new miss. `cpu` (140), `vm` (83), `plat` (59) and FP again (74) follow.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**00:10: 361 of 712 done (50 %), 3 to 5 hours left**
+
+`core` ended with all 174 detected, and `cpu` has started (5 / 140). The computed end is around 05:05, but it rests on the first 5 of `cpu` alone and may be too long. The next report will be more certain. No new miss.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**00:25: 390 of 712 done (54 %), about 2.8 hours left (end expected around 03:10)**
+
+`cpu` is at 34 / 140 and the estimate has settled. No new miss.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**00:40: 416 of 712 done (58 %), about 2.4 hours left (end expected around 03:05)**
+
+`cpu` is at 60 / 140. No new miss.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**00:55: 446 of 712 done (62 %), about 2.1 hours left (end expected around 03:00)**
+
+`cpu` is at 90 / 140. No new miss.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**01:10: 474 of 712 done (66 %), about 1.8 hours left (end expected around 03:00)**
+
+`cpu` is at 118 / 140 and goes over to `vm` in a little more than 10 minutes. No new miss.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**01:25: 504 of 712 done (70 %), about 1.4 hours left (end expected around 02:50)**
+
+`cpu` ended with all 140 detected; `vm` is at 8 / 83. No new miss.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**01:40: 544 of 712 done (76 %), about 1.1 hours left (end expected around 02:50)**
+
+`vm` is at 48 / 83. `vm` and `plat` give their verdicts at the end, so any miss shows only when each has finished.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**01:58: 591 of 795 done (74 %), about 1.3 hours left (end expected around 03:20)**
+
+Two injections of `vm` were missed, so I added a second run of its 83. That is why the total and the end have grown.
+
+- **The two misses**: bugs that forward a store's value to a load although the store's physical page is not known yet.
+- **The cause is the test, not the RTL.** There was a test written for them, but its address was 8 bytes off and it never made the case. Until now random programs had detected them by chance.
+- **What I did**: corrected the address and added a part with 16 different timings. Both are now always detected, and the unchanged RTL passes.
+- **Runs again**: `vm`'s tests are running now. Its 83 injections follow after `plat` and FP.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**02:13: 631 of 795 done (79 %), about 1.0 hour left (end expected around 03:15)**
+
+`plat` is at 52 / 59 and ends soon. The second run of FP follows. `vm`'s tests are running again alongside.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+`plat` ended with all 59 detected. That completes the first round; the only misses are the three already dealt with (one in FP, two in `vm`).
+
+**02:15: 638 of 795 done (80 %), about 1.0 hour left (end expected around 03:15)**
+
+What is left are the second runs with the added tests (FP 74, `vm` 83).
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**02:28: 670 of 795 done (84 %), about 0.8 hours left (end expected around 03:15)**
+
+The second run of FP is at 32 / 74 with no miss so far. Number 50, missed before, is still to come.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**02:43: 710 of 795 done (89 %), about 0.6 hours left (end expected around 03:20)**
+
+The second run of FP is at 72 / 74, and number 50 is detected now. The second run of `vm` (83) is the last.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The documents are written. I also checked that `XC7_CORE` and `XC7_CPU` (the measuring circuits for run 29) are read without an error.
+
+**02:44: 712 of 795 done (89 %), about 0.6 hours left (end expected around 03:20)**
+
+Only `vm` is left. When its tests have run again, its 83 injections start; after that I push.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**02:58: 720 of 795 done (90 %), about 0.4 hours left (end expected around 03:25)**
+
+`vm`, with the corrected test in it, made its 1,648 runs without a failure. The last part, `vm`'s bug injection, is at 8 / 83.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**03:13: 772 of 795 done (97 %), about 7 minutes left (end expected around 03:20)**
+
+`vm` is at 60 / 83. When it ends I check the results and push.
+<!-- /answer -->

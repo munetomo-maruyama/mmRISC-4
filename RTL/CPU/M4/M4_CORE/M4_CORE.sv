@@ -273,7 +273,7 @@ module M4_CORE
     output logic               reg_err,
     input  logic               dbg_mem_wr,    // the debugger wrote memory (M4_DBM)
     output logic               dbg_m,         // debug mode
-    output logic [31:0]        dbg_i,
+    output logic [2:0][31:0]   dbg_i,
 
     // ---- observation (registers of M4_ROB and M4_EXU): the commits and the
     //      values written; nothing else leaves the core before S2's memory, so
@@ -314,7 +314,7 @@ module M4_CORE
     localparam int NROB = 64, RW = 6, NCMP = 8, NBR = 3;
     localparam int PAW = 40, SQN = 16, SQW = 5;      // the store queue (a ring: SQW-bit pointers)
     localparam int KD = 5, LLAT = 3, SHADOW = 3;     // M4_LDP's LU 3: hit / miss known 5 cycles after the grant
-    localparam int NQA = 3, EA = 8, EM = 10, NS = NQA*EA + EM, IDXW = $clog2(NS), NP = NQA + 2, QW = $clog2(NQA + 1);
+    localparam int NQA = 3, EA = 8, EM = 12, NS = NQA*EA + EM, IDXW = $clog2(NS), NP = NQA + 2, QW = $clog2(NQA + 1);
     localparam int NA = 3;
     localparam int LX = 4;                          // the x0 port's fixed latency (M4_X0)
 
@@ -1595,7 +1595,7 @@ module M4_CORE
         .reg_req(reg_req), .reg_wr(reg_wr), .reg_regno(reg_regno), .reg_size64(reg_size64), .reg_wdata(reg_wdata),
         .reg_ack(reg_ack), .reg_rdata(reg_rdata), .reg_err(reg_err), .mem_wr(dbg_mem_wr),
         .dm(dbg_m), .d_run(b_run), .d_res(b_res), .d_end(b_end), .d_ok(b_ok),
-        .x_v(b_xv), .x_inst(b_xi), .x_src(b_xs), .x_done(x_done), .x_q(x_q), .x_exc(x_exc),
+        .x_v(b_xv), .x_inst(b_xi), .x_src(b_xs), .x_done(x_done), .x_q(x_q), .x_exc(x_exc), .fs_off(fs_off),
         .sq_e(sq_e), .cl_v(b_clv), .cl_done(cl_done), .iv_v(b_ivv), .iv_done(iv_done), .run_i(dbg_i)
     );
     M4_SYS u_sys (
@@ -1695,6 +1695,7 @@ module M4_CORE
     logic [63:0]               x0_d;
     logic [RW-1:0]             x_crob;
 
+    logic [63:0]               sd_d;             // an FP store's data (M4_FPC)
     M4_EXU #(.NREG(NREG), .TAGW(TAGW), .NA(NA), .NBR(NA)) u_exu (
         .clk(clk), .rst_n(rst_n),
         .rf_v(rf_v), .rf_op(rf_op), .rf_word(rf_word), .rf_uw(rf_uw), .rf_shift(rf_shift), .rf_wr(rf_wr),
@@ -1725,7 +1726,6 @@ module M4_CORE
     logic [W-1:0][IDXW-1:0]    f_ix;
     logic [1:0]                fc_v;
     logic [1:0][RW-1:0]        fc_rob;
-    logic [63:0]               sd_d;
     logic [W-1:0][W-1:0]       fst_ps;           // (fst_q stays when a restore empties DS)
     always_comb for (int b = 0; b < W; b++) fst_ps[b] = fst_q.ps[b] & ds_v;
 `ifdef M4_TRACE

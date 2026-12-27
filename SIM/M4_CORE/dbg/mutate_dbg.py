@@ -62,14 +62,14 @@ MUT = [
     (Y, "(dm && !run && !d_run);", "(dm && !run && !d_run && de_v);", 'fetch goes on while halted'),
     (Y, "v_pc  <= d_res ? dpc[VA-1:1] :", "v_pc  <= d_res ? te_pc :", 'a resume where it halted, not at dpc'),
     (Y, "fs == 2'b00 && !dm &&", "fs == 2'b00 &&", 'fcsr with FS off, in debug mode'),
-    (G, "reg_regno >= 16'h1020) st <= D_ACK;", "reg_regno >= 16'h1040) st <= D_ACK;", 'a register past the GPRs runs'),
-    (G, "reg_err   <= !hart_halted || reg_regno >= 16'h1020;", "reg_err   <= !hart_halted;", 'no error past the GPRs'),
+    (G, "if (bad) st <= D_ACK;", "if (!hart_halted || (reg_regno >= 16'h1020 && fs_off)) st <= D_ACK;", 'a register past the FPRs runs'),
+    (G, "reg_err   <= bad;", "reg_err   <= !hart_halted;", 'no error past the FPRs'),
     (G, "if ((st == D_CRD || st == D_CWR) && x_done) reg_err <= x_exc;", "", "no error from a CSR"),
     (G, "else if (!s64) reg_rdata[63:32] <= x_q[63:32];", "", 'a write of 32 bits: the upper half'),
     (G, "st <= D_GIV; iv_v <= 1'b1; end", "st <= D_GRUN; d_run <= 1'b1; end", 'the I$ not emptied before an instruction'),
     (G, "mw <= mem_wr || (mw && !(st == D_CL && cl_done));", "mw <= 1'b0;", 'a resume without the D$ written out', 'OCD'),
     (G, "hart_halted  <= dm && !d_res && (hart_halted || sq_e);", "hart_halted  <= dm && !d_res;", 'halted before the stores are done'),
-    (I, "if (b_wr && mk) icf_d <= {{3{32'h0010_0073}}, dbg_i};", "if (b_wr && mk) icf_d <= {{3{32'h0000_0013}}, dbg_i};", 'no ebreak after the instruction'),
+    (I, "icf_d <= {32'h0010_0073, dbg_i};", "icf_d <= {32'h0000_0013, dbg_i};", 'no ebreak after three instructions'),
     (F, " && !dbg}} : thit_n", "}} : thit_n", 'debug mode: the fetch refused'),
     (C, "assign f_nx     = (!f_mm || lock) && !dbg_m;", "assign f_nx     = !f_mm || lock;", 'debug mode: the fetch translated'),
     # memory
@@ -79,6 +79,13 @@ MUT = [
     (B, "mem_wr <= sh && e_we;", "mem_wr <= 1'b0;", 'a write of memory not told to M4_DBG', 'OCD'),
     (X, "assign at_done = x_at && ph == A_END && !x_pt && !x_eb;", "assign at_done = x_at && ph == A_END && !x_pt;", "the debugger's access ends an atomic"),
     (X, "(!pt_v && eb_we) ? AT_DW : AT_PT;", "AT_PT;", "the debugger's write as a read"),
+    # the FPRs (S4.3)
+    (G, "|| (reg_regno >= 16'h1020 && fs_off);", ";", 'an FPR with FS off: tried, x1 changed'),
+    (G, "fpr <= reg_regno[5];", "fpr <= 1'b0;", 'an FPR taken as a GPR'),
+    (G, "run_i[2] = XCHG;", "run_i[2] = EBRK;", 'an FPR: x1 not put back'),
+    (G, "run_i[0] = gw ? XCHG :", "run_i[0] = gw ? {DS0, 5'd0, 3'b010, 5'd1, 7'h73} :", 'an FPR written: x1 lost'),
+    (G, "{7'b1110001, 5'd0, rn, 3'b000, 5'd1, 7'h53}", "{7'b1110000, 5'd0, rn, 3'b000, 5'd1, 7'h53}", 'an FPR read as a single'),
+    (G, "{7'b1111001, 5'd0, 5'd1, 3'b000, rn, 7'h53}", "{7'b1111000, 5'd0, 5'd1, 3'b000, rn, 7'h53}", 'an FPR written as a single'),
 ]
 
 def run(i, m):

@@ -12,11 +12,15 @@
 //             csrr xN, dscratch0 (run_i: M4_IMISS makes the line of it), and dscratch0 is the
 //             CSR above. Before it the I$ is emptied (iv_v: 128 cycles), so that the line is
 //             asked for again
+//     an FPR  (P1 S4.3) the same with three instructions, x1 the way between: read, csrw dscratch0,
+//             x1; fmv.x.d x1, fN; csrrw x1, dscratch0, x1. Written, csrrw x1, dscratch0, x1;
+//             fmv.d.x fN, x1; csrrw x1, dscratch0, x1. (A write makes mstatus.FS dirty.)
 //     32 bits a write keeps the upper half: read, then written
 //   The resume: the I$ emptied (it may hold debug mode's lines), after a debugger's write to
 //   memory (mem_wr) the D$ written back first, so that a software breakpoint is fetched; then
 //   d_res. dscratch0 is not the debugger's to use (hartinfo says so)
-// An error: no such register (the FPRs until S4), a write of a read-only one, the hart running
+// An error: no such register, an FPR with mstatus.FS off (the debugger turns it on first: x1 must
+//   not be left changed), a write of a read-only one, the hart running
 //---------------------------------------------------------------------------
 module M4_DBG
     import M4_PKG::*;
@@ -49,18 +53,21 @@ module M4_DBG
     input  logic             x_done,
     input  logic [63:0]      x_q,
     input  logic             x_exc,
+    input  logic             fs_off,             // mstatus.FS is off
     // the core
     input  logic             sq_e,               // no committed store left
     output logic             cl_v,               // the D$ written back, until cl_done
     input  logic             cl_done,
     output logic             iv_v,               // the I$ emptied, until iv_done
     input  logic             iv_done,
-    output logic [31:0]      run_i
+    output logic [2:0][31:0] run_i               // ebreaks after them
 );
     localparam logic [11:0] DS0 = 12'h7B2;
     typedef enum logic [3:0] { D_IDLE, D_CRD, D_CWR, D_GIV, D_GRUN, D_CL, D_IV, D_RES, D_ACK } st_t;
     st_t         st;
-    logic        wr, s64, gpr, gw, mw;           // gw: the sequence writes the GPR
+    logic        wr, s64, gpr, fpr, gw, mw;      // gpr: a GPR or an FPR; gw: the sequence writes it
+    logic        bad;
+    assign bad = !hart_halted || reg_regno >= 16'h1040 || (reg_regno >= 16'h1020 && fs_off);
     logic [11:0] csr;
     logic [4:0]  rn;
     always_ff @(posedge clk or negedge rst_n)
@@ -75,7 +82,7 @@ module M4_DBG
             case (st)
                 D_IDLE:
                     if (reg_req) begin
-                        if (!hart_halted || reg_regno >= 16'h1020) st <= D_ACK;
+                        if (bad) st <= D_ACK;
                         else if (reg_regno[12] && !(reg_wr && reg_size64)) begin st <= D_GIV; iv_v <= 1'b1; end
                         else begin st <= (reg_wr && reg_size64) ? D_CWR : D_CRD; x_v <= 1'b1; end
                     end else if (hart_resumereq && hart_halted) begin
@@ -106,12 +113,12 @@ module M4_DBG
         end
     always_ff @(posedge clk) begin
         if (st == D_IDLE) begin
-            wr <= reg_wr; s64 <= reg_size64; gpr <= reg_regno[12]; rn <= reg_regno[4:0];
+            wr <= reg_wr; s64 <= reg_size64; gpr <= reg_regno[12]; fpr <= reg_regno[5]; rn <= reg_regno[4:0];
             csr <= reg_regno[12] ? DS0 : reg_regno[11:0];
             gw <= reg_wr && reg_size64;
             if (reg_req) begin
                 reg_rdata <= reg_wdata;
-                reg_err   <= !hart_halted || reg_regno >= 16'h1020;
+                reg_err   <= bad;
             end
         end
         if (st == D_CRD && x_done) begin
@@ -127,5 +134,16 @@ module M4_DBG
     // csrrw x0, csr, x1 (its rs1's value is x_src) or csrrs x0, csr, x0
     assign x_inst = {csr, st == D_CWR ? {5'd1, 3'b001} : {5'd0, 3'b010}, 5'd0, 7'h73};
     // csrrs xN, dscratch0, x0 or csrrw x0, dscratch0, xN
-    assign run_i  = gw ? {DS0, 5'd0, 3'b010, rn, 7'h73} : {DS0, rn, 3'b001, 5'd0, 7'h73};
+    // for an FPR: x1 and dscratch0 exchanged, or x1 put into it; fmv.d.x fN, x1 or fmv.x.d x1, fN; exchanged
+    localparam logic [31:0] EBRK = 32'h0010_0073, XCHG = {DS0, 5'd1, 3'b001, 5'd1, 7'h73};
+    always_comb
+        if (fpr) begin
+            run_i[0] = gw ? XCHG : {DS0, 5'd1, 3'b001, 5'd0, 7'h73};
+            run_i[1] = gw ? {7'b1111001, 5'd0, 5'd1, 3'b000, rn, 7'h53} : {7'b1110001, 5'd0, rn, 3'b000, 5'd1, 7'h53};
+            run_i[2] = XCHG;
+        end else begin
+            run_i[0] = gw ? {DS0, 5'd0, 3'b010, rn, 7'h73} : {DS0, rn, 3'b001, 5'd0, 7'h73};
+            run_i[1] = EBRK;
+            run_i[2] = EBRK;
+        end
 endmodule

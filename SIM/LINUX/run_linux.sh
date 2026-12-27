@@ -15,7 +15,7 @@ cd "$(dirname "$0")"
 if [ "$1" = spike ]; then
     S=${SPIKE:-$HOME/RISCV/toolchain/spike-install}
     LD_LIBRARY_PATH=$S/lib timeout 600 $S/bin/spike -p1 -m0x80000000:0x4000000 --pmpregions=8 --pmpgranularity=4096 \
-        --isa=rv64imac_zcb_zcmop_zimop_zicboz_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zba_zbb_zbc_zbs_smcntrpmf_sscofpmf_sstc \
+        --isa=rv64imafdc_zfa_zfh_zcb_zcmop_zimop_zicboz_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zba_zbb_zbc_zbs_smcntrpmf_sscofpmf_sstc \
         work/linux.elf < /dev/null > work/spike.log 2>&1
     r=$?; tail -3 work/spike.log; echo "spike: exit $r"; exit $r
 fi
@@ -31,6 +31,6 @@ f=0
       echo "$x: $(grep -a '^linux.elf  *\(PASS\|FAIL\)' run_$x.log || { echo 'no result'; })"
       grep -a '^    traps\|^    cycles with' run_$x.log
   done; } > ../results.txt
-for x in a b c; do grep -aq '^linux.elf  *PASS  exit 0' run_$x.log && grep -aq '^# L1 done' run_$x.log || { echo "run_linux: $x FAILED (work/run_$x.log)"; f=1; }; done
+for x in a b c; do grep -aq '^linux.elf  *PASS  exit 0' run_$x.log && grep -aq '^# L1 done' run_$x.log && grep -aq '^FPT PASS' run_$x.log || { echo "run_linux: $x FAILED (work/run_$x.log)"; f=1; }; done
 cat ../results.txt; [ $f = 0 ] && echo "run_linux: PASS"
 exit $f

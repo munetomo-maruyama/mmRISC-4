@@ -384,3 +384,11 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 - **この RTL での既存のテスト**: `run_cpu` 5,400、`run_core` 1,500、`priv` 912、`vm` 1,648、`plat` 1,632、`dbg` 416 回、失敗 0。
 - **既存のバグ注入**: `mutate_core.py` 174/174、`mutate_cpu.py` 140/140、`mutate_vm.py` 83/83、`mutate_plat.py` 59/59、`mutate_dbg.py` 59/59、`mutate_sys.py` 43/43。`mutate_vm.py` の 19 番と `mutate_plat.py` の 31 番は最初に漏れたので、`vm/dir/vma.S` と `plat/dir/pmpx.S` に手書きのテストを足し、その 2 件だけ流し直して `results/` の行を置き換えた。
 - **`standin`**: 代役の Spike の PMP の粒度を、コアと同じにした(`rv64mi-p-pmpaddr` が落ちていた)。
+
+## S4.3(2026-12-27、`Plan/P1_J.md` 8.33)
+
+- **`dbg`**: デバッガのモデル(`dbgmodel.h`)が FP レジスタも読み書きする(`FS` が Off ならエラーになることも確かめる)。FP のプログラムを足して 522 回、すべて PASS。先に `fp/build.sh` も要る。
+- **`SIM/OCD/run_ocd.sh`**: FP レジスタの読み書きと FP 命令のステップを足して 69 項目。認証オフとオンで PASS。`misa` の期待値に F と D を加えた(S4.2 では流しておらず、古いままだった)。
+- **`fp/dir/ifmiss.S`**(新規): ミスしたロードの値をすぐ FP に渡す。`mutate_fp.py` の 50 番が漏れたため足した(それまではランダムなプログラムが偶然当てていた)。`run_fp.sh` は 1,272 回、すべて PASS。
+- **ほかのテスト**: `run_cpu` 5,400、`run_core` 1,500、`priv` 912、`vm` 1,648、`plat` 1,632、arch-test 614 本、ユニットのベンチ、standin、失敗 0。
+- **バグ注入**: `mutate_dbg` 65、`mutate_fp` 74、`mutate_core` 174、`mutate_cpu` 140、`mutate_vm` 83、`mutate_plat` 59、`mutate_sys` 43 の計 638 件をすべて検出。`mutate_vm.py` の 31 番と 32 番は最初に漏れた。`vm/dir/vma.S` の専用の箇所のアドレスがずれていたためで、直して全件流し直した。

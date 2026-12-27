@@ -213,6 +213,7 @@ s_code:
     ld      a7, 0(a1)
     .endr
     # an entry of the store queue that held the load's page
+    li      a1, 0x40000000              # (the same offset in the page as a3's)
     li      a3, 0x40020000
     li      t6, 20
 6:  li      t3, 16
@@ -229,6 +230,29 @@ s_code:
     ld      a7, 0x60(a3)
     addi    t6, t6, -1
     bnez    t6, 6b
+    # ... the store after the load's page is there, the load 0 to 15 cycles later
+    li      t6, 0x700
+    .set    k, 0
+    .rept 16
+    li      t3, 16
+    fence
+1:  sd      t3, 0x60(a1)
+    addi    t3, t3, -1
+    bnez    t3, 1b
+    sfence.vma
+    ld      a6, 0x60(a1)
+    and     t4, a6, zero
+    add     s8, a3, t4
+    add     s9, a1, t4
+    sd      t6, 0x60(s8)
+    .rept k
+    add     s9, s9, zero
+    .endr
+    ld      a6, 0x60(s9)
+    ld      a7, 0x60(a3)
+    addi    t6, t6, 1
+    .set    k, k + 1
+    .endr
     # stores that wait for the D$, an atomic that waits for its page
     li      t6, 8
     li      a1, 0x40000400

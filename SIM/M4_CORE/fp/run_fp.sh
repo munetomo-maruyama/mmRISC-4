@@ -2,7 +2,7 @@
 #---------------------------------------------------------------------------
 # run_fp.sh : floating point (P1 S4.2) on M4_CPU in lock-step with Spike -> ../results/fp.txt
 #
-#   ./run_fp.sh [n]     riscv-tests' FP programs and n random ones of each kind (build.sh, default 100):
+#   ./run_fp.sh [n]     riscv-tests' FP programs, the directed ones (dir/) and n random ones of each kind (build.sh, default 100):
 #                       the memory 0 to 40 cycles late and without any wait, two seeds; those of the fx
 #                       kind with interrupts raised every 40 or 300 cycles or so. Built before: ../build_core.sh cpu
 #
@@ -16,6 +16,7 @@ T=$(mktemp -d)
 SEEDS="1 2"; [ -z "$FAST" ] || SEEDS=1
 {
     [ -n "$FAST" ] || for f in work/rv64*.elf; do echo "p-$(basename $f .elf)@-seed 1 -mwait 0@$f"; echo "q-$(basename $f .elf)@-seed 2 -mwait 40@$f"; done
+    for f in work/d-*.elf; do for s in $SEEDS; do for m in 0 40; do echo "d-$(basename $f .elf)-$s-$m@-seed $s -mwait $m -exit pass@$f"; done; done; done
     for f in $(ls work/f[px]-*.elf | sort -t- -k3n); do
         n=$(basename $f .elf)
         for s in $SEEDS; do for m in 0 40; do

@@ -32,11 +32,11 @@
 			device_type = "cpu";
 			mmu-type = "riscv,sv39";
 			reg = <0x0>;
-			riscv,isa = "rv64imac_zicboz_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_zcb_zcmop_zba_zbb_zbc_zbs_smcntrpmf_sscofpmf_sstc";
+			riscv,isa = "rv64imafdc_zicboz_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zimop_zfa_zfh_zcb_zcmop_zba_zbb_zbc_zbs_smcntrpmf_sscofpmf_sstc";
 			riscv,isa-base = "rv64i";
-			riscv,isa-extensions = "i", "m", "a", "c",
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c",
 				"zicboz", "zicntr", "zicond", "zicsr", "zifencei", "zihintntl",
-				"zihintpause", "zihpm", "zimop", "zcb", "zcmop", "zba", "zbb", "zbc", "zbs", "smcntrpmf", "sscofpmf",
+				"zihintpause", "zihpm", "zimop", "zfa", "zfh", "zcb", "zcd", "zcmop", "zba", "zbb", "zbc", "zbs", "smcntrpmf", "sscofpmf",
 				"sstc";
 			riscv,cboz-block-size = <64>;
 			riscv,pmpgranularity = <4096>;

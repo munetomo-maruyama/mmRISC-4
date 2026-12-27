@@ -134,7 +134,7 @@ a low throughput of 1 element/cycle**, and the width goes to int8 / 16 / 32 and 
 | Fetch | **16 B/cycle** (up to 8 parcels with RVC) (`M4_FETCH`) | 32 B |
 | Decode / rename / dispatch / commit | **3** | 4 |
 | Issue ports | **integer 5**: ALU + branch × 2, ALU + multiply (DSP, 3 cycles) + divide, load, store (address and data). **FP 2**: FMA, others. **Vector** to the vector unit's queue | 6 |
-| Issue queues | **distributed by port: ALU 8 × 3, memory 8 (32 in all)** (P0 result, 2026-12-08: 10 × 3 + 12 missed 8 ns; −0.1 % in the model), selected with a dependency matrix (a bit matrix, no tag CAM) and an age matrix | unified 24 |
+| Issue queues | **distributed by port: ALU 8 × 3, memory 8 (32 in all)** (P0 result, 2026-12-08: 10 × 3 + 12 missed 8 ns; −0.1 % in the model; the RTL has 12 for memory, `Plan/P1.md` 8.33), selected with a dependency matrix (a bit matrix, no tag CAM) and an age matrix | unified 24 |
 | Wakeup + select | 1 cycle (keeps back-to-back issue of one-cycle ALU ops). Loads wake speculatively assuming a hit, with replay. Ready is kept in a register; an entry is not selected in the cycle after its dispatch (DS → IS 2 cycles, −0.4 % in the model). The prototype `M4_SCHED` v6 reaches 127 MHz in Vivado (`Plan/P0.md` 2.9) | 1 cycle |
 | ROB / LQ / SQ | **64 / 16 / 16** | 48 / 16 / 16 |
 | Physical registers | integer 96, FP 64 (vector in chapter 5) | 80 |

@@ -153,7 +153,7 @@ For comparison: mmRISC-2's `FPU_PIPE` makes about 250 MHz, synthesized (`FPU_PIP
 
 ### The core's blocks with the FPU (S4.2, 2026-12-27, `Plan/P1.md` 8.32)
 
-770 ps, one mapping, placed; 20 % of the period at inputs and outputs. The whole core is measured in S4.3.
+770 ps, one mapping, placed; 20 % of the period at inputs and outputs. The whole core is in the next section.
 
 | Block | Output | Speed |
 |---|---|---|
@@ -163,6 +163,26 @@ For comparison: mmRISC-2's `FPU_PIPE` makes about 250 MHz, synthesized (`FPU_PIP
 | `M4_SCHED` | `_s42a` | 1,304 MHz |
 | `M4_SYS` | `_s42b` | 1,436 MHz |
 | `M4_RENAME` | `_s42b` | 1,481 MHz |
+
+### After S4.3 (2026-12-27, `Plan/P1.md` 8.33)
+
+**From here on a block alone is synthesized with the core's parameters** (`PARAM` in `run_asap7.sh`). Before, it had the module's defaults: `M4_SCHED`, `M4_ROB`, `M4_RENAME`, `M4_EXU`, `M4_X0`, `M4_LDP` and `M4_SER` were smaller than in the core, or of another form. These seven blocks' figures in the tables above are of that condition.
+
+| `M4_CORE` (placed), MHz | `map -B 0.9` | `0.85` | `0.95` | Median |
+|---|---|---|---|---|
+| With the FPU (`s43`, `s43b85`, `s43b95`) | 918 | 867 | 855 | **867** |
+
+| Block, placed, 20 % at inputs and outputs | Output | Speed |
+|---|---|---|
+| `M4_SCHED`, memory queue 10 | `_s43m10`, `_s43m10b85`, `_s43m10b95` | 1,292 / 1,297 / 1,296 MHz |
+| `M4_SCHED`, memory queue 12 (adopted) | `_s43m12`, `_s43m12b85`, `_s43m12b95` | 1,287 / 1,294 / 1,294 MHz |
+| `M4_ROB` | `_s43` | **1,199 MHz** |
+| `M4_RENAME` | `_s43` | 1,304 MHz |
+| `M4_EXU` | `_s43` | 1,271 MHz |
+| `M4_X0` | `_s43` | **1,113 MHz** |
+| `M4_LDP` | `_s43` | 1,358 MHz |
+| `M4_SER` | `_s43` | 1,922 MHz |
+| `M4_DBG` | `_s43` | 2,469 MHz |
 
 ## The flow
 

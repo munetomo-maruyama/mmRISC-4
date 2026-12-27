@@ -1,7 +1,7 @@
 #---------------------------------------------------------------------------
 # test_ocd.tcl : OpenOCD test sequence for tb_OCD
 #   openocd -f openocd_sim.cfg -f test_ocd.tcl   (AUTH=1: authdata first)
-# (P1 S3.4; from mmRISC-3's SIM/OCD: misa, no FPR until S4, no stall recorder; added: memory
+# (P1 S3.4; from mmRISC-3's SIM/OCD: misa, no stall recorder; S4.3: the FPRs; added: memory
 #  while the hart runs, a bad address, the CLINT, a step into a trap)
 #
 # The hart is M4_CPU. After the power-on reset it runs
@@ -53,7 +53,7 @@ reg a0 0x0123456789abcdef
 chk "reg a0" "0x0123456789abcdef" [lindex [reg a0] 2]
 reg s11 0xfedcba9876543210
 chk "reg s11" "0xfedcba9876543210" [lindex [reg s11] 2]
-chk "misa" "0x8000000000141105" [lindex [reg misa] 2]
+chk "misa" "0x800000000014112d" [lindex [reg misa] 2]
 chk "mhartid" "0x0" [format 0x%x [lindex [reg mhartid] 2]]
 reg pc 0x80001000
 chk "pc (dpc)" "0x0000000080001000" [lindex [reg pc] 2]
@@ -100,6 +100,11 @@ mww 0x80001008 0xff9ff06f
 reg pc 0x80001000
 reg a0 0
 reg a1 0
+# the FPRs (S4.3), mstatus.FS off after the reset: OpenOCD turns it on for the access and puts it back; it writes
+# them at the step and reads them after it. The core goes through x1 (ra), which must stay
+reg ra 0x5555666677778888
+set fv 0x3ff0000000000001
+foreach r {ft0 fa0 fs1 fs11 ft11} { reg $r $fv; incr fv 0x1111 }
 step
 chk "pc after step 1" "0x0000000080001004" [lindex [reg pc] 2]
 chk "a0 after step 1" "0x0000000000000001" [lindex [reg a0] 2]
@@ -108,6 +113,21 @@ chk "pc after step 2" "0x0000000080001008" [lindex [reg pc] 2]
 chk "a1 after step 2" "0x0000000000000002" [lindex [reg a1] 2]
 step
 chk "pc after step 3" "0x0000000080001000" [lindex [reg pc] 2]
+set fv 0x3ff0000000000001
+foreach r {ft0 fa0 fs1 fs11 ft11} { chk "reg $r" [format 0x%016x $fv] [lindex [reg $r] 2]; incr fv 0x1111 }
+chk "ra after the FPRs" "0x5555666677778888" [lindex [reg ra] 2]
+
+# an FP instruction between the debugger's accesses: fadd.d fa0, ft0, ft11 (1.5 + 2.25)
+reg mstatus 0x2000
+reg ft0 0x3ff8000000000000
+reg ft11 0x4002000000000000
+mww 0x80001300 0x03f07553
+reg pc 0x80001300
+step
+chk "fa0 = 1.5 + 2.25" "0x400e000000000000" [lindex [reg fa0] 2]
+chk "mstatus.FS dirty" "3" [expr {([lindex [reg mstatus] 2] >> 13) & 3}]
+reg mstatus 0
+reg pc 0x80001000
 
 # a software breakpoint (EBREAK written through the data cache, which the
 # instruction cache has to see)
