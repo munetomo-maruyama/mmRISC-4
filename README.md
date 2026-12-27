@@ -37,10 +37,10 @@ renamer 137 MHz, fetch 116.8 MHz, a vector lane 115.8 MHz — so 3-wide is kept.
 spec is frozen as the second edition of `Doc/TARGET_SPEC.md` (performance model: 6.80 CoreMark/MHz, about 6.5 as RTL).
 Next: P1, the scalar OoO core (`Plan/P1.md`). Vivado decides timing; openXC7 is an aid.
 
-**P1 (under way, as of 2026-12-26)**: the scalar out-of-order core runs in RTL with its integer part, memory side (D$ / I$
+**P1 (under way, as of 2026-12-27)**: the scalar out-of-order core runs in RTL with its integer part, memory side (D$ / I$
 / L2), privileged part (M / S / U), virtual memory (Sv39), PMP, the interrupt controllers, debug and triggers, every instruction compared
 with Spike in lock-step. **Linux boots to the shell in this simulation** (`SIM/LINUX`, a userland without FP). CoreMark is 5.61 /MHz in RTL. OpenOCD controls it by JTAG (in simulation).
-Placed and routed in Vivado it meets 100 MHz (slack 0.039 ns: `Plan/P1.md` 8.28). Still to come: the FPU.
+Placed and routed in Vivado it meets 100 MHz (slack 0.039 ns: `Plan/P1.md` 8.28; measured before the I$ grew to 64 KB, 8.30). Still to come: the FPU.
 
 ## Documents (on the dev branch)
 
