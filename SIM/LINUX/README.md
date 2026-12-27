@@ -15,7 +15,7 @@ Linux boots to the shell on `SIM/M4_CORE`'s `tb_core` (`M4_CPU`), every instruct
 | 0x8200_0000 | the initramfs | **BusyBox 1.36.1 built again without FP**, and `overlay/` |
 | 0x8240_0000 | the device tree for Linux | OpenSBI copies the one built in |
 
-- **A userland without FP**: the FPU comes in S4, so BusyBox is built statically for `rv64imac` / `lp64` (the ABI that passes arguments in integer registers). The toolchain has the C library of this ABI. `build.sh` disassembles BusyBox and checks that it has no F or D instruction.
+- **A userland without FP**: the FPU comes in S4 (in the core since S4.2; Linux uses it from S4.3), so BusyBox is built statically for `rv64imac` / `lp64` (the ABI that passes arguments in integer registers). The toolchain has the C library of this ABI. `build.sh` disassembles BusyBox and checks that it has no F or D instruction.
 - **The kernel keeps `CONFIG_FPU`.** The device tree names no F and D, so the kernel leaves the FPU alone. The same kernel serves in S4.
 - `bench.dts` differs from mmRISC-3's in the instruction set (no F and D), PMP's grain of 4 KB, and `mtime` at 100 MHz (one step a cycle). HZ is 100, so a tick is 1M cycles.
 - The console is HTIF (`tohost`), through OpenSBI's SBI console.

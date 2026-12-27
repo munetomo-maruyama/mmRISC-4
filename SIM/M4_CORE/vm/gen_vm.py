@@ -74,11 +74,18 @@ def addr(sz, mis):
     if mis and sz: a += r.randrange(1, 1 << sz)
     return a
 def ld(sz): return r.choice([['lb', 'lbu'], ['lh', 'lhu'], ['lw', 'lwu'], ['ld']][sz])
+rf = random.Random(seed * 7919 + 5)                   # FP (P1 S4.2), of its own numbers: the rest as before
+f_ = lambda: 'f%d' % rf.randrange(12)
 def mem(mis):
     sz = r.choice([0, 1, 2, 3, 3]); b = 'x%d' % r.choice(R)
     e('li %s, 0x%x' % (b, addr(sz, mis)))
     for _ in range(r.choice([1, 1, 2, 4])):
         o = r.randrange(-8, 8) * 8
+        if sz and rf.random() < 0.3:                  # an FP load or store, now and then an operation for its data or on it
+            if rf.random() < 0.4: e(rf.choice(['fadd.d', 'fmul.d', 'fsgnjx.d', 'fdiv.d']) + ' %s, %s, %s' % (f_(), f_(), f_()))
+            e('%s %s, %d(%s)' % (rf.choice(['fl', 'fl', 'fs']) + 'bhwd'[sz], f_(), o, b))
+            if rf.random() < 0.3: e('fmv.x.d x7, %s' % f_())
+            continue
         if r.random() < 0.55: e('%s %s, %d(%s)' % (ld(sz), r.choice([y for y in R if 'x%d' % y != b]) and x() if False else 'x%d' % r.choice([y for y in R if 'x%d' % y != b]), o, b))
         else:                 e('%s %s, %d(%s)' % (['sb', 'sh', 'sw', 'sd'][sz], x(), o, b))
 def atom():
@@ -158,6 +165,7 @@ def alu():
     else:       e('%s %s, %s, %s' % (r.choice(['mul', 'div', 'remu', 'sll']), x(), x(), x()))
 def dev():
     sz = r.choice([0, 1, 2, 3]); off = r.randrange(0, 256) & ~((1 << sz) - 1)
+    if sz and rf.random() < 0.2: e('%s %s, %d(x21)' % (rf.choice(['fl', 'fs']) + 'bhwd'[sz], f_(), off)); return
     if r.random() < 0.6: e('%s %s, %d(x21)' % (ld(sz), x(), off))
     else:                e('%s %s, %d(x21)' % (['sb', 'sh', 'sw', 'sd'][sz], x(), off))
 def one():
@@ -201,6 +209,8 @@ if PMP:                                               # entry 7 has everything, 
 print(head)
 for i in R: print('    li x%d, %d' % (i, r.choice([0, 1, -1, r.getrandbits(64) - 2**63, r.getrandbits(12)])))
 for i in (1, 2, 3, 4, 28, 29, 30, 31): print('    li x%d, 0' % i)
+print('    li x5, 0x6000\n    csrs mstatus, x5')
+for i in range(12): print('    %s f%d, x%d' % (rf.choice(['fmv.d.x', 'fcvt.d.l', 'fcvt.s.l']), i, rf.choice(R)))
 print('    li x20, 0x%x\n    li x21, 0x%x\n    li x26, %d\n    li x27, %d' % (WIN, DEV, r.getrandbits(30), r.randrange(4, 8)))
 body = '''    li x5, 0x%x
     csrw mie, x5

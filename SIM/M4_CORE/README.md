@@ -368,3 +368,18 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - **The suites on this RTL**: `run_cpu` 5,400, `run_core` 1,500, `priv` 912, `vm` 1,580, `plat` 1,632, `dbg` 416 runs, no failure. Run `dbg` alone: it uses the programs of `priv`, `vm` and `plat`, and fails while they are being built.
 - **Six unit benches printed FAIL but returned exit code 0** (`M4_DECODE`, `M4_FETCH`, `M4_VLANE`, `M4_SCHED`, `M4_EXU`, `M4_X0`'s bench; `M4_X0`'s `run.sh` read the text and was right). The bug injection reads the exit code, so two mutations of the fence counted as missed. The benches now end with `$fatal`, and all six pass on the design.
 - **Bug injection**: `mutate_cpu.py` **140 of 140** (12 new: `cbo.zero` 8, the I$'s index 2, the fence 2), `mutate_core.py` 174/174, `mutate_sys.py` 43/43, `mutate_plat.py` 59/59, `mutate_vm.py` 83/83, `mutate_dbg.py` 59/59. Numbers 138 and 139 of `mutate_cpu.py` (the exit code above) and 71 of `mutate_vm.py` (its text no longer matched the RTL) were run again alone after the correction, and their lines in `results/` replaced.
+
+## Floating point: `fp` (S4.2, 2026-12-27, `Plan/P1.md` 8.32)
+
+- **`fp/build.sh [n]`** builds the programs and **`fp/run_fp.sh [n]`** runs them on `M4_CPU` (`results/fp.txt`). Before it: `./build_core.sh cpu`.
+  - riscv-tests' 34 programs of `rv64uf`, `ud` and `uzfh`
+  - n random programs of each kind from `fp/gen_fp.py` (default 100): `fp` has FP operations, loads, stores and conversions; `fx` adds traps, interrupts, `FS` off and reserved rounding modes
+- **`fp/kern/run_kern.sh`**: cycles and IPC of 8 FP loops (`results/kern.txt`).
+- **Result**: 1,268 runs, all PASS.
+- **Bug injection** (`fp/mutate_fp.py`): **74 of 74** (`results/mutate_fp.txt`). 3 were missed at first and are detected with the instructions added to `gen_fp.py`; 6 that change no result were taken off, with the reasons at the head of the script.
+- **The reference's ISA** has F, D, Zfh and Zfa now. An FP load from a device takes the DUT's value, like an integer one; only its NaN boxing is checked.
+- **`arch/run_arch.sh`** has F, D, Zfh, Zfhmin, Zfa and Zcd too: 614 tests in all, all PASS.
+- **`vm`** has the `-v-` forms of riscv-tests' FP programs, and FP loads and stores in its random programs. `priv`'s -p- programs are built with F and D (`rv64mi-p-csr`, built without F, fails on a core whose `misa` has it).
+- **The existing suites on this RTL**: `run_cpu` 5,400, `run_core` 1,500, `priv` 912, `vm` 1,648, `plat` 1,632, `dbg` 416 runs, no failure.
+- **The existing bug injections**: `mutate_core.py` 174/174, `mutate_cpu.py` 140/140, `mutate_vm.py` 83/83, `mutate_plat.py` 59/59, `mutate_dbg.py` 59/59, `mutate_sys.py` 43/43. Number 19 of `mutate_vm.py` and 31 of `mutate_plat.py` were missed at first; directed tests for them were added to `vm/dir/vma.S` and `plat/dir/pmpx.S`, only these two were run again, and their lines in `results/` replaced.
+- **`standin`**: the PMP grain of the Spike that stands in for the core is now the core's (`rv64mi-p-pmpaddr` failed).

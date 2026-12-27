@@ -151,6 +151,19 @@ The blocks alone, 770 ps, one mapping. They are not in the core yet.
 
 For comparison: mmRISC-2's `FPU_PIPE` makes about 250 MHz, synthesized (`FPU_PIPE_P770_mm3`).
 
+### The core's blocks with the FPU (S4.2, 2026-12-27, `Plan/P1.md` 8.32)
+
+770 ps, one mapping, placed; 20 % of the period at inputs and outputs. The whole core is measured in S4.3.
+
+| Block | Output | Speed |
+|---|---|---|
+| `M4_FPC` (the FP queue, the registers, `M4_FPU`; `HIER=1`) | `_s42b` → **`_s42c`** | 1,088 → **1,321 MHz** |
+| `M4_DECODE` | `_s42a` | 1,217 MHz |
+| `M4_ROB` | `_s42b` | 1,256 MHz |
+| `M4_SCHED` | `_s42a` | 1,304 MHz |
+| `M4_SYS` | `_s42b` | 1,436 MHz |
+| `M4_RENAME` | `_s42b` | 1,481 MHz |
+
 ## The flow
 
 | Step | Tool | What |

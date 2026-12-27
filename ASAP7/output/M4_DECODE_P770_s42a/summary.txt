@@ -1,0 +1,87 @@
+top M4_DECODE  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 24 s, STA 2 s
+cells 39991, area 4880.348820 um2, flip-flops 4474, 6 SRAM shapes
+buffer trees: 180 trees, 935 buffers; the largest fan-outs: 644 594 592 467 467 343 325 312 283 249
+endpoints over the period: 2842, total -219.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 6162 endpoints read): worst slack, endpoints, name
+    -186.7    96  g_slot[].xi[]
+    -185.3    48  d1_par[]
+    -137.7     7  wo[]
+    -127.2   126  dg[]
+    -123.5    15  wra[]
+    -118.7     6  wg[]
+    -111.6   256  q_cill[][]
+    -111.3   256  q_w
+    -110.7    16  wmm[]
+    -110.6    16  wx0[]
+    -108.5   256  q_rare[][]
+    -107.1   128  q_par
+    -105.8   256  q_x0[][]
+    -104.2    16  wck[]
+    -104.0   256  q_ck[][]
+    -102.8   256  q_rvc[][]
+     -97.4   720  q_pos[][]
+     -95.1     8  wn[]
+     -91.4   256  q_mm[][]
+     -75.4     5  a2[]
+     -74.5     6  d1_ff[]
+     -74.4     5  a0[]
+     -74.4     5  a1[]
+     -74.4     5  a3[]
+     -62.5    10  q_hbase
+     -52.1     3  g_slot[].c_ill
+     -47.7     3  wof[]
+     -45.5     6  nd[]
+     -37.9     3  g_slot[].rvc
+     -29.4   284  r1_u[]
+     -18.2    62  g_u[]
+      39.5   128  q_n[][]
+      95.9     1  rlast
+     111.4     2  tail[]
+     125.3     4  rs_rptr[]
+all paths: worst slack -186.7 ps -> fmax 1045 MHz (957 ps), 18 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -186.7  18  a0[0]$_DFF_PN0_ -> g_slot[1].xi[15]$_DFF_P_
+    -185.3  20  a1[0]$_DFF_PN1_ -> d1_par[21]$_DFF_P_
+    -183.8  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[1]$_DFF_P_
+    -177.2  18  a0[0]$_DFF_PN0_ -> g_slot[1].xi[25]$_DFF_P_
+    -172.6  19  a1[0]$_DFF_PN1_ -> d1_par[16]$_DFF_P_
+    -172.6  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[0]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[29]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[3]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> d1_par[28]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[10]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[23]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[14]$_DFF_P_
+    -164.9  19  a1[0]$_DFF_PN1_ -> d1_par[18]$_DFF_P_
+    -162.4  18  a0[0]$_DFF_PN0_ -> g_slot[1].xi[11]$_DFF_P_
+    -162.4  17  a0[0]$_DFF_PN0_ -> g_slot[1].xi[22]$_DFF_P_
+    -162.0  19  a1[0]$_DFF_PN1_ -> d1_par[19]$_DFF_P_
+    -160.7  17  a0[0]$_DFF_PN0_ -> g_slot[1].xi[4]$_DFF_P_
+    -155.7  18  a0[0]$_DFF_PN0_ -> g_slot[2].xi[31]$_DFF_P_
+    -155.7  18  a0[0]$_DFF_PN0_ -> d1_par[47]$_DFF_P_
+    -155.7  18  a0[0]$_DFF_PN0_ -> d1_par[32]$_DFF_P_
+  failing endpoints of these by name: g_slot.xi$_DFF_P_ 29, d1_par$_DFF_P_ 21
+reg2reg: worst slack -186.7 ps -> fmax 1045 MHz (957 ps), 18 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -186.7  18  a0[0]$_DFF_PN0_ -> g_slot[1].xi[15]$_DFF_P_
+    -185.3  20  a1[0]$_DFF_PN1_ -> d1_par[21]$_DFF_P_
+    -183.8  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[1]$_DFF_P_
+    -177.2  18  a0[0]$_DFF_PN0_ -> g_slot[1].xi[25]$_DFF_P_
+    -172.6  19  a1[0]$_DFF_PN1_ -> d1_par[16]$_DFF_P_
+    -172.6  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[0]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[29]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[3]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> d1_par[28]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[10]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[23]$_DFF_P_
+    -170.7  19  a1[0]$_DFF_PN1_ -> g_slot[1].xi[14]$_DFF_P_
+    -164.9  19  a1[0]$_DFF_PN1_ -> d1_par[18]$_DFF_P_
+    -162.4  18  a0[0]$_DFF_PN0_ -> g_slot[1].xi[11]$_DFF_P_
+    -162.4  17  a0[0]$_DFF_PN0_ -> g_slot[1].xi[22]$_DFF_P_
+    -162.0  19  a1[0]$_DFF_PN1_ -> d1_par[19]$_DFF_P_
+    -160.7  17  a0[0]$_DFF_PN0_ -> g_slot[1].xi[4]$_DFF_P_
+    -155.7  18  a0[0]$_DFF_PN0_ -> g_slot[2].xi[31]$_DFF_P_
+    -155.7  18  a0[0]$_DFF_PN0_ -> d1_par[47]$_DFF_P_
+    -155.7  18  a0[0]$_DFF_PN0_ -> d1_par[32]$_DFF_P_
+  failing endpoints of these by name: g_slot.xi$_DFF_P_ 29, d1_par$_DFF_P_ 21

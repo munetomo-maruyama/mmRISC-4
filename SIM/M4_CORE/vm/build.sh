@@ -5,7 +5,7 @@
 #   ./build.sh        RVTESTS=<riscv-tests>, ARCH=<riscv-arch-test> (default ~/RISCV/...)
 #
 #   v-*      riscv-tests' -v- (env/v: a small kernel that maps the test's pages at the faults and
-#            takes them away again), the unprivileged ones without F and D
+#            takes them away again), the unprivileged ones
 #   dir-*    dir/*.S: mmRISC-3's directed tests (vm.S the data side, vmx.S the fetch), vma.S
 #   Sv*      riscv-arch-test's Sv, Svade, Svbare for Sv39, built as its signature ELFs on act/
 #            (mmRISC-3's). Left out: Sv32 / 48 / 57, what the core does not have (Zicbom / p),
@@ -17,10 +17,10 @@ cd "$(dirname "$0")"
 T=${RVTESTS:-$HOME/RISCV/riscv-tests}
 A=${ARCH:-$HOME/RISCV/riscv-arch-test}
 CC=${CC:-/opt/riscv/bin/riscv64-unknown-elf-gcc}
-M=rv64imac_zicsr_zifencei_zicboz_zba_zbb_zbc_zbs_zicond
+M=rv64imafdc_zicsr_zifencei_zicboz_zba_zbb_zbc_zbs_zicond_zfh
 rm -rf work; mkdir -p work
-sed "s/fssr x0/.word 0x00301073/" $T/env/v/vm.c > work/vm.c             # (fssr x0: the assembler wants F for it)
-for d in ui um ua uc uzba uzbb uzbc uzbs uzicond; do
+cp $T/env/v/vm.c work/vm.c
+for d in ui um ua uc uf ud uzfh uzba uzbb uzbc uzbs uzicond; do
     for f in $T/isa/rv64$d/*.S; do
         n=v-rv64$d-$(basename $f .S)
         case $n in *-amocas*|v-rv64ui-ma_data) continue;; esac       # (as priv/build.sh)

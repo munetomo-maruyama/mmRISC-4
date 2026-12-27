@@ -1,0 +1,63 @@
+top M4_SYS  period 770 ps (1299 MHz)  ASAP7 RVT TT, placed and sized (OpenROAD)
+netlist        1 s  worst slack     73.7 ps  tns       0.0 ns  cells 19499  area 2698 um2
+placed        29 s  worst slack     73.0 ps  tns       0.0 ns  cells 18872  area 2789 um2
+repaired      32 s  worst slack     74.9 ps  tns       0.0 ns  cells 19882  area 2983 um2
+sized         33 s  worst slack     74.9 ps  tns       0.0 ns  cells 19882  area 2983 um2
+legal         34 s  worst slack     73.8 ps  tns       0.0 ns  cells 19882  area 2983 um2
+final         35 s  worst slack     73.8 ps  tns       0.0 ns  cells 19882  area 2983 um2
+time 38 s
+endpoints over the period: 0, total 0.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 3289 endpoints read): worst slack, endpoints, name
+      73.8    30  v_pc[]
+      89.3    61  u_csr.hpm_cnt[]
+     128.2    19  satp[]
+     136.8    39  u_pmp.a[]
+     137.0     1  u_csr.mip_val[]
+     137.3     1  u_csr.hpm_ovf[]
+     149.4     1  u_csr.rd_g[][]
+     152.0     1  u_pmp.k[]
+     153.5     1  u_csr.minstret[]
+all paths: worst slack 73.8 ps -> fmax 1436 MHz (696 ps), 17 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      73.8  17  priv[0]$_DFF_PN1_ -> v_pc[32]$_DFF_P_
+      83.3  17  priv[0]$_DFF_PN1_ -> v_pc[21]$_DFF_P_
+      85.2  17  priv[0]$_DFF_PN1_ -> v_pc[13]$_DFF_P_
+      89.3  21  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[23]$_DFF_PN0_
+      89.5  17  priv[0]$_DFF_PN1_ -> v_pc[22]$_DFF_P_
+      89.7  22  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[19]$_DFF_PN0_
+      91.4  21  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[7]$_DFF_PN0_
+      92.8  17  priv[0]$_DFF_PN1_ -> v_pc[33]$_DFF_P_
+      93.3  21  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[18]$_DFF_PN0_
+      93.6  21  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[13]$_DFF_PN0_
+      96.5  16  priv[0]$_DFF_PN1_ -> v_pc[18]$_DFF_P_
+      96.5  17  priv[0]$_DFF_PN1_ -> v_pc[19]$_DFF_P_
+      98.1  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[20]$_DFF_PN0_
+      98.9  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[8]$_DFF_PN0_
+      99.1  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[15]$_DFF_PN0_
+      99.5  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[24]$_DFF_PN0_
+      99.8  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[26]$_DFF_PN0_
+     100.9  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[36]$_DFF_PN0_
+     101.4  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[12]$_DFF_PN0_
+     102.4  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[11]$_DFF_PN0_
+reg2reg: worst slack 73.8 ps -> fmax 1436 MHz (696 ps), 17 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      73.8  17  priv[0]$_DFF_PN1_ -> v_pc[32]$_DFF_P_
+      83.3  17  priv[0]$_DFF_PN1_ -> v_pc[21]$_DFF_P_
+      85.2  17  priv[0]$_DFF_PN1_ -> v_pc[13]$_DFF_P_
+      89.3  21  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[23]$_DFF_PN0_
+      89.5  17  priv[0]$_DFF_PN1_ -> v_pc[22]$_DFF_P_
+      89.7  22  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[19]$_DFF_PN0_
+      91.4  21  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[7]$_DFF_PN0_
+      92.8  17  priv[0]$_DFF_PN1_ -> v_pc[33]$_DFF_P_
+      93.3  21  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[18]$_DFF_PN0_
+      93.6  21  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[13]$_DFF_PN0_
+      96.5  16  priv[0]$_DFF_PN1_ -> v_pc[18]$_DFF_P_
+      96.5  17  priv[0]$_DFF_PN1_ -> v_pc[19]$_DFF_P_
+      98.1  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[20]$_DFF_PN0_
+      98.9  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[8]$_DFF_PN0_
+      99.1  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[15]$_DFF_PN0_
+      99.5  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[24]$_DFF_PN0_
+      99.8  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[26]$_DFF_PN0_
+     100.9  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[36]$_DFF_PN0_
+     101.4  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[12]$_DFF_PN0_
+     102.4  20  u_csr.wr_addr[0]$_DFF_P_ -> u_csr.hpm_cnt[11]$_DFF_PN0_

@@ -53,6 +53,10 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     logic [2:0]          r1_v;
     uop_t [2:0]          r1_u;
 
+    // the FP state (P1 S4.2; M4_CORE's lock-step has the rest: FS off, the reserved modes)
+    logic                fs_off = 1'b0;
+    logic [2:0]          frm = 3'd2;
+
     M4_DECODE #(.HL(HL), .BYP(BYP)) dut (.*);
 
     function automatic logic [HL-1:0] hx(logic [63:0] h);   // a block's history from its 64 bits
@@ -102,7 +106,14 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             logic [2:0] cd = rc(), c1 = rc();
             if (k < 50) begin                                 // 32-bit
                 int j = $urandom_range(0, 99);
-                if (j < 18)      put32(p, {7'b0000000, s2, s1, 3'b000, d, 7'b0110011}, C_ALU, d, s1, s2, 1, 1);      // add
+                if (j < 3)       put32(p, {7'b0000001, s2, s1, 3'b111, d, 7'b1010011}, C_FP, 0, 0, 0, 0, 0);          // fadd.d, dynamic (P1 S4.2)
+                else if (j < 4)  put32(p, {5'($urandom), 2'b10, s2, s1, 3'b001, d, 7'b1000011}, C_FP, 0, 0, 0, 0, 0); // fmadd.h, rtz
+                else if (j < 5)  put32(p, {12'($urandom), s1, 3'b011, d, 7'b0000111}, C_LD, 0, s1, 0, 1, 0);          // fld
+                else if (j < 6)  put32(p, {7'($urandom), s2, s1, 3'b010, 5'($urandom), 7'b0100111}, C_ST, 0, s1, 0, 1, 0); // fsw
+                else if (j < 7)  put32(p, {12'hf20, s1, 3'b000, d, 7'b1010011}, C_X0, 0, s1, 0, 1, 0);                // fmv.d.x
+                else if (j < 8)  put32(p, {7'b1010000, s2, s1, 3'b010, d, 7'b1010011}, C_X0, d, 0, 0, 0, 0);          // feq.s
+                else if (j < 9)  put32(p, {7'b0000001, s2, s1, 3'b101, d, 7'b1010011}, C_NONE, 0, 0, 0, 0, 0, 0, 0, 0, 1); // a reserved mode
+                else if (j < 18) put32(p, {7'b0000000, s2, s1, 3'b000, d, 7'b0110011}, C_ALU, d, s1, s2, 1, 1);      // add
                 else if (j < 22) put32(p, {7'b0100000, s2, s1, 3'b000, d, 7'b0110011}, C_ALU, d, s1, s2, 1, 1);      // sub
                 else if (j < 28) put32(p, {12'($urandom), s1, 3'b000, d, 7'b0010011}, C_ALU, d, s1, 0, 1, 0);        // addi
                 else if (j < 31) put32(p, {7'b0000000, s2, s1, 3'b001, d, 7'b0110011}, C_X0, d, s1, s2, 1, 1);       // sll (the slow ALU)
@@ -272,7 +283,9 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
         if (u.nonspec !== i.nonspec)     err($sformatf("nonspec (inst %h)", i.inst));
         begin
             logic [1:0] xk;                       // the x0 port's unit expected
-            if (i.cls != C_X0 || i.rare)                              xk = X_NONE;
+            if (i.cls == C_FP && (u.fp_we_rd !== 1'b1 || u.frd !== i.inst[11:7] || u.fp_fmt !== i.inst[26:25] || u.fp_rm !== (i.inst[12 +: 3] == 3'd7 ? frm : i.inst[12 +: 3])
+                || u.use_fs !== {i.inst[6:0] == 7'b1000011, 2'b11})) err($sformatf("FP fields (inst %h)", i.inst));
+            if (i.cls != C_X0 || i.rare || i.inst[6:0] == 7'b1010011)                              xk = X_NONE;
             else if (i.inst[6:0] == 7'b0110011 && i.inst[31:25] == 7'b0000001)
                 xk = (i.inst[14:12] == 3'b000) ? X_MUL : X_MDU;
             else                                                      xk = X_ALUR;
@@ -306,7 +319,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             nck = 0;
             for (int k = 0; k < 3; k++) if (r1_v[k] && r1_u[k].ck) nck++;
             if (nck > 1) err("two checkpoints in R1");
-            if (r1_v == 3'b111 && r1_u[0].x0k != X_NONE && r1_u[1].x0k != X_NONE && r1_u[2].x0k != X_NONE) err("x0 µops in all 3 slots");
+            if (r1_v == 3'b111 && r1_u[0].cls == C_X0 && r1_u[1].cls == C_X0 && r1_u[2].cls == C_X0) err("x0 µops in all 3 slots");
             if (r1_v[0] && r1_v[1] && r1_u[0].x0k != X_NONE && r1_u[1].x0k != X_NONE) n_x0p++;
             if (r1_v == 3'b111 && (r1_u[0].cls == C_LD || r1_u[0].cls == C_ST) && (r1_u[1].cls == C_LD || r1_u[1].cls == C_ST)
                                && (r1_u[2].cls == C_LD || r1_u[2].cls == C_ST)) err("memory µops in all 3 slots");

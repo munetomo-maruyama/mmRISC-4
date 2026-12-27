@@ -5316,3 +5316,97 @@ What shall I do next?
 ```text
 Go on to S4
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**The first part of S4, S4.1 (the FPU's units), is done.** They cover every operation of F, D, Zfh and Zfa, agree with SoftFloat on their own, and meet ASAP7's goal of 770 ps after placement. They are not connected to the core yet.
+
+**S4 in three parts**
+- **S4.1 (done)**: the units alone, made and checked
+- **S4.2**: into the core: decode, FP renaming and queue, registers, loads and stores; checked in lock-step with Spike and with riscv-arch-test
+- **S4.3**: Linux programs with FP, and the measurements in ASAP7 and Vivado (run 29)
+
+**Decision P1-1 changed**: mmRISC-2's `FPU_PIPE` is not used; the units are new. Synthesized to ASAP7 it makes only about 250 MHz, and moving registers would not reach the goal.
+
+| New block | Operations | Cycles | ASAP7, placed (goal 1,299 MHz) |
+|---|---|---|---|
+| `M4_FMA` | add, subtract, multiply, fused multiply-add, conversions to FP | 6 | **1,331 MHz** |
+| `M4_FMSC` | comparisons, min and max, conversions to integer and so on | 3 | **1,404 MHz** |
+| `M4_FDS` | divide, square root | divide: D 37, S 23, H 16 | **1,602 MHz** |
+
+**What was checked**
+- **Against SoftFloat**: 6 million operations through the FPGA's form and as many through the ASIC's: no mismatch in results or flags.
+- **Bug injection**: all 57 detected. Two were missed at first; they change no result, so that logic was removed and other bugs were put in their place.
+- **The existing core**: `run_core.sh` has no failure, and the cycle counts are the same.
+
+**To note**
+- **The FMA's stages**: 6, more than the specification's 4 to 5. FP programs with chains of multiply-adds may be slower for it; measured once it is in the core.
+- **FPGA**: about 5.9k LCs by yosys's estimate and 11 DSPs (planned: 9k LUTs, 15 DSPs). Its timing is not measured. With only 0.005 ns to spare in run 28, the core will probably miss 100 MHz with the FPU in it.
+
+The details are in [Plan/P1.md](../Plan/P1.md) 8.31, pushed to dev (`01a73cd`).
+
+Answer "Go on to S4.2" and I start on the integration.
+
+Shall I go on to S4.2 (the FPU into the core)?
+<!-- /answer -->
+
+## 97. 2026-12-27 12:18:22 JST
+
+```text
+Go on to S4.2
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The bug injection of the FPU alone, the existing suites and the ASAP7 placement are running side by side. When their results are in, I go on to the bug injection for FP in the core.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+CoreMark stays at 5.610 /MHz, with the same cycle counts. Waiting for the rest of the suites.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The drafts are written. Waiting for the suites and the placement.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+`M4_FPC` goes from 1,204 MHz to 1,322 MHz after placement, with no violation. Waiting for the suites.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The pace is as expected. Waiting for the results.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The bug injection will take another 2 to 3 hours. The last FP run and standin finish first.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+standin passes in full too. Waiting for the remaining bug injections (six scripts).
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The documents are written, and the directed tests alone are confirmed to hit the two bugs. What is left is to run `vm` and `plat` in full again with these tests in them, then push.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+`vm` and `plat` are running again. When they end I check the results and push.
+<!-- /answer -->

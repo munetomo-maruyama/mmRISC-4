@@ -45,7 +45,7 @@ module XC7_ROB (
         .clk(clk), .rst_n(rst_n),
         .rob_ok(out[O0]), .disp_v(inq[I0 +: W]), .disp_pc(inq[I1 +: W*(VA-1)]), .disp_wr(inq[I2 +: W]),
         .disp_arch(inq[I3 +: W*5]), .disp_new(inq[I4 +: W*TAGW]), .disp_old(inq[I5 +: W*TAGW]),
-        .disp_ld(inq[I6 +: W]), .disp_st(inq[I7 +: W]), .disp_ns(inq[I8 +: W]), .disp_len(inq[I9 +: W*3]),
+        .disp_ld(inq[I6 +: W]), .disp_st(inq[I7 +: W]), .disp_ns(inq[I8 +: W]), .disp_fp(inq[I4 +: W]), .disp_ff(inq[I5 +: 2*W]), .cmt_fp(), .cmt_ff(), .disp_len(inq[I9 +: W*3]),
         .disp_ftq(inq[IA +: W*FW]), .disp_blast(inq[IB +: W]), .disp_ck(inq[IC +: W]), .disp_exc(inq[ID +: W]),
         .disp_cause(inq[IE +: W*5]), .disp_rob(out[O1 +: W*RW]),
         .cmp_v(inq[IF +: NCMP]), .cmp_rob(inq[J0 +: NCMP*RW]), .cmp_exc(inq[J1 +: NCMP]), .cmp_cause(inq[J2 +: NCMP*5]),

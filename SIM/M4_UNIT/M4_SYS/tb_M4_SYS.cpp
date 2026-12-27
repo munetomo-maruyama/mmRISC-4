@@ -92,7 +92,7 @@ struct Model {
         case 0x143: v = stval; return true;   case 0x144: v = mip() & mideleg; return true;
         case 0x14d: if (prv != 3 && !((menv >> 63) && (mcen & 2))) return false; v = stimecmp; return true;
         case 0x180: if (prv == 1 && (st & TVM)) return false; v = satp; return true;
-        case 0x300: v = mstatus(); return true; case 0x301: v = (2ull << 62) | 0x141105; return true;
+        case 0x300: v = mstatus(); return true; case 0x301: v = (2ull << 62) | 0x14112d; return true;
         case 0x302: v = medeleg; return true; case 0x303: v = mideleg; return true;
         case 0x304: v = mie; return true;     case 0x305: v = mtvec; return true;
         case 0x306: v = mcen; return true;    case 0x30a: v = menv; return true;
@@ -174,6 +174,8 @@ static void state(const char *w) {
     u64 s = d->sum | d->mxr << 1 | d->mprv << 2 | d->mpp << 3;
     u64 e = (m.st >> 18 & 1) | (m.st >> 19 & 1) << 1 | (m.st >> 17 & 1) << 2 | (m.st >> 11 & 3) << 3;
     if (s != e) fail("mstatus bits", s, e, w);
+    if (d->frm != m.fcsr >> 5) fail("frm", d->frm, m.fcsr >> 5, w);
+    if (d->fs_off != !(m.st & Model::FS)) fail("fs_off", d->fs_off, !(m.st & Model::FS), w);
     bool cb = m.prv == 3 || ((m.menv & 0x80) && (m.prv == 1 || (m.senv & 0x80)));
     if (d->cbze != cb) fail("cbze", d->cbze, cb, w);
 }
@@ -190,7 +192,14 @@ static void pmp(const char *w) {
         if (d->pm_deny != e) fail("PMP", d->pm_deny, e, w);
     }
 }
-static void commit(int v) { d->cmt_v = v; tick(); d->cmt_v = 0; if (m.counts()) m.minstret += __builtin_popcount(v); }
+// (P1 S4.2: with a commit, now and then, FP flags and an FP register written; FS cannot be Off then)
+static void commit(int v) {
+    if ((m.st & Model::FS) && v && !rnd(3)) {
+        d->ff_we = rnd(2); d->ff_dirty = d->ff_we | rnd(2); d->ff_set = rnd(32);
+        if (d->ff_we) m.fcsr |= d->ff_set;
+        if (d->ff_dirty) m.st |= Model::FS;
+    } else d->ff_set = rnd(32);
+    d->cmt_v = v; tick(); d->cmt_v = 0; d->ff_we = d->ff_dirty = 0; if (m.counts()) m.minstret += __builtin_popcount(v); }
 
 static const unsigned AD[] = {0x100,0x100,0x104,0x105,0x106,0x10a,0x140,0x141,0x142,0x143,0x144,0x14d,0x180,0x300,0x300,0x300,0x301,0x302,0x303,0x303,
     0x304,0x304,0x305,0x306,0x30a,0x320,0x322,0x340,0x341,0x342,0x343,0x344,0x344,0xb02,0xc01,0xc02,0xf11,0xf12,0xf13,0xf14,0xf15,0x001,0x002,0x003,
@@ -294,6 +303,7 @@ int main(int argc, char **argv) {
     d = new VM4_SYS;
     std::memset(&d->hpm_ev, 0, sizeof d->hpm_ev); d->pm_pg = 0; d->pm_m = 0;
     d->t_hlt = d->d_halt = d->d_rhalt = d->d_run = d->d_res = 0;
+    d->ff_we = d->ff_dirty = 0; d->ff_set = 0;
     d->rst_n = 0; d->x_v = 0; d->t_v = 0; d->cmt_v = 0; d->irq_m_soft = d->irq_m_timer = d->irq_m_ext = d->irq_s_ext = 0; d->mtime = 0;
     for (int i = 0; i < 3; i++) tick();
     d->rst_n = 1; tick();

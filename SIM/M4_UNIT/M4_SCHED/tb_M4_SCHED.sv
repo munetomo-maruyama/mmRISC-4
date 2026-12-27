@@ -53,6 +53,12 @@ module tb_M4_SCHED;
     logic [W-1:0]    d_ser = '0, d_ew = '0;
     logic            b0 = 1'b0, xw_v = 1'b0;
     logic [IDXW-1:0] xw_idx = '0;
+    // what waits for the FP side (P1 S4.2): some of queue 0's and of the stores that may be split
+    logic [W-1:0]    d_fw = '0;
+    logic [1:0]      fx_v = '0;
+    logic [1:0][IDXW-1:0] fx_idx = '0;
+    int  u_fw [NUOP];           // -1: none; -2: waits; else the cycle of its value's announcement
+    int  n_fw = 0;
 
     M4_SCHED #(.NQA(NQA), .EA(EA), .EM(EM), .W(W), .TAGW(TAGW), .LATW(LATW),
                .KD(KD), .LLAT(LLAT), .SHADOW(SHADOW), .SPLIT(1'b1)) dut (.*);
@@ -96,6 +102,9 @@ module tb_M4_SCHED;
                 $display("ERROR %0d: uop %0d granted twice (cycles %0d, %0d)", cyc, g.u, u_fin[g.u], g.cyc); errors++;
             end
             if (g.port == NQA + 1 && g.s2 != u_adr[g.u]) begin $display("ERROR %0d: store %0d: g_s2 %b", cyc, g.u, g.s2); errors++; end
+            if (g.sd && u_fw[g.u] != -1 && (u_fw[g.u] < 0 || u_fw[g.u] + 2 > g.cyc)) begin
+                $display("ERROR %0d: uop %0d granted at %0d, its FP value announced at %0d", cyc, g.u, g.cyc, u_fw[g.u]); errors++;
+            end
             if (g.sd) begin u_fin[g.u] = g.cyc; nfin++; end
             else begin u_adr[g.u] = 1; n_split++; end
             // a missed load only after its refill
@@ -160,6 +169,13 @@ module tb_M4_SCHED;
                 if (u < nd && u_kill[u] == 1 && (u_ln[u] < 0 ? refill : (rf_v[0] && int'(rf_id[0]) == u_ln[u]) || (rf_v[1] && int'(rf_id[1]) == u_ln[u])))
                     begin u_kill[u] = 2; u_rcyc[u] = cyc; end
             end
+            // the FP side: a value for an entry of queue 0, for a store
+            fx_v = '0;
+            for (int i = 0; i < 2; i++) begin
+                int e; e = i == 0 ? $urandom_range(0, EA - 1) : NQA*EA + $urandom_range(0, EM - 1);
+                fx_idx[i] = IDXW'(e);
+                if (dut.v[e] && ent2u[e] < nd && u_fw[ent2u[e]] == -2) begin fx_v[i] = 1; u_fw[ent2u[e]] = cyc; n_fw++; end
+            end
             // dispatch
             for (int q = 0; q <= NQA; q++) begin perq[q] = 0; lo[q] = 0; end
             d_v = '0; d_hi = '0;
@@ -189,6 +205,8 @@ module tb_M4_SCHED;
                 u_pr2[nd] = (s2 >= 0) ? tag_u[s2] : -1;
                 d_dv[k] = (kind <= 7);
                 d_sp[k] = (kind > 7) && $urandom_range(0, 7) != 0;
+                d_fw[k] = (d_sp[k] || (kind <= 4 && q == 0)) && $urandom_range(0, 3) == 0;
+                u_fw[nd] = d_fw[k] ? -2 : -1;
                 if (kind <= 7) begin
                     // a tag whose producer is long finished (or never given)
                     int t, tries; tries = 0;
@@ -206,6 +224,7 @@ module tb_M4_SCHED;
             // d_vd: as d_v if a group is dispatched; if not, the core's slots that were not
             // dispatched (their rows and columns written in free entries: Vivado run 19)
             d_vd = d_v;
+            for (int k = 0; k < W; k++) if (!d_v[k]) d_fw[k] = $urandom_range(0, 1);
             if (d_v == '0 && $urandom_range(0, 1) == 0)
                 for (int k = 0; k < W; k++) begin
                     d_vd[k] = $urandom_range(0, 1);

@@ -48,7 +48,7 @@ MUT = [
     (C, "disp_exc[k]   = dp[k].cls == C_NONE || d_xt[k];", "disp_exc[k]   = (dp[k].cls == C_NONE && !dp[k].ecall) || d_xt[k];", 'ecall hangs'),
     (C, "p.s2v = u.is_csr ? !u.csr_imm_sel && u.rs2 != 5'd0 :", "p.s2v = u.is_csr ? 1'b0 :", "a CSR write without rs1"),
     (D, "u.rs2 = (S0 && l_csr) ? rs1 : rs2;", "u.rs2 = rs2;", "a CSR write with rs2's register"),
-    (D, "|| l_fp || is_fp_load || is_fp_store;", ";", 'FP instructions not illegal'),
+    (D, "|| f_ill;", ";", 'FP instructions with FS off not illegal'),
     (S, "&& sq_e && !u_bsy && !hold && !kf;", "&& sq_e && !u_bsy && !kf;", "a device's load begins although an interrupt waits"),
     (S, "S_HEAD && hq && sq_e && !hold && !kf && !s_tw;", "S_HEAD && hq && sq_e && !kf && !s_tw;", 'a serial uop begins although an interrupt waits'),
     (S, "S_HEAD && hq && sq_e && !hold && !kf && !s_tw;", "S_HEAD && hq && sq_e && !hold && !s_tw;", 'a serial uop begins in the cycle of the flush'),

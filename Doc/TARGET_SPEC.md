@@ -168,7 +168,7 @@ Load-use 4 (EX→M1→M2→M3→use). If M2 and M3 can be one stage, 3; measured
 ### 4.4 FPU
 
 New units (`Plan/P1.md` 8.31): the FMA as a pipeline of **6 stages** with DSPs (4 to 5 were planned; 6 meet ASAP7's
-770 ps), divide and square root iterative, 2 bits a cycle. F, D, Zfh and Zfa. Whether the FMA shares parts with the vector unit is decided in P2 (not prototyped in P0).
+770 ps), divide and square root iterative, 2 bits a cycle. F, D, Zfh and Zfa. The FP queue has 3 banks of 6 entries and issues 2 a cycle; 64 physical FP registers (8.32). Whether the FMA shares parts with the vector unit is decided in P2 (not prototyped in P0).
 
 ---
 

@@ -95,7 +95,11 @@ module M4_DECODE
     output uop_t [2:0]          r1_u,
     input  logic [1:0]          in_n,            // taken at this edge with in_adv (early)
     input  logic                in_adv,          // (late)
-    input  logic                in_adv_d         // in_adv unless a restore or a flush comes (R1's data)
+    input  logic                in_adv_d,        // in_adv unless a restore or a flush comes (R1's data)
+
+    // ---- the FP state (P1 S4.2: registers; a write of them fetches again what is behind it)
+    input  logic                fs_off,          // mstatus.FS is Off
+    input  logic [2:0]          frm
 );
 
     //-----------------------------------------------------------------------
@@ -123,6 +127,8 @@ module M4_DECODE
             7'b0010011, 7'b0011011:                                  // OP-IMM, OP-IMM-32
                 return (f3 == 3'b001 && i6 != 6'b000000) ||
                        (f3 == 3'b101 && i6 != 6'b000000 && i6 != 6'b010000 && i6 != 6'b010010);
+            7'b1010011: return w[31];                                // OP-FP from or to an integer register (P1 S4.2;
+                                                                     // and fli): a half of it goes to queue 0
             default: return 1'b0;
         endcase
     endfunction
@@ -482,7 +488,8 @@ module M4_DECODE
 
         logic        d_ill, we_rd, is_mdu, is_load, is_store, fe, fe0, fei, cbo, ecall, ebreak, mret, sret, wfi;
         logic        is_fp_load, is_fp_store, use_rs1, use_rs2, a_uw, b_sel, word_op, is_branch, is_jal, is_jalr;
-        logic        mem_signed, l_sfence, l_csr, l_csr_imm_sel, l_csr_wr, l_csr_rd, l_fp, l_fp_fmt, l_fp_we_rd;
+        logic        mem_signed, l_sfence, l_csr, l_csr_imm_sel, l_csr_wr, l_csr_rd, l_fp, l_fp_ar, l_fp_we_rd;
+        logic [1:0]  l_fp_fmt, l_fp_dfmt;
         logic        l_fp_int_signed, l_fp_int_w;
         logic [11:0] l_csr_addr;
         logic [1:0]  l_csr_op, a_shift, a_sel, mem_size;
@@ -502,7 +509,7 @@ module M4_DECODE
              .is_load(is_load), .is_store(is_store), .mem_cmd(l_mem_cmd), .mem_size(mem_size), .mem_signed(mem_signed),
              .is_fence(fe0), .is_fence_i(fei), .is_cbo_zero(cbo), .is_ecall(ecall), .is_ebreak(ebreak),
              .is_mret(mret), .is_sret(sret), .is_sfence(l_sfence), .is_wfi(wfi), .illegal(d_ill),
-             .is_fp(l_fp), .fp_arith(), .fp_op(l_fp_op), .fp_fmt(l_fp_fmt), .fp_rm(l_fp_rm),
+             .is_fp(l_fp), .fp_arith(l_fp_ar), .fp_op(l_fp_op), .fp_fmt(l_fp_fmt), .fp_dfmt(l_fp_dfmt), .fp_rm(l_fp_rm),
              .use_fs1(l_use_fs[0]), .use_fs2(l_use_fs[1]), .use_fs3(l_use_fs[2]), .fp_we_rd(l_fp_we_rd),
              .fp_int_signed(l_fp_int_signed), .fp_int_w(l_fp_int_w), .is_fp_load(is_fp_load), .is_fp_store(is_fp_store),
              .is_csr(l_csr), .csr_addr(l_csr_addr), .csr_op(l_csr_op), .csr_imm_sel(l_csr_imm_sel),
@@ -510,14 +517,16 @@ module M4_DECODE
         /* verilator lint_on PINCONNECTEMPTY */
         /* verilator lint_off UNUSEDSIGNAL */
         logic [63:0] imm_full;
-        logic        u_fpl, u_fps;
         /* verilator lint_on UNUSEDSIGNAL */
         assign imm_full = d_imm;
         // a fence without a device (I, O) before or after it does nothing here: one hart, and nobody else
         // sees the order of its memory accesses (P1 8.30; a second hart, or a DMA into the caches, would).
         // The others wait at the ROB's head (M4_SER)
         assign fe = fe0 && (|{xi[27:26], xi[23:22]});
-        assign u_fpl = is_fp_load; assign u_fps = is_fp_store;
+        // FP: illegal with FS Off, and with a rounding mode that is none (5, 6; or 7 with such an frm).
+        // CORE_DEC's rm is 0 for the operations that do not round; fcvtmod's is 1
+        logic f_ill;
+        assign f_ill = l_fp && (fs_off || (l_fp_ar && (l_fp_rm == 3'd5 || l_fp_rm == 3'd6 || (l_fp_rm == 3'd7 && frm >= 3'd5))));
 
         // the slow ALU's operations (what M4_ALU does not do: P1 S1.3, the x0 port):
         // shifts by a register and slli.uw, rotations, min / max, clz / ctz / cpop,
@@ -534,7 +543,7 @@ module M4_DECODE
         always_comb begin
             logic ill, ld, st, amo, sysm;
             uop_t u;
-            ill  = d1_ff[k][0] || d_ill || (rvc && c_ill) || l_fp || is_fp_load || is_fp_store;   // (no FPU until S4: misa has no F, D)
+            ill  = d1_ff[k][0] || d_ill || (rvc && c_ill) || f_ill;
             ld   = is_load  && !is_store && l_mem_cmd == CMD_LOAD;
             st   = is_store && !is_load  && l_mem_cmd == CMD_STORE;
             amo  = is_load && (is_store || l_mem_cmd != CMD_LOAD);
@@ -557,7 +566,9 @@ module M4_DECODE
             else if (is_mdu || sysm || slow)     u.cls = C_X0;
             else if (l_fp)                       u.cls = C_FP;
             else                                 u.cls = C_ALU;
-            u.x0k     = (u.cls != C_X0 || sysm) ? X_NONE : !is_mdu ? X_ALUR :
+            // (P1 S4.2: from or to an integer register: the half in ALU queue 0; M4_CORE's dsp_t.fk)
+            if (u.cls == C_FP && (use_rs1 || we_rd)) u.cls = C_X0;
+            u.x0k     = (u.cls != C_X0 || sysm || l_fp) ? X_NONE : !is_mdu ? X_ALUR :
                         (mdu_op == 4'd0) ? X_MUL : X_MDU;
             u.ck      = !ill && (is_branch || is_jalr || (S0 && sysm && !fe));   // (the fences' and M4_SYS's: what is after may be fetched again)
             u.nonspec = S0 && !ill && (sysm || amo || cbo);
@@ -579,7 +590,7 @@ module M4_DECODE
             u.csr_imm_sel = S0 && l_csr_imm_sel;
             u.csr_wr      = S0 && l_csr_wr;
             u.csr_rd      = S0 && l_csr_rd;
-            u.is_fp = l_fp; u.fp_op = l_fp_op; u.fp_fmt = l_fp_fmt; u.fp_rm = l_fp_rm; u.use_fs = l_use_fs;
+            u.is_fp = l_fp; u.fp_op = l_fp_op; u.fp_fmt = l_fp_fmt; u.fp_dfmt = l_fp_dfmt; u.fp_rm = l_fp_rm == 3'd7 ? frm : l_fp_rm; u.use_fs = l_use_fs;
             u.rs3 = xi[31:27]; u.frd = xi[11:7]; u.fp_we_rd = l_fp_we_rd;
             u.fp_int_signed = l_fp_int_signed; u.fp_int_w = l_fp_int_w;
             dg[k] = u;

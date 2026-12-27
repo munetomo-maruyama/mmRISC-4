@@ -99,6 +99,17 @@ package M4_PKG;
                            FO_LI = 5'd24, FO_MINM = 5'd25, FO_MAXM = 5'd26, FO_LEQ = 5'd27, FO_LTQ = 5'd28,
                            FO_ROUND = 5'd29, FO_ROUNDNX = 5'd30, FO_CVTMOD = 5'd31;     // Zfa
 
+    // the unit of an FP operation (P1 S4.2): M4_FMA, M4_FDS (rounded in M4_FMA), else M4_FMSC
+    function automatic logic fo_fma(input logic [4:0] o);
+        return o <= FO_MUL || (o >= FO_MADD && o <= FO_NMADD) || o == FO_CVTFF || o == FO_CVTFI;
+    endfunction
+    function automatic logic fo_fds(input logic [4:0] o);
+        return o == FO_DIV || o == FO_SQRT;
+    endfunction
+    // a µop with operands or a result in the other register file (dsp_t.fk; P1 S4.2): two halves,
+    // one in ALU queue 0, one in the FP queue
+    localparam logic [1:0] FK_NONE = 2'd0, FK_IF = 2'd1, FK_FI = 2'd2;     // integer to FP, FP to integer
+
     // a value as the units see it. sig: the hidden bit and the fraction, left aligned (a subnormal is
     // not normalized: its hidden bit is 0); ex: the biased exponent, a subnormal's 1. A narrow value
     // that is not NaN boxed is the canonical NaN
@@ -195,8 +206,9 @@ package M4_PKG;
         logic          csr_rd;
         logic          is_fp;
         logic [4:0]    fp_op;
-        logic          fp_fmt;
-        logic [2:0]    fp_rm;
+        logic [1:0]    fp_fmt;
+        logic [1:0]    fp_dfmt;
+        logic [2:0]    fp_rm;      // the dynamic one resolved
         logic [2:0]    use_fs;     // fs1, fs2, fs3 (bit 0: fs1)
         logic [4:0]    rs3;
         logic [4:0]    frd;
@@ -244,6 +256,19 @@ package M4_PKG;
         logic [2:0]    yop;
         logic          ecall;      // C_NONE: else an illegal instruction
         logic          ebreak;
+        // floating point (P1 S4.2)
+        logic          fq;         // goes into the FP queue (a store: for its data)
+        logic          fst;        // an FP store
+        logic          fld;        // an FP load
+        logic          fwr;        // writes an FP register (rd)
+        logic [1:0]    fk;         // FK_*
+        logic [4:0]    fop;        // FO_*
+        logic [1:0]    ffmt;
+        logic [1:0]    fdfmt;
+        logic [2:0]    frm;
+        logic [2:0]    fuse;       // fs1, fs2, fs3
+        logic          fisg;
+        logic          fiw;
     } dsp_t;
 
 // TAGE (M4_FETCH's tables, M4_TRAIN's copies; P1 S2.4): a base table and 3 tagged ones of

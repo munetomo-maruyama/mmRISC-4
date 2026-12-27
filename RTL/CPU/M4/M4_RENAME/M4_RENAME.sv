@@ -46,12 +46,19 @@
 // (free_ok: the groups in R2 and R1 and a cycle's lag). The table is not
 // valid after a reset until init has written the free list: 16 cycles.
 // x0 maps to register 0 forever and is never written.
+//
+// The FP registers (P1 S4.2): a second one of these beside the integer one, with FP = 1 (register 0
+// is as any other), NS = 3 sources and NREG = 64 (32 free tags in the same ring of 64 places). The
+// two take the same groups in the same cycles: adv_ok is the other one's free_ok; a µop writes
+// in one of them only.
 //---------------------------------------------------------------------------
 module M4_RENAME #(
     parameter int NREG = 96,
     parameter int TAGW = 7,
     parameter int NCK  = 8,
     parameter int W    = 3,
+    parameter int NS   = 2,                       // sources a µop
+    parameter bit FP   = 1'b0,                    // register 0 is a register
     parameter int PAYW = 1,                       // the payload carried beside the µops (M4_CORE: the decoded fields)
     parameter int CW   = $clog2(NCK)
 )(
@@ -60,12 +67,13 @@ module M4_RENAME #(
 
     // ---- R1: the decoded queue's registers, valid as a prefix
     input  logic [W-1:0]               in_v,
-    input  logic [W-1:0][1:0][4:0]     in_src,    // architectural
+    input  logic [W-1:0][NS-1:0][4:0]  in_src,    // architectural
     input  logic [W-1:0]               in_wr,     // writes in_dst (x0: nothing happens)
     input  logic [W-1:0][4:0]          in_dst,
     input  logic [W-1:0]               in_ck,     // a checkpoint after this µop
     input  logic                       ck_ok,     // a checkpoint may be taken
-    output logic                 free_ok,    // physical registers for what R1 and R2 may take
+    output logic                       free_ok,   // physical registers for what R1 and R2 may take
+    input  logic                       adv_ok,    // ... in the other register file
     output logic [1:0]                 in_take,   // µops taken at this edge, 0 .. 3
     output logic [1:0]                 in_n,      // ... if R1 moves on: early, from R1 and ck_ok
     output logic                       in_adv,    // R1 moves on: late (in_take = in_adv ? in_n : 0)
@@ -74,7 +82,7 @@ module M4_RENAME #(
 
     // ---- DS
     output logic [W-1:0]               ds_v,
-    output logic [W-1:0][1:0][TAGW-1:0] ds_src,
+    output logic [W-1:0][NS-1:0][TAGW-1:0] ds_src,
     output logic [W-1:0]               ds_wr,
     output logic [W-1:0][TAGW-1:0]     ds_dst,
     output logic [W-1:0][TAGW-1:0]     ds_old,    // for the ROB: back to the free list at its commit
@@ -103,10 +111,11 @@ module M4_RENAME #(
 );
     localparam int NF  = NREG - 32;
     localparam int PW  = 7;                        // pointers
-    localparam int CKW = 31 * TAGW + PW;
+    localparam int A0  = FP ? 0 : 1;               // the first register that is renamed
+    localparam int CKW = (32 - A0) * TAGW + PW;
 
     initial begin
-        assert (NF == 64) else $error("M4_RENAME: NREG = 96 (a ring of 64 places)");
+        assert (NF == 64 || NF == 32) else $error("M4_RENAME: NREG = 96 or 64 (a ring of 64 places)");
         assert (W == 3) else $error("M4_RENAME: W = 3");
         assert (TAGW >= $clog2(NREG)) else $error("M4_RENAME: TAGW");
     end
@@ -133,9 +142,9 @@ module M4_RENAME #(
     logic [W-1:0]               r2_v, r2_wr, r2_ck;
     logic [W-1:0][4:0]          r2_adst;
     logic [W-1:0][1:0]          r2_off;
-    logic [W-1:0][1:0][TAGW-1:0] r2_rv;
+    logic [W-1:0][NS-1:0][TAGW-1:0] r2_rv;
     logic [W-1:0][TAGW-1:0]     r2_ro;
-    logic [W-1:0][1:0][W-1:0]   r2_sg, r2_sp;      // a source: this group's slot m / DS's slot j
+    logic [W-1:0][NS-1:0][W-1:0] r2_sg, r2_sp;      // a source: this group's slot m / DS's slot j
     logic [W-1:0][W-1:0]        r2_og, r2_op;      // an old mapping: the same
     logic [31:0][W-1:0]         r2_ws;             // the RAT's write: the slot that writes a register
     logic [CW-1:0]              r2_ckid;
@@ -157,15 +166,15 @@ module M4_RENAME #(
             tk      = tk & in_v[k] & ~(in_ck[k] & (seen | ~ck_ok));
             take[k] = tk;
             seen    = seen | (tk & in_ck[k]);
-            wr1[k]  = tk & in_wr[k] & (in_dst[k] != 5'd0);
+            wr1[k]  = tk & in_wr[k] & (FP || in_dst[k] != 5'd0);
         end
     end
 
     // the RAT's reads and the selections (the latest writer wins: this
     // group's slots before k, then the group in R2)
-    logic [W-1:0][1:0][TAGW-1:0] rv_n;
+    logic [W-1:0][NS-1:0][TAGW-1:0] rv_n;
     logic [W-1:0][TAGW-1:0]      ro_n;
-    logic [W-1:0][1:0][W-1:0]    sg_n, sp_n;
+    logic [W-1:0][NS-1:0][W-1:0] sg_n, sp_n;
     logic [W-1:0][W-1:0]         og_n, op_n;
     logic [W-1:0]                r2w;              // the group in R2 writes
     assign r2w = r2_v & r2_wr;
@@ -185,7 +194,7 @@ module M4_RENAME #(
 
     always_comb begin
         for (int k = 0; k < W; k++) begin
-            for (int s = 0; s < 2; s++) begin
+            for (int s = 0; s < NS; s++) begin
                 rv_n[k][s] = rat[in_src[k][s]];
                 {sp_n[k][s], sg_n[k][s]} = pick(in_src[k][s], k, wr1, in_dst, r2w, r2_adst);
             end
@@ -210,11 +219,11 @@ module M4_RENAME #(
 
     logic go, adv1, go_d, adv1_d;
     assign go   = ~(|ds_v) | ds_take;
-    assign adv1 = go & free_ok & ~init_b & ~restore & ~flush_all;
+    assign adv1 = go & free_ok & adv_ok & ~init_b & ~restore & ~flush_all;
     // the data's enables: as go and adv1, without the restore and the flush, which empty R2 and DS
     // (and R1) through their valid bits (Vivado run 18: the flush -> ds_take -> go -> adv1 -> R1's enables)
     assign go_d   = ~(|ds_v) | ds_take_d;
-    assign adv1_d = go_d & free_ok & ~init_b;
+    assign adv1_d = go_d & free_ok & adv_ok & ~init_b;
     assign nx_go = go_d; assign nx_v = r2_v; assign nx_pay = r2_pay; assign nx_ck = r2_ck;
     assign in_adv_d = adv1_d;
     always_comb begin
@@ -262,7 +271,7 @@ module M4_RENAME #(
     assign top[3] = fl3[rb[3]];
 
     logic [W-1:0][TAGW-1:0]      tag;
-    logic [W-1:0][1:0][TAGW-1:0] src_n;
+    logic [W-1:0][NS-1:0][TAGW-1:0] src_n;
     logic [W-1:0][TAGW-1:0]      old_n;
     logic [3:0]                  pre;              // a bank gives its place
     logic [1:0]                  n2;               // the writers of the group in R2
@@ -276,7 +285,7 @@ module M4_RENAME #(
             if (r2w[k]) begin pre[pos] = 1'b1; n2 = n2 + 2'd1; end
         end
         for (int k = 0; k < W; k++) begin
-            for (int s = 0; s < 2; s++) begin
+            for (int s = 0; s < NS; s++) begin
                 src_n[k][s] = (|{r2_sg[k][s], r2_sp[k][s]}) ? '0 : r2_rv[k][s];
                 for (int m = 0; m < W; m++)
                     src_n[k][s] = src_n[k][s] | ({TAGW{r2_sg[k][s][m]}} & tag[m]) | ({TAGW{r2_sp[k][s][m]}} & ds_dst[m]);
@@ -330,15 +339,15 @@ module M4_RENAME #(
             if (ds_v[k] && ds_ck[k]) seen = 1'b1;
         end
         ck_we = ds_new & seen;
-        for (int a = 1; a < 32; a++) begin
+        for (int a = A0; a < 32; a++) begin
             logic [TAGW-1:0] v;
             logic hit;
             v = rat[a]; hit = 1'b0;
             for (int k = 0; k < W; k++)           // the oldest younger µop's old mapping
                 if (!hit && young[k] && ds_adst[k] == 5'(a)) begin v = ds_old[k]; hit = 1'b1; end
-            ck_wd[(a - 1) * TAGW +: TAGW] = v;
+            ck_wd[(a - A0) * TAGW +: TAGW] = v;
         end
-        ck_wd[31 * TAGW +: PW] = h;
+        ck_wd[(32 - A0) * TAGW +: PW] = h;
     end
     (* ram_style = "distributed" *) logic [CKW-1:0] ckm [NCK];
     always_ff @(posedge clk) if (ck_we) ckm[ds_ckid] <= ck_wd;
@@ -388,21 +397,21 @@ module M4_RENAME #(
     logic [3:0]      rb_n [4];
     logic [PW-1:0]   head_n, h_new;
     always_comb begin
-        h_new = flush_all ? chead : ck_rd[31 * TAGW +: PW];
+        h_new = flush_all ? chead : ck_rd[(32 - A0) * TAGW +: PW];
         // the RAT
         rat_n = rat;
         if (flush_all)
             rat_n = arat;
         else if (restore)
-            for (int a = 1; a < 32; a++) rat_n[a] = ck_rd[(a - 1) * TAGW +: TAGW];
+            for (int a = A0; a < 32; a++) rat_n[a] = ck_rd[(a - A0) * TAGW +: TAGW];
         else
-            for (int a = 1; a < 32; a++) begin
+            for (int a = A0; a < 32; a++) begin
                 logic [TAGW-1:0] v;
                 v = '0;
                 for (int k = 0; k < W; k++) v = v | ({TAGW{r2_ws[a][k] & r2_v[k]}} & tag[k]);
                 if (|(r2_ws[a] & r2_v)) rat_n[a] = v;
             end
-        rat_n[0] = '0;
+        if (!FP) rat_n[0] = '0;
         // the committed RAT
         arat_n = arat;
         for (int k = 0; k < W; k++) if (cmt_wr[k]) arat_n[cmt_arch[k]] = cmt_new[k];

@@ -82,6 +82,8 @@ module M4_ROB #(
     input  logic [W-1:0]                 disp_ld,
     input  logic [W-1:0]                 disp_st,
     input  logic [W-1:0]                 disp_ns,
+    input  logic [W-1:0]                 disp_fp,    // P1 S4.2: disp_arch is an FP register
+    input  logic [W-1:0][1:0]            disp_ff,    // ... it gives FP flags: {M4_FMSC's, M4_FMA's}
     input  logic [W-1:0][2:0]            disp_len,   // halfwords (1 .. 4)
     input  logic [W-1:0][FW-1:0]         disp_ftq,
     input  logic [W-1:0]                 disp_blast, // the block's last µop
@@ -114,6 +116,8 @@ module M4_ROB #(
     // ---- commit (registered)
     output logic [W-1:0]                 cmt_v,
     output logic [W-1:0]                 cmt_wr,
+    output logic [W-1:0]                 cmt_fp,
+    output logic [W-1:0][1:0]            cmt_ff,
     output logic [W-1:0][4:0]            cmt_arch,
     output logic [W-1:0][TAGW-1:0]       cmt_new,
     output logic [W-1:0][TAGW-1:0]       cmt_old,
@@ -148,7 +152,8 @@ module M4_ROB #(
     //-----------------------------------------------------------------------
     typedef struct packed {
         logic [VA-1:1]   pc;
-        logic            wr;
+        logic            wr, fp;
+        logic [1:0]      ff;
         logic [4:0]      arch;
         logic [TAGW-1:0] nw, od;
         logic            ld, st, ns;
@@ -182,7 +187,7 @@ module M4_ROB #(
             logic [1:0] o;
             bwe[b] = 1'b0; bwa[b] = '0; bwd[b] = '0;
             for (int k = 0; k < W; k++)
-                if (ti[k][1:0] == 2'(b)) begin bwe[b] = dw[k]; bwa[b] = ti[k][RW-1:2]; bwd[b] = {disp_pc[k], disp_wr[k], disp_arch[k], disp_new[k], disp_old[k], disp_ld[k], disp_st[k],
+                if (ti[k][1:0] == 2'(b)) begin bwe[b] = dw[k]; bwa[b] = ti[k][RW-1:2]; bwd[b] = {disp_pc[k], disp_wr[k], disp_fp[k], disp_ff[k], disp_arch[k], disp_new[k], disp_old[k], disp_ld[k], disp_st[k],
                                                                     disp_ns[k], disp_len[k], disp_ftq[k], disp_blast[k]}; end
             o      = 2'(b) - head[1:0];          // this bank holds head + o
             bra[b] = hi[o][RW-1:2];
@@ -384,6 +389,8 @@ module M4_ROB #(
     always_ff @(posedge clk) begin
         for (int k = 0; k < W; k++) begin
             cmt_wr[k]   <= hp[k].wr;
+            cmt_fp[k]   <= hp[k].fp;
+            cmt_ff[k]   <= hp[k].ff;
             cmt_arch[k] <= hp[k].arch;
             cmt_new[k]  <= hp[k].nw;
             cmt_old[k]  <= hp[k].od;

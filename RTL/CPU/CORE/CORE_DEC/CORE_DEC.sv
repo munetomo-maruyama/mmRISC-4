@@ -68,7 +68,8 @@ module CORE_DEC
         output logic        is_fp,        // any instruction of F or D
         output logic        fp_arith,     // goes to the FPU
         output logic [4:0]  fp_op,        // FOP_* of CORE_FPU
-        output logic        fp_fmt,       // 0 : single, 1 : double
+        output logic [1:0]  fp_fmt,       // of the operands: 0 single, 1 double, 2 half (the ISA's; mmRISC-4 S4.2: Zfh)
+        output logic [1:0]  fp_dfmt,      // of the result (a conversion's; else the same)
         output logic [2:0]  fp_rm,        // the rm field of the instruction
         output logic        use_fs1,
         output logic        use_fs2,
@@ -183,9 +184,11 @@ module CORE_DEC
     localparam logic [4:0] FOP_MV_X_F  = 5'd18;
     localparam logic [4:0] FOP_MV_F_X  = 5'd19;
     localparam logic [4:0] FOP_CVT_S_D = 5'd20;
-    localparam logic [4:0] FOP_CVT_D_S = 5'd21;
     localparam logic [4:0] FOP_CVT_F_I = 5'd22;
     localparam logic [4:0] FOP_CVT_I_F = 5'd23;
+    // (mmRISC-4 S4.2) Zfa's, M4_PKG's FO_*; 20 is every conversion between two formats, 21 is not used
+    localparam logic [4:0] FOP_LI = 5'd24, FOP_MINM = 5'd25, FOP_MAXM = 5'd26, FOP_LEQ = 5'd27, FOP_LTQ = 5'd28,
+                           FOP_ROUND = 5'd29, FOP_ROUNDNX = 5'd30, FOP_CVTMOD = 5'd31;
 
     // commands of the cache port (CPU_CACHE_SPEC.md 5)
     localparam logic [4:0] CMD_LOAD  = 5'd0;
@@ -259,7 +262,8 @@ module CORE_DEC
         is_fp         = 1'b0;
         fp_arith      = 1'b0;
         fp_op         = FOP_ADD;
-        fp_fmt        = insn[25];
+        fp_fmt        = insn[26:25];
+        fp_dfmt       = insn[26:25];
         fp_rm         = funct3;
         use_fs1       = 1'b0;
         use_fs2       = 1'b0;
@@ -563,7 +567,7 @@ module CORE_DEC
             OP_LOADFP: begin
                 // FLW and FLD go through the ordinary load path; the answer
                 // is NaN boxed by the core when it is a single
-                if ((funct3 == 3'b010) || (funct3 == 3'b011)) begin
+                if ((funct3 == 3'b001) || (funct3 == 3'b010) || (funct3 == 3'b011)) begin
                     is_fp      = 1'b1;
                     is_fp_load = 1'b1;
                     is_load    = 1'b1;
@@ -572,11 +576,10 @@ module CORE_DEC
                     use_rs1    = 1'b1;
                     imm        = imm_i;
                     mem_signed = 1'b0;           // a word is boxed, not extended
-                    fp_fmt     = funct3[0];
                 end else illegal = 1'b1;
             end
             OP_STOREFP: begin
-                if ((funct3 == 3'b010) || (funct3 == 3'b011)) begin
+                if ((funct3 == 3'b001) || (funct3 == 3'b010) || (funct3 == 3'b011)) begin
                     is_fp       = 1'b1;
                     is_fp_store = 1'b1;
                     is_store    = 1'b1;
@@ -584,7 +587,6 @@ module CORE_DEC
                     use_rs1     = 1'b1;
                     use_fs2     = 1'b1;
                     imm         = imm_s;
-                    fp_fmt      = funct3[0];
                 end else illegal = 1'b1;
             end
             OP_MADD, OP_MSUB, OP_NMSUB, OP_NMADD: begin
@@ -600,7 +602,7 @@ module CORE_DEC
                     OP_NMSUB: fp_op = FOP_NMSUB;
                     default:  fp_op = FOP_NMADD;
                 endcase
-                if (insn[26]) illegal = 1'b1;    // only single and double
+                if (insn[26:25] == 2'b11) illegal = 1'b1;    // no quad
             end
             OP_FP: begin
                 is_fp    = 1'b1;
@@ -608,7 +610,7 @@ module CORE_DEC
                 use_fs1  = 1'b1;
                 use_fs2  = 1'b1;
                 fp_we_rd = 1'b1;
-                if (insn[26]) illegal = 1'b1;    // only single and double
+                if (insn[26:25] == 2'b11) illegal = 1'b1;    // no quad
                 case (funct7[6:2])
                     5'b00000: fp_op = FOP_ADD;
                     5'b00001: fp_op = FOP_SUB;
@@ -632,20 +634,19 @@ module CORE_DEC
                         case (funct3)
                             3'b000:  fp_op = FOP_MIN;
                             3'b001:  fp_op = FOP_MAX;
+                            3'b010:  fp_op = FOP_MINM;   // Zfa
+                            3'b011:  fp_op = FOP_MAXM;
                             default: illegal = 1'b1;
                         endcase
                         fp_rm = 3'b000;
                     end
-                    5'b01000: begin              // between the two formats
+                    5'b01000: begin              // between two formats: rs2 is the source's
                         use_fs2 = 1'b0;
-                        if (insn[25]) begin      // FCVT.D.S : source single
-                            fp_op  = FOP_CVT_D_S;
-                            fp_fmt = 1'b0;
-                            if (rs2 != 5'd0) illegal = 1'b1;
-                        end else begin           // FCVT.S.D : source double
+                        if (rs2[4:1] == 4'b0010) fp_op = rs2[0] ? FOP_ROUNDNX : FOP_ROUND;   // Zfa
+                        else begin
                             fp_op  = FOP_CVT_S_D;
-                            fp_fmt = 1'b1;
-                            if (rs2 != 5'd1) illegal = 1'b1;
+                            fp_fmt = rs2[1:0];
+                            if (rs2[4:2] != 3'd0 || rs2[1:0] == 2'b11 || rs2[1:0] == insn[26:25]) illegal = 1'b1;
                         end
                     end
                     5'b10100: begin              // the comparisons
@@ -653,6 +654,8 @@ module CORE_DEC
                             3'b010:  fp_op = FOP_EQ;
                             3'b001:  fp_op = FOP_LT;
                             3'b000:  fp_op = FOP_LE;
+                            3'b100:  fp_op = FOP_LEQ;    // Zfa
+                            3'b101:  fp_op = FOP_LTQ;
                             default: illegal = 1'b1;
                         endcase
                         fp_we_rd = 1'b0;
@@ -664,7 +667,8 @@ module CORE_DEC
                         use_fs2  = 1'b0;
                         fp_we_rd = 1'b0;
                         we_rd    = 1'b1;
-                        if (rs2[4:2] != 3'b000) illegal = 1'b1;
+                        if (rs2 == 5'd8 && insn[26:25] == 2'b01 && funct3 == 3'b001) fp_op = FOP_CVTMOD;   // fcvtmod.w.d (Zfa)
+                        else if (rs2[4:2] != 3'b000) illegal = 1'b1;
                     end
                     5'b11010: begin              // integer -> floating point
                         fp_op   = FOP_CVT_F_I;
@@ -691,7 +695,11 @@ module CORE_DEC
                         use_fs2 = 1'b0;
                         use_rs1 = 1'b1;
                         fp_rm   = 3'b000;
-                        if ((rs2 != 5'd0) || (funct3 != 3'b000)) illegal = 1'b1;
+                        if (rs2 == 5'd1) begin   // fli (Zfa): rs1 is the constant's number
+                            fp_op   = FOP_LI;
+                            use_rs1 = 1'b0;
+                        end
+                        if ((rs2[4:1] != 4'd0) || (funct3 != 3'b000)) illegal = 1'b1;
                     end
                     default: illegal = 1'b1;
                 endcase

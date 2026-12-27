@@ -489,6 +489,11 @@ bool Lockstep::check(const Commit& d, std::string* why)
         if (d.st || r.st) return bad("a store marked as the first half of a fused pair");
         return true;                                   // the register is compared after the second half
     }
+    // an FP load from a device (P1 S4.2): the DUT's value too, but its boxing the reference's
+    if (p->dev_load && r.rd_fp && d.rd_fp && d.rd == r.rd && (d.rd_val & r.rd_val) == r.rd_val) {
+        set_f(r.rd, d.rd_val);
+        r.rd_val = d.rd_val;
+    }
     if (d.rd != r.rd || (r.rd >= 0 && d.rd_fp != r.rd_fp))
         return bad("register written: DUT " + std::string(d.rd_fp ? "f" : "x") + std::to_string(d.rd) +
                    ", reference " + (r.rd_fp ? "f" : "x") + std::to_string(r.rd));

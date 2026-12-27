@@ -294,6 +294,9 @@ struct Uc {
             int size = (x.insn & 3) == 3 ? 1 << ((x.insn >> 12) & 3) : (x.insn >> 13 & 1) ? 8 : 4;   // (c.ld, c.lw)
                 // (its address is not in the trace; into x0 no value)
             // (the reference takes the DUT's register: its extension is checked here)
+            // (an FP register, P1 S4.2: boxed; given on as if extended, or as something else)
+            if (x.rd_fp) cmt.push_back({false, 0ull, size, x.rd_val & msk(size), false, size == 8 || (x.rd_val | msk(size)) == ~0ull ? ext(x.rd_val & msk(size), size, false) : ~x.rd_val});
+            else
             cmt.push_back({false, x.rd < 0 ? 1ull : 0ull, size, x.rd_val & msk(size), (x.insn & 3) == 3 && (x.insn >> 14 & 1), x.rd_val});
         }
         match();
@@ -329,9 +332,8 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
 {
     BenchCfg bc;
     bc.elf = elf;
-    // (no F and D until S4: misa says so, and the reference has none either)
-    bc.ref.isa  = "rv64imac_zcb_zcmop_zimop_zicboz_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zba_zbb_zbc_zbs_smcntrpmf_sscofpmf_sstc";
-    bc.ref.misa = 0x8000000000141105ull;
+    bc.ref.isa  = "rv64imafdc_zfa_zfh_zcb_zcmop_zimop_zicboz_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zba_zbb_zbc_zbs_smcntrpmf_sscofpmf_sstc";
+    bc.ref.misa = 0x800000000014112Dull;
     bc.exit_sym = exit_sym;
     bc.max_cycles = max;
     bc.hang_cycles = hang;
@@ -443,6 +445,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
                 else bycause[x.cause & 63]++;
             }
             x.rd = ((t->tr_wr >> k) & 1) ? (int)((t->tr_rd >> (5 * k)) & 31) : -1;
+            x.rd_fp = (t->tr_fp >> k) & 1;
             x.rd_val = w64(t->tr_val, k);
             if ((t->tr_st >> k) & 1) {
                 x.st.v = true;

@@ -13,12 +13,12 @@ for d in ui um ua uc uzba uzbb uzbc uzbs uzicond mi si mzicbo; do
     for f in $s/*.S; do
         n=rv64$d-p-$(basename $f .S)
         case $n in
-            # the FPU's (S4); Zacas; misaligned accesses done in hardware (they trap here)
+            # Zacas; misaligned accesses done in hardware (they trap here)
             *-amocas*|rv64ui-p-ma_data) continue;;
             # Svinval, Svadu, Smrnmi and the like: not implemented
             *-svadu|*-svinval|*-svnapot|rv64mi-p-zicntr-x) continue;;
         esac
-        $CC -march=rv64imac_zicsr_zifencei_zicboz_zba_zbb_zbc_zbs_zicond -mabi=lp64 -static -mcmodel=medany -fvisibility=hidden \
+        $CC -march=rv64imafdc_zicsr_zifencei_zicboz_zba_zbb_zbc_zbs_zicond -mabi=lp64 -static -mcmodel=medany -fvisibility=hidden \
             -nostdlib -nostartfiles -I$T/env/p -I$T/isa/macros/scalar -T$T/env/p/link.ld $f -o work/$n.elf 2> work/$n.log \
             && rm work/$n.log || echo "$n: not built"
     done

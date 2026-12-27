@@ -15,24 +15,25 @@
 //   - a checkpoint id is not open
 //   - a restore puts M back to what it was after the branch, a flush to A
 //---------------------------------------------------------------------------
-module tb_M4_RENAME;
-    localparam int NREG = 96, TAGW = 7, NCK = 16, W = 3, CW = 4;
+module tb_M4_RENAME #(parameter bit FP = 1'b0);  // 1: the FP registers' (P1 S4.2: 3 sources, 64 registers, register 0 as any other)
+    localparam int NS = FP ? 3 : 2, NREG = FP ? 64 : 96, TAGW = FP ? 6 : 7, NCK = 16, W = 3, CW = 4;
     localparam int NCYC = 200000;
     localparam int ROBN = 96;            // more than the registers: free_ok must hold R1
-    localparam int ROBL = 80;
+    localparam int ROBL = FP ? 60 : 80;
 
     logic clk = 0, rst_n = 0;
     always #5 clk = ~clk;
 
     logic [W-1:0]               in_v, in_wr, in_ck;
-    logic [W-1:0][1:0][4:0]     in_src;
+    logic [W-1:0][NS-1:0][4:0]  in_src;
     logic [W-1:0][4:0]          in_dst;
-    logic                       ck_ok, free_ok;
+    logic                       ck_ok, free_ok, adv_ok = 1'b1;   // (adv_ok: the other register file's; at random)
+    always @(posedge clk) #1 adv_ok = $urandom % 16 != 0;
     logic [1:0]                 in_take, in_n;
     logic                       in_adv, in_adv_d;
     always @(posedge clk) if (in_take != (in_adv ? in_n : 2'd0)) begin $display("in_take"); $fatal; end
     logic [W-1:0]               ds_v, ds_wr, ds_ck;
-    logic [W-1:0][1:0][TAGW-1:0] ds_src;
+    logic [W-1:0][NS-1:0][TAGW-1:0] ds_src;
     logic [W-1:0][TAGW-1:0]     ds_dst, ds_old;
     logic [CW-1:0]              ds_ckid;
     logic                       ds_take, ds_take_d;
@@ -58,11 +59,11 @@ module tb_M4_RENAME;
     logic [CW-1:0]              restore_id;
     logic                       ready;
 
-    M4_RENAME #(.NREG(NREG), .TAGW(TAGW), .NCK(NCK), .W(W)) dut (.*);
+    M4_RENAME #(.NREG(NREG), .TAGW(TAGW), .NCK(NCK), .W(W), .NS(NS), .FP(FP)) dut (.*);
 
     // ---- the decoded stream (a ring)
     localparam int QN = 64;
-    logic [4:0] q_src [QN][2];
+    logic [4:0] q_src [QN][NS];
     logic [4:0] q_dst [QN];
     logic       q_wr  [QN], q_ck [QN];
     int q_h, q_n;
@@ -85,7 +86,7 @@ module tb_M4_RENAME;
     task automatic gen_uop(int slot);
         int r;
         r = (q_h + q_n) % QN;
-        for (int s = 0; s < 2; s++) q_src[r][s] = ($urandom % 4 == 0) ? 5'($urandom % 32) : 5'($urandom % 6);
+        for (int s = 0; s < NS; s++) q_src[r][s] = ($urandom % 4 == 0) ? 5'($urandom % 32) : 5'($urandom % 6);
         q_dst[r] = ($urandom % 4 == 0) ? 5'($urandom % 32) : 5'($urandom % 6);
         q_wr[r]  = $urandom % 10 != 0;
         q_ck[r]  = $urandom % 6 == 0;
@@ -126,7 +127,7 @@ module tb_M4_RENAME;
                 int r;
                 r = (q_h + k) % QN;
                 in_v[k]   = k < nv;
-                in_src[k] = {q_src[r][1], q_src[r][0]};
+                for (int s = 0; s < NS; s++) in_src[k][s] = q_src[r][s];
                 in_dst[k] = q_dst[r];
                 in_wr[k]  = q_wr[r];
                 in_ck[k]  = q_ck[r];
@@ -217,7 +218,8 @@ module tb_M4_RENAME;
                         for (int k = 0; k < W; k++) begin
                             int x;
                             x = (pipe_h + c) % PN;
-                            dut_src[k][0] = p_src[x][0]; dut_src[k][1] = p_src[x][1]; dut_arch[k] = p_dst[x];
+                            for (int s = 0; s < NS; s++) dut_src[k][s] = p_src[x][s];
+                            dut_arch[k] = p_dst[x];
                             if (ds_v[k]) c++;
                         end
                         if (c > pipe_n) begin $display("ERROR %0d: DS gives %0d µops, %0d taken", cyc, c, pipe_n); errors++; end
@@ -228,7 +230,7 @@ module tb_M4_RENAME;
                         // the µop is the next one the bench gave R1 (kept in the ROB's slot data by order)
                         x = rob_idx(rob_n);
                         r_arch[x] = dut_arch[k]; r_wr[x] = ds_wr[k]; r_ck[x] = ds_ck[k];
-                        for (int s = 0; s < 2; s++)
+                        for (int s = 0; s < NS; s++)
                             if (ds_src[k][s] !== M[dut_src[k][s]]) begin
                                 $display("ERROR %0d: slot %0d src %0d: x%0d -> %0d, expected %0d", cyc, k, s, dut_src[k][s], ds_src[k][s], M[dut_src[k][s]]); errors++;
                             end
@@ -275,15 +277,16 @@ module tb_M4_RENAME;
     // ---- the architectural fields of the µops between R1 and the bench (in
     //      order): what R1 took, so that DS's slots can be checked
     localparam int PN = 16;
-    logic [4:0] p_src [PN][2];
+    logic [4:0] p_src [PN][NS];
     logic [4:0] p_dst [PN];
     int pipe_h = 0, pipe_n = 0;
     task automatic push_pipe(int r);
         int x;
         x = (pipe_h + pipe_n) % PN;
-        p_src[x][0] = q_src[r][0]; p_src[x][1] = q_src[r][1]; p_dst[x] = q_dst[r];
+        for (int s = 0; s < NS; s++) p_src[x][s] = q_src[r][s];
+        p_dst[x] = q_dst[r];
         pipe_n++;
     endtask
-    logic [4:0] dut_src [W][2];
+    logic [4:0] dut_src [W][NS];
     logic [4:0] dut_arch [W];
 endmodule

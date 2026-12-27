@@ -369,3 +369,18 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 - **この RTL での既存のテスト**: `run_cpu` 5,400、`run_core` 1,500、`priv` 912、`vm` 1,580、`plat` 1,632、`dbg` 416 回、失敗 0。`dbg` は `priv`、`vm`、`plat` のプログラムを使うので単独で流すこと。それらを作っている最中だと失敗する。
 - **6 つの単体ベンチが、FAIL と表示しても終了コード 0 を返していた**(`M4_DECODE`、`M4_FETCH`、`M4_VLANE`、`M4_SCHED`、`M4_EXU`、`M4_X0` のベンチ。`M4_X0` の `run.sh` は表示を読むので正しかった)。バグ注入は終了コードを見るため、fence の 2 件を見逃しに数えていた。`$fatal` で終わるように直し、正しい RTL では 6 つとも PASS。
 - **バグ注入**: `mutate_cpu.py` **140 件中 140 件**(新しい 12 件: `cbo.zero` 8、I$ のインデックス 2、fence 2)、`mutate_core.py` 174/174、`mutate_sys.py` 43/43、`mutate_plat.py` 59/59、`mutate_vm.py` 83/83、`mutate_dbg.py` 59/59。`mutate_cpu.py` の 138 と 139 番(上の終了コード)と `mutate_vm.py` の 71 番(書き換える文字列が RTL と合わなくなっていた)は、直したあとに単独で流し、`results/` のその行を置き換えた。
+
+## 浮動小数点: `fp`(S4.2、2026-12-27、`Plan/P1_J.md` 8.32)
+
+- **`fp/build.sh [n]`** がプログラムを作り、**`fp/run_fp.sh [n]`** が `M4_CPU` で流す(`results/fp.txt`)。先に `./build_core.sh cpu`。
+  - riscv-tests の `rv64uf`、`ud`、`uzfh` の 34 本
+  - `fp/gen_fp.py` のランダムなプログラムを n 本ずつ(既定 100): `fp` は FP の演算、ロード、ストア、変換。`fx` はトラップ、割り込み、`FS` の Off、予約済みの丸めモードも混ぜる
+- **`fp/kern/run_kern.sh`**: FP のループ 8 本のサイクル数と IPC(`results/kern.txt`)。
+- **結果**: 1,268 回、すべて PASS。
+- **バグ注入**(`fp/mutate_fp.py`): **74 件中 74 件**(`results/mutate_fp.txt`)。最初に漏れた 3 件は `gen_fp.py` に命令を足して検出した。結果に出ない 6 件は外し、理由をスクリプトの先頭に書いた。
+- **参照モデルの ISA** に F、D、Zfh、Zfa が入った。FP のデバイスからのロードは、整数と同じく DUT の値を取り、箱入り(NaN boxing)の形だけを確かめる。
+- **`arch/run_arch.sh`**: F、D、Zfh、Zfhmin、Zfa、Zcd を足し、全部で 614 本、すべて PASS。
+- **`vm`**: riscv-tests の FP の `-v-` を足し、ランダムなプログラムに FP のロードとストアを混ぜた。`priv` の -p- は F と D 付きで作る(`rv64mi-p-csr` は、`misa` に F があるコアで F なしに作ると失敗する)。
+- **この RTL での既存のテスト**: `run_cpu` 5,400、`run_core` 1,500、`priv` 912、`vm` 1,648、`plat` 1,632、`dbg` 416 回、失敗 0。
+- **既存のバグ注入**: `mutate_core.py` 174/174、`mutate_cpu.py` 140/140、`mutate_vm.py` 83/83、`mutate_plat.py` 59/59、`mutate_dbg.py` 59/59、`mutate_sys.py` 43/43。`mutate_vm.py` の 19 番と `mutate_plat.py` の 31 番は最初に漏れたので、`vm/dir/vma.S` と `plat/dir/pmpx.S` に手書きのテストを足し、その 2 件だけ流し直して `results/` の行を置き換えた。
+- **`standin`**: 代役の Spike の PMP の粒度を、コアと同じにした(`rv64mi-p-pmpaddr` が落ちていた)。

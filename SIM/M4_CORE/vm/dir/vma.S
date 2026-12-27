@@ -5,7 +5,8 @@
 #   addresses that are not canonical, the upper half (a page at the top); MXR for an LR;
 #   a store and a load of the same word right after it, by two addresses of the page (forwarding
 #   by the physical page), with the DTLB emptied before; stores to many pages at once (more
-#   than the DTLB has), read again; two addresses that differ in bit 38 alone; a pointer at level 0
+#   than the DTLB has), read again; two addresses that differ in bit 38 alone, or in the lowest bits
+#   of the L2 TLB's tag; a pointer at level 0
 #   to a table with a page there; a load of a page while an older store to another page, at the same
 #   offset, waits for its page in an entry of the store queue that held the first page (not
 #   forwarded); stores, some of them looked up again, that wait for the D$ while an atomic waits
@@ -100,6 +101,9 @@ _start:
     addi    t1, t1, 1024
     addi    t2, t2, -1
     bnez    t2, 1b
+    PTE     l0c, 64, pg0, RWAD
+    PTE     l0c, 128, pg1, RWAD
+    PTE     l0c, 256, l0h, RWAD
     la      t0, root
     srli    t0, t0, 12
     li      t1, 8
@@ -192,6 +196,22 @@ s_code:
     sfence.vma
     ld      a7, 0x50(a2)
     ld      a6, 0x50(a1)
+    # two addresses that differ in bit 19 or 20 alone: one set of the L2 TLB (128 sets), the tag's lowest
+    # bits (and bit 18: another set)
+    li      a1, 0x40000ff8              # (64 pages: 0; 64 pg0, 128 pg1, 256 l0h, whose last entry is not 0)
+    .irp    k, 64, 128, 256
+    li      a2, 0x40000ff8 + \k * 4096
+    li      t3, 0x333
+    sfence.vma
+    sd      t3, 0(a1)
+    fence
+    ld      a7, 0(a2)
+    ld      a6, 0(a1)
+    sfence.vma
+    ld      a6, 0(a2)
+    fence
+    ld      a7, 0(a1)
+    .endr
     # an entry of the store queue that held the load's page
     li      a3, 0x40020000
     li      t6, 20

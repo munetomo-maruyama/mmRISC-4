@@ -239,13 +239,16 @@ int main(int argc, char **argv) {
         t->fma_v = t->msc_v = t->ds_v = 0;
         prev = false;
         t->in_a = R(); t->in_b = R(); t->in_c = R(); t->in_op = rn(32); t->in_fmt = rn(3); t->in_dfmt = rn(3); t->in_rm = rn(5);
+        t->bx_a = R(); t->bx_b = R(); t->bx_op = rn(32); t->bx_fmt = rn(3); t->bx_rm = rn(5);
+        // (P1 S4.2: M4_FMA has operands of its own, M4_FMSC and M4_FDS share the others: up to two a cycle)
         if (gap > 0) gap--;
-        else if (done < n) {
+        else for (int port = 0; port < 2 && done < n; port++) {
             X x{};
             int k = rn(16);
-            if (rn(20) == 0) gap = rn(12);
-            bool isd = !dsv && !t->ds_busy && !t->ds_kill && k < 4;
-            x.op = isd ? (rn(2) ? DIV : SQRT) : k < 11 ? fmaops[rn(9)] : mscops[rn(21)];
+            if (rn(40) == 0) gap = rn(12);
+            if (rn(4) == 0) continue;
+            bool isd = port && !dsv && !t->ds_busy && !t->ds_kill && k < 8;
+            x.op = isd ? (rn(2) ? DIV : SQRT) : !port ? fmaops[rn(9)] : mscops[rn(21)];
             x.f = x.op == CVTMOD ? D : rn(3);
             x.rm = rn(5); x.sg = rn(2); x.w = rn(2);
             x.df = x.op == CVTFF ? (x.f + 1 + rn(2)) % 3 : x.f;
@@ -260,10 +263,14 @@ int main(int argc, char **argv) {
                 if (rn(16) == 0) x.c = box(unbox(x.a, x.f) ^ (u64(rn(2)) << (fm[x.f].w - 1)), x.f);
             } else { x.b = val(x.f); if (rn(16) == 0) x.b = x.a ^ (rn(2) ? 1ull << (fm[x.f].w - 1) : 0) ^ rn(2); x.c = R(); }
             x.r = model(x.op, x.f, x.df, x.rm, x.sg, x.w, x.a, x.b, x.c, x.fl);
-            t->in_a = x.a; t->in_b = x.b; t->in_c = x.c; t->in_op = x.op; t->in_fmt = x.f; t->in_dfmt = x.df; t->in_rm = x.rm; t->in_isg = x.sg; t->in_iw = x.w;
             cnt[x.op][x.f]++; done++;
+            if (!port) {
+                t->in_a = x.a; t->in_b = x.b; t->in_c = x.c; t->in_op = x.op; t->in_fmt = x.f; t->in_dfmt = x.df; t->in_rm = x.rm; t->in_isg = x.sg; t->in_iw = x.w;
+                t->fma_v = 1; prev = true; x.cyc = cyc + 5; qa.push_back(x); x.cyc++; qa1.push_back(x);
+                continue;
+            }
+            t->bx_a = x.a; t->bx_b = x.b; t->bx_op = x.op; t->bx_fmt = x.f; t->bx_rm = x.rm; t->bx_isg = x.sg; t->bx_iw = x.w;
             if (isd) { t->ds_v = 1; ds = x; dsv = true; dst0 = cyc; }
-            else if (k < 11) { t->fma_v = 1; prev = true; x.cyc = cyc + 5; qa.push_back(x); x.cyc++; qa1.push_back(x); }
             else { t->msc_v = 1; x.cyc = cyc + 2; qm.push_back(x); x.cyc++; qm1.push_back(x); }
         }
         tick();

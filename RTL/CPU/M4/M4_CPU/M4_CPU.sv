@@ -94,6 +94,7 @@ module M4_CPU
     output logic [2:0]         tr_trap,
     output logic [2:0][63:0]   tr_cause,
     output logic [2:0]         tr_wr,
+    output logic [2:0]         tr_fp,
     output logic [2:0][4:0]    tr_rd,
     output logic [2:0][63:0]   tr_val,
     output logic [2:0]         tr_st,         // a store: its address, data (low bytes), size
@@ -191,7 +192,7 @@ module M4_CPU
 `ifdef M4_TRACE
         ,
         .sim_uc_line(sim_uc_line),
-        .tr_v(tr_v), .tr_pc(tr_pc), .tr_insn(tr_insn), .tr_trap(tr_trap), .tr_cause(tr_cause), .tr_wr(tr_wr),
+        .tr_v(tr_v), .tr_pc(tr_pc), .tr_insn(tr_insn), .tr_trap(tr_trap), .tr_cause(tr_cause), .tr_wr(tr_wr), .tr_fp(tr_fp),
         .tr_rd(tr_rd), .tr_val(tr_val), .tr_st(tr_st), .tr_st_addr(tr_st_addr), .tr_st_data(tr_st_data), .tr_st_size(tr_st_size),
         .tr_kv(tr_kv), .tr_dmiss(tr_dmiss), .tr_restore(tr_restore), .tr_train(tr_train), .tr_tdrop(tr_tdrop), .tr_xcap(tr_xcap),
         .tr_xmdu(tr_xmdu), .tr_xkill(tr_xkill), .tr_xwait(tr_xwait)

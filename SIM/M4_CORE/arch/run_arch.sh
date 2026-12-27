@@ -1,6 +1,6 @@
 #!/bin/bash
 #---------------------------------------------------------------------------
-# run_arch.sh : riscv-arch-test's unprivileged RV64 tests (I M A C B, Zcb, Zicond, Zicboz,
+# run_arch.sh : riscv-arch-test's unprivileged RV64 tests (I M A F D C B, Zfh, Zfa, Zcb, Zicond, Zicboz,
 # Zifencei, Zimop, Zcmop) on M4_CPU in lock-step with Spike (P1 S2.4) -> results/arch.txt
 #   ./arch/run_arch.sh [extension ...]     OBJ=<dir> another build
 #
@@ -9,17 +9,17 @@
 # check is left out: tb_core compares every commit with Spike, the signature's stores
 # and the memory at the end with them. A newer assembler than /opt/riscv's is needed
 # (2.43 fills the suite's alignments with zeros, not nops). Not here:
-# Zicclsm (misaligned accesses trap: S3), the privileged ones (S3), F and D (S4).
+# Zicclsm (misaligned accesses trap: S3), the privileged ones (S3).
 #---------------------------------------------------------------------------
 cd "$(dirname "$0")"
 export OBJ=${OBJ:-$PWD/../obj/cpu}
 export ARCH=${ARCH:-$HOME/RISCV/riscv-arch-test}
 export CC=${CC:-$HOME/RISCV/toolchain/xpack-riscv-none-elf-gcc-15.2.0-1/bin/riscv-none-elf-gcc}
-E=${*:-I M Zmmul Zaamo Zalrsc Zca Zcb Zba Zbb Zbc Zbs Zicond Zicboz Zifencei Zimop Zcmop}
+E=${*:-I M Zmmul Zaamo Zalrsc Zca Zcb Zba Zbb Zbc Zbs Zicond Zicboz Zifencei Zimop Zcmop F D Zfh Zfhmin Zfa Zcd}
 mkdir -p work ../results
 one() {
     t=$1; n=$(basename $t .S)
-    m=$(sed -n 's/^# MARCH: //p' $t)
+    m=$(sed -n 's/^# MARCH: //p' $t); m=${m/rv64if_/rv64ifd_}; m=${m/_zvfh/_zfh}    # (D is there: FLEN is 64; no V yet)
     if $CC -nostdlib -nostartfiles -mcmodel=medany -mabi=lp64 -march=$m -D_SAIL_MACROS_H -DTEST_FLEN=64 "-DTEST_FILE=\"$n\"" \
         -I. -I$ARCH/tests/env -T $ARCH/config/spike/spike-RVI20U64/link.ld $t -o work/$n.elf > work/$n.log 2>&1
     then

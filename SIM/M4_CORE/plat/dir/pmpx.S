@@ -8,6 +8,7 @@
 #   B  the same, the first denied: tval its pc
 #   C  the first page's last whole instruction, the second denied: it runs, the next faults
 #   D  another page denied: it runs, then ECALL
+# Then pmpaddr0 alone written between two loads of a page: the TLB must not keep the answer.
 # Then entry 0 locked, without W (so M mode is checked too, for good): M's store there faults
 # (7), its load does not; a write of the entry changes nothing; with MPRV and MPP = U the
 # same; then a page that M may run and U
@@ -57,6 +58,38 @@ _start:
     CASE    \mode, pgA + 4090, pgA + 4096
     CASE    \mode, pgA + 4094, pgA + 8192
     .endr
+
+    # ---- pmpaddr0 alone written, no pmpcfg and no sfence.vma after it: entry 0 (no rights) goes from
+    # a page to pgD, whose page M's load has just used with MPRV and MPP = U, and away again
+    csrw    pmpcfg0, zero
+    li      t0, -1
+    csrw    pmpaddr1, t0
+    la      t2, pgA
+    srli    t2, t2, 2
+    ori     t2, t2, 0x1ff
+    csrw    pmpaddr0, t2
+    li      t0, NAPOT | ((NAPOT | RWX) << 8)
+    csrw    pmpcfg0, t0
+    la      s0, pgD
+    srli    t3, s0, 2
+    ori     t3, t3, 0x1ff
+    li      t0, 3 << 11
+    csrc    mstatus, t0
+    li      t0, 1 << 17
+    csrs    mstatus, t0
+    la      s9, 1f
+    ld      t1, 0(s0)
+    csrw    pmpaddr0, t3
+    ld      t1, 0(s0)                   # denied
+    addi    s2, s2, 1
+1:  li      t0, 3 << 11                 # (the trap left MPP M)
+    csrc    mstatus, t0
+    la      s9, 1f
+    csrw    pmpaddr0, t2
+    ld      t1, 0(s0)                   # allowed again
+    addi    s2, s2, 1
+1:  li      t0, 1 << 17
+    csrc    mstatus, t0
 
     # ---- machine mode: entry 0 locked on a page of data, R alone
     csrw    pmpcfg0, zero

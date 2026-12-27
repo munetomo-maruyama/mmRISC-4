@@ -14,7 +14,7 @@
 cd "$(dirname "$0")"
 A=${ARCH:-$HOME/RISCV/riscv-arch-test}
 CC=${CC:-/opt/riscv/bin/riscv64-unknown-elf-gcc}
-M=rv64imac_zicsr_zifencei_zicboz_zba_zbb_zbc_zbs_zicond
+M=rv64imafdc_zicsr_zifencei_zicboz_zba_zbb_zbc_zbs_zicond_zfh
 rm -rf work; mkdir -p work
 FIT=" I Sm S U Zca Zcb Zicntr Zicsr Zaamo Zalrsc Sv39 Zicboz "
 fits() { python3 -I -c "

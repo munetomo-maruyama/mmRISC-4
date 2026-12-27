@@ -101,6 +101,10 @@
 //     then (it leaves when awake)
 //   - d_ser: the µop waits for every valid entry with ser, as for a producer
 //     (M4_MDU does one at a time: the next starts after the last's wake)
+//   - d_fw (P1 S4.2): a µop whose value comes from the FP side (an FP to integer µop in
+//     queue 0, an FP store's data): not selected, for a store not a second time and not as
+//     if its data were there, until fx_v / fx_idx names its entry (selected 2 cycles later at
+//     the earliest)
 //   - b0 (from registers): no entry of queue 0 with ew (it writes in EX: the
 //     ALU's own result) is selected in the next cycle: ALU 0's write port is
 //     an x0 result's then
@@ -143,6 +147,7 @@ module M4_SCHED #(
     input  logic [W-1:0]         d_ser,       // waits for every valid entry with ser (x0: M4_MDU's)
     input  logic [W-1:0]         d_ew,        // writes its own result in EX (b0 holds it back)
     input  logic [W-1:0]         d_sp,        // a store whose data may come later (SPLIT)
+    input  logic [W-1:0]         d_fw,        // waits for the FP side (queue 0; the memory queue's stores)
     output logic [IDXW-1:0]      d_idx [W],   // the entry each µop takes (if dispatched: not gated by d_tk)
     output logic [N-1:0]         d_lo,        // each queue's lowest and highest free entry, one-hot, from the
     output logic [N-1:0]         d_hi_,       // state alone (the enables of the core's payload write)
@@ -170,7 +175,10 @@ module M4_SCHED #(
     // the x0 port (queue 0)
     input  logic                 b0,          // no ew entry of queue 0 selected next cycle
     input  logic                 xw_v,        // an entry of d_lat 0 woken: its dependents in 2 cycles
-    input  logic [IDXW-1:0]      xw_idx
+    input  logic [IDXW-1:0]      xw_idx,
+    // the FP side has a value for an entry with d_fw
+    input  logic [1:0]           fx_v,
+    input  logic [1:0][IDXW-1:0] fx_idx
 );
 
     localparam int MB = NQA*EA;    // first entry of the memory queue
@@ -184,7 +192,7 @@ module M4_SCHED #(
     //-----------------------------------------------------------------------
     // state
     //-----------------------------------------------------------------------
-    logic [N-1:0]      v, iss, avl, blk, isld, dvld, lat1, wq, ta, ser, ew;
+    logic [N-1:0]      v, iss, avl, blk, isld, dvld, lat1, wq, ta, ser, ew, fw;
     logic [N-1:0]      Dm [N];          // dependency matrix, row = consumer
     logic [LATW-1:0]   cnt [N];         // wake count for latency >= 3
     logic [LATW-1:0]   latr [N];
@@ -387,7 +395,7 @@ module M4_SCHED #(
     //-----------------------------------------------------------------------
     // next state (computed here, registered below as whole arrays)
     //-----------------------------------------------------------------------
-    logic [N-1:0]    v_n, iss_n, blk_n, isld_n, dvld_n, lat1_n, wq_n, ta_n, ser_n, ew_n;
+    logic [N-1:0]    v_n, iss_n, blk_n, isld_n, dvld_n, lat1_n, wq_n, ta_n, ser_n, ew_n, fw_n;
     logic [N-1:0]    Dm_n [N];
     logic [N-1:0]    nr_n, nst, nlg;    // j not available next cycle: nst | (nlg & ~gnt)
     logic [LATW-1:0] cnt_n [N], latr_n [N];
@@ -456,6 +464,7 @@ module M4_SCHED #(
             else                                age_n[j] = age[j];
             blk_n[j]  = kmask[j] ? 1'b1 : (rls[j] ? 1'b0 : blk[j]);
             isld_n[j] = isld[j]; dvld_n[j] = dvld[j]; dtag_n[j] = dtag[j]; ser_n[j] = ser[j]; ew_n[j] = ew[j];
+            fw_n[j]   = fw[j] & ~(fx_v[0] && fx_idx[0] == IDXW'(j)) & ~(fx_v[1] && fx_idx[1] == IDXW'(j));
             latr_n[j] = latr[j]; lat1_n[j] = lat1[j];
         end
         // new entries (by seld: before the decision, as Dm above. What a free entry holds is masked
@@ -473,6 +482,7 @@ module M4_SCHED #(
                     dtag_n[i] = d_d[k];
                     ser_n[i]  = d_ser[k];
                     ew_n[i]   = d_ew[k];
+                    fw_n[i]   = d_fw[k];
                     latr_n[i] = d_lat[k];
                     lat1_n[i] = (d_lat[k] == LATW'(1));
                 end
@@ -525,6 +535,7 @@ module M4_SCHED #(
                     | kmask[i] | (~rls[i] & blk[i])
                     | (|(Dm[i] & nst))
                     | (|(Dm[i] & nlg & ~gnt))
+                    | (fw[i] & (i < EA || (i >= MB && SPLIT && sd[(i - MB) & (2**$clog2(EM) - 1)])))
                     | (b0 & ew[i] & (i < EA));          // (queue 0: an x0 result on ALU 0's write)
             if (allocd[i]) begin                       // (free: not ready anyway if the group is not taken)
                 // DRDY = 0 (v6): a new entry waits one cycle, its D row
@@ -540,7 +551,7 @@ module M4_SCHED #(
         end
         // the stores' data there next cycle, as nr's (a store not selected for other reasons: no matter)
         for (int e = 0; e < EM; e++)
-            dok_n[e] = ~(|(Dd[e] & nst)) & ~(|(Dd[e] & nlg & ~gnt)) & ~allocd[MB + e];
+            dok_n[e] = ~(|(Dd[e] & nst)) & ~(|(Dd[e] & nlg & ~gnt)) & ~allocd[MB + e] & ~fw[MB + e];
         // at least 2 free entries next cycle (a pair of free bits: no adder). Without the
         // restore's flush (vq_n): its entries count as free a cycle later. Nothing is
         // dispatched in the cycle after a restore, so no decision sees the difference
@@ -567,7 +578,7 @@ module M4_SCHED #(
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             nr <= '1;
-            v <= '0; iss <= '0; avl <= '0; blk <= '0; isld <= '0; dvld <= '0; ser <= '0; ew <= '0;
+            v <= '0; iss <= '0; avl <= '0; blk <= '0; isld <= '0; dvld <= '0; ser <= '0; ew <= '0; fw <= '0;
             lat1 <= '0; wq <= '0; ta <= '0;
             Dm <= '{default: '0}; Dd <= '{default: '0}; sd <= '0; dok <= '0; gd <= '0;
             cnt <= '{default: '0}; latr <= '{default: '0}; age <= '{default: '0}; dtag <= '{default: '0};
@@ -578,7 +589,7 @@ module M4_SCHED #(
         end else begin
             kr <= k_v; kr_idx <= k_idx;
             rk <= rk_n; lgq <= {lgq[KD-1:1], g_v[NQA]};
-            v <= v_n; iss <= iss_n; avl <= avl_n; blk <= blk_n; isld <= isld_n; dvld <= dvld_n; ser <= ser_n; ew <= ew_n;
+            v <= v_n; iss <= iss_n; avl <= avl_n; blk <= blk_n; isld <= isld_n; dvld <= dvld_n; ser <= ser_n; ew <= ew_n; fw <= fw_n;
             lat1 <= lat1_n; wq <= wq_n; ta <= ta_n;
             Dm <= Dm_n; nr <= nr_n;
             if (SPLIT) begin Dd <= Dd_n; sd <= sd_n; dok <= dok_n; gd <= gd_n; end

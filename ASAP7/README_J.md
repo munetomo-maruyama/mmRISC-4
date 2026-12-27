@@ -151,6 +151,19 @@ ABC_TEXT="strash;dch;map -B 0.85 -D @D;topo;buffer -c -N 8;upsize -D @D;dnsize -
 
 比較: mmRISC-2 の `FPU_PIPE` は合成後で約 250 MHz(`FPU_PIPE_P770_mm3`)。
 
+### FPU を組み込んだコアのブロック(S4.2、2026-12-27、`Plan/P1_J.md` 8.32)
+
+770 ps、1 回の割り当て、配置後。入出力に周期の 20 % ずつ。コア全体は S4.3 で測る。
+
+| ブロック | 出力 | 速さ |
+|---|---|---|
+| `M4_FPC`(FP のキュー、レジスタ、`M4_FPU`。`HIER=1`) | `_s42b` → **`_s42c`** | 1,088 → **1,321 MHz** |
+| `M4_DECODE` | `_s42a` | 1,217 MHz |
+| `M4_ROB` | `_s42b` | 1,256 MHz |
+| `M4_SCHED` | `_s42a` | 1,304 MHz |
+| `M4_SYS` | `_s42b` | 1,436 MHz |
+| `M4_RENAME` | `_s42b` | 1,481 MHz |
+
 ## 流れ
 
 | 段 | ツール | 内容 |

@@ -34,7 +34,10 @@ module tb_M4_ROB;
     logic [W-1:0]                 disp_wr;
     logic [W-1:0][4:0]            disp_arch;
     logic [W-1:0][TAGW-1:0]       disp_new, disp_old;
-    logic [W-1:0]                 disp_ld, disp_st, disp_ns;
+    logic [W-1:0]                 disp_ld, disp_st, disp_ns, disp_fp;
+    logic [W-1:0][1:0]            disp_ff, cmt_ff;     // (P1 S4.2: carried; here made of the new tag's bits)
+    logic [W-1:0]                 cmt_fp;
+    always_comb for (int k = 0; k < W; k++) begin disp_fp[k] = disp_new[k][3]; disp_ff[k] = disp_new[k][2:1]; end
     logic [W-1:0][2:0]            disp_len;
     logic [W-1:0][FW-1:0]         disp_ftq;
     logic [W-1:0]                 disp_blast, disp_ck, disp_exc;
@@ -132,6 +135,7 @@ module tb_M4_ROB;
         if (cmt_v !== e_cv) err($sformatf("cmt_v %b, expected %b", cmt_v, e_cv));
         for (int k = 0; k < W; k++) if (e_cv[k]) begin
             if (cmt_pc[k] !== e_c[k].pc) err($sformatf("cmt_pc[%0d] %h, expected %h", k, cmt_pc[k], e_c[k].pc));
+            if (cmt_fp[k] !== e_c[k].nw[3] || cmt_ff[k] !== e_c[k].nw[2:1]) err($sformatf("cmt_fp / cmt_ff[%0d]", k));
             if (cmt_wr[k] !== e_c[k].wr || cmt_arch[k] !== e_c[k].arch || cmt_new[k] !== e_c[k].nw || cmt_old[k] !== e_c[k].od)
                 err($sformatf("cmt[%0d] wr / arch / new / old (seq %0d)", k, e_c[k].seq));
             if (cmt_ck[k] !== e_c[k].ckv || cmt_mp[k] !== e_c[k].mp)

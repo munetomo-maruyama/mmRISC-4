@@ -1,0 +1,112 @@
+top M4_FPC  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 50 s, STA 7 s
+cells 118614, area 16026.365160 um2, flip-flops 15411, 2 SRAM shapes
+buffer trees: 421 trees, 1906 buffers; the largest fan-outs: 984 513 379 326 299 257 243 193 192 179
+endpoints over the period: 493, total -62.1 ns
+  the tightest registers (slack under 20 % of the period; the worst 16186 endpoints read): worst slack, endpoints, name
+    -378.6    13  u_fpu.u_fma.f2_c[]
+    -365.0     1  u_fpu.u_fma.f2_st
+    -364.9   109  u_fpu.u_fma.f2_al[]
+    -347.1     1  u_fpu.u_fma.f2_v
+    -338.0    13  u_fpu.u_fma.f2_et[]
+    -334.3    57  u_fpu.u_fma.u_hi.g_l[].p[]
+    -240.1     3  u_fpu.u_fds.st[]
+    -216.1     5  av[]
+    -204.7    13  at[]
+    -203.2     1  hls
+    -200.5     1  hla
+    -183.1     1  dsb
+    -105.2    64  u_fpu.bx_a[]
+     -84.9    64  u_fpu.in_a[]
+     -78.3    64  u_fpu.bx_b[]
+     -67.9    64  u_fpu.in_c[]
+     -54.2    64  u_fpu.in_b[]
+     -21.6   464  g_cp[].g_bk[].mem
+      -2.4    65  u_fpu.u_fma.u_inc.g_l[].p[]
+       3.0    12  rq[]
+       3.1     3  u_fpu.u_fma.f5_t[]
+       5.4    64  u_fpu.u_msc.out_q[]
+       6.4     8  u_fpu.u_fma.f4_n[]
+      11.5    10  u_fpu.u_fma.f1_s[]
+      14.7    36  rs[]
+      15.8    64  u_fpu.u_msc.u_inc.g_l[].p[]
+      15.9    10  u_fpu.u_msc.g1_n[]
+      16.6     3  u_fpu.u_fma.f5_o[]
+      20.7     1  u_fpu.u_msc.g2_st
+      26.2    30  u_fpu.u_fma.out_q[]
+      28.2    76  u_fpu.u_fma.u_mul.s[]
+      30.7    35  u_fpu.u_fma.u_mul.a3[]
+      33.1     9  u_fpu.u_msc.g1_sh[]
+      33.8     1  u_fpu.u_fma.z_far
+      34.0     1  u_fpu.u_fma.f5_tz
+      38.7    51  rt[]
+      39.5    15  cf[]
+      41.8     3  b_f1[]
+      44.3  8178  g_cp[].g_bk[].mem[][]
+      45.7    12  ra[]
+      48.0     9  u_fpu.u_fma.f1_ep[]
+      50.0     1  u_fpu.u_fma.f5_gu
+      52.2     1  u_fpu.u_fma.f4_z
+      54.1     1  u_fpu.msc_v
+      54.5    69  u_fpu.u_fma.u_mul.c[]
+      57.0     1  u_fpu.u_msc.g1_lt
+      60.1    33  fb[]
+      60.6     6  x1_idx[]
+      61.6     1  u_fpu.u_fma.f5_l
+      63.3    58  u_fpu.u_fds.t[]
+      63.4    60  u_fpu.u_msc.g2_x[]
+      65.1    64  sd_d[]
+      66.0     1  u_fpu.ds_v
+      68.5    12  v[]
+      70.1     1  u_fpu.u_fma.f5_g
+      71.9    33  u_fpu.u_fma.f1_i[]
+      74.0    56  u_fpu.u_fds.m[]
+      74.5    25  u_fpu.u_fma.f1_z[]
+      74.9    53  u_fpu.u_fds.b[]
+      77.7     1  u_fpu.u_msc.g1_eq
+all paths: worst slack -378.6 ps -> fmax 871 MHz (1149 ps), 9 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -378.6   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_c[2]$_DFF_P_
+    -365.0   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_st$_DFF_P_
+    -364.9   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[47]$_DFF_P_
+    -364.9   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[50]$_DFF_P_
+    -358.7   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_c[4]$_DFF_P_
+    -358.7   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[55]$_DFF_P_
+    -358.7   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[74]$_DFF_P_
+    -358.5   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[49]$_DFF_P_
+    -358.5   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[51]$_DFF_P_
+    -358.5   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[52]$_DFF_P_
+    -358.5   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[53]$_DFF_P_
+    -358.5   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[54]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[58]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[60]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[65]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[66]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[67]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[68]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[70]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[71]$_DFF_P_
+  failing endpoints of these by name: u_fpu.u_fma.f2_al$_DFF_P_ 43, u_fpu.u_fma.f2_c$_DFF_P_ 4, u_fpu.u_fma.f2_st$_DFF_P_ 1, u_fpu.u_fma.f2_v$_DFF_PN0_ 1, u_fpu.u_fma.f2_et$_DFF_P_ 1
+reg2reg: worst slack -378.6 ps -> fmax 871 MHz (1149 ps), 9 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -378.6   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_c[2]$_DFF_P_
+    -365.0   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_st$_DFF_P_
+    -364.9   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[47]$_DFF_P_
+    -364.9   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[50]$_DFF_P_
+    -358.7   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_c[4]$_DFF_P_
+    -358.7   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[55]$_DFF_P_
+    -358.7   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[74]$_DFF_P_
+    -358.5   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[49]$_DFF_P_
+    -358.5   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[51]$_DFF_P_
+    -358.5   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[52]$_DFF_P_
+    -358.5   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[53]$_DFF_P_
+    -358.5   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[54]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[58]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[60]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[65]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[66]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[67]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[68]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[70]$_DFF_P_
+    -358.4   9  u_fpu.u_fds.st[2]$_DFF_PN0_ -> u_fpu.u_fma.f2_al[71]$_DFF_P_
+  failing endpoints of these by name: u_fpu.u_fma.f2_al$_DFF_P_ 43, u_fpu.u_fma.f2_c$_DFF_P_ 4, u_fpu.u_fma.f2_st$_DFF_P_ 1, u_fpu.u_fma.f2_v$_DFF_PN0_ 1, u_fpu.u_fma.f2_et$_DFF_P_ 1

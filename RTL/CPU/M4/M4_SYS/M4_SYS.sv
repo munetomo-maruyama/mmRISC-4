@@ -60,7 +60,7 @@ module M4_SYS
     import M4_PKG::*;
 #(
     parameter logic [63:0] HART_ID = 64'd0,
-    parameter logic [63:0] MISA = (64'd2 << 62) | 64'h14_1105      // I M A C S U (F, D: S4)
+    parameter logic [63:0] MISA = (64'd2 << 62) | 64'h14_112D      // I M A F D C S U
 )(
     input  logic             clk,
     input  logic             rst_n,
@@ -112,6 +112,11 @@ module M4_SYS
     output logic             one,                // commit one, then stop (a step)
     // the commits; the counters' events (M4_PMU)
     input  logic [2:0]       cmt_v,
+    input  logic             ff_we,              // (P1 S4.2) flags of the FP µops committed; an FP register written
+    input  logic [4:0]       ff_set,
+    input  logic             ff_dirty,
+    output logic [2:0]       frm,
+    output logic             fs_off,
     input  logic [30:0][3:0] hpm_ev,
     // the state (registers)
     output logic [1:0]       priv,
@@ -295,6 +300,7 @@ module M4_SYS
             end
         end
     assign tg_a = tadr;
+    assign fs_off = fs == 2'b00;
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin irq <= 1'b0; irq_h <= 1'b0; end
@@ -349,7 +355,7 @@ module M4_SYS
         .mstatus_tsr_out(tsr), .menvcfg_cbze_out(m_cbze), .senvcfg_cbze_out(s_cbze),
         .pmpcfg_out(pmpc), .pmpaddr_out(pmpa), .pmpmask_out(pmpk), .pmp_lock_out(lock),
         .instret_inc(ir_inc), .instret_force(ir_force), .hpm_ev(hpm_ev),
-        .fflags_we(1'b0), .fflags_set(5'd0), .fs_dirty(1'b0), .frm_out(), .fs_out(fs),
+        .fflags_we(ff_we), .fflags_set(ff_set), .fs_dirty(ff_dirty), .frm_out(frm), .fs_out(fs),
         .dbg_access(1'b0), .dbg_mode(dm), .dbg_enter(de_v), .dbg_cause(de_c), .dbg_pc({{(64-VA){te_pc[VA-1]}}, te_pc, 1'b0}), .dbg_resume(d_res),
         .dcsr_step(d_step), .dcsr_ebreakm(d_ebm), .dcsr_ebreaks(d_ebs), .dcsr_ebreaku(d_ebu), .dpc_out(dpc),
         .trig_cfg(tcfg), .trig_addr(tadr), .tcontrol_mte(), .trig_a0_ok(a0_ok), .trig_fired(fired)

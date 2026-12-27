@@ -75,6 +75,7 @@ public:
         cfg.priv = lc.priv.c_str();
         cfg.misaligned = false;
         cfg.pmpregions = lc.pmp_regions;
+        cfg.pmpgranularity = lc.pmp_grain;
         cfg.mem_layout = {mem_cfg_t(lc.mem_base, lc.mem_size)};
         cfg.start_pc = entry;
         cfg.hartids = {0};
