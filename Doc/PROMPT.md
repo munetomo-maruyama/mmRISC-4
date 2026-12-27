@@ -5241,3 +5241,46 @@ These are the results of the RTL with the 64 KB I$.
 
 What is left is to decide between 32 KB and 64 KB for the I$. ASAP7's placements for it are still running. When they are done, I decide the size, finish the documents, push, and ask for Vivado's run 28.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The cache misses are dealt with, and Linux boots in 7.5 to 7.9 % fewer cycles.** The I$ is decided at 64 KB, and it is pushed to dev (`33cb354`) and main (the READMEs only, `17c6025`).
+
+**What went in**
+- **`fence`**: one that has nothing to do with devices no longer waits. This assumes one core and no DMA that writes the caches.
+- **`cbo.zero`**: when it misses, it no longer reads the line it is about to overwrite with zeros.
+- **I$**: from 32 KB to 64 KB.
+
+Fetching the stores' lines ahead brings only 0.8 % and is left out. A stronger prefetch for the I$ was not tried.
+
+**Why the I$ has 64 KB** (ASAP7, medians after placement)
+
+| | 32 KB | 64 KB |
+|---|---|---|
+| `M4_FETCH` alone (3 mappings) | 1,299 MHz | 1,233 MHz |
+| The whole core (9 mappings) | 851 MHz | 831 MHz |
+
+- The whole core spreads widely from run to run, and the size makes no clear difference. It may still be a few percent slower.
+- The I$ alone saves about 4 % of the boot's cycles. `M4_FETCH` is still faster than the whole core, so I chose 64 KB.
+- With 64 KB, a path of the I$ was the worst in one placement. When the core gets near 1,200 MHz, this path is improved or the I$ goes back to 32 KB. That is one setting (`IXB` in `M4_PKG`; the bench's constant of the same name changes with it).
+
+**Checked**: no failure in any of the existing tests, and CoreMark is still 5.610 /MHz. All 558 injected bugs are detected. The details are in 8.30 of [Plan/P1.md](../Plan/P1.md).
+
+**Next is Vivado's run 28.** The last run had only 0.039 ns to spare and the I$ has grown, so it may miss 100 MHz. Please run this on Windows.
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+synth_m4.bat cpu
+```
+
+When it is done, tell me "Vivado done". The measurement can also wait, and we go on to S4 (the FPU) first.
+
+Would you run Vivado's run 28?
+<!-- /answer -->
+
+## 95. 2026-12-27 10:35:10 JST
+
+```text
+Vivado done
+```
