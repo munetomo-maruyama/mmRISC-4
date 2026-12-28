@@ -109,7 +109,7 @@ MUT = [
     (X, "assign at_done = x_at && ph == A_END && !x_pt && !x_eb;", "assign at_done = x_at && ph == A_END && !x_eb;", "M4_MMU's read answers an atomic"),
     (X, "(a_op == AT_LR || a_op == AT_PT) ? A_END : A_NEW;", "a_op == AT_LR ? A_END : A_NEW;", "M4_MMU's read writes"),
     (X, "(!pt_v && eb_we) ? AT_DW : AT_PT;", "(!pt_v && eb_we) ? AT_DW : AT_LR;", "M4_MMU's read makes a reservation"),
-    (X, "a_w <= at_v && at_w;", "a_w <= at_w;", "M4_MMU's read as a word"),
+    (X, "a_w <= at_s && at_w;", "a_w <= at_w;", "M4_MMU's read as a word"),
 ]
 
 def run(i, m):

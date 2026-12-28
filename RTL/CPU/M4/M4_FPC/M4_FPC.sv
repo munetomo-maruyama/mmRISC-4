@@ -314,22 +314,47 @@ module M4_FPC
     logic [NW-1:0]           w_v;
     logic [NW-1:0][TAGW-1:0] w_t, w_tn;
     logic [NW-1:0][63:0]     w_d, wx;
+    logic [NW-1:0]           ini_w;              // after a reset (below)
     logic [NR-1:0][TAGW-1:0] ra;
     logic [NR-1:0][NW-1:0][63:0] rb;
     logic [NW-1:0][NW-1:0][63:0] wb;             // bank b at write port w's register, read a cycle before
     assign ra = {fb.src[1], fb.src[0], fa.src[2], fa.src[1], fa.src[0]};
     always_comb
         for (int w = 0; w < NW; w++) begin
-            wx[w] = w_d[w];
+            wx[w] = w == 0 && ini_w[0] ? 64'd0 : w_d[w];      // (M4_FMA's output is not 0 after a reset)
             for (int b = 0; b < NW; b++) if (b != w) wx[w] = wx[w] ^ wb[b][w];
         end
+    // the write addresses: registers of their own (= w_t) for each copy, in the FPGA for each read
+    // port of a copy with its array (Vivado run 29: one bit drove 762 pins; M4_EXU's RC)
+`ifdef M4_ASIC
+    localparam int RC = 1;
+`else
+    localparam int RC = 3;
+`endif
+    // after a reset every register written, so that the copies agree, then 0 in it (M4_EXU's ini): the
+    // addresses here, the writes a cycle later (ini_w), as w_tn's
+    logic                    ini, ini2;
+    logic [TAGW-1:0]         ini_t;
+    logic [NW-1:0][TAGW-1:0] w_ta;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin ini <= 1'b1; ini2 <= 1'b0; ini_t <= '0; ini_w <= '0; end
+        else begin
+            ini_w <= {{NW-1{ini && !ini2}}, ini};
+            if (ini) begin
+                ini_t <= ini_t + TAGW'(1);
+                if (ini_t == TAGW'(NREG - 1)) begin ini_t <= '0; ini2 <= 1'b1; ini <= !ini2; end
+            end
+        end
+    always_comb for (int w = 0; w < NW; w++) w_ta[w] = ini ? ini_t : w_tn[w];
     for (genvar g = 0; g < 3; g++) begin : g_cp
         for (genvar b = 0; b < NW; b++) begin : g_bk
+          for (genvar c = 0; c < (g < 2 ? RC : 1); c++) if (3*g + c < NR || g == 2) begin : g_c
+            (* keep = "true" *) logic [TAGW-1:0] wa;
+            always_ff @(posedge clk) wa <= w_ta[b];
             (* ram_style = "distributed" *) logic [63:0] mem [NREG];
-            initial for (int i = 0; i < NREG; i++) mem[i] = '0;    // (every copy the same: M4_EXU)
-            always_ff @(posedge clk) if (w_v[b]) mem[w_t[b]] <= wx[b];
+            always_ff @(posedge clk) if (w_v[b] || ini_w[b]) mem[wa] <= wx[b];
             if (g < 2) begin : g_rd
-                for (genvar j = 0; j < 3; j++) if (3*g + j < NR) begin : g_on
+                for (genvar j = 0; j < 3; j++) if (3*g + j < NR && c == j % RC) begin : g_on
                     assign rb[3*g + j][b] = mem[ra[3*g + j]];
                 end
             end else begin : g_wr
@@ -337,7 +362,7 @@ module M4_FPC
                     if (w == b) begin : g_own
                         always_ff @(posedge clk) wb[b][w] <= 64'd0;       // (its own bank: not looked at)
                     end else begin : g_oth
-                        always_ff @(posedge clk) wb[b][w] <= mem[w_tn[w]];
+                        always_ff @(posedge clk) wb[b][w] <= mem[w_ta[w]];
 `ifndef SYNTHESIS
                         always_ff @(posedge clk) if (rst_n && w_v[w])
                             assert (wb[b][w] == mem[w_t[w]]) else $error("M4_FPC: bank %0d changed under write %0d", b, w);
@@ -345,6 +370,7 @@ module M4_FPC
                     end
                 end
             end
+          end
         end
     end
 

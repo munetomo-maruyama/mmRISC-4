@@ -5,6 +5,8 @@
 #   ./run_ocd.sh          build tb_OCD, run it with OpenOCD (test_ocd.tcl), and beside it again with
 #                         authentication on (AUTH=1); PASS when both pass
 #   ./run_ocd.sh build    the build alone
+#   ./run_ocd.sh top      the same through RTL/CPU/TOP's CPU_TOP (P1 S5: its arbiter between the DM's memory
+#                         accesses and the DMA port, its buses) -> results_top.txt; "top build": the build
 #   OPENOCD=<path>        OpenOCD (riscv-openocd; default: openocd)
 #   PORT=<n>              remote_bitbang's port (44853; the second run's is the next one)
 #
@@ -16,10 +18,14 @@ HERE=$(pwd)
 R=${M4_RTL:-$(cd ../../RTL/CPU/M4 && pwd)}; C=$(cd ../../RTL/CPU/CORE && pwd); D=$(cd ../../RTL/CPU/DBG && pwd)
 OPENOCD=${OPENOCD:-openocd}
 PORT=${PORT:-44853}
+VIA=""
+if [ "$1" = top ]; then
+    VIA="+define+VIA_CPU_TOP $(cd ../../RTL/CPU/TOP && pwd)/CPU_TOP.sv"; OBJ=${OBJ:-$HERE/obj_top}; OUT=${OUT:-results_top.txt}; shift
+fi
 O=${OBJ:-$HERE/obj}
 rm -rf $O; mkdir -p $O
-verilator --binary --timing -j 8 -O2 --top-module tb_OCD --Mdir $O -Wno-fatal -Wno-WIDTH -Wno-UNOPTFLAT --unroll-count 256 \
-    $R/M4_PKG/M4_PKG.sv $C/*/*.sv $(ls $R/*/*.sv | grep -v "M4_PKG\|M4_VLANE") $D/*/*.sv \
+verilator --binary --timing -j ${BJ:-8} -O2 --top-module tb_OCD --Mdir $O -Wno-fatal -Wno-WIDTH -Wno-UNOPTFLAT --unroll-count 256 \
+    $R/M4_PKG/M4_PKG.sv $C/*/*.sv $(ls $R/*/*.sv | grep -v "M4_PKG\|M4_VLANE") $D/*/*.sv $VIA \
     $HERE/tb_OCD.sv $HERE/jtag_rbb.cpp > $O/build.log 2>&1
 [ -x $O/Vtb_OCD ] || { echo "run_ocd: build failed (see $O/build.log)"; exit 1; }
 [ "$1" = build ] && exit 0

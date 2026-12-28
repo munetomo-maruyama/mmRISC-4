@@ -14,7 +14,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RTL = os.path.normpath(os.path.join(HERE, '../../../RTL/CPU/M4'))
 C, S, Y, R = 'M4_CORE/M4_CORE.sv', 'M4_SER/M4_SER.sv', 'M4_SYS/M4_SYS.sv', 'M4_ROB/M4_ROB.sv'
 G, B, I, X, F, U = 'M4_DBG/M4_DBG.sv', 'M4_DBM/M4_DBM.sv', 'M4_IMISS/M4_IMISS.sv', 'M4_DMISS/M4_DMISS.sv', 'M4_FETCH/M4_FETCH.sv', 'M4_UC/M4_UC.sv'
+P = 'M4_FPC/M4_FPC.sv'
 MUT = [
+    # after a reset (S5): read by the debugger before a program writes it
+    (P, "wx[w] = w == 0 && ini_w[0] ? 64'd0 : w_d[w];", "wx[w] = w_d[w];", 'the FP registers not 0'),
     # the triggers: where they are compared
     (C, "if (tg_x[i] && tg_a[i][VA-1:1] == d.pc)", "if (i != 3 && tg_x[i] && tg_a[i][VA-1:1] == d.pc)", 'execute: trigger 3 not compared'),
     (C, "if (tg_x[i] && tg_a[i][VA-1:1] == d.pc)", "if (tg_x[i] && tg_a[i][VA-1:2] == d.pc[VA-1:2])", 'execute: bit 1 not compared'),

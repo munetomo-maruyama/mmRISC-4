@@ -117,8 +117,8 @@ MUT = [
      'completion: the ROB index a stage early'),
     (C, "tr_insn[k]  = t_insn[cptr + RW'(k)];", "tr_insn[k]  = t_insn[cptr];",
      'trace: the instruction of slot 0 for all'),
-    (E, "                for (int i = 0; i < 64; i++) mem_l[i] = '0;\n", "",
-     'EXU: the register file\'s banks start random (the XOR copies disagree)'),
+    (E, "assign nw_vp = ini ? {{NW-1{!ini2}}, 1'b1} : nw_v;", "assign nw_vp = nw_v;",
+     'EXU: the register file not written after a reset (its XOR copies disagree)'),
     # S1.2: branches and the redirect
     (C, "(!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);", "(!u.b_sel || u.cls == C_ST);",
      'decode: a branch\'s rs2 not read (its b_sel is the immediate)'),
@@ -386,7 +386,7 @@ MUT = [
      "scheduler: a new ALU entry's column not cleared in the age matrix"),
     (E, "always_ff @(posedge clk) t_q <= nw_tp[b];", "always_ff @(posedge clk) t_q <= nw_tp[(b + 1) % NW];",
      "EXU: a read group's bank written at another port's register"),
-    (E, ": mem_l[wg_t[NG][w][k][5:0]];", ": mem_l[wg_t[NG][w][w][5:0]];",
+    (E, ": mem_l[wg_t[NG][w][0][k][5:0]];", ": mem_l[wg_t[NG][w][0][w][5:0]];",
      "EXU: the write group reads another bank at its own port's register"),
     # after Vivado run 20
     (F, "if (rw_v)         ras_n[rw_ptr] = rw_top;", "if (1'b0)         ras_n[rw_ptr] = rw_top;",

@@ -187,26 +187,52 @@ module M4_EXU #(
     // write group (the reads that make the written values), and in each group
     // a copy per bank (Vivado run 19: one address bit drove 588 pins of the
     // LUT RAMs). wg_t[g][b]: the addresses bank b of group g uses; in a read
-    // group only its own write port's ([b]), in the write group all
+    // group only its own write port's ([b]), in the write group all.
+    // In the FPGA a read group has a copy of the address and of the arrays per read port (RC; Vivado
+    // makes the arrays so anyhow): one bit still drove 588 pins and was run 29's worst path, all wire.
+`ifdef M4_ASIC
+    localparam int RC = 1;                 // (one register file with 3 read ports)
+`else
+    localparam int RC = 3;
+`endif
+    // After a reset every register is written (P1 S5): a register's value is the XOR of the banks only if
+    // the copies of a bank agree, and a memory's contents are whatever they were, or differ when a reset cuts
+    // into a write (it reaches the copies' v_q at different times). First every bank at each register (the
+    // copies get the same word, whatever it is), then bank 0 alone, with ALU 0's result, 0 while nothing
+    // runs: the value 0. 2 x NREG cycles; M4_RENAME lets nothing in until then
+    logic            ini, ini2;
+    logic [TAGW-1:0] ini_t;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin ini <= 1'b1; ini2 <= 1'b0; ini_t <= '0; end
+        else if (ini) begin
+            ini_t <= ini_t + TAGW'(1);
+            if (ini_t == TAGW'(NREG - 1)) begin ini_t <= '0; ini2 <= 1'b1; ini <= !ini2; end
+        end
+    logic [NW-1:0]           nw_vp;
     logic [NW-1:0][TAGW-1:0] nw_tp;
-    always_comb for (int w = 0; w < NW; w++) nw_tp[w] = nw_t[w];
+    assign nw_vp = ini ? {{NW-1{!ini2}}, 1'b1} : nw_v;
+    always_comb for (int w = 0; w < NW; w++) nw_tp[w] = ini ? ini_t : nw_t[w];
     logic [NW-1:0]           wg_v [NG + 1];
-    logic [NW-1:0][TAGW-1:0] wg_t [NG + 1][NW];
+    logic [NW-1:0][TAGW-1:0] wg_t [NG + 1][NW][RC];
     for (genvar g = 0; g <= NG; g++) begin : g_wa
         (* keep = "true" *) logic [NW-1:0]           v_q;
         always_ff @(posedge clk or negedge rst_n)
             if (!rst_n) v_q <= '0;
-            else        v_q <= nw_v;
+            else        v_q <= nw_vp;
         assign wg_v[g] = v_q;
         for (genvar b = 0; b < NW; b++) begin : g_b
             if (g < NG) begin : g_rg
-                (* keep = "true" *) logic [TAGW-1:0] t_q;
-                always_ff @(posedge clk) t_q <= nw_tp[b];
-                assign wg_t[g][b] = (NW*TAGW)'(t_q) << (b*TAGW);
+                for (genvar c = 0; c < RC; c++) begin : g_c
+                    (* keep = "true" *) logic [TAGW-1:0] t_q;
+                    always_ff @(posedge clk) t_q <= nw_tp[b];
+                    assign wg_t[g][b][c] = (NW*TAGW)'(t_q) << (b*TAGW);
+                end
             end else begin : g_wg
                 (* keep = "true" *) logic [NW-1:0][TAGW-1:0] t_q;
                 always_ff @(posedge clk) t_q <= nw_tp;
-                assign wg_t[g][b] = t_q;
+                for (genvar c = 0; c < RC; c++) begin : g_c
+                    assign wg_t[g][b][c] = t_q;
+                end
             end
         end
     end
@@ -216,6 +242,13 @@ module M4_EXU #(
     // banks; write port w writes into its bank the value XOR the other
     // banks at that register, read in the write group NG)
     //-----------------------------------------------------------------------
+`ifndef SYNTHESIS
+    logic ini_q;
+    always_ff @(posedge clk) begin
+        ini_q <= rst_n && ini && ini2;
+        if (rst_n && ini_q) assert (w_d[0] == '0) else $error("M4_EXU: a register not 0 after a reset");
+    end
+`endif
     logic [63:0] rb [NR][NW];              // read port r, bank w
     logic [63:0] wb [NW][NW];              // the write group: bank b read at write port w's register
     logic [63:0] wdat [NW];
@@ -228,21 +261,16 @@ module M4_EXU #(
 
     for (genvar g = 0; g <= NG; g++) begin : g_grp
         for (genvar w = 0; w < NW; w++) begin : g_bank
+          for (genvar c = 0; c < (g < NG ? RC : 1); c++) begin : g_c
             (* ram_style = "distributed" *) logic [63:0] mem_l [64];
             (* ram_style = "distributed" *) logic [63:0] mem_h [NH];
-            // every copy starts at 0, as LUT RAM does in the FPGA: the XOR of a group's banks is a
-            // register's value only if all copies agree (a simulation's random start broke it)
-            initial begin
-                for (int i = 0; i < 64; i++) mem_l[i] = '0;
-                for (int i = 0; i < NH; i++) mem_h[i] = '0;
-            end
             always_ff @(posedge clk) begin
-                if (wg_v[g][w] && !wg_t[g][w][w][TAGW-1]) mem_l[wg_t[g][w][w][5:0]]   <= wdat[w];
-                if (wg_v[g][w] &&  wg_t[g][w][w][TAGW-1]) mem_h[wg_t[g][w][w][HW-1:0]] <= wdat[w];
+                if (wg_v[g][w] && !wg_t[g][w][c][w][TAGW-1]) mem_l[wg_t[g][w][c][w][5:0]]   <= wdat[w];
+                if (wg_v[g][w] &&  wg_t[g][w][c][w][TAGW-1]) mem_h[wg_t[g][w][c][w][HW-1:0]] <= wdat[w];
             end
             if (g < NG) begin : g_rgrp
                 for (genvar j = 0; j < 3; j++) begin : g_rd
-                    if (3*g + j < NR) begin : g_on
+                    if (3*g + j < NR && c == j % RC) begin : g_on
                         assign rb[3*g + j][w] = rs[3*g + j][TAGW-1] ? mem_h[rs[3*g + j][HW-1:0]]
                                                                     : mem_l[rs[3*g + j][5:0]];
                     end
@@ -250,13 +278,14 @@ module M4_EXU #(
             end else begin : g_wgrp
                 for (genvar k = 0; k < NW; k++) begin : g_rd
                     if (k != w) begin : g_on
-                        assign wb[w][k] = wg_t[NG][w][k][TAGW-1] ? mem_h[wg_t[NG][w][k][HW-1:0]]
-                                                                  : mem_l[wg_t[NG][w][k][5:0]];
+                        assign wb[w][k] = wg_t[NG][w][0][k][TAGW-1] ? mem_h[wg_t[NG][w][0][k][HW-1:0]]
+                                                                  : mem_l[wg_t[NG][w][0][k][5:0]];
                     end else begin : g_off
                         assign wb[w][k] = '0;
                     end
                 end
             end
+          end
         end
     end
 

@@ -40,8 +40,53 @@ module tb_OCD;
     logic jtag_tck = 1'b0, jtag_tms = 1'b1, jtag_tdi = 1'b0, jtag_trst_n = 1'b1, srst_n = 1'b1;
     assign rst_sys_n = rst_dbg_n && srst_n;
 
-    // ---- the debug logic
+    wire         tdo, tdo_oe;
     logic        auth = 1'b0;
+    // ---- the buses
+    logic           arvalid, arready, rvalid, rready, awvalid, awready, wvalid, wready, wlast, bvalid, bready;
+    logic [PAW-1:0] araddr, awaddr, u_addr;
+    logic [63:0]    rdata, wdata, u_wdata, u_rdata;
+    logic           u_v, u_we, u_done;
+    logic [7:0]     u_be, wstrb;
+    logic           rlast;
+`ifdef VIA_CPU_TOP
+    // ---- the debug logic and the core in RTL/CPU/TOP's CPU_TOP (P1 S5). The RAMs stay as they are at a
+    //      reset of the core alone, and end what they have begun, as the SoC does
+    logic           l_awv, l_wv, l_arv, l_bv, l_rv;
+    logic [PAW-1:0] l_aw, l_ar;
+    assign rst_bus_n = rst_dbg_n;
+    CPU_TOP #(.RESET_VECTOR(64'h8000_0000)) u_top
+        (.clk(clk), .rst_dbg_n(rst_dbg_n), .rst_n(rst_sys_n), .ndmreset(), .irq_src('0),
+         .jtag_tck(jtag_tck), .jtag_tms_i(jtag_tms), .jtag_tms_o(), .jtag_tms_oe(), .jtag_tdi(jtag_tdi),
+         .jtag_tdo(tdo), .jtag_tdo_oe(tdo_oe), .jtag_trst_n(jtag_trst_n), .cjtag_en(1'b0), .cjtag_online(),
+         .dbg_auth_en(auth), .dbg_auth_key(32'hbeefcafe), .dbg_halted(), .dbg_running(), .dbg_dmactive(),
+         .m_axi4_awid(), .m_axi4_awaddr(awaddr), .m_axi4_awlen(), .m_axi4_awsize(), .m_axi4_awburst(),
+         .m_axi4_awvalid(awvalid), .m_axi4_awready(awready), .m_axi4_wdata(wdata), .m_axi4_wstrb(wstrb), .m_axi4_wlast(wlast),
+         .m_axi4_wvalid(wvalid), .m_axi4_wready(wready), .m_axi4_bresp(2'd0), .m_axi4_bvalid(bvalid), .m_axi4_bready(bready),
+         .m_axi4_arid(), .m_axi4_araddr(araddr), .m_axi4_arlen(), .m_axi4_arsize(), .m_axi4_arburst(),
+         .m_axi4_arvalid(arvalid), .m_axi4_arready(arready), .m_axi4_rdata(rdata), .m_axi4_rresp(2'd0), .m_axi4_rlast(rlast),
+         .m_axi4_rvalid(rvalid), .m_axi4_rready(rready),
+         .m_axil_awaddr(l_aw), .m_axil_awvalid(l_awv), .m_axil_awready(l_awv && l_wv && !l_bv), .m_axil_wdata(u_wdata),
+         .m_axil_wstrb(u_be), .m_axil_wvalid(l_wv), .m_axil_wready(l_awv && l_wv && !l_bv), .m_axil_bresp(2'd0),
+         .m_axil_bvalid(l_bv), .m_axil_bready(l_br), .m_axil_araddr(l_ar), .m_axil_arvalid(l_arv), .m_axil_arready(!l_rv),
+         .m_axil_rdata(u_rdata), .m_axil_rresp(2'd0), .m_axil_rvalid(l_rv), .m_axil_rready(l_rr),
+         .s_dma_awaddr('0), .s_dma_awvalid(1'b0), .s_dma_awready(), .s_dma_wdata('0), .s_dma_wstrb('0), .s_dma_wvalid(1'b0),
+         .s_dma_wready(), .s_dma_bresp(), .s_dma_bvalid(), .s_dma_bready(1'b0), .s_dma_araddr('0), .s_dma_arvalid(1'b0),
+         .s_dma_arready(), .s_dma_rdata(), .s_dma_rresp(), .s_dma_rvalid(), .s_dma_rready(1'b0));
+    // the peripheral bus as the uncached port's one-cycle access (below: u_v with u_done a cycle later)
+    logic l_br, l_rr;
+    assign u_v    = ((l_awv && l_wv && !l_bv) || (l_arv && !l_rv)) && !u_done;
+    assign u_we   = l_awv;
+    assign u_addr = l_awv ? l_aw : l_ar;
+    always_ff @(posedge clk or negedge rst_dbg_n)
+        if (!rst_dbg_n) begin l_bv <= 1'b0; l_rv <= 1'b0; end
+        else begin
+            if (l_awv && l_wv && !l_bv) l_bv <= 1'b1; else if (l_br) l_bv <= 1'b0;
+            if (l_arv && !l_rv)         l_rv <= 1'b1; else if (l_rr) l_rv <= 1'b0;
+        end
+`else
+    assign wstrb = 8'hff;
+    // ---- the debug logic
     logic        haltreq, resumereq, resethaltreq, halted, running, resumed;
     logic        reg_req, reg_wr, reg_size64, reg_ack, reg_err;
     logic [15:0] reg_regno;
@@ -51,7 +96,6 @@ module tb_OCD;
     logic [1:0]  bm_size;
     logic [63:0] bm_wdata, bm_rdata;
     logic [2:0]  bm_err;
-    wire         tdo, tdo_oe;
     DBG_TOP #(.ADDR_WIDTH(PAW)) u_dbg
         (.clk(clk), .rst_dbg_n(rst_dbg_n), .rst_n(rst_sys_n), .rst_bus_n(rst_bus_n), .ndmreset(),
          .hart_not_ready(1'b0),
@@ -66,11 +110,6 @@ module tb_OCD;
          .bm_ack(bm_ack), .bm_rdata(bm_rdata), .bm_err(bm_err));
 
     // ---- the core
-    logic           arvalid, arready, rvalid, rready, awvalid, awready, wvalid, wready, wlast, bvalid, bready;
-    logic [PAW-1:0] araddr, awaddr, u_addr;
-    logic [63:0]    rdata, wdata, u_wdata, u_rdata;
-    logic           u_v, u_we, u_done;
-    logic [7:0]     u_be;
     M4_CPU u_cpu
         (.clk(clk), .rst_n(rst_bus_n), .ext_irq('0),
          .m_arvalid(arvalid), .m_arready(arready), .m_araddr(araddr), .m_rvalid(rvalid), .m_rready(rready), .m_rdata(rdata),
@@ -85,8 +124,9 @@ module tb_OCD;
          .bm_ack(bm_ack), .bm_rdata(bm_rdata), .bm_err(bm_err),
          .ev_l2_req(), .ev_l2_miss(), .ev_l2_evict(), .ev_tlb_miss(), .ev_pt(),
          .obs_cmt_v(), .obs_cmt_pc(), .obs_wb_v(), .obs_wb_d());
+`endif
 
-    // ---- the RAMs (an access under way is dropped by the core's reset)
+    // ---- the RAMs (without CPU_TOP an access under way is dropped by the core's reset)
     logic [63:0] ram [65536];
     logic [63:0] prm [512];
     initial begin
@@ -102,6 +142,7 @@ module tb_OCD;
     logic rin, win;
     assign arready = !rd;
     assign rvalid  = rd && rw == '0;
+    assign rlast   = &rk;
     assign rdata   = rin ? ram[ra + 16'(rk)] : 64'd0;
     assign awready = !aw && !bvalid;
     assign wready  = aw;
@@ -113,7 +154,7 @@ module tb_OCD;
             else if (rvalid && rready) begin rk <= rk + 3'd1; if (&rk) rd <= 1'b0; end
             if (awvalid && awready) begin aw <= 1'b1; wa <= awaddr[18:3]; win <= in_ram(awaddr); wk <= '0; end
             else if (wvalid && wready) begin
-                if (win) ram[wa + 16'(wk)] <= wdata;
+                for (int b = 0; b < 8; b++) if (win && wstrb[b]) ram[wa + 16'(wk)][8*b +: 8] <= wdata[8*b +: 8];
                 wk <= wk + 3'd1;
                 if (wlast) begin aw <= 1'b0; bvalid <= 1'b1; end
             end

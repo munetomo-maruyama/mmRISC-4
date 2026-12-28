@@ -294,14 +294,19 @@ module M4_DMISS
     assign x_lk    = (x_sel ? !x_uc && !x_end : p_go && !p_uc) && !look && !tw_v && st != F_INIT;
     assign x_end   = x_wr || (x_uc && us_done) || (x_at && ph == A_END);
     assign p_go    = p_v && (!x_v || x_end);        // into x_*
-    assign dr_take = dr_v && (!p_v || p_go);
-    assign at_take = ((at_v && !dr_v) || pt_v || eb_v) && !x_v && !p_v;
+    // the debugger's port is the SoC's DMA's too (P1 S5): while it waits no store more comes in, or a core
+    // that goes on storing (a memset) kept it out for as long. One access, then stores again (M4_DBM takes
+    // a few cycles between two)
+    logic at_s;                          // an atomic, the stores before it all in
+    assign at_s    = at_v && !dr_v;
+    assign dr_take = dr_v && (!p_v || p_go) && !(eb_v && !(x_v && x_eb));
+    assign at_take = (at_s || pt_v || eb_v) && !x_v && !p_v;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin p_v <= 1'b0; x_v <= 1'b0; x_hit <= 1'b0; x_miss <= 1'b0; x_at <= 1'b0; x_uc <= 1'b0; x_pt <= 1'b0; x_eb <= 1'b0; us_v <= 1'b0; end
         else begin
             p_v    <= dr_take || (p_v && !p_go);
             x_v    <= p_go || at_take || (x_v && !x_end);
-            if (p_go || at_take) begin x_at <= !p_go; x_uc <= p_go && p_uc; x_pt <= !p_go && !at_v && pt_v; x_eb <= !p_go && !at_v && !pt_v; end
+            if (p_go || at_take) begin x_at <= !p_go; x_uc <= p_go && p_uc; x_pt <= !p_go && !at_s && pt_v; x_eb <= !p_go && !at_s && !pt_v; end
             us_v   <= p_go ? p_uc : us_v && !us_done;
             x_hit  <= x_lk && (|kh);
             x_miss <= x_lk && !(|kh);
@@ -309,8 +314,8 @@ module M4_DMISS
     always_ff @(posedge clk) begin
         if (dr_take)      begin p_pa <= dr_pa; p_be <= dr_be; p_d <= dr_data; end
         if (p_go)         begin x_pa <= p_pa;  x_be <= p_be;  x_d <= p_d;     end
-        else if (at_take) begin x_pa <= at_v ? at_pa : pt_v ? pt_pa : eb_pa; x_be <= at_v ? at_be : eb_be; x_d <= at_v ? at_data : eb_data;
-                                a_op <= at_v ? at_op : (!pt_v && eb_we) ? AT_DW : AT_PT; a_w <= at_v && at_w; end
+        else if (at_take) begin x_pa <= at_s ? at_pa : pt_v ? pt_pa : eb_pa; x_be <= at_s ? at_be : eb_be; x_d <= at_s ? at_data : eb_data;
+                                a_op <= at_s ? at_op : (!pt_v && eb_we) ? AT_DW : AT_PT; a_w <= at_s && at_w; end
         x_way <= kw;                     // (the same one every cycle while the line stays)
     end
     assign us_pa = x_pa; assign us_be = x_be; assign us_data = x_d;

@@ -1,0 +1,47 @@
+# LitexSystem: the LiteX SoC on the Nexys Video
+
+[日本語](README_J.md)
+
+mmRISC-3's `LitexSystem`, adapted to mmRISC-4 (S5 of P1, `Plan/P1.md` 8.34). LiteX itself is mmRISC-2's workspace (`../mmRISC-2/LitexRocket`).
+
+| Address | What is there |
+|---|---|
+| 0x0200_0000 / 0x0c00_0000 | CLINT / PLIC (inside the CPU) |
+| 0x1200_0000 | LiteX's CSRs (UART, timer, SD, Ethernet) |
+| 0x3000_0000 | the Ethernet buffers |
+| 0x7000_0000 | SRAM (the BIOS's data and stack) |
+| 0x8000_0000 | DDR3, 512 MiB |
+| 0xc000_0000 | the BIOS's ROM: here because the core fetches from 0x8000_0000 up only |
+
+LiteX and the CPU both run at 100 MHz.
+
+**Use**
+
+1. Make the SoC (on Linux), into `build/gateware`.
+```bash
+./LitexSystem/scripts/build_soc.sh
+```
+2. Vivado (the Windows VM): run `build_nexys_video.bat` in `build\gateware`.
+3. Load the bitstream into the FPGA (J12 connected to this VM).
+```bash
+./LitexSystem/scripts/program_nexys_video.sh
+```
+
+Two scripts check the board from this VM (not run on the board yet). `board_bios.py` needs pyserial.
+
+| Script | What it checks |
+|---|---|
+| `scripts/board_bios.py [--program]` | over J13's UART: the BIOS's start, the DDR3's memory test, its speed. The SD card, DHCP and ping are only reported |
+| `scripts/jtag_check.tcl` | over Pmod JA's JTAG: halt, registers, the SoC's identifier, steps, resume |
+
+4. Make the Linux images, into `build/linux`.
+```bash
+./LitexSystem/scripts/build_linux.sh
+```
+
+| File | What it is |
+|---|---|
+| `cpu/mmrisc4/` | LiteX's CPU definition (`core.py`) and the BIOS's start code |
+| `sim/run_sim.sh` | the SoC and its BIOS in Verilator |
+| `software/boot/mmrisc4_nexys.dts` | Linux's device tree |
+| `openocd/` | OpenOCD's configurations (Pmod JA, IDCODE 0x46d6d001) |

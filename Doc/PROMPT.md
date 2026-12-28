@@ -5708,3 +5708,313 @@ Shall we run Vivado run 29?
 ```text
 Vivado done
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**Run 29 meets 100 MHz with the FPU.** I had expected a miss, and was wrong. The LUTs, on the other hand, are far over the budget.
+
+| | run 28 (no FPU) | run 29 (with the FPU) |
+|---|---|---|
+| Worst slack | +0.005 ns | **+0.012 ns** |
+| Violations | 0 | 0 (hold too) |
+| LUTs | 67.5k (50.4 %) | **85.2k (63.7 %)** |
+| Slices | 61.7 % | 74.9 % |
+| BRAM | 182.5 | 182.5 |
+| DSPs | 26 | 35 |
+
+**Timing**
+- **There is almost no margin.** The placement alone moves the result by more than 0.5 ns, so the next run may miss.
+- **The worst path is the write address of the integer register file.** It passes no gate: 9.51 of its 9.96 ns are wire. 43 of the 50 worst paths are write addresses of the integer or FP register file.
+- **There is a likely remedy**: duplicating the address registers should shorten the paths without a change in cycles (not tried yet).
+
+**LUTs**
+- The FPU and what goes with it add 17.7k. The CPU takes 85.2k against a budget of 66k.
+- With LiteX's SoC in S5 it is about 91k (68 %), which should fit the board.
+- With P2's vector and matrix units it would be about 120k (90 %), some 19k over the limit of 101k. The LUT cuts put off to "before P2" will probably be needed.
+
+It is recorded at the end of 8.33 in [Plan/P1.md](../Plan/P1.md) and in chapter 7 of the specification, and pushed (dev `787ed16`; on main the READMEs only).
+
+**The choices**
+- **Go on to S5** (recommended): duplicate the write-address registers first for some margin, then put the core into the LiteX SoC and run Linux on the board. The LUTs suffice for S5, so the cuts can be decided before P2.
+- **Cut LUTs first**: make the core smaller, then go to the board. Routing may get easier, but some cuts cost performance.
+
+Which one next?
+<!-- /answer -->
+
+## 101. 2026-12-28 21:39:34 JST
+
+```text
+Go on to S5
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**mmRISC-4 is in the LiteX SoC, and its BIOS starts in simulation.** It passes the memory test and answers `help` at the `litex>` prompt. The board has not been tried. All tests are running in the background.
+
+**Made**
+- **The SoC**: LiteX and the CPU share one 100 MHz clock. The core fetches from 0x8000_0000 up only, so the BIOS's ROM moved to 0xc000_0000.
+- **Timing margin**: the register files' write addresses are duplicated, without a change in cycles. The effect is known only after a Vivado run.
+- **Linux images** for TFTP and for the SD card; not started yet.
+
+**Problems found and put right**
+- **Register values could go wrong after a reset**: the register files' copies could disagree. Now 0 is written to every register after a reset.
+- **Old instructions stayed after a reset**: the I$ is now invalidated.
+- **The DMA hardly moved**: SD card transfers waited while the core kept storing.
+- **A reset of the CPU alone put the bus out of step**: with a reset by the debugger or nSRST, the rest of a transfer mixed into the next.
+
+**Tests (at 22:07)**
+- 6,900 of 13,543 (50 %) done, no failure. 639 bug injections follow; about 6 hours in all.
+- OpenOCD passes all 69 checks in the SoC's form too.
+- After each of 90 resets in the middle of transfers it started again correctly.
+- The memory and DMA stress test has only run for a short time.
+
+Progress reports now come about every 30 minutes. Commit and push follow when the tests are done.
+
+**Next is Vivado on the whole SoC.** It can run beside the tests, but if they find a problem in the RTL it has to be run again. On the Windows VM, run these two in turn and tell me "Vivado done":
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\LitexSystem\build\gateware
+```
+
+```bat
+build_nexys_video.bat
+```
+
+To avoid a second run, choose "after the tests".
+
+Shall the Vivado run of the whole SoC start now?
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The 16 bug injections into CPU_TOP are done. All that take out the bus's reset handling are detected, except two for information only that do not affect normal behaviour. One was missed: I added a check to the bench and am testing it again.
+
+**At 22:16**
+- **Tests**: 6,900 of 13,543 done (50 %), no failure.
+- **Bug injections**: 0 of 639 (after the tests).
+- **Left**: about 6.0 hours (04:15 or so).
+
+Vivado on the whole SoC can run now or after the tests, by the steps in the last message. Shall it start now?
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+With the added check the bench passes on the corrected RTL and detects the missed bug (number 15). Of CPU_TOP's injections, all 12 are detected apart from one that changes nothing and three for information only.
+
+The full tests go on in the background; the next report comes in about 30 minutes.
+
+Vivado can run now or after the tests, by the steps given before. Shall it start now?
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 22:22**
+- **Tests**: 7,812 of 13,543 done (57 %), no failure. The virtual memory tests (1,648) are running.
+- **Bug injections**: 0 of 639 (after the tests).
+- **Left**: about 5.9 hours (04:15 or so).
+
+The next report is in about 30 minutes.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 22:53**
+- **Tests**: 9,460 of 13,543 done (69 %), no failure. All virtual memory tests passed; those of interrupts, timers and so on (1,632) are running.
+- **Bug injections**: 0 of 639 (after the tests).
+- **Left**: about 5.4 hours (04:14 or so).
+
+The next report is in about 30 minutes.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 23:23**
+- **Tests**: 12,364 of 13,543 done (91 %), no failure. The interrupt and FP tests all passed; the debugger's (522) are running.
+- **Bug injections**: 0 of 639 (after the tests).
+- **Left**: about 4.8 hours (04:11 or so).
+
+The next report is in about 30 minutes.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**All tests are running again from the start.** 111 of the debugger's 522 tests failed, and I corrected one place in the RTL. All the others had passed.
+
+**The cause**
+- The new step that writes 0 to every register after a reset wrote to the FP registers what an arithmetic unit still held, not 0.
+- An FP register read right after a reset showed an undefined value. Values are right once a program has written them; no result was wrong.
+
+**Corrected**
+- 0 is now always written to the FP registers too. A short check with 6 random seeds passes.
+- Added: a check that the integer registers start at 0, and one bug injection that brings this bug back.
+
+**Vivado can go on.** It is routing, and its synthesis used the RTL from before the correction. The only difference left in this bitstream is the FP registers' first values. It will do for the BIOS and JTAG on the board.
+
+**Timing on the way**
+- Right after placement the estimated slack was +0.152 ns.
+- During routing the estimates were −0.004 ns and −0.485 ns. Whether 100 MHz is met is known only at the end.
+
+**Time left**: with Linux in lock-step added (about 1 hour), the end is expected around 7 in the morning. The next report is in about 30 minutes. When Vivado is done, tell me "Vivado done".
+<!-- /answer -->
+
+## 102. 2026-12-28 21:50:27 JST
+
+```text
+A progress report on the tests about every 30 minutes is fine.
+```
+
+## 103. 2026-12-29 00:02:19 JST
+
+```text
+Vivado done
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**The Vivado run of the whole SoC succeeded: 100 MHz met with +0.082 ns to spare, no violation.** Next are the BIOS and JTAG on the board, but this VM does not see the board's USB yet.
+
+| | The CPU alone (run 29) | The whole SoC (now) |
+|---|---|---|
+| Worst slack | +0.012 ns | **+0.082 ns** |
+| LUTs | 85,234 (63.7 %) | 91,171 (68.1 %) |
+| Slices | 74.9 % | 88.0 % |
+| BRAM tiles | 182.5 | 211 |
+
+- **The duplicated write addresses:** the register files' write addresses, the worst path before, are no longer among the 10 worst.
+- **Area left:** 88 % of the slices are in use. LUTs have to be cut before P2 adds its units.
+- **The bitstream** is from the RTL before the correction of the FP registers' first values, but will do for the BIOS and JTAG. A copy is in `LitexSystem/build/runs/soc1_20261229/`.
+
+**Preparing the board**
+
+Please connect these three to this VM and switch the board on. If they are connected to the Mac, they also have to be assigned to the VM.
+1. J12 (USB for programming)
+2. J13 (UART)
+3. The FT2232H on Pmod JA (JTAG)
+
+Put SW3 down (JTAG). An SD card and a LAN cable, if at hand, will be checked too.
+
+Once connected, I load the bitstream and check the BIOS's start, its memory test and JTAG. The two scripts for it are ready but have not run on the real board.
+
+**The tests**
+
+At 00:03, 0 of 13,546 tests (0 %) and 0 of 640 bug injections. The first set (5,400) is running; the count goes up as each set ends. About 7.3 hours are left (until 07:23 or so), beside the work on the board. Commit and push follow when these tests pass.
+
+If ready, answer "connected"; if that is all for today, "tomorrow".
+
+Have you connected the board's three USB cables to this VM?
+<!-- /answer -->
+
+## 104. 2026-12-29 00:04:34 JST
+
+```text
+The board will be connected tomorrow. Please keep the tests running.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Understood: the board tomorrow, the tests on through the night.
+
+**At 00:04:** 0 of 13,546 tests (0 %), 0 of 640 bug injections (0 %). The first set (5,400) is running, no failure so far. The end is expected around 07:23.
+
+- **Tonight, please:** keep the Mac from sleeping, as the tests stop with it. If it does, they mostly go on after it wakes.
+- **During the night:** I report here about every 30 minutes and look into any failure. When all pass, I run the long stress test of `SIM/STRESS`, put the results into the documents and push to `dev`; README changes go to `main` too.
+- **Tomorrow, please:** connect J12, J13 and the FT2232H on Pmod JA to this VM, put SW3 down, switch on, and tell me "connected". I start with the BIOS and JTAG.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 00:27:** 7,422 of 13,546 tests (54 %), 0 of 640 bug injections (0 %). About 6.9 hours left (until 07:18 or so).
+
+The debugger's tests, 111 of which had failed, **all 522 pass** on the corrected RTL. No other failure. The privileged ones (912) are running.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 00:57:** 8,334 of 13,546 tests (61 %), 0 of 640 bug injections (0 %). About 6.3 hours left (until 07:17 or so).
+
+All 912 privileged tests passed. Virtual memory's (1,648) are running, no failure so far.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 01:27:** 9,982 of 13,546 tests (73 %), 0 of 640 bug injections (0 %). About 5.8 hours left (until 07:16 or so).
+
+All 1,648 virtual memory tests passed. Those of interrupts, memory protection and so on (1,632) are running, no failure so far.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 01:57:** 13,543 of 13,546 tests (99 %), 0 of 640 bug injections (0 %). About 5.0 hours left (until 06:56 or so).
+
+**No failure so far on the corrected RTL.** The 3 tests left are Linux in lock-step, after the bug injections. The debugger's injections (66) have just begun.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 02:27:** 13,543 of 13,546 tests (99 %), 111 of 640 bug injections (17 %). About 4.4 hours left (until 06:54 or so).
+
+**All 66** of the debugger's injections are detected, the new one (FP registers not 0) among them. FP's are running (45 of 75), none missed.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 02:57:** 13,543 of 13,546 tests (99 %), 198 of 640 bug injections (30 %). About 4.0 hours left (until 06:57 or so).
+
+FP's (75) and the privileged part's (43) are done. The core's are running (14 of 174). None missed so far.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 03:27:** 13,543 of 13,546 tests (99 %), 314 of 640 bug injections (49 %). About 3.4 hours left (until 06:50 or so).
+
+The core's injections are running (130 of 174). None missed so far.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 03:57:** 13,543 of 13,546 tests (99 %), 384 of 640 bug injections (60 %). About 3.2 hours left (until 07:12 or so).
+
+**All 174** of the core's injections are detected. Those of the whole CPU with its caches are running (26 of 140). None missed so far.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 04:27:** 13,543 of 13,546 tests (99 %), 443 of 640 bug injections (69 %). About 2.4 hours left (until 06:50 or so).
+
+The whole CPU's injections are running (85 of 140). None missed so far.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 04:58:** 13,543 of 13,546 tests (99 %), 496 of 640 bug injections (77 %). About 1.9 hours left (until 06:50 or so).
+
+The whole CPU's injections are at 138 of 140 and nearly done. None missed so far.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 05:28:** 13,543 of 13,546 tests (99 %), 581 of 640 bug injections (90 %). About 1.3 hours left (until 06:46 or so).
+
+The whole CPU's (140) and virtual memory's (83) injections are **all detected**. The last set, interrupts, memory protection and so on (59), has just begun. Linux in lock-step follows.
+<!-- /answer -->

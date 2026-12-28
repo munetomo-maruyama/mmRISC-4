@@ -44,7 +44,8 @@
 //
 // A group waits in R1 unless 9 registers were free in the last cycle
 // (free_ok: the groups in R2 and R1 and a cycle's lag). The table is not
-// valid after a reset until init has written the free list: 16 cycles.
+// valid after a reset until init has written the free list (16 cycles) and M4_EXU and M4_FPC
+// their register files (P1 S5): 208 cycles.
 // x0 maps to register 0 forever and is never written.
 //
 // The FP registers (P1 S4.2): a second one of these beside the integer one, with FP = 1 (register 0
@@ -127,9 +128,8 @@ module M4_RENAME #(
     //-----------------------------------------------------------------------
     // state
     //-----------------------------------------------------------------------
-    logic [4:0]      init;
-    logic            init_b;
-    assign init_b = init != 5'd16;
+    logic [7:0]      init;
+    logic            init_b;                       // (a register)
     assign ready  = !init_b;
 
     logic [TAGW-1:0] rat  [32];
@@ -374,7 +374,7 @@ module M4_RENAME #(
             end
         if (init_b)
             for (int b = 0; b < 4; b++) begin
-                f_w[b] = 1'b1;
+                f_w[b] = init[7:4] == 4'd0;
                 f_r[b] = init[3:0];
                 f_d[b] = TAGW'(32 + 4 * int'(init[3:0]) + b);
             end
@@ -428,7 +428,7 @@ module M4_RENAME #(
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            init    <= 5'd0;
+            init    <= 8'd0; init_b <= 1'b1;
             head    <= '0;
             tail    <= PW'(NF);
             chead   <= '0;
@@ -440,7 +440,8 @@ module M4_RENAME #(
                 arat[a] <= TAGW'(a);
             end
         end else begin
-            if (init_b) init <= init + 5'd1;
+            if (init_b) init <= init + 8'd1;
+            init_b  <= init_b && init != 8'd207;
             free_ok <= !init_b && PW'(tail - head) >= PW'(3 * W);
             tail    <= init_b ? tail : tail + PW'(f_n);
             chead   <= chead + PW'(f_n);

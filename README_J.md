@@ -37,7 +37,7 @@ mmRISC-3 は 9.13 CoreMark/MHz に達したが、50 MHz で、1 サイクルに�
 
 **P1(進行中、2026-12-27 現在)**: スカラーの OoO コアは整数、メモリ(D$ / I$ / L2)、特権(M / S / U)、仮想記憶(Sv39)、PMP、割り込みコントローラ、デバッグとトリガまで
 RTL で動き、全命令を Spike とロックステップで照合している。**Linux もこのシミュレーションでシェルまで起動する**(`SIM/LINUX`、FP を使うユーザランド)。CoreMark は RTL で 5.60 /MHz。OpenOCD からも JTAG で操作できる(シミュレーション)。
-FPU(F、D、Zfh、Zfa)もコアに入り、riscv-arch-test を通る(`Plan/P1_J.md` 8.32、8.33)。FPU 付きで、Vivado の配置配線で 100 MHz を満たす(余裕は 0.012 ns、85.2k LUT、8.33)。次はボード(S5)。
+FPU(F、D、Zfh、Zfa)もコアに入り、riscv-arch-test を通る(`Plan/P1_J.md` 8.32、8.33)。FPU 付きで、Vivado の配置配線で 100 MHz を満たす(余裕は 0.012 ns、85.2k LUT、8.33)。SoC に載せて、シミュレーションで BIOS が起動した。SoC 全体でも Vivado で 100 MHz を満たす(余裕は 0.082 ns、91.2k LUT、`Plan/P1_J.md` 8.34)。次はボードで動かす(S5)。
 
 ## 文書(dev ブランチ)
 

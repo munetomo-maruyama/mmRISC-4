@@ -163,6 +163,7 @@ module tb_M4_EXU;
         ld_nt = 0; ld_t = 0; ld_d = 0; x0_nt = 0; x0_d = 0;
         repeat (3) @(posedge clk);
         rst_n = 1;
+        repeat (2 * NREG + 2) @(posedge clk);          // (the register file written: M4_EXU's ini)
 
         for (cyc = 0; cyc < NCYC; cyc++) begin
             @(posedge clk); #1;

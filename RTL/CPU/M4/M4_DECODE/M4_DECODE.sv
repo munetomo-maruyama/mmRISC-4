@@ -520,7 +520,9 @@ module M4_DECODE
         /* verilator lint_on UNUSEDSIGNAL */
         assign imm_full = d_imm;
         // a fence without a device (I, O) before or after it does nothing here: one hart, and nobody else
-        // sees the order of its memory accesses (P1 8.30; a second hart, or a DMA into the caches, would).
+        // sees the order of its memory accesses (P1 8.30; a second hart would). The board's DMA through the
+        // D$ (S5, CPU_TOP) does not need it either: its masters tell the end of a transfer by a register or an
+        // interrupt, and what is read after that is behind a fence with I (Linux's readl) or a trap.
         // The others wait at the ROB's head (M4_SER)
         assign fe = fe0 && (|{xi[27:26], xi[23:22]});
         // FP: illegal with FS Off, and with a rounding mode that is none (5, 6; or 7 with such an frm).

@@ -35,7 +35,8 @@
 // fence.i (P1 S2.3): inv_v, held until inv_done: between two lines, the tags of
 // every way invalid, a set a cycle (64 << IXB). The D$ is written back by then, so a
 // line asked for afterwards is the new one; one under way is finished first (the
-// buffer's too, then the buffer is emptied).
+// buffer's too, then the buffer is emptied). The same after a reset (P1 S5), which leaves the
+// I$'s tags as they were.
 //---------------------------------------------------------------------------
 module M4_IMISS
     import M4_PKG::IXB;
@@ -144,7 +145,7 @@ module M4_IMISS
     assign same = miss_v && miss_tlb == a_t && (a_t ? miss_pc[VA-1:12] == iw_vpn : (ma == a && miss_pc[11+IXB:12] == iv));
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            st <= I_IDLE; live <= 1'b0; way <= '0; te <= '0; k <= '0; g <= '0; vi <= '0; inv_done <= 1'b0; rd_v <= 1'b0; icf_v <= 1'b0;
+            st <= I_INV; live <= 1'b0; way <= '0; te <= '0; k <= '0; g <= '0; vi <= '0; inv_done <= 1'b0; rd_v <= 1'b0; icf_v <= 1'b0;
         end else begin
             live  <= st == I_IDLE ? 1'b1 : live && miss_v;
             icf_v <= (i_r && k[0]) || b_wr;
@@ -164,7 +165,7 @@ module M4_IMISS
                 I_INV:  begin vi <= vi + (6+IXB)'(1); if (&vi) st <= I_IDLE; end
                 default: st <= I_IDLE;
             endcase
-            inv_done <= st == I_INV && (&vi);
+            inv_done <= st == I_INV && (&vi) && inv_v;
             if (m_go || b_go) rd_v <= 1'b1;
             else if (rd_rdy)  rd_v <= 1'b0;
         end

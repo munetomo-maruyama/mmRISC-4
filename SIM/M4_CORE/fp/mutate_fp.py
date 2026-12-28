@@ -21,6 +21,7 @@ F, C, Q, D, N, X, B = ['M4/M4_%s/M4_%s.sv' % (x, x) for x in ('FPC', 'CORE', 'SC
 I, P = 'CORE/CORE_DEC/CORE_DEC.sv', 'M4/M4_PKG/M4_PKG.sv'
 MUT = [
     # M4_FPC: the queue
+    (F, "ini_w <= {{NW-1{ini && !ini2}}, ini};", "ini_w <= '0;", 'the register file not written after a reset (its XOR copies disagree)'),
     (F, "return kf || (kv && (r - kr - RW'(1)) < knb);", "return kf;", 'a restore drops nothing here'),
     (F, "return kf || (kv && (r - kr - RW'(1)) < knb);", "return kv && (r - kr - RW'(1)) < knb;", 'a flush drops nothing here'),
     (F, "return kn(r) || rp_f || (rp_v && (r - rp_r - RW'(1)) < rp_nb);", "return kn(r);", "a grant in the restore's cycle stays"),
