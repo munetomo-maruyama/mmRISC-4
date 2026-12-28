@@ -40,7 +40,7 @@ Next: P1, the scalar OoO core (`Plan/P1.md`). Vivado decides timing; openXC7 is 
 **P1 (under way, as of 2026-12-27)**: the scalar out-of-order core runs in RTL with its integer part, memory side (D$ / I$
 / L2), privileged part (M / S / U), virtual memory (Sv39), PMP, the interrupt controllers, debug and triggers, every instruction compared
 with Spike in lock-step. **Linux boots to the shell in this simulation** (`SIM/LINUX`, a userland that uses FP). CoreMark is 5.60 /MHz in RTL. OpenOCD controls it by JTAG (in simulation).
-The FPU (F, D, Zfh, Zfa) is in the core too and passes riscv-arch-test (`Plan/P1.md` 8.32, 8.33). Before the FPU, the RTL met 100 MHz placed and routed in Vivado (slack 0.005 ns: 8.30); Vivado with the FPU is still to come.
+The FPU (F, D, Zfh, Zfa) is in the core too and passes riscv-arch-test (`Plan/P1.md` 8.32, 8.33). With the FPU it meets 100 MHz placed and routed in Vivado (slack 0.012 ns, 85.2k LUTs: 8.33). Next: the board (S5).
 
 ## Documents (on the dev branch)
 

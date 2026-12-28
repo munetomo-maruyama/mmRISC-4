@@ -1,0 +1,32 @@
+top XC7_CPU  generics {}  period 10.0 ns  impl 1  part xc7a200tsbg484-1
+worst reg2reg: slack 0.012 ns  data path 9.964 ns (logic 0.456, route 9.508)  levels 0
+  from u_cpu/u_core/u_exu/g_wa[1].g_b[2].g_rg.t_q_reg[0]/C
+  to   u_cpu/u_core/u_exu/g_grp[1].g_bank[2].mem_l_reg_r1_0_63_6_8/RAMA/WADR0
+fmax (reg2reg) 100.1 MHz
+20 worst paths: slack levels endpoint
+    0.012   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[2].mem_l_reg_r1_0_63_6_8/RAMA/WADR0
+    0.012   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[2].mem_l_reg_r1_0_63_6_8/RAMB/WADR0
+    0.012   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[2].mem_l_reg_r1_0_63_6_8/RAMC/WADR0
+    0.012   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[2].mem_l_reg_r1_0_63_6_8/RAMD/WADR0
+    0.044   9  u_cpu/u_core/u_dec/g_u_reg[0][x0k][0]/D
+    0.086  12  u_cpu/u_core/u_exu/r_d_reg[0][32]/D
+    0.095  11  u_cpu/u_mmu/a_perm_reg[0]/CE
+    0.095  11  u_cpu/u_mmu/a_perm_reg[1]/CE
+    0.095  11  u_cpu/u_mmu/a_perm_reg[2]/CE
+    0.095  11  u_cpu/u_mmu/a_perm_reg[3]/CE
+    0.095   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[2].mem_l_reg_r1_0_63_15_17/RAMA/WADR0
+    0.095   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[2].mem_l_reg_r1_0_63_15_17/RAMB/WADR0
+    0.095   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[2].mem_l_reg_r1_0_63_15_17/RAMC/WADR0
+    0.095   0  u_cpu/u_core/u_exu/g_grp[1].g_bank[2].mem_l_reg_r1_0_63_15_17/RAMD/WADR0
+    0.101   0  u_cpu/u_core/u_fpc/g_cp[1].g_bk[1].mem_reg_r1_0_63_45_47/RAMA/WADR2
+    0.101   0  u_cpu/u_core/u_fpc/g_cp[1].g_bk[1].mem_reg_r1_0_63_45_47/RAMB/WADR2
+    0.101   0  u_cpu/u_core/u_fpc/g_cp[1].g_bk[1].mem_reg_r1_0_63_45_47/RAMC/WADR2
+    0.101   0  u_cpu/u_core/u_fpc/g_cp[1].g_bk[1].mem_reg_r1_0_63_45_47/RAMD/WADR2
+    0.107   0  u_cpu/u_core/u_fpc/g_cp[0].g_bk[1].mem_reg_r2_0_63_36_38/RAMA/WADR2
+    0.107   0  u_cpu/u_core/u_fpc/g_cp[0].g_bk[1].mem_reg_r2_0_63_36_38/RAMB/WADR2
+| Slice LUTs                 | 85234 |     0 |        800 |    133800 | 63.70 |
+| LUT as Logic                               | 73896 |     0 |        800 |    133800 | 55.23 |
+| LUT as Memory                              | 11338 |     0 |          0 |     46200 | 24.54 |
+| Slice Registers            | 47045 |     0 |       1600 |    267600 | 17.58 |
+| Block RAM Tile    | 182.5 |     0 |          0 |       365 | 50.00 |
+| DSPs           |   35 |     0 |          0 |       740 |  4.73 |

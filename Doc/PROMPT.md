@@ -5657,3 +5657,54 @@ Only `vm` is left. When its tests have run again, its 83 injections start; after
 
 `vm` is at 60 / 83. When it ends I check the results and push.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**S4.3 is done, and with it S4 (the FPU).** Linux with a userland that uses FP boots to the shell without one instruction differing from Spike, and passes the FP test (three runs under different conditions, 160 M instructions each). The FPGA's timing and LUTs with the FPU are not measured yet.
+
+**What is done**
+- **Debugger**: OpenOCD reads and writes the FP registers.
+- **Memory queue**: from 10 to 12 entries. `axpy` takes 18 % fewer cycles, `matmul` 6 %. CoreMark is about the same, 5.601 /MHz after 5.610.
+
+**Tests**
+- **The ordinary tests**: no failure.
+- **Bug injection**: all 638 detected. Three were missed at first, each because of the tests: one had no test of its own, and the test for the other two had a wrong address. After the corrections FP and `vm` were run again in full.
+
+**ASAP7** (placed, the goal is 1,299 MHz)
+
+| The whole core | Three mappings | Median |
+|---|---|---|
+| Without the FPU | 807 / 947 / 930 MHz | 930 MHz |
+| With the FPU | 918 / 867 / 855 MHz | **867 MHz** |
+
+The difference is within the spread between mappings, so it does not show that the FPU made the core slower. The goal is still far off, and all three worst paths are outside the FPU (fetch, just before the decoder, load).
+
+**Corrections of earlier reports**
+- **`M4_SCHED`'s 1,304 MHz was measured with smaller parameters than the core's.** With the core's it is 1,294 MHz. For the same reason `M4_ROB` goes from 1,256 to 1,199 MHz and `M4_RENAME` from 1,481 to 1,304 MHz.
+- **The OpenOCD test was not run in S4.2.** Its expected value was out of date too. It is corrected and was run: all 69 checks pass.
+
+The details are in [Plan/P1.md](../Plan/P1.md) 8.33. Pushed to dev (`86ef5b2`); main has only its READMEs updated.
+
+**Ways to go on**
+- **Vivado run 29** (recommended): measures timing and LUTs with the FPU. Even without it run 28 had only 0.005 ns to spare, so I expect it to miss 100 MHz. With the result we decide together which paths to change.
+- **ASAP7's paths first**: change the three worst paths above, then run Vivado.
+
+For run 29, run these two on the Windows VM in order, and tell me "Vivado done" when it has finished.
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\FPGA\VIVADO\M4_OOC
+```
+
+```bat
+synth_m4.bat cpu
+```
+
+Shall we run Vivado run 29?
+<!-- /answer -->
+
+## 100. 2026-12-28 21:37:05 JST
+
+```text
+Vivado done
+```
