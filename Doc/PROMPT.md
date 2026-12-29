@@ -6402,3 +6402,21 @@ Also, this Debian is the same one used with mmRISC-3; are there points that shou
 
 After a reset, with no key pressed, the card's Debian now boots by itself: 38 s to the shell. BusyBox is still on the card (`sdcardboot boot_initrd.json`). By the records the board's flash still holds mmRISC-3's bitstream, so I asked whether to write mmRISC-4's for the power-on. Debian needs no correction to run on mmRISC-4; the host name `mmrisc3` and mmRISC-3's `coremark_onboard.sh` are what does not match.
 <!-- /answer -->
+
+## 116. 2026-12-29 20:14:12 JST
+
+```text
+Please rewrite the board's flash. I also want Debian corrected for mmRISC-4.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Debian is corrected: the host name `mmrisc4`, a clock that begins at the last time known instead of 1970, and mmRISC-4's `coremark_onboard.sh`; the files before the change are kept in `/root`. The flash is written automatically once the check on the board passes, after a dump of what it holds.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The flash holds mmRISC-4 and the board started from it into Debian by itself, no key pressed.** The bitstream was read back the same. The flash had held mmRISC-3's bitstream; the dump is kept. CoreMark on the board: 5.719 and 6.115 CoreMark/MHz. Not tried: switching the power off and on, which I asked the author to do.
+<!-- /answer -->

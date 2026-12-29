@@ -36,6 +36,7 @@ mmRISC-3 の `LitexSystem` を mmRISC-4 に合わせたもの(P1 の S5、`Plan/
 | `scripts/coremark_board.py`、`scripts/debian_board.py`、`scripts/stress_board.py`、`scripts/sd_bench.py`、`scripts/board_shell.py` | ボードの Linux で CoreMark、Debian の確認、SD カードの速度、長時間のストレス試験(メモリ、Ethernet、SD を同時に)、任意のコマンド。共通部分は `board_linux.py`。`stress_board.py` は既定でカードの第 2 パーティションに書く(`nosd` で書かない) |
 | `scripts/sd_update.py <古いファイルのフォルダ>` | カードの第 1 パーティションの起動ファイルを、ボードの Linux から `build/linux` の新しいものに替える。前のファイルはフォルダに残す |
 | `sdcardboot` / `sdcardboot boot_initrd.json` | BIOS のコマンド。カードの Debian(リセットの後にキーを押さなければ、これが自動で起動する)/ カードの BusyBox |
+| `software/linux/debian_mm4.sh`、`coremark_onboard.sh` | mmRISC-3 の Debian を mmRISC-4 用に直す(ボードで実行)/ ボードで CoreMark をビルドして実行 |
 | `scripts/jtag_check.tcl` | Pmod JA の JTAG で停止、レジスタ、SoC の識別子、ステップ、再開 |
 
 4. Linux のイメージを作る。`build/linux` ができる。

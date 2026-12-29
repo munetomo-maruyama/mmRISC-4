@@ -1836,7 +1836,11 @@ JTAG の書き込みは 10 MHz でも正しいが、読み出しは 10 MHz で�
 
 **カードも新しいカーネルにした**(作者の了承、`scripts/sd_update.py`)。前のファイルはカードの `old_mmRISC-4_20261229/` に残した。`sdcardboot` で起動して `linux_check.py` と `sd_bench.py` が PASS、読み出し 7.84 MB/s、書き込み 4.66 MB/s。新しいカーネルでの Debian は 15 項目すべて PASS で、ボードでの CoreMark のビルドは 165 → 53 秒(`-O2`)、179 → 105 秒(`-O3 … -flto`)、起動は 216 → 147 秒。CoreMark のスコアは 5.67〜5.71 と 6.10〜6.13 /MHz で、前とほぼ同じ。
 
-**リセットの後、カードの Debian が自分で起動するようにした**(作者の希望、2026-12-29)。BIOS はキーが押されなければカードの `boot.json` を起動するので、これを Debian 用(ルートは第 2 パーティション)に替え、BusyBox は `sdcardboot boot_initrd.json` に移した。`sd_update.py` が両方を置く。キーを押さずにリセットから 38 秒で Debian のシェルに着き、BusyBox のカードからの起動も `linux_check.py` が PASS。**残り**: 記録では、Quad-SPI フラッシュに mmRISC-3 のビットストリームが入ったままなので、電源投入では mmRISC-3 が動く。mmRISC-4 を書くかは作者に聞く。Debian は mmRISC-3 で作ったもので、mmRISC-4 で動かすために直す必要はない。名前(ホスト名 `mmrisc3`)と `/root/coremark_onboard.sh`(mmRISC-3 の md5 とスコアを書いてある)は合っていない。
+**リセットの後、カードの Debian が自分で起動するようにした**(作者の希望、2026-12-29)。BIOS はキーが押されなければカードの `boot.json` を起動するので、これを Debian 用(ルートは第 2 パーティション)に替え、BusyBox は `sdcardboot boot_initrd.json` に移した。`sd_update.py` が両方を置く。キーを押さずにリセットから 38 秒で Debian のシェルに着き、BusyBox のカードからの起動も `linux_check.py` が PASS。
+
+**フラッシュも mmRISC-4 にした**(作者の了承、2026-12-29)。Quad-SPI フラッシュには mmRISC-3 の 8 回目のビットストリームが入っていた(吸い出して照合し一致、`~/mmlitex_build/flash_backup_20261229.bin`)。`flash_nexys_video.sh` で soc2(md5 8383b3e9…)を書き、読み返して一致。openFPGALoader の FPGA のリセットでフラッシュから起動し、キーを押さずに Debian のログインに着いた。電源の入れ直しはまだ試していない。
+
+**Debian を mmRISC-4 用に直した**(`software/linux/debian_mm4.sh`、ボードで実行。前のファイルは `/root/*.mmRISC-3`)。mmRISC-3 で作ったもので、動かすための修正は要らなかった。直したのは、ホスト名(`mmrisc4`)、chronyd の `-s`(RTC がないので 1970 年から始まっていた時計を、前回の時刻から始める)、`/root/coremark_onboard.sh`(mmRISC-4 の md5 と目安)。ボードでのビルドは 2 つともホストとバイトまで同じで、5.719 と 6.115 CoreMark/MHz。
 
 スクリプトは mmRISC-3 から移し、共通部分を `board_linux.py` にまとめた: `coremark_board.py`、`stress_board.py`、`board_shell.py`。
 
