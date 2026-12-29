@@ -40,7 +40,7 @@ Next: P1, the scalar OoO core (`Plan/P1.md`). Vivado decides timing; openXC7 is 
 **P1 (under way, as of 2026-12-27)**: the scalar out-of-order core runs in RTL with its integer part, memory side (D$ / I$
 / L2), privileged part (M / S / U), virtual memory (Sv39), PMP, the interrupt controllers, debug and triggers, every instruction compared
 with Spike in lock-step. **Linux boots to the shell in this simulation** (`SIM/LINUX`, a userland that uses FP). CoreMark is 5.60 /MHz in RTL, 5.72 /MHz under Linux on the 100 MHz board. OpenOCD controls it by JTAG (in simulation).
-The FPU (F, D, Zfh, Zfa) is in the core too and passes riscv-arch-test (`Plan/P1.md` 8.32, 8.33). With the FPU it meets 100 MHz placed and routed in Vivado (slack 0.012 ns, 85.2k LUTs: 8.33). The whole SoC meets 100 MHz in Vivado too (slack 0.175 ns, 91.0k LUTs), and on the Nexys Video its BIOS starts and passes the DDR3 memory test, OpenOCD works over JTAG, and **Linux boots** (`Plan/P1.md` 8.34, 8.35). It boots from the SD card in 5 s, and by TFTP. Next: Debian 13 and the 120-minute stress test (S5.4).
+The FPU (F, D, Zfh, Zfa) is in the core too and passes riscv-arch-test (`Plan/P1.md` 8.32, 8.33). With the FPU it meets 100 MHz placed and routed in Vivado (slack 0.012 ns, 85.2k LUTs: 8.33). The whole SoC meets 100 MHz in Vivado too (slack 0.175 ns, 91.0k LUTs), and on the Nexys Video its BIOS starts and passes the DDR3 memory test, OpenOCD works over JTAG, and **Linux boots** (`Plan/P1.md` 8.34, 8.35). It boots from the SD card in 5 s, and by TFTP. Debian 13 runs too, and the 120-minute stress test of memory, Ethernet and SD card at once ends without an error: **P1's gate is passed at 100 MHz** (8.36).
 
 ## Documents (on the dev branch)
 

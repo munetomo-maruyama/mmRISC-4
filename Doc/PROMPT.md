@@ -6300,3 +6300,21 @@ Vivado is complete.
 
 A different kernel configuration should make the card faster, but I have not tried it. This time the kernel stays as it is, so that the test's conditions do not change midway. During the 120 minutes I report about every 30 minutes.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The 120-minute stress test, writing to the card, has started with the new bitstream.** It should end at about 15:45. The BIOS, JTAG and Linux from the card pass; CoreMark is 5.716 /MHz (`-O2`) and 6.131 (`-O3 -flto`); Debian 13 passes 14 of 15 checks. The other one was misread by my script, now corrected; Debian is checked again after the test. Pushed to dev (`dd54c42`).
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background work)**
+
+Progress of the 120-minute test, no error so far: 14:10 about 23 % (198 checks right), 14:40 about 48 % (496), 15:10 about 73 % (796), 15:40 about 98 % (1,096).
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The 120-minute stress test passed, and so did Debian's second check, all 15 items. S5.4 is done and P1's gate is passed at 100 MHz.** Memory 596 rounds, Ethernet 58, SD card 540, no error. Next I suggest deciding about the LUTs before P2 (the vector unit).
+<!-- /answer -->
