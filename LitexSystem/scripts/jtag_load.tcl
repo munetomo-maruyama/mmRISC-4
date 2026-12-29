@@ -6,7 +6,7 @@
 # With the BIOS at litex>. Then `boot 0x80000000`, or linux_check.py <log> memory. The addresses are
 # mm4linux.json's. About 2 minutes. To check the memory: the BIOS's `crc <address> <length>`.
 #---------------------------------------------------------------------------
-# writes are right up to 10 MHz, reads not above 7.5 (the adapter's sampling of TDO)
+# the speed the loads were tried at on the board; faster than 3 MHz gains nothing (USB)
 adapter speed 6000
 halt
 foreach {f a} {initrd.cpio.gz 0x82000000 fw_jump_initrd.bin 0x80000000 Image 0x80200000} {

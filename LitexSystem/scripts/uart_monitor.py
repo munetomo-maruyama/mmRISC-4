@@ -8,7 +8,7 @@
 # pseudo terminal, /tmp/mmrisc4_uart, which board_bios.py and linux_check.py use while it is there. On the screen:
 # what the board sends as it is, what is sent to the board as a yellow >>> line. The log gets both, with the time.
 #---------------------------------------------------------------------------
-import glob, os, pty, select, sys, time, tty, serial
+import glob, os, pty, select, signal, sys, time, tty, serial
 LINK = "/tmp/mmrisc4_uart"
 def find_uart():
     for t in sorted(glob.glob("/sys/class/tty/ttyUSB*")):
@@ -17,7 +17,14 @@ def find_uart():
             if open(os.path.join(usb, "product")).read().strip() == "FT232R USB UART": return "/dev/" + os.path.basename(t)
         except OSError: pass
     return None
-if os.path.islink(LINK) and os.path.exists(LINK): sys.exit(LINK + " is there: another monitor is running")
+def running():   # another monitor: its pseudo terminal's number may since have gone to someone else, so ask for the process
+    for p in glob.glob("/proc/[0-9]*/cmdline"):
+        try: c = open(p, "rb").read().split(b"\0")
+        except OSError: continue
+        if int(p.split("/")[2]) != os.getpid() and b"python" in c[0] and any(x.endswith(b"uart_monitor.py") for x in c[1:3]): return True
+    return False
+if running(): sys.exit("another monitor is running")
+for n in (signal.SIGHUP, signal.SIGTERM): signal.signal(n, lambda *_: sys.exit(0))      # the tab closed: LINK goes too
 master, slave = pty.openpty()            # the slave stays open here, so the master never sees a hangup
 tty.setraw(slave)
 os.set_blocking(master, False)

@@ -6433,3 +6433,15 @@ By the way, a while ago there was an assessment that JTAG's TCK frequency is rat
 
 The setting is still 1 MHz, but the limit was not the core: OpenOCD samples TDO at TCK's rising edge, which goes wrong now and then from 6 MHz up. With sampling at the falling edge there was no error in 12,000 reads at each speed up to 30 MHz, and 16 KB of the BIOS's ROM read right at 10 MHz. The FPGA is constrained to 10 MHz, so 10 MHz with the falling edge is what I suggest; I asked whether to change the setting.
 <!-- /answer -->
+
+## 118. 2026-12-29 21:13:22 JST
+
+```text
+Change it and check.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The 4-wire JTAG setting is now 10 MHz with TDO sampled at the falling edge. Halt, registers, steps and resume passed all 26 times: 8 of them while CoreMark ran under Debian, whose results stayed right. The board was started again with the same bitstream, because Debian had been shut down before the check. cJTAG stays at 1 MHz.
+<!-- /answer -->
