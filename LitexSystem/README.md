@@ -27,11 +27,11 @@ LiteX and the CPU both run at 100 MHz.
 ./LitexSystem/scripts/program_nexys_video.sh
 ```
 
-Two scripts check the board from this VM (not run on the board yet). `board_bios.py` needs pyserial.
+Two scripts check the board from this VM (both PASS on 2026-12-29). `board_bios.py` needs pyserial.
 
 | Script | What it checks |
 |---|---|
-| `scripts/board_bios.py [--program]` | over J13's UART: the BIOS's start, the DDR3's memory test, its speed. The SD card, DHCP and ping are only reported |
+| `scripts/board_bios.py [--program]` | over J13's UART: the BIOS's start, the DDR3's memory test, its speed. The SD card, the Ethernet's link, DHCP and ping are only reported |
 | `scripts/jtag_check.tcl` | over Pmod JA's JTAG: halt, registers, the SoC's identifier, steps, resume |
 
 4. Make the Linux images, into `build/linux`.

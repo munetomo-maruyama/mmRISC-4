@@ -27,11 +27,11 @@ mmRISC-3 の `LitexSystem` を mmRISC-4 に合わせたもの(P1 の S5、`Plan/
 ./LitexSystem/scripts/program_nexys_video.sh
 ```
 
-ボードの確認は、この VM から次の 2 本で行う(実機ではまだ動かしていない)。`board_bios.py` には pyserial が要る。
+ボードの確認は、この VM から次の 2 本で行う(2026-12-29 にどちらも PASS)。`board_bios.py` には pyserial が要る。
 
 | スクリプト | 内容 |
 |---|---|
-| `scripts/board_bios.py [--program]` | J13 の UART で BIOS の起動、DDR3 のメモリテスト、速度。SD カード、DHCP、ping は結果を示すだけ |
+| `scripts/board_bios.py [--program]` | J13 の UART で BIOS の起動、DDR3 のメモリテスト、速度。SD カード、Ethernet のリンク、DHCP、ping は結果を示すだけ |
 | `scripts/jtag_check.tcl` | Pmod JA の JTAG で停止、レジスタ、SoC の識別子、ステップ、再開 |
 
 4. Linux のイメージを作る。`build/linux` ができる。

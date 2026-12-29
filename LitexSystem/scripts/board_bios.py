@@ -7,8 +7,8 @@
 # Run with the LiteX workspace's Python (pyserial). With --program it loads the bitstream first
 # (program_nexys_video.sh, J12) and reads the BIOS's start from its first character; without it, it reboots the
 # BIOS from its prompt. Then: the CPU's name, the ROM's CRC, the DDR3's calibration and memory test,
-# the prompt; a memory test of 16 MB, the memory's speed, the SD card's initialization, DHCP
-# and a ping of the server (these two only reported: they need a card and a network).
+# the prompt; a memory test of 16 MB, the memory's speed, the SD card's initialization, the
+# Ethernet's link, DHCP and a ping of this VM (these only reported: they need a card and a cable).
 # BOARD BIOS RESULT : PASS / FAIL at the end.
 #---------------------------------------------------------------------------
 import glob, os, re, subprocess, sys, time, serial
@@ -59,8 +59,19 @@ check("the prompt", "<TIMEOUT>" not in b)
 if "<TIMEOUT>" not in b:
     b = cmd("mem_test 0x81000000 0x1000000", 120); check("mem_test, 16 MB", "Memtest OK" in b)
     b = cmd("mem_speed 0x81000000 0x1000000", 60); check("mem_speed", "Read speed" in b)
-    b = cmd("sdcard_init", 20);                    note("the SD card", "rror" not in b and "ail" not in b and "<TIMEOUT>" not in b)
-    b = cmd("eth_dhcp", 30);                       note("DHCP", "Local IP" in b)
-    b = cmd("ping 192.168.0.42", 20);              note("ping", "bytes from" in b)
+    # without a card sdcard_init tries for some 17 minutes (1000 times the command's 1 s)
+    b = cmd("sdcard_detect", 5)
+    if "SDCard inserted" in b:
+        b = cmd("sdcard_init", 20);                note("the SD card", "Initialize SDCard: OK" in b)
+    else: note("the SD card (none in the slot: sdcard_init not run)", False)
+    # register 1 of the Ethernet PHY, bit 2: the link (latched low: read twice)
+    cmd("mdio_read 0 1", 5); b = cmd("mdio_read 0 1", 5)
+    m = re.search(r"0x01 0x([0-9a-f]{4})", b)
+    if m and int(m.group(1), 16) & 4:
+        b = cmd("eth_dhcp", 30);                   note("DHCP", "Local IP" in b and "no offer" not in b)
+        me = subprocess.run("ip -4 route get 1.1.1.1", shell=True, capture_output=True, text=True).stdout
+        me = re.search(r"src (\S+)", me)           # this VM's address (it changes with the router's DHCP)
+        if me: b = cmd("ping " + me.group(1), 20); note("ping of this VM", "bytes from" in b)
+    else: note("Ethernet (no link, is the cable in? DHCP and ping not run)", False)
 out("\nBOARD BIOS RESULT : %s\n" % ("FAIL" if bad else "PASS"))
 sys.exit(bad != 0)

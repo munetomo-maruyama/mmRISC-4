@@ -6018,3 +6018,77 @@ The whole CPU's injections are at 138 of 140 and nearly done. None missed so far
 
 The whole CPU's (140) and virtual memory's (83) injections are **all detected**. The last set, interrupts, memory protection and so on (59), has just begun. Linux in lock-step follows.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 06:14:** 13,543 of 13,546 tests (99 %), **all 640** bug injections detected. The 3 runs of Linux in lock-step are left, until about 7:00.
+
+With the CPUs free, the stress runs and `SIM/TOP` were run beside them, and `SIM/TOP` failed once.
+
+**The cause was the bench, not the core.**
+- At the first clock edge the reset does not work yet, and the memory's model could write one word from its random state.
+- Where that word hit the program, an instruction changed. Depending on the random seed, about one run in 60 failed.
+- The memory's contents are now put in once the reset works. All of 601 seeds have passed since.
+
+**Stress runs:** three programs, 4 seeds each, 3 M cycles a run, all PASS. Another 4 seeds are running with the corrected bench. Two of the three programs have passed.
+
+The results are being written into the documents. Once Linux, the remaining stress runs and `CPU_TOP`'s bug injections pass, I will commit and push to `dev`.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The stress runs and `CPU_TOP`'s bug injections are done, without a failure.**
+
+- **Stress runs:** another 4 seeds with the corrected bench, all three programs PASS. With the earlier ones that is 8 seeds a program, 3 M cycles each.
+- **`CPU_TOP`'s bug injections:** all 12 detected.
+
+Only the 3 runs of Linux in lock-step are left. At 06:26 they were about half way, to end a little after 7:00. If they pass I will finish the documents, commit and push.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**At 06:28:** 13,543 of 13,546 tests (99 %); all 640 bug injections are done.
+
+The 3 runs of Linux in lock-step are at 82 to 85 of about 160 million instructions (a little over half), with no mismatch with Spike. About 35 minutes left (until 07:05 or so). When they end I will put the results together, push, and tell you.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**All tests ended at 07:03, without a failure.** The results are in the documents and pushed (dev `fbd44ae`; main, READMEs only, `b26a0f4`).
+
+| Item | Result |
+|---|---|
+| All suites | 13,543 tests, no failure |
+| Linux in lock-step | 3 runs (about 160 M instructions each), no mismatch with Spike |
+| Bug injections | all detected: 640 in the core and the CPU, 12 in `CPU_TOP` |
+| Memory and DMA stress | three programs, 8 seeds each, 3 M cycles a run, all PASS |
+| CoreMark | 5.601 /MHz (unchanged) |
+| The whole SoC in Vivado | 100 MHz met with 0.082 ns to spare, LUTs 68 % |
+
+**A problem found in the night**
+- `SIM/TOP`'s test failed now and then, depending on the random initial values. The cause was the bench, not the core; corrected, it passes.
+- The RTL has not changed since last night's correction of the FP registers.
+
+**Still open**
+- The present bitstream's RTL is from before the correction of the FP registers. Only their values right after a reset differ, so it will do for the BIOS and JTAG.
+- I mean to run Vivado again before Linux on the board (S5.3). The margin is small, so whether 100 MHz is met will be checked anew.
+
+**Next is the board (the rest of S5.2).** Please prepare:
+1. Connect the three USB cables to this VM: J12 (programming), J13 (UART), the FT2232H on Pmod JA (JTAG)
+2. SW3 down
+3. Power the board on
+
+Tell me "connected" when done. I will load the bitstream, start the BIOS with its memory test, and check JTAG, in that order.
+
+Are the board's three USB cables connected to this VM?
+<!-- /answer -->
+
+## 105. 2026-12-29 09:02:22 JST
+
+```text
+Connected.
+```
