@@ -6445,3 +6445,15 @@ Change it and check.
 
 The 4-wire JTAG setting is now 10 MHz with TDO sampled at the falling edge. Halt, registers, steps and resume passed all 26 times: 8 of them while CoreMark ran under Debian, whose results stayed right. The board was started again with the same bitstream, because Debian had been shut down before the check. cJTAG stays at 1 MHz.
 <!-- /answer -->
+
+## 119. 2026-12-29 21:32:14 JST
+
+```text
+Look into cutting LUTs.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Splitting the integer register file by write port is the one cut in the core that costs no measured performance: an estimated 3 to 4k LUTs net, CoreMark unchanged at 5.601. Smaller queues and tables are not worth it (the ALU queues 8 → 6 cost 3.9 %, a memory queue of 8 makes `axpy` 31 % slower, the FTQ at half its size costs 29 %). The core alone cannot close the gap of 19k. Recommended: the split register file, the vector unit with DLEN 128 (VLEN stays 256), the matrix unit decided after the vector unit is measured, and a trial place and route to see whether about 108.5k (81 %) still meets 100 MHz. No RTL of the repository was changed (Plan/P1 8.37). Asked: go on with this combination, starting with the register file?
+<!-- /answer -->
