@@ -1,0 +1,45 @@
+--- a/drivers/mmc/host/litex_mmc.c
++++ b/drivers/mmc/host/litex_mmc.c
+@@ -67,7 +67,9 @@
+ #define SD_BIT_CRC_ERR BIT(3)
+ 
+ #define SD_SLEEP_US       5
+-#define SD_TIMEOUT_US 20000
++#define SD_TIMEOUT_US 500000
++#define SD_MAX_REQ_SIZE 65536
++#define SD_MAX_SEGS 16
+ 
+ #define SD_INIT_DELAY_US  1000
+ #define SD_INIT_CLK_HZ    400000
+@@ -536,12 +538,7 @@
+ 	struct clk *clk;
+ 	int ret;
+ 
+-	/*
+-	 * NOTE: defaults to max_[req,seg]_size=PAGE_SIZE, max_blk_size=512,
+-	 * and max_blk_count accordingly set to 8;
+-	 * If for some reason we need to modify max_blk_count, we must also
+-	 * re-calculate `max_[req,seg]_size = max_blk_size * max_blk_count;`
+-	 */
++
+ 	mmc = devm_mmc_alloc_host(dev, sizeof(*host));
+ 	if (!mmc)
+ 		return -ENOMEM;
+@@ -569,6 +566,17 @@
+ 	if (ret)
+ 		return ret;
+ 
++	/*
++	 * The defaults allow one page per request. The gateware counts the blocks
++	 * itself (CMD18/CMD25); a request that is not contiguous in memory goes
++	 * through host->buffer.
++	 */
++	mmc->max_blk_size = 512;
++	mmc->max_blk_count = SD_MAX_REQ_SIZE / 512;
++	mmc->max_req_size = SD_MAX_REQ_SIZE;
++	mmc->max_seg_size = SD_MAX_REQ_SIZE;
++	mmc->max_segs = SD_MAX_SEGS;
++
+ 	host->buf_size = mmc->max_req_size * 2;
+ 	host->buffer = dmam_alloc_coherent(dev, host->buf_size,
+ 					   &host->dma, GFP_KERNEL);
