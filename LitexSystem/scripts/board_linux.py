@@ -5,7 +5,7 @@
 import glob, os, re, subprocess, sys, time, serial
 MHZ    = 100
 ANSI   = re.compile(rb"\x1b\[[0-9;?]*[A-Za-z]")
-PROMPT = re.compile(rb"\n[^\n]*[#$] $")
+PROMPT = re.compile(rb"\n[^\n]*[#$] (\[ *\d+\.\d+\] [^\n]*\n)*$")       # the kernel's messages may follow it
 LOGIN  = re.compile(rb"\n[^\n]*login: $")
 
 def server():       # this VM, the TFTP server (its address comes from the router's DHCP)
@@ -40,12 +40,12 @@ class Board:
                 self.out(d); buf += d; last = time.time()
                 for k, v in list((react or {}).items()):
                     if k in buf: self.port.write(v); react.pop(k)
-                plain = ANSI.sub(b"", buf)
+                plain = ANSI.sub(b"", buf).replace(b"\r", b"")
                 for p in pats:
                     if (p.search(plain) if isinstance(p, re.Pattern) else p in plain): return p, plain
             elif silent and time.time() - last > silent:
                 on_silent(); last = time.time()
-        return None, ANSI.sub(b"", buf)
+        return None, ANSI.sub(b"", buf).replace(b"\r", b"")
     def sh(self, line, seconds=30):
         self.send(line + "\r")
         p, b = self.wait_for(PROMPT, seconds)
@@ -56,7 +56,7 @@ class Board:
         p, _ = self.wait_for([b"litex>"], 5)
         if p: return True
         self.send("\x15\rreboot\r")
-        p, _ = self.wait_for(b"litex>", 90, react={b"Press Q or ESC": b"Q"})
+        p, _ = self.wait_for(b"litex>", 180, react={b"Press Q or ESC": b"Q"})
         return p is not None
     def boot(self, what="sdcard"):      # from litex>: "sdcard" or a json of the TFTP server; root logs in
         if what == "sdcard": self.send("sdcardboot\r")

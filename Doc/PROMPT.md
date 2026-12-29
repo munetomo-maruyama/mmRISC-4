@@ -6211,3 +6211,92 @@ The first TFTP run was cut short in its checks by a time limit I had set. The se
 ```text
 I have connected the board, so please resume. Vivado is still running.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**The work has resumed. CoreMark under Linux on the board is over the target of 5.5 /MHz.** The live view at the right of the screen is back.
+
+| Build (gcc 14.2, 100 MHz) | 1st | 2nd |
+|---|---|---|
+| `-O2` | 5.714 /MHz | 5.723 /MHz |
+| `-O2` (no extensions) | 5.717 /MHz | 5.709 /MHz |
+| `-O3 -flto` | 6.134 /MHz | 6.116 /MHz |
+
+- **Can the numbers be trusted**: all 6 runs pass CoreMark's own validation, and the board's clock agrees with this VM's.
+- **Against the simulation**: `-O2` is about 2 % above the simulation's 5.601. I have not looked into why.
+- **The other target**: 630 iterations/s was set for 115 MHz; at 100 MHz the best is 613, so it is not reached.
+
+**Now**
+- **Stress test**: a 10-minute rehearsal that does not write to the card is running. The random numbers may take up to 10 minutes to be ready before it starts. I will tell you its result.
+- **Vivado**: synthesis is done, placement is under way. Please tell me when it is complete.
+- **Records**: pushed to dev (`8976729`). The README on main is updated when S5.4 reaches a stopping point.
+
+**How to use the SD card**
+
+Booting Debian 13 and the 120-minute stress test write to the card's second partition, which holds mmRISC-3's Debian.
+
+- **Use it as it is (recommended)**: nothing is erased and the card stays in the board. Debian's boot changes logs and the like; the stress test makes a folder of its own and removes it at the end. The host name stays `mmrisc3`.
+- **Make a new one**: a Debian for mmRISC-4 is written and what is there now is lost. You would have to connect the card to this VM and run a `sudo` command.
+
+May I use mmRISC-3's Debian on the SD card as it is, and write to it?
+<!-- /answer -->
+
+## 110. 2026-12-29 12:51:08 JST
+
+```text
+Use it as it is.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+I will use the card's Debian as it is. The steps run one after another:
+
+1. **The 10-minute stress test (rehearsal, running)**: ends at about 12:58. It does not write to the card.
+2. **Boot Debian 13 and check it**: starts right after. CoreMark's sources on the card are copied into a folder of its own, `/root/mm4`, built with the board's gcc and run. The folder is removed at the end. 10 to 15 minutes in all.
+3. **The 120-minute stress test**: starts once the results of 1 and 2 are checked. It makes a folder of its own on the card and removes it at the end.
+
+"Board UART" at the right of the screen shows the progress. Please leave the board and the PC on until it ends.
+
+Vivado has just reached routing. Please tell me when it is complete.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The 10-minute rehearsal of the stress test passed.** Three workers ran at the same time, with no data error and no kernel message of trouble: memory (64 MB) 28 rounds, Ethernet (15 MB) 5, the SD worker (files in RAM this time) 255.
+
+**Debian 13 is starting now.** The boot's checks and CoreMark's build take about 10 to 15 minutes. If nothing is wrong, the 120-minute test that writes to the card follows. Vivado is routing.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**Debian 13 works on the board. Two things looked odd, so I am looking for their causes before the 120-minute test.**
+
+- Debian booted from the card, 194 s to root's shell. The board's gcc 14.2 built CoreMark in 170 s (`-O2`) and 178 s (`-O3 -flto`), the same bytes as on this VM; 5.703 and 6.095 /MHz, validated.
+- **ping**: 2 of 3 got no answer, and the one that did took 2.2 s.
+- **`gdb --version`** took about 90 s.
+- 4 of the script's 15 checks failed: the ping, and three where my script misread screen control characters in correct output. The script is corrected.
+<!-- /answer -->
+
+## 111. 2026-12-29 13:16:24 JST
+
+```text
+Vivado is complete.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**Vivado's result is good: the whole SoC meets 100 MHz with +0.175 ns to spare** (+0.082 before). No failing path, 91.0k LUTs (68 %).
+
+**Checks with the new bitstream are running.** The BIOS and JTAG passed. Linux from the SD card, CoreMark and Debian follow; if all pass, the 120-minute stress test that writes to the card starts at about 13:40 and ends between about 15:45 and 16:00. Please leave the board and the PC on.
+
+**The two odd things**
+- **The slow gdb**: under Linux the SD card is read at only about 410 KB/s. Each 4 KB takes exactly 10 ms, the period of the kernel's timer. The driver means to wait a very short time, but this kernel has no high-resolution timers, so it sleeps up to 10 ms. The BIOS reads 15 MB from the same card in about 5 s, so I do not think it is the CPU. It is the kernel used since mmRISC-2.
+- **The lost pings**: not seen again; 20 of 20 answered after the second boot. The cause of the first loss is not known.
+
+A different kernel configuration should make the card faster, but I have not tried it. This time the kernel stays as it is, so that the test's conditions do not change midway. During the 120 minutes I report about every 30 minutes.
+<!-- /answer -->

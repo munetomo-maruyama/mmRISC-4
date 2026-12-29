@@ -57,7 +57,7 @@ if up:
     B.send("STRESS_SD=%s sh /root/stress.sh %s %d\r" % (where, B.server, MINUTES))
     # stress.sh may first wait up to 10 minutes for the random generator
     p, b = B.wait_for([b"=== PASS ===", b"=== FAILED", b"Kernel panic"], MINUTES * 60 + 1800, silent=900, on_silent=telnet_look)
-    B.wait_for(PROMPT, 120)
+    B.send("\r"); B.wait_for(PROMPT, 120)     # the first prompt may have been read with the PASS line
     B.note("stress.sh ended after %.1f minutes" % ((time.time() - t0) / 60))
     res = re.findall(rb"^(net|sd |mem) (\d+) (\d+) (\d+)\s*$", b, re.M)
     B.check("stress.sh PASS: " + ", ".join("%s %s of %s" % (w.decode().strip(), ok.decode(), i.decode()) for w, i, ok, _ in res),
