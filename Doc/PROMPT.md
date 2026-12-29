@@ -6389,3 +6389,16 @@ The card's kernel will be replaced as soon as the running checks end. The new fi
 
 **The new kernel is on the SD card. All checks pass**: the boot by `sdcardboot` (5 s to the shell), read 7.84 MB/s, write 4.66 MB/s, the data right. Debian, CoreMark and a short stress test pass with it as well; building CoreMark on the board went from 165 to 53 s (`-O2`). P1 is done. Next I suggest looking at cutting LUTs before P2.
 <!-- /answer -->
+
+## 115. 2026-12-29 19:53:22 JST
+
+```text
+I want the Debian on the SD card to come up when the board is started.
+Also, this Debian is the same one used with mmRISC-3; are there points that should be corrected for mmRISC-4?
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+After a reset, with no key pressed, the card's Debian now boots by itself: 38 s to the shell. BusyBox is still on the card (`sdcardboot boot_initrd.json`). By the records the board's flash still holds mmRISC-3's bitstream, so I asked whether to write mmRISC-4's for the power-on. Debian needs no correction to run on mmRISC-4; the host name `mmrisc3` and mmRISC-3's `coremark_onboard.sh` are what does not match.
+<!-- /answer -->

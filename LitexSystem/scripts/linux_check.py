@@ -6,7 +6,7 @@
 #   python3 LitexSystem/scripts/linux_check.py [log [what]]
 #   what: mm4/mm4linux.json     (default) by TFTP, the root in an initramfs
 #         mm4/mm4linux_sd.json  the kernel by TFTP, the root on the SD card's second partition
-#         sdcard                all from the card: the BIOS's sdcardboot of its boot.json
+#         sdcard                all from the card: the BIOS's sdcardboot of its boot_initrd.json
 #         memory                already in the memory (jtag_load.tcl): the BIOS's boot 0x80000000
 #
 # Run with the LiteX workspace's Python (pyserial), minicom closed. From
@@ -88,7 +88,7 @@ def to_bios():
 note("start"); check("BIOS at litex>", to_bios())
 t0 = time.time()
 if JSON == "sdcard":
-    port.write(b"sdcardboot\r")
+    port.write(b"sdcardboot boot_initrd.json\r")
 elif JSON == "memory":
     port.write(b"boot 0x80000000\r")
 else:

@@ -58,8 +58,10 @@ class Board:
         self.send("\x15\rreboot\r")
         p, _ = self.wait_for(b"litex>", 180, react={b"Press Q or ESC": b"Q"})
         return p is not None
-    def boot(self, what="sdcard"):      # from litex>: "sdcard" or a json of the TFTP server; root logs in
-        if what == "sdcard": self.send("sdcardboot\r")
+    def boot(self, what="sdcard"):      # from litex>; root logs in. "sdcard": BusyBox from the card; "auto": the
+        # BIOS's own boot after a reset, no key pressed (the card's boot.json, Debian); else a json of the TFTP server
+        if what == "sdcard": self.send("sdcardboot boot_initrd.json\r")
+        elif what == "auto": self.send("reboot\r")
         else:
             for c in ("eth_dhcp", "eth_remote_ip " + self.server): self.send(c + "\r"); self.wait_for(b"litex>", 20)
             self.send("netboot " + what + "\r")

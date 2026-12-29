@@ -2,7 +2,7 @@
 #---------------------------------------------------------------------------
 # debian_board.py : Debian 13 on the board, from this VM over J13's UART (P1 S5.4)
 #
-#   python3 LitexSystem/scripts/debian_board.py [log]
+#   [BOOT=auto] python3 LitexSystem/scripts/debian_board.py [log]     auto: the BIOS boots the card by itself
 #
 # Run with the LiteX workspace's Python (pyserial). The kernel by TFTP (mm4/mm4linux_sd.json), the root on the SD
 # card's second partition (mmRISC-3's build_debian.sh). root logs in (no password on the console); the release, gcc,
@@ -11,12 +11,12 @@
 # md5 compared with the same build on this VM, and run with chrony stopped (it bends the clock CoreMark reads).
 # At the end /root/mm4 is removed and the board reboots to litex>.
 #---------------------------------------------------------------------------
-import re, sys, time
+import os, re, sys, time
 from board_linux import Board, MHZ
 B = Board(sys.argv[1] if len(sys.argv) > 1 else "debian_board.log")
 B.check("BIOS at litex>", B.to_bios())
-t0 = time.time(); up = B.boot("mm4/mm4linux_sd.json")
-B.check("Debian to root's shell (%.0f s from netboot)" % (time.time() - t0), up)
+t0 = time.time(); up = B.boot(os.environ.get("BOOT", "mm4/mm4linux_sd.json"))
+B.check("Debian to root's shell (%.0f s from the boot command)" % (time.time() - t0), up)
 summary = []
 M = "-march=rv64imafdc_zicsr_zifencei_zba_zbb_zbs_zicond -mabi=lp64d"
 X = "-fno-pie -no-pie -fno-stack-protector -static"

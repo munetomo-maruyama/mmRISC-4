@@ -3,7 +3,7 @@
 # sd_bench.py : the SD card's speed under Linux on the board, from this VM over J13's UART (P1 S5.5)
 #
 #   python3 LitexSystem/scripts/sd_bench.py [log [what [MB]]]
-#   what: sdcard (default: the card's own boot.json) or a json of the TFTP server (mm4/...), a BusyBox initramfs
+#   what: sdcard (default: the card's own boot_initrd.json) or a json of the TFTP server (mm4/...), a BusyBox initramfs
 #
 # Run with the LiteX workspace's Python (pyserial). Page cache dropped before each read: MB (default 8) read from the
 # second partition in 1 MB and in 4 KB pieces; the kernel's Image on the first partition read, its md5 compared;

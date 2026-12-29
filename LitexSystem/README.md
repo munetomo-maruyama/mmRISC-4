@@ -35,6 +35,7 @@ Two scripts check the board from this VM (both PASS on 2026-12-29). `board_bios.
 | `scripts/uart_monitor.py [log]` | shows the UART live, both directions. Run it first in a terminal of its own; the other scripts then use the port through it |
 | `scripts/coremark_board.py`, `scripts/debian_board.py`, `scripts/stress_board.py`, `scripts/sd_bench.py`, `scripts/board_shell.py` | under Linux on the board: CoreMark, checks of Debian, the SD card's speed, the long stress test (memory, Ethernet and SD card at once), any command. Their common part is `board_linux.py`. By default `stress_board.py` writes to the card's second partition (`nosd`: it does not) |
 | `scripts/sd_update.py <folder for the old files>` | puts `build/linux`'s new boot files on the card's first partition, from Linux on the board. The old files are kept in the folder |
+| `sdcardboot` / `sdcardboot boot_initrd.json` | the BIOS's commands: the card's Debian (what boots by itself after a reset when no key is pressed) / the card's BusyBox |
 | `scripts/jtag_check.tcl` | over Pmod JA's JTAG: halt, registers, the SoC's identifier, steps, resume |
 
 4. Make the Linux images, into `build/linux`.

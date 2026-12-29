@@ -1836,6 +1836,8 @@ JTAG の書き込みは 10 MHz でも正しいが、読み出しは 10 MHz で�
 
 **カードも新しいカーネルにした**(作者の了承、`scripts/sd_update.py`)。前のファイルはカードの `old_mmRISC-4_20261229/` に残した。`sdcardboot` で起動して `linux_check.py` と `sd_bench.py` が PASS、読み出し 7.84 MB/s、書き込み 4.66 MB/s。新しいカーネルでの Debian は 15 項目すべて PASS で、ボードでの CoreMark のビルドは 165 → 53 秒(`-O2`)、179 → 105 秒(`-O3 … -flto`)、起動は 216 → 147 秒。CoreMark のスコアは 5.67〜5.71 と 6.10〜6.13 /MHz で、前とほぼ同じ。
 
+**リセットの後、カードの Debian が自分で起動するようにした**(作者の希望、2026-12-29)。BIOS はキーが押されなければカードの `boot.json` を起動するので、これを Debian 用(ルートは第 2 パーティション)に替え、BusyBox は `sdcardboot boot_initrd.json` に移した。`sd_update.py` が両方を置く。キーを押さずにリセットから 38 秒で Debian のシェルに着き、BusyBox のカードからの起動も `linux_check.py` が PASS。**残り**: 記録では、Quad-SPI フラッシュに mmRISC-3 のビットストリームが入ったままなので、電源投入では mmRISC-3 が動く。mmRISC-4 を書くかは作者に聞く。Debian は mmRISC-3 で作ったもので、mmRISC-4 で動かすために直す必要はない。名前(ホスト名 `mmrisc3`)と `/root/coremark_onboard.sh`(mmRISC-3 の md5 とスコアを書いてある)は合っていない。
+
 スクリプトは mmRISC-3 から移し、共通部分を `board_linux.py` にまとめた: `coremark_board.py`、`stress_board.py`、`board_shell.py`。
 
 ## 9. 次の作業
