@@ -6371,3 +6371,21 @@ The 3-minute trial passed: 88 MiB read from the card for 44 rounds of 2 MiB, so 
 
 **The corrected 120-minute stress test passed: 2,169 checks, no error, 3,530 MiB read back from the card. P1's gate is passed at 100 MHz.** The script had printed FAIL for one item, the fetching of `stress.sh`: the file's third line begins with `# `, which my script took for the shell's prompt. The file was right; the check now compares its md5. The new kernel is being checked with Linux, Debian and CoreMark; I asked whether to put it on the card.
 <!-- /answer -->
+
+## 114. 2026-12-29 18:45:10 JST
+
+```text
+Replace it.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The card's kernel will be replaced as soon as the running checks end. The new files are written under other names and their md5 compared; only if all are right do the old ones go into `old_mmRISC-4_20261229` and the new ones take their place. Nothing is deleted. Then the boot from the card and its speed are checked.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background work)**
+
+**The new kernel is on the SD card. All checks pass**: the boot by `sdcardboot` (5 s to the shell), read 7.84 MB/s, write 4.66 MB/s, the data right. Debian, CoreMark and a short stress test pass with it as well; building CoreMark on the board went from 165 to 53 s (`-O2`). P1 is done. Next I suggest looking at cutting LUTs before P2.
+<!-- /answer -->

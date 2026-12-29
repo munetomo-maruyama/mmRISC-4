@@ -1834,6 +1834,8 @@ JTAG の書き込みは 10 MHz でも正しいが、読み出しは 10 MHz で�
 
 前のビットストリームでの最初の起動では、Debian からの ping が 3 回中 2 回失われ、1 回は 2.2 秒かかった。その後の 64 回には損失がない。原因はわかっていない。
 
+**カードも新しいカーネルにした**(作者の了承、`scripts/sd_update.py`)。前のファイルはカードの `old_mmRISC-4_20261229/` に残した。`sdcardboot` で起動して `linux_check.py` と `sd_bench.py` が PASS、読み出し 7.84 MB/s、書き込み 4.66 MB/s。新しいカーネルでの Debian は 15 項目すべて PASS で、ボードでの CoreMark のビルドは 165 → 53 秒(`-O2`)、179 → 105 秒(`-O3 … -flto`)、起動は 216 → 147 秒。CoreMark のスコアは 5.67〜5.71 と 6.10〜6.13 /MHz で、前とほぼ同じ。
+
 スクリプトは mmRISC-3 から移し、共通部分を `board_linux.py` にまとめた: `coremark_board.py`、`stress_board.py`、`board_shell.py`。
 
 ## 9. 次の作業

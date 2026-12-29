@@ -34,6 +34,7 @@ mmRISC-3 の `LitexSystem` を mmRISC-4 に合わせたもの(P1 の S5、`Plan/
 | `scripts/board_bios.py [--program]` | J13 の UART で BIOS の起動、DDR3 のメモリテスト、速度。SD カード、Ethernet のリンク、DHCP、ping は結果を示すだけ |
 | `scripts/uart_monitor.py [ログ]` | UART の送受信をその場で表示する。別の端末で先に動かしておくと、ほかのスクリプトはこれを通してポートを使う |
 | `scripts/coremark_board.py`、`scripts/debian_board.py`、`scripts/stress_board.py`、`scripts/sd_bench.py`、`scripts/board_shell.py` | ボードの Linux で CoreMark、Debian の確認、SD カードの速度、長時間のストレス試験(メモリ、Ethernet、SD を同時に)、任意のコマンド。共通部分は `board_linux.py`。`stress_board.py` は既定でカードの第 2 パーティションに書く(`nosd` で書かない) |
+| `scripts/sd_update.py <古いファイルのフォルダ>` | カードの第 1 パーティションの起動ファイルを、ボードの Linux から `build/linux` の新しいものに替える。前のファイルはフォルダに残す |
 | `scripts/jtag_check.tcl` | Pmod JA の JTAG で停止、レジスタ、SoC の識別子、ステップ、再開 |
 
 4. Linux のイメージを作る。`build/linux` ができる。
