@@ -6318,3 +6318,44 @@ Progress of the 120-minute test, no error so far: 14:10 about 23 % (198 checks r
 
 **The 120-minute stress test passed, and so did Debian's second check, all 15 items. S5.4 is done and P1's gate is passed at 100 MHz.** Memory 596 rounds, Ethernet 58, SD card 540, no error. Next I suggest deciding about the LUTs before P2 (the vector unit).
 <!-- /answer -->
+
+## 112. 2026-12-29 15:59:10 JST
+
+```text
+I want to check the boot and the SD card's access myself, with minicom.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The board waits at `litex>`. First stop the monitor with Ctrl-C in the tab "Board UART": it was typed into, so I could not stop it, and both would read the port.
+
+1. Open minicom: `minicom -b 115200 -D /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_AV0JX8Q0-if00-port0` (the saved setting names another cable). If typing has no effect, set Hardware Flow Control to No (`Ctrl-A`, `O`). Leave with `Ctrl-A`, `X`.
+2. `sdcardboot` boots BusyBox from the card in about 5 s.
+3. Mount the first partition read-only, list it, and compare `md5sum Image`; the second partition (Debian) can be written.
+4. Debian: `reboot`, `Q` at the prompt, then `eth_dhcp`, `eth_remote_ip 192.168.0.43`, `netboot mm4/mm4linux_sd.json`; log in as `root` after about 3 and a half minutes.
+
+Go back to `litex>` with `reboot` before switching the board off. After switching it on again, the bitstream has to be loaded again.
+<!-- /answer -->
+
+## 113. 2026-12-29 16:16:54 JST
+
+```text
+I have closed minicom. First I want to make the SD card faster.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**I made two kernels for a faster SD card and started comparing them on the board. While doing so I found an error in the 120-minute stress test that I had reported as passed.**
+
+**Correction: the SD card's data were not read back from the card.** The test drops the page cache before reading back, but the kernel refuses the value it wrote (7), and the script hid the error; the read came from the cache. The card made 285,836 interrupts, and the writes alone need about 276,000. The results for the memory, the Ethernet and the act of writing to the card stand. The script is corrected and now also checks how much was read from the card. **"P1's gate is passed" is withdrawn until the 120 minutes are run again.** The records and the README are corrected (dev `a166819`, main `07a7aba`). The script comes from mmRISC-2, so the same should hold for mmRISC-2's and mmRISC-3's stress tests.
+
+Kernel A turns on the high-resolution timers; kernel B also makes requests of 64 KB in place of 4 KB. They are loaded by TFTP, the card's boot files are unchanged.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The SD card reads about 19 times and writes about 24 times faster**: sequential read 0.41 → 5.02 (A) → 7.84 MB/s (B), write and sync 0.20 → 2.45 → 4.71 MB/s. All data read back right from the card. The corrected stress test runs with kernel B: 3 minutes first to see that the new check works, then 120 minutes, until about 18:40. Whether to put the new kernel on the card I will ask after the test.
+<!-- /answer -->

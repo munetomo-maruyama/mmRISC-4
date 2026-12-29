@@ -11,9 +11,8 @@
 #                        card's second partition (ext4, BusyBox)
 #   fw_jump_initrd.bin   the same with the root in an initramfs at
 #                        0x8200_0000 (rdinit=/init): no card needed
-#   Image                mmRISC-2's kernel, unchanged (litex-hub/linux
-#                        4929f78c, 7.2.0-rc2, mmRISC-2's software/boot/
-#                        linux.config; it has LiteUART, LiteSDCard, LiteEth)
+#   Image                build_kernel.sh's (litex-hub/linux 4929f78c, 7.2.0-rc2,
+#                        with a fast SD card); run that first
 #   initrd.cpio.gz       mmRISC-2's BusyBox (initrd_bb) with mmRISC-2's
 #                        software/rootfs on top (inittab: the mounts, DHCP on
 #                        eth0, a shell on the console; the udhcpc script)
@@ -40,6 +39,8 @@
 #   MMRISC2  mmRISC-2's repository (default ../mmRISC-2 beside this one)
 #   OPENSBI  OpenSBI's source (default mmRISC-2's LitexRocket/software/opensbi,
 #            3593a5f; mmRISC-2's opensbi_patches applied to a copy)
+#   KERNEL   the kernel's Image (default ~/mmlitex_build/linux_mm4's; mmRISC-2's
+#            software/boot/Image works too, with a slow SD card)
 #   INITRD   the BusyBox initramfs (default ~/mmlitex_build/initrd_bb)
 #---------------------------------------------------------------------------
 set -e
@@ -49,6 +50,7 @@ REPO=$(dirname "$LITEX_SYSTEM")
 MMRISC2=${MMRISC2:-$(cd "$REPO/../mmRISC-2" && pwd)}
 OPENSBI=${OPENSBI:-$MMRISC2/LitexRocket/software/opensbi}
 INITRD=${INITRD:-$HOME/mmlitex_build/initrd_bb}
+KERNEL=${KERNEL:-$HOME/mmlitex_build/linux_mm4/arch/riscv/boot/Image}
 OUT=${1:-$LITEX_SYSTEM/build/linux}
 DTS=$LITEX_SYSTEM/software/boot/mmrisc4_nexys.dts
 CPU_CLK=${CPU_CLK:-100000000}
@@ -56,14 +58,14 @@ ROOTFS=$MMRISC2/LitexSystem/software/rootfs
 export PATH=/opt/riscv/bin:$PATH
 X=riscv64-unknown-linux-gnu-
 command -v ${X}gcc > /dev/null || { echo "no ${X}gcc"; exit 1; }
-for f in "$OPENSBI/Makefile" "$INITRD" "$MMRISC2/LitexSystem/software/boot/Image" "$ROOTFS/etc/inittab"; do
+for f in "$OPENSBI/Makefile" "$INITRD" "$KERNEL" "$ROOTFS/etc/inittab"; do
     [ -e "$f" ] || { echo "missing: $f"; exit 1; }
 done
 mkdir -p "$OUT"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 
-echo "== the kernel: mmRISC-2's Image"
-cp "$MMRISC2/LitexSystem/software/boot/Image" "$OUT/Image"
+echo "== the kernel: $KERNEL"
+cp "$KERNEL" "$OUT/Image"
 
 echo "== the initramfs: BusyBox and mmRISC-2's rootfs files"
 mkdir -p "$W/ov"

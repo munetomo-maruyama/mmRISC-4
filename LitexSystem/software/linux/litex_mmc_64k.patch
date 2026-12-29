@@ -1,3 +1,6 @@
+The SD card of LiteX: requests of 64 KB in place of 4 KB, and 500 ms in place of 20 ms for one
+to end. For litex-hub/linux 4929f78c (7.2.0-rc2). License: GPL-2.0, as the file it changes.
+
 --- a/drivers/mmc/host/litex_mmc.c
 +++ b/drivers/mmc/host/litex_mmc.c
 @@ -67,7 +67,9 @@
@@ -11,7 +14,7 @@
  
  #define SD_INIT_DELAY_US  1000
  #define SD_INIT_CLK_HZ    400000
-@@ -536,12 +538,7 @@
+@@ -536,12 +538,6 @@
  	struct clk *clk;
  	int ret;
  
@@ -21,11 +24,10 @@
 -	 * If for some reason we need to modify max_blk_count, we must also
 -	 * re-calculate `max_[req,seg]_size = max_blk_size * max_blk_count;`
 -	 */
-+
  	mmc = devm_mmc_alloc_host(dev, sizeof(*host));
  	if (!mmc)
  		return -ENOMEM;
-@@ -569,6 +566,17 @@
+@@ -569,6 +565,17 @@
  	if (ret)
  		return ret;
  

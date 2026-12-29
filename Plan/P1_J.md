@@ -1809,7 +1809,15 @@ JTAG の書き込みは 10 MHz でも正しいが、読み出しは 10 MHz で�
 - 見えたこと: カードから初めて読む `gdb --version` に 60 秒(2 回目は 3.6 秒)。4 KB の読み出し 1,024 回が 1 回あたりちょうど 10.0 ms。
 - カーネル(mmRISC-2 からのもの)は `CONFIG_HZ=100` で、高分解能タイマーがない。`litex_mmc.c` は、データの転送がまだ終わっていないと `readx_poll_timeout` で 5 µs 以下だけ眠るが、この設定では次のティックまで、最大 10 ms 眠る。1 回の要求は 4 KB までなので、4 KB / 10 ms ≒ 410 KB/s になる。
 - BIOS は同じカードから 15 MB を約 5 秒で読む。
-- `CONFIG_HIGH_RES_TIMERS=y` のカーネルで速くなるはずだが、試していない。
+- **直した**(`scripts/build_kernel.sh`、`software/linux/litex_mmc_64k.patch`)。測定は `scripts/sd_bench.py` で、読む前に毎回キャッシュを捨てる。どの版も、データは md5 で一致し、カードのエラーはない。
+
+| 測定(BusyBox) | 元のカーネル | A: `CONFIG_HIGH_RES_TIMERS=y` | B: A と 1 回 64 KB の要求 |
+|---|---|---|---|
+| まとめて読む、8 MB | 0.41 MB/s | 5.02 MB/s | **7.84 MB/s** |
+| ext4 に書いて sync、8 MB | 0.20 MB/s | 2.45 MB/s | **4.71 MB/s** |
+| `Image` を読んで md5、15 MB | 39.0 秒 | 4.2 秒 | **3.1 秒** |
+
+  カードのクロックは 25 MHz(4 ビットで最大 12.5 MB/s)。50 MHz は試していない。
 
 **新しいビットストリームでの確認**(カードから起動、記録は `build/runs/soc2_20261229/board`)
 
