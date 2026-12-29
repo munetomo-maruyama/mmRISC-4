@@ -16,8 +16,9 @@
 # After 15 minutes without a character from the console the board is looked into by telnet. At the end the counts,
 # /proc/interrupts, reboot to litex>. Prints STRESS BOARD RESULT : PASS / FAIL.
 #---------------------------------------------------------------------------
-import os, re, socket, sys, time
+import hashlib, os, re, socket, sys, time
 from board_linux import Board, PROMPT
+HERE = os.path.dirname(os.path.abspath(__file__))
 MINUTES = int(sys.argv[1]) if len(sys.argv) > 1 else 120
 CARD    = (sys.argv[3] if len(sys.argv) > 3 else "sd") == "sd"
 B = Board(sys.argv[2] if len(sys.argv) > 2 else "stress_board.log")
@@ -52,8 +53,8 @@ if up:
         ok = re.search(rb"\n/dev/mmcblk0p2\s+\d+", b) is not None       # df's line, not the echo
         B.check("the card's second partition mounted", ok)
         if ok: where = "/mnt/sd/stress.mm4"
-    b = B.sh("tftp -g -r mm4/stress.sh -l /root/stress.sh %s && sed -n 3p /root/stress.sh" % B.server, 60)
-    B.check("stress.sh fetched", b"long run on" in b)
+    b = B.sh("tftp -g -r mm4/stress.sh -l /root/stress.sh %s && md5sum /root/stress.sh" % B.server, 60)
+    B.check("stress.sh fetched, md5 right", hashlib.md5(open(os.path.join(HERE, "../software/linux/stress.sh"), "rb").read()).hexdigest().encode() in b)
     t0 = time.time()
     B.send("STRESS_SD=%s sh /root/stress.sh %s %d\r" % (where, B.server, MINUTES))
     # stress.sh may first wait up to 10 minutes for the random generator

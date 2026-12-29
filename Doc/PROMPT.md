@@ -6359,3 +6359,15 @@ Kernel A turns on the high-resolution timers; kernel B also makes requests of 64
 
 **The SD card reads about 19 times and writes about 24 times faster**: sequential read 0.41 → 5.02 (A) → 7.84 MB/s (B), write and sync 0.20 → 2.45 → 4.71 MB/s. All data read back right from the card. The corrected stress test runs with kernel B: 3 minutes first to see that the new check works, then 120 minutes, until about 18:40. Whether to put the new kernel on the card I will ask after the test.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background work)**
+
+The 3-minute trial passed: 88 MiB read from the card for 44 rounds of 2 MiB, so the new check works. Progress of the 120 minutes, no error: 17:08 about 22 % (364 checks right), 17:38 about 47 % (907), 18:08 about 73 % (1,449).
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The corrected 120-minute stress test passed: 2,169 checks, no error, 3,530 MiB read back from the card. P1's gate is passed at 100 MHz.** The script had printed FAIL for one item, the fetching of `stress.sh`: the file's third line begins with `# `, which my script took for the shell's prompt. The file was right; the check now compares its md5. The new kernel is being checked with Linux, Debian and CoreMark; I asked whether to put it on the card.
+<!-- /answer -->
