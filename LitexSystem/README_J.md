@@ -32,6 +32,7 @@ mmRISC-3 の `LitexSystem` を mmRISC-4 に合わせたもの(P1 の S5、`Plan/
 | スクリプト | 内容 |
 |---|---|
 | `scripts/board_bios.py [--program]` | J13 の UART で BIOS の起動、DDR3 のメモリテスト、速度。SD カード、Ethernet のリンク、DHCP、ping は結果を示すだけ |
+| `scripts/uart_monitor.py [ログ]` | UART の送受信をその場で表示する。別の端末で先に動かしておくと、ほかのスクリプトはこれを通してポートを使う |
 | `scripts/jtag_check.tcl` | Pmod JA の JTAG で停止、レジスタ、SoC の識別子、ステップ、再開 |
 
 4. Linux のイメージを作る。`build/linux` ができる。
@@ -43,8 +44,8 @@ mmRISC-3 の `LitexSystem` を mmRISC-4 に合わせたもの(P1 の S5、`Plan/
 
 | イメージの場所 | `scripts/linux_check.py <ログ>` に渡すもの |
 |---|---|
-| TFTP。この VM のサーバーの `mm4/`(`build/linux` のファイル) | `mm4/mm4linux.json`。ルートが SD カードなら `mm4/mm4linux_sd.json`(どちらもまだ試していない) |
-| SD カード | `sdcard`(まだ試していない) |
+| TFTP。この VM のサーバーの `mm4/`(`build/linux` のファイル) | `mm4/mm4linux.json`。ルートが SD カードなら `mm4/mm4linux_sd.json`(後者はまだ試していない) |
+| SD カード | `sdcard`。第 1 パーティションに `build/linux/sdcard_initrd/` のファイルを置く |
 | どちらもないとき JTAG。`LitexSystem/` で `openocd -f openocd/nexys_jtag.cfg -f scripts/jtag_load.tcl -c shutdown`(1〜2 分) | `memory`。書いた後にボードや CPU をリセットするとイメージが壊れるので、BIOS の `crc` で確かめる |
 
 | ファイル | 中身 |

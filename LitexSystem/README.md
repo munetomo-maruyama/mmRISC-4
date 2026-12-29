@@ -32,6 +32,7 @@ Two scripts check the board from this VM (both PASS on 2026-12-29). `board_bios.
 | Script | What it checks |
 |---|---|
 | `scripts/board_bios.py [--program]` | over J13's UART: the BIOS's start, the DDR3's memory test, its speed. The SD card, the Ethernet's link, DHCP and ping are only reported |
+| `scripts/uart_monitor.py [log]` | shows the UART live, both directions. Run it first in a terminal of its own; the other scripts then use the port through it |
 | `scripts/jtag_check.tcl` | over Pmod JA's JTAG: halt, registers, the SoC's identifier, steps, resume |
 
 4. Make the Linux images, into `build/linux`.
@@ -43,8 +44,8 @@ Two scripts check the board from this VM (both PASS on 2026-12-29). `board_bios.
 
 | Where the images come from | What to give `scripts/linux_check.py <log>` |
 |---|---|
-| TFTP, `mm4/` on this VM's server (`build/linux`'s files) | `mm4/mm4linux.json`; with the root on the SD card `mm4/mm4linux_sd.json` (neither tried yet) |
-| the SD card | `sdcard` (not tried yet) |
+| TFTP, `mm4/` on this VM's server (`build/linux`'s files) | `mm4/mm4linux.json`; with the root on the SD card `mm4/mm4linux_sd.json` (the latter not tried yet) |
+| the SD card | `sdcard`, with `build/linux/sdcard_initrd/`'s files on its first partition |
 | JTAG, without either: `openocd -f openocd/nexys_jtag.cfg -f scripts/jtag_load.tcl -c shutdown` from `LitexSystem/` (1 to 2 minutes) | `memory`. A reset of the board or the CPU after the load damages the images: check them with the BIOS's `crc` |
 
 | File | What it is |

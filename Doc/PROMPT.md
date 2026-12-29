@@ -6130,3 +6130,55 @@ Do we connect the LAN cable to the board and go on to S5.3 (Linux on the board)?
 ```text
 Connected, go on to S5.3.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**Linux boots on the real mmRISC-4.** At 100 MHz it takes 3 s from the BIOS's boot command to BusyBox's shell. All 12 checks PASS; the documents are updated and pushed (dev `6941906`; main, READMEs only, `4c32f9e`).
+
+| Check | Result |
+|---|---|
+| Ethernet | link, DHCP and ping work in both the BIOS and Linux |
+| Linux | OpenSBI, the kernel, the shell, a file written and read, back to the BIOS by `reboot`: PASS |
+| Boot by TFTP and from the SD card | **not tested** |
+
+Writing to the TFTP folder needs the sudo password, so this time the images were written straight into the memory over JTAG. It has booted only once, so I will repeat it once TFTP can be used.
+
+**Three stumbles came before the success, but none pointed to a fault of the core.**
+- **OpenSBI stopped right after its start**: a setting of OpenOCD's stayed in the CPU, and an `ebreak` instruction halted it. The scripts now put the setting back.
+- **A kernel panic**: the kernel in the memory was damaged before the boot. Probably because the CPU was reset after the load, but that is not verified. Written again, it booted.
+- **Answers over the UART vanished**: only right after this VM opens the port. The scripts now wait 0.7 s.
+
+**What I ask of you next**
+1. Make the folder for TFTP (it needs the sudo password). I will put the files in.
+
+```bash
+sudo install -d -o taka -g taka /srv/tftp/mm4
+```
+
+2. Prepare the SD card. Copy the 4 files in `LitexSystem/build/linux/sdcard_initrd/` to its first partition (FAT), and put it into the board. Files of the same names are overwritten, so move away what you want to keep. It can wait; TFTP can be checked first.
+3. When convenient, run `build_nexys_video.bat` on the Windows VM (the SoC with the FP registers' correction).
+
+The choices are "folder made" (TFTP alone first) or "both done".
+
+Have you made the mm4 folder for TFTP and prepared the SD card?
+<!-- /answer -->
+
+## 107. 2026-12-29 09:37:59 JST
+
+```text
+I want to watch the board work in real time too. Please show what is sent and received, live, at the right of the screen.
+The folder and the SD card are both done. I have started Vivado.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The tab "Board UART" at the right of the screen shows the repeated boots now running: three from the SD card and one by TFTP, about 4 more minutes. When they end I will put the results into the documents, push, and tell you. Vivado is in the middle of synthesis.
+<!-- /answer -->
+
+## 108. 2026-12-29 09:47:28 JST
+
+```text
+I want to put the PC to sleep and turn the board off. Please suspend the work at a good stopping point. I will resume later.
+```

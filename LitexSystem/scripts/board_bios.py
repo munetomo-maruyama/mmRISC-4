@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 args = [a for a in sys.argv[1:] if a != "--program"]
 def find_uart():
+    if os.path.exists("/tmp/mmrisc4_uart"): return "/tmp/mmrisc4_uart"     # uart_monitor.py shares the port
     for tty in sorted(glob.glob("/sys/class/tty/ttyUSB*")):
         usb = os.path.realpath(os.path.join(tty, "device", "..", ".."))
         try:

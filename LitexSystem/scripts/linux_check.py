@@ -29,6 +29,7 @@ SERVER = subprocess.run("ip -4 route get 1.1.1.1", shell=True, capture_output=Tr
 SERVER = re.search(r"src (\S+)", SERVER).group(1)
 
 def find_uart():
+    if os.path.exists("/tmp/mmrisc4_uart"): return "/tmp/mmrisc4_uart"     # uart_monitor.py shares the port
     for tty in sorted(glob.glob("/sys/class/tty/ttyUSB*")):
         usb = os.path.realpath(os.path.join(tty, "device", "..", ".."))
         try:
