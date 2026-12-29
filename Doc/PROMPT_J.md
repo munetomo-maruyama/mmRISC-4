@@ -6438,3 +6438,41 @@ CPU が空いたので、負荷試験と `SIM/TOP` のテストを並行して�
 ```text
 つないだ
 ```
+
+<!-- answer -->
+**Claude Codeの回答**
+
+**mmRISC-4 が初めて実機で動きました。** Nexys Video の 100 MHz で BIOS、DDR3、JTAG がすべて PASS し、S5.2 は終わりです。文書を更新して push しました(dev `f6909d3`、main は README だけで `924c2c1`)。
+
+| 確認 | 結果 |
+|---|---|
+| BIOS の起動 | `mmRISC-4 (RV64GC) @ 100MHz` と表示し、プロンプトまで到達。3 回とも PASS |
+| DDR3 | 16 MB のメモリテスト PASS。書き込み 71.1、読み出し 168.9 MiB/s |
+| JTAG | 停止、レジスタの読み書き、ステップ、再開が PASS。その後も BIOS は応答する |
+| SD カード | **未確認**: カードが入っていない |
+| Ethernet | **未確認**: LAN のリンクが上がっていない(ケーブル未接続と思われます) |
+
+**直したのは確認用スクリプトだけです。**
+- **`board_bios.py`**: カードがないと `sdcard_init` が約 17 分戻りません。先にカードの有無と LAN のリンクを見るようにしました。
+- **`jtag_check.tcl`**: `misa` の期待値が誤っていたので、RTL の値に合わせました。
+
+**次は S5.3(ボードで Linux)です。**
+- **LAN ケーブル**: ボードをこの VM と同じ LAN につないでください。SD カードなしでも、TFTP で Linux を起動できます。イメージは作成済みで、TFTP サーバーに `mm4` フォルダを足して置きます。
+- **SD カード**: TFTP での起動が通ってから使います。まだ入れなくて構いません。
+- **Vivado**: FP レジスタの修正を入れた SoC を用意しました。Linux は今のビットストリームで先に試せるので、都合のよいときに Windows VM で流してください。余裕が小さいため、100 MHz を満たすかは結果を見て確かめます。
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\LitexSystem\build\gateware
+build_nexys_video.bat
+```
+
+選択肢は「つないだ、S5.3 に進む」か「先に Vivado」です。
+
+ボードに LAN ケーブルをつないで S5.3(ボードで Linux)に進みますか?
+<!-- /answer -->
+
+## 106. 2026-12-29 09:08:42 JST
+
+```text
+つないだ、S5.3 に進む
+```

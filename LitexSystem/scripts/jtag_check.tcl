@@ -75,6 +75,11 @@ for {set i 1} {$i <= 3} {incr i} {
     }
 }
 
+# dcsr.ebreakm / s / u back to 0: OpenOCD sets them when it connects, and an ebreak would then halt the CPU
+# instead of trapping (OpenSBI tries one at its start, to look for semihosting)
+riscv set_ebreakm off
+riscv set_ebreaks off
+riscv set_ebreaku off
 resume
 sleep 100
 chk "state after resume" "running" [riscv.cpu curstate]

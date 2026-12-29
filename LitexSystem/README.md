@@ -39,6 +39,14 @@ Two scripts check the board from this VM (both PASS on 2026-12-29). `board_bios.
 ./LitexSystem/scripts/build_linux.sh
 ```
 
+5. Linux on the board, with the BIOS at `litex>`. `linux_check.py` boots it and checks it, then reboots to the BIOS.
+
+| Where the images come from | What to give `scripts/linux_check.py <log>` |
+|---|---|
+| TFTP, `mm4/` on this VM's server (`build/linux`'s files) | `mm4/mm4linux.json`; with the root on the SD card `mm4/mm4linux_sd.json` (neither tried yet) |
+| the SD card | `sdcard` (not tried yet) |
+| JTAG, without either: `openocd -f openocd/nexys_jtag.cfg -f scripts/jtag_load.tcl -c shutdown` from `LitexSystem/` (1 to 2 minutes) | `memory`. A reset of the board or the CPU after the load damages the images: check them with the BIOS's `crc` |
+
 | File | What it is |
 |---|---|
 | `cpu/mmrisc4/` | LiteX's CPU definition (`core.py`) and the BIOS's start code |

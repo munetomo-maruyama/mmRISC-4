@@ -39,6 +39,14 @@ mmRISC-3 の `LitexSystem` を mmRISC-4 に合わせたもの(P1 の S5、`Plan/
 ./LitexSystem/scripts/build_linux.sh
 ```
 
+5. ボードで Linux を動かす(BIOS は `litex>` の状態)。`linux_check.py` が起動と確認を行い、`reboot` で BIOS に戻す。
+
+| イメージの場所 | `scripts/linux_check.py <ログ>` に渡すもの |
+|---|---|
+| TFTP。この VM のサーバーの `mm4/`(`build/linux` のファイル) | `mm4/mm4linux.json`。ルートが SD カードなら `mm4/mm4linux_sd.json`(どちらもまだ試していない) |
+| SD カード | `sdcard`(まだ試していない) |
+| どちらもないとき JTAG。`LitexSystem/` で `openocd -f openocd/nexys_jtag.cfg -f scripts/jtag_load.tcl -c shutdown`(1〜2 分) | `memory`。書いた後にボードや CPU をリセットするとイメージが壊れるので、BIOS の `crc` で確かめる |
+
 | ファイル | 中身 |
 |---|---|
 | `cpu/mmrisc4/` | LiteX の CPU の定義(`core.py`)と BIOS の起動コード |

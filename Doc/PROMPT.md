@@ -6092,3 +6092,41 @@ Are the board's three USB cables connected to this VM?
 ```text
 Connected.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**mmRISC-4 runs on real hardware for the first time.** On the Nexys Video at 100 MHz the BIOS, DDR3 and JTAG all PASS, and S5.2 ends. The documents are updated and pushed (dev `f6909d3`; main, READMEs only, `924c2c1`).
+
+| Check | Result |
+|---|---|
+| The BIOS's start | prints `mmRISC-4 (RV64GC) @ 100MHz` and reaches its prompt. PASS three times |
+| DDR3 | memory test of 16 MB PASS. Write 71.1, read 168.9 MiB/s |
+| JTAG | halt, registers read and written, steps, resume PASS. The BIOS goes on answering |
+| SD card | **not tested**: no card in the slot |
+| Ethernet | **not tested**: no link (the cable is probably not connected) |
+
+**Only the checking scripts were corrected.**
+- **`board_bios.py`**: without a card `sdcard_init` does not return for some 17 minutes. It now looks for the card and the link first.
+- **`jtag_check.tcl`**: the expected `misa` was wrong; it now is the RTL's value.
+
+**Next is S5.3 (Linux on the board).**
+- **LAN cable**: connect the board to the same LAN as this VM. Linux can boot by TFTP without an SD card. The images are made; I will add an `mm4` folder to the TFTP server for them.
+- **SD card**: used after the boot by TFTP works. It need not be in yet.
+- **Vivado**: the SoC with the FP registers' correction is ready. Linux can be tried on the present bitstream first, so please run it on the Windows VM when convenient. The margin is small, so whether 100 MHz is met will be seen from the result.
+
+```bat
+cd /d Z:\Documents\CQ\RISCV\mmRISC\mmRISC-4\LitexSystem\build\gateware
+build_nexys_video.bat
+```
+
+The choices are "connected, go on to S5.3" or "Vivado first".
+
+Do we connect the LAN cable to the board and go on to S5.3 (Linux on the board)?
+<!-- /answer -->
+
+## 106. 2026-12-29 09:08:42 JST
+
+```text
+Connected, go on to S5.3.
+```

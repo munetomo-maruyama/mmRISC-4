@@ -25,6 +25,7 @@ def find_uart():
             pass
     sys.exit("no FT232R (J13) on this VM")
 port = serial.Serial(find_uart(), 115200, timeout=0.05)
+time.sleep(0.7)     # what goes over the FT232R right after its opening is often lost on this VM
 log = open(args[0] if args else "board_bios.log", "w")
 bad = 0
 def out(s): sys.stdout.write(s); sys.stdout.flush(); log.write(s); log.flush()
