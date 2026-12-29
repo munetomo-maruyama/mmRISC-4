@@ -8,13 +8,14 @@
 // outside on ALU 0's write (x0, in cycles when ALU 0's µop writes nothing).
 // A source is a register whose value is ready for the µop's EX (back to back
 // from an ALU, from the load register in its cycle); a destination is a
-// register nobody has read or written for a few cycles (renaming). Jumps
+// register of the port's bank (tag = {bank, 6 bits}) nobody has read or written for a few cycles (renaming);
+// after the reset x1 .. x31's registers read as 0. Jumps
 // (rf_jmp, any port) write rf_link and give a + b in br_s at EX + 1. The
 // reference computes every result when the µop is issued; checked: r_ex (tag
 // and data), the memory operands in EX, the branch decisions, the jumps' sums.
 //---------------------------------------------------------------------------
 module tb_M4_EXU;
-    localparam int NREG = 96, TAGW = 7, NA = 3, NBR = 2, NM = 3;
+    localparam int NREG = 256, TAGW = 8, NA = 3, NBR = 2, NM = 3;
     localparam int NCYC = 200000;
 
     logic clk = 0, rst_n = 0;
@@ -41,7 +42,7 @@ module tb_M4_EXU;
     logic [NA-1:0][TAGW-1:0] r_t;
     logic [NA-1:0][63:0]     r_d;
 
-    M4_EXU #(.NREG(NREG), .TAGW(TAGW), .NA(NA), .NBR(NBR), .NM(NM)) dut (.*);
+    M4_EXU #(.TAGW(TAGW), .NA(NA), .NBR(NBR), .NM(NM)) dut (.*);
 
     // operations (mmRISC-3's OOO_ALU encoding)
     localparam logic [5:0] ADD = 0, SUB = 1, SLL = 2, SLT = 3, SLTU = 4, XOR_ = 5, SRL = 6, SRA = 7,
@@ -137,9 +138,9 @@ module tb_M4_EXU;
         if (ncand == 0) return -1;
         return cand[$urandom_range(0, ncand - 1)];
     endfunction
-    function int pick_dst(longint now);
+    function int pick_dst(longint now, int bank);       // bank 0: the load's, 1 + p: ALU p's
         ncand = 0;
-        for (int i = 1; i < NREG; i++) if (!used[i] && now - last[i] > 4) begin cand[ncand] = i; ncand++; end
+        for (int i = 64 * bank + (bank == 0); i < 64 * bank + (bank == 0 ? 64 : 32); i++) if (!used[i] && now - last[i] > 4) begin cand[ncand] = i; ncand++; end
         if (ncand == 0) return -1;
         return cand[$urandom_range(0, ncand - 1)];
     endfunction
@@ -156,6 +157,11 @@ module tb_M4_EXU;
 
     initial begin
         for (int i = 0; i < NREG; i++) begin avail[i] = 64'h7FFF_FFFF_FFFF_FFFF; last[i] = -100; end
+        for (int a = 0; a < 31; a++) begin avail[64 * (a % 3 + 1) + a / 3] = 0; val[64 * (a % 3 + 1) + a / 3] = 0; end
+        for (longint c = 0; c < 2; c++) begin           // (the entries of the first two cycles: random otherwise)
+            for (int p = 0; p < NA; p++) begin e_r[c][p].v = 0; e_bv[c][p] = 0; e_jv[c][p] = 0; end
+            for (int m = 0; m < NM; m++) begin e_mu[c][m] = 0; e_m[c][m] = 0; end
+        end
         rf_v = '0; rf_muse = '0; ld_nv = 0; ld_v = 0; x0_nv = 0; ld_pend = 0; x0_pend = 0;
         rf_op = '0; rf_shift = '0; rf_dst = '0; rf_brop = '0; rf_use = '0; rf_src = '0; rf_const = '0;
         rf_word = 0; rf_uw = 0; rf_wr = 0; rf_br = 0;
@@ -163,7 +169,7 @@ module tb_M4_EXU;
         ld_nt = 0; ld_t = 0; ld_d = 0; x0_nt = 0; x0_d = 0;
         repeat (3) @(posedge clk);
         rst_n = 1;
-        repeat (2 * NREG + 2) @(posedge clk);          // (the register file written: M4_EXU's ini)
+        repeat (40) @(posedge clk);          // (the register file written: M4_EXU's ini)
 
         for (cyc = 0; cyc < NCYC; cyc++) begin
             @(posedge clk); #1;
@@ -182,7 +188,7 @@ module tb_M4_EXU;
             ld_nv = 0; ld_nt = $urandom;
             if ($urandom_range(0, 1) == 0 || cyc < 30) begin
                 int d;
-                d = pick_dst(cyc);
+                d = pick_dst(cyc, 0);
                 if (d >= 0) begin
                     ld_nv = 1; ld_nt = TAGW'(d); used[d] = 1; last[d] = cyc;
                     ld_pend = 1; ld_pt = TAGW'(d); ld_pd = rnd64();
@@ -260,7 +266,7 @@ module tb_M4_EXU;
             for (int p = 0; p < NA; p++) begin
                 if (rf_wr[p]) begin
                     int d;
-                    d = pick_dst(cyc);
+                    d = pick_dst(cyc, p + 1);
                     if (d < 0) begin rf_wr[p] = 0; e_r[cyc + 2][p].v = 0; continue; end
                     rf_dst[p] = TAGW'(d); used[d] = 1; last[d] = cyc;
                     val[d] = e_r[cyc + 2][p].d; avail[d] = cyc + 2;
@@ -271,7 +277,7 @@ module tb_M4_EXU;
             x0_nv = 0; x0_nt = $urandom;
             if (!(rf_v[0] && rf_wr[0]) && $urandom_range(0, 3) == 0) begin
                 int d;
-                d = pick_dst(cyc);
+                d = pick_dst(cyc, 1);
                 if (d >= 0) begin
                     x0_nv = 1; x0_nt = TAGW'(d); used[d] = 1; last[d] = cyc;
                     x0_pend = 1; x0_pd = rnd64();

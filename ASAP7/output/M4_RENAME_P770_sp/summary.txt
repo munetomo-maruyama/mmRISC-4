@@ -1,0 +1,63 @@
+top M4_RENAME  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 14 s, STA 3 s
+cells 44675, area 6143.589180 um2, flip-flops 7421, 0 SRAM shapes
+buffer trees: 383 trees, 1000 buffers; the largest fan-outs: 2138 1178 556 182 149 146 86 72 70 69
+endpoints over the period: 243, total -5.6 ns
+  the tightest registers (slack under 20 % of the period; the worst 8677 endpoints read): worst slack, endpoints, name
+     -58.5   248  rat[]
+     -52.5    52  g_free[].u_free.rb[]
+     -30.3    25  head[]
+      14.5    67  r2_ws[]
+      21.9    22  ds_src[]
+      26.3    11  ds_old[]
+      35.3    18  ds_dst[]
+      37.7   756  g_free[].u_free.g_ram[].mem[][]
+     124.0     1  in_take[]
+     128.0  1328  ckm[][]
+     141.6     2  r2_op[]
+all paths: worst slack -58.5 ps -> fmax 1207 MHz (828 ps), 14 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -58.5  14  restore_id[0] -> rat[86]$_DFF_PN1_
+     -58.4  14  restore_id[0] -> rat[47]$_DFF_PN1_
+     -58.4  14  restore_id[0] -> rat[79]$_DFF_PN0_
+     -52.5  16  restore_id[0] -> g_free[1].u_free.rb[7]$_DFF_PN0_
+     -51.9  14  restore_id[0] -> rat[55]$_DFF_PN0_
+     -48.4  14  restore_id[0] -> rat[110]$_DFF_PN1_
+     -46.5  14  restore_id[0] -> rat[87]$_DFF_PN1_
+     -46.4  14  restore_id[0] -> rat[119]$_DFF_PN1_
+     -46.0  14  restore_id[0] -> rat[103]$_DFF_PN0_
+     -45.9  14  restore_id[0] -> rat[206]$_DFF_PN1_
+     -43.8  14  restore_id[0] -> rat[222]$_DFF_PN1_
+     -39.3  15  restore_id[0] -> rat[8]$_DFF_PN1_
+     -39.3  15  restore_id[0] -> rat[75]$_DFF_PN0_
+     -39.2  15  restore_id[0] -> rat[115]$_DFF_PN0_
+     -39.2  15  restore_id[0] -> rat[37]$_DFF_PN0_
+     -39.2  15  restore_id[0] -> rat[136]$_DFF_PN0_
+     -39.1  15  restore_id[0] -> rat[35]$_DFF_PN1_
+     -39.1  15  restore_id[0] -> rat[65]$_DFF_PN1_
+     -39.0  15  restore_id[0] -> rat[19]$_DFF_PN1_
+     -38.5  15  restore_id[0] -> rat[113]$_DFF_PN0_
+  failing endpoints of these by name: rat$_DFF_PN0_ 26, rat$_DFF_PN1_ 22, g_free.u_free.rb$_DFF_PN0_ 2
+reg2reg: worst slack -6.0 ps -> fmax 1289 MHz (776 ps), 19 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      -6.0  19  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[80]$_DFF_PN0_
+      -5.3  19  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[168]$_DFF_PN1_
+      -5.3  19  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[40]$_DFF_PN0_
+      -5.0  19  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[0]$_DFF_PN0_
+      -4.7  19  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[208]$_DFF_PN1_
+      -4.7  19  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[240]$_DFF_PN0_
+      -1.7  21  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[43]$_DFF_PN1_
+      -1.4  21  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[19]$_DFF_PN1_
+      -1.3  21  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[27]$_DFF_PN1_
+      -1.2  21  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[35]$_DFF_PN1_
+      -1.1  21  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[3]$_DFF_PN1_
+      -1.0  21  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[11]$_DFF_PN1_
+      -0.8  21  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[51]$_DFF_PN1_
+       0.5  19  g_free[0].u_free.rb[12]$_DFF_PN0_ -> rat[85]$_DFF_PN0_
+       1.4  19  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[101]$_DFF_PN0_
+       1.6  19  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[45]$_DFF_PN0_
+       1.6  19  g_free[0].u_free.rb[12]$_DFF_PN0_ -> rat[173]$_DFF_PN0_
+       1.6  19  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[133]$_DFF_PN0_
+       1.7  19  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[29]$_DFF_PN0_
+       1.7  19  g_free[0].u_free.rb[8]$_DFF_PN0_ -> rat[69]$_DFF_PN0_
+  failing endpoints of these by name: rat$_DFF_PN1_ 9, rat$_DFF_PN0_ 4

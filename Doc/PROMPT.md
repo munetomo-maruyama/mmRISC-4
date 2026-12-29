@@ -6457,3 +6457,71 @@ Look into cutting LUTs.
 
 Splitting the integer register file by write port is the one cut in the core that costs no measured performance: an estimated 3 to 4k LUTs net, CoreMark unchanged at 5.601. Smaller queues and tables are not worth it (the ALU queues 8 → 6 cost 3.9 %, a memory queue of 8 makes `axpy` 31 % slower, the FTQ at half its size costs 29 %). The core alone cannot close the gap of 19k. Recommended: the split register file, the vector unit with DLEN 128 (VLEN stays 256), the matrix unit decided after the vector unit is measured, and a trial place and route to see whether about 108.5k (81 %) still meets 100 MHz. No RTL of the repository was changed (Plan/P1 8.37). Asked: go on with this combination, starting with the register file?
 <!-- /answer -->
+
+## 120. 2026-12-29 22:16:27 JST
+
+```text
+Start with the split.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The regression is under way. So far: `run_core`'s 1,500 runs pass. On ASAP7 (placed) `M4_RENAME` makes 1,300 MHz, just at the goal of 1,299 MHz, with 22 % more area; `M4_EXU` is being placed, its area before placement down from 19.5k to 8.1k µm². `run_cpu`, the other ASAP7 blocks and yosys on the whole CPU are running; the rest of the regression follows, about 2 hours.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+`M4_EXU` on ASAP7, placed: 1,271 → **1,305 MHz** (the goal is met), 20,250 → **8,451 µm²** (−58 %).
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+yosys on the whole CPU: **96,854 → 93,749 LUTs, −3.1k net**, within the estimate of −3 to −4k: about −5k in the register file, +2k in renaming and steering.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+The design before the change passes with all 5 seeds, and both initialization bugs are detected: every new or rewritten bug injection is detected. Of the regression, `run_core`, `run_cpu` and `priv` are done without a failure; about 1 hour 15 minutes are left. All of the bug injection (about 650 items, about 5 hours) comes after it.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The regression is complete with no failure**, including standin, `SIM/OCD` and `run_core` on the final RTL. Vivado's run 30 can start (`synth_m4.bat cpu`); the RTL stays as it is. The bug injection (655 items) runs meanwhile, about 4 hours.
+<!-- /answer -->
+
+## 121. 2026-12-30 00:55:59 JST
+
+```text
+Vivado is done.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+CoreMark and `mb` are the same to the cycle. The comparison on `vm` and ASAP7 go on; waiting for them.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**Run 30: 5.0k fewer LUTs (85.2k → 80.2k, 59.9 %), but 99.4 MHz, just short of 100 MHz** (slack +0.012 → −0.057 ns, 3 endpoints). The two kinds of paths are fixed, both outside the split register file: the PMP's verdict to the write enable of `M4_MMU`'s `a_perm` (now written without waiting for it), and a load's data to `czero`'s zero test (moved from behind the mux to beside it). CoreMark (5.652/MHz) and `mb` are the same to the cycle; `M4_EXU` on ASAP7 makes 1,344 MHz.
+
+In the trial of the fixes 467 of the 1,648 `vm` runs failed: the bug injection that began at the same time had removed the programs in use. That was my mistake in running them together; the regression, now running in full on the final RTL, checks it again. The rest of the bug injection follows on the final RTL, about 3 hours in all. Asked: run Vivado's run 31 (`synth_m4.bat cpu`)?
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The regression on the final RTL has no failure, except that standin did not run** (my script called it wrongly; it is running now). The cycles are all the same as before the fixes, and `vm`'s 1,648 runs pass. Of the bug injection's 655 items 423 are detected, none missed.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background work)**
+
+Progress of the bug injection: 04:21 about 74 %, 04:51 about 87 %, 05:21 only the last few of `mutate_dbg` left; none missed. standin passes. With 3 new items for `czero` there are 658.
+<!-- /answer -->

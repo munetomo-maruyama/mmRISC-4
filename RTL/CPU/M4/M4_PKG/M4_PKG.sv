@@ -261,6 +261,7 @@ package M4_PKG;
         logic          fst;        // an FP store
         logic          fld;        // an FP load
         logic          fwr;        // writes an FP register (rd)
+        logic          iwr;        // ... an integer register
         logic [1:0]    fk;         // FK_*
         logic [4:0]    fop;        // FO_*
         logic [1:0]    ffmt;

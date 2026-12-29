@@ -21,20 +21,24 @@
 //       checkpoint undone (their old mappings), and the free list's head
 //       after the checkpoint's µop. So a restore is one cycle
 //
-// The loop that closes in a cycle is R2's: the free list's head and rows,
-// the banks' read, the bank select, the RAT's next state, the head's adder.
-// The pipeline moves on with go = ~ds_v | ds_take (R2 -> DS), and R1 -> R2
-// with adv1 = go and registers to spare and no restore / flush / init.
+// The loop that closes in a cycle is R2's: the free lists' heads and rows,
+// the reads, the choice by the slot's bank, the RAT's next state, the heads'
+// adders. The pipeline moves on with go = ~ds_v | ds_take (R2 -> DS), and
+// R1 -> R2 with adv1 = go and registers to spare and no restore / flush / init.
 //
 //   RAT         32 x TAGW in flip-flops, 9 reads in R1, its writes in R2
-//   free list   a ring of 64 places (NREG - 32 tags), 4 banks of LUT RAM,
-//               place p in bank p % 4 with a row register a bank (no adder in
-//               front of the read); the pointers are 7 bits (64 free is not 0)
-//   commit      up to 3 old mappings back at the tail; the committed RAT
-//               (arat, flip-flops) and head (chead) for flush_all, which comes
-//               in a cycle without a commit
+//   registers   the integer ones are in 4 banks, one a write port of M4_EXU (P2 S0, 2026-12-29;
+//               until then 96 in one, each port with a copy of all): a tag is {bank, 6 bits}, bank
+//               0 the loads' (and M4_SER's) with 64, banks 1 .. 3 ALU 0 .. 2's with 32. So the port
+//               that will write a uop's result is known before its tag is taken: M4_CORE's
+//               steering a cycle earlier, into registers beside R2's (r2_bk, r2_hi)
+//   free lists  M4_FREE, a ring of tags a bank (the FP registers: one bank, one ring), 4 LUT RAMs
+//               each, a row register a RAM (no adder in front of the read)
+//   commit      up to 3 old mappings back at the tails (the integer ones a cycle later, from registers); the
+//               committed RAT (arat, flip-flops) and heads (chead, in M4_FREE) for flush_all, which
+//               comes in a cycle without a commit
 //   checkpoints NCK in LUT RAM (one write, one read): the RAT (31 x TAGW) and
-//               the head. One a group: a second µop that asks for one, and
+//               the heads. One a group: a second µop that asks for one, and
 //               what follows it, waits for the next cycle; and none while
 //               ck_ok is low (the controller keeps the open ones below NCK,
 //               counting the 2 that can be in R2 / DS). The ids go out in a
@@ -42,20 +46,22 @@
 //               resolved, the younger ones are gone); flush_all starts
 //               them at 0 again
 //
-// A group waits in R1 unless 9 registers were free in the last cycle
-// (free_ok: the groups in R2 and R1 and a cycle's lag). The table is not
-// valid after a reset until init has written the free list (16 cycles) and M4_EXU and M4_FPC
+// A group waits in R1 unless every bank had registers free in the last cycle for 3 groups (free_ok:
+// the groups in R2 and R1 and a cycle's lag): 3 x the most a group takes of it. All 31 registers can
+// come to live in one ALU's bank, with 1 left: then (no bank empty, R2 empty) one uop at a time goes
+// on (one_o), so nothing locks up. The tables are not
+// valid after a reset until init has written the free lists (16 cycles) and M4_EXU and M4_FPC
 // their register files (P1 S5): 208 cycles.
-// x0 maps to register 0 forever and is never written.
+// x0 maps to tag 0 forever and is never written. After a reset x1 .. x31 are spread over the ALUs' banks
+// (arch0), whose first 11 registers M4_EXU sets to 0.
 //
 // The FP registers (P1 S4.2): a second one of these beside the integer one, with FP = 1 (register 0
-// is as any other), NS = 3 sources and NREG = 64 (32 free tags in the same ring of 64 places). The
-// two take the same groups in the same cycles: adv_ok is the other one's free_ok; a µop writes
+// is as any other), NS = 3 sources, one bank of 64 (32 free tags in a ring of 64 places). The
+// two take the same groups in the same cycles: adv_ok is the other one's free_ok, one_i the integer one's one_o; a µop writes
 // in one of them only.
 //---------------------------------------------------------------------------
 module M4_RENAME #(
-    parameter int NREG = 96,
-    parameter int TAGW = 7,
+    parameter int TAGW = 8,                       // {bank, 6 bits}; the FP registers': 6
     parameter int NCK  = 8,
     parameter int W    = 3,
     parameter int NS   = 2,                       // sources a µop
@@ -74,12 +80,19 @@ module M4_RENAME #(
     input  logic [W-1:0]               in_ck,     // a checkpoint after this µop
     input  logic                       ck_ok,     // a checkpoint may be taken
     output logic                       free_ok,   // physical registers for what R1 and R2 may take
+    output logic                       one_o,     // ... for one uop only (a bank runs short; FP: never)
+    input  logic                       one_i,
     input  logic                       adv_ok,    // ... in the other register file
+    output logic [W-1:0]               in_tk,     // the uops that go on, if R1 does (early, as in_n)
     output logic [1:0]                 in_take,   // µops taken at this edge, 0 .. 3
     output logic [1:0]                 in_n,      // ... if R1 moves on: early, from R1 and ck_ok
     output logic                       in_adv,    // R1 moves on: late (in_take = in_adv ? in_n : 0)
     output logic                       in_adv_d,  // ... unless a restore or a flush comes (R1's data)
     input  logic [W-1:0][PAYW-1:0]     in_pay,    // carried to ds_pay unchanged
+
+    // ---- R2 (registers of M4_CORE's, the integer form): a slot's bank, one-hot; the bank's second tag
+    input  logic [W-1:0][3:0]          r2_bk,
+    input  logic [W-1:0]               r2_hi,
 
     // ---- DS
     output logic [W-1:0]               ds_v,
@@ -110,16 +123,20 @@ module M4_RENAME #(
 
     output logic                       ready      // init done
 );
-    localparam int NF  = NREG - 32;
-    localparam int PW  = 7;                        // pointers
+    localparam int NB  = FP ? 1 : 4;               // banks
+    localparam int PW  = 7;                        // pointers (a bank of 32: 6, 0 above)
     localparam int A0  = FP ? 0 : 1;               // the first register that is renamed
-    localparam int CKW = (32 - A0) * TAGW + PW;
+    localparam int CKW = (32 - A0) * TAGW + NB * PW;
 
     initial begin
-        assert (NF == 64 || NF == 32) else $error("M4_RENAME: NREG = 96 or 64 (a ring of 64 places)");
         assert (W == 3) else $error("M4_RENAME: W = 3");
-        assert (TAGW >= $clog2(NREG)) else $error("M4_RENAME: TAGW");
+        assert (TAGW == (FP ? 6 : 8)) else $error("M4_RENAME: TAGW");
     end
+
+    // the mapping after a reset
+    function automatic logic [TAGW-1:0] arch0(input int a);
+        return (FP || a == 0) ? TAGW'(a) : TAGW'(64 * ((a - 1) % 3 + 1) + (a - 1) / 3);
+    endfunction
 
     function automatic logic [CW-1:0] cinc(input logic [CW-1:0] a);
         return a == CW'(NCK - 1) ? '0 : a + 1'b1;
@@ -134,8 +151,7 @@ module M4_RENAME #(
 
     logic [TAGW-1:0] rat  [32];
     logic [TAGW-1:0] arat [32];
-    logic [PW-1:0]   head, tail, chead;
-    logic [3:0]      rb [4];                       // a bank's row of the next place
+    logic [NB-1:0][PW-1:0] head;                   // the free lists' heads
     logic [CW-1:0]   ck_next;
 
     // R2's registers
@@ -152,7 +168,7 @@ module M4_RENAME #(
 
     // DS's private registers
     logic [W-1:0][4:0]          ds_adst;
-    logic [PW-1:0]              ds_h0;             // the head before the group
+    logic [NB-1:0][PW-1:0]      ds_h0;             // the head before the group
     logic                       ds_new;            // the group's first cycle in DS
 
     //-----------------------------------------------------------------------
@@ -163,7 +179,7 @@ module M4_RENAME #(
         logic tk, seen;
         tk = 1'b1; seen = 1'b0;
         for (int k = 0; k < W; k++) begin
-            tk      = tk & in_v[k] & ~(in_ck[k] & (seen | ~ck_ok));
+            tk      = tk & in_v[k] & ~(one_i && k != 0) & ~(in_ck[k] & (seen | ~ck_ok));
             take[k] = tk;
             seen    = seen | (tk & in_ck[k]);
             wr1[k]  = tk & in_wr[k] & (FP || in_dst[k] != 5'd0);
@@ -225,7 +241,7 @@ module M4_RENAME #(
     assign go_d   = ~(|ds_v) | ds_take_d;
     assign adv1_d = go_d & free_ok & adv_ok & ~init_b;
     assign nx_go = go_d; assign nx_v = r2_v; assign nx_pay = r2_pay; assign nx_ck = r2_ck;
-    assign in_adv_d = adv1_d;
+    assign in_adv_d = adv1_d; assign in_tk = take;
     always_comb begin
         in_n = 2'd0;
         for (int k = 0; k < W; k++) in_n = in_n + 2'(take[k]);
@@ -260,29 +276,24 @@ module M4_RENAME #(
     //-----------------------------------------------------------------------
     // R2: the free list's read, the choices
     //-----------------------------------------------------------------------
-    (* ram_style = "distributed" *) logic [TAGW-1:0] fl0 [16];
-    (* ram_style = "distributed" *) logic [TAGW-1:0] fl1 [16];
-    (* ram_style = "distributed" *) logic [TAGW-1:0] fl2 [16];
-    (* ram_style = "distributed" *) logic [TAGW-1:0] fl3 [16];
-    logic [TAGW-1:0] top [4];
-    assign top[0] = fl0[rb[0]];
-    assign top[1] = fl1[rb[1]];
-    assign top[2] = fl2[rb[2]];
-    assign top[3] = fl3[rb[3]];
-
+    logic [NB-1:0][2:0][5:0]     top;              // each bank's next tags
+    logic [NB-1:0][1:0]          n2;               // ... how many the group in R2 takes
+    logic [NB-1:0]               b_ok, b_ge1;
+    logic [W-1:0][NB-1:0]        bk;               // a slot's bank
+    logic [W-1:0][1:0]           nth;
     logic [W-1:0][TAGW-1:0]      tag;
     logic [W-1:0][NS-1:0][TAGW-1:0] src_n;
     logic [W-1:0][TAGW-1:0]      old_n;
-    logic [3:0]                  pre;              // a bank gives its place
-    logic [1:0]                  n2;               // the writers of the group in R2
     always_comb begin
-        pre = 4'd0;
-        n2  = 2'd0;
+        n2 = '0;
         for (int k = 0; k < W; k++) begin
-            logic [1:0] pos;
-            pos    = head[1:0] + r2_off[k];
-            tag[k] = top[pos];
-            if (r2w[k]) begin pre[pos] = 1'b1; n2 = n2 + 2'd1; end
+            bk[k]  = FP ? NB'(1) : NB'(r2_bk[k]);
+            nth[k] = FP ? r2_off[k] : {1'b0, r2_hi[k]};
+            tag[k] = '0;
+            for (int b = 0; b < NB; b++) begin
+                tag[k] = tag[k] | ({TAGW{bk[k][b]}} & TAGW'({2'(b), top[b][nth[k]]}));
+                n2[b]  = n2[b] + 2'(r2w[k] & bk[k][b]);
+            end
         end
         for (int k = 0; k < W; k++) begin
             for (int s = 0; s < NS; s++) begin
@@ -330,11 +341,12 @@ module M4_RENAME #(
     logic [CKW-1:0] ck_wd;
     always_comb begin
         logic [W-1:0] young;
-        logic [PW-1:0] h;
+        logic [NB-1:0][PW-1:0] h;
         logic seen;
         young = '0; seen = 1'b0; h = ds_h0;
         for (int k = 0; k < W; k++) begin
-            if (!seen && ds_wr[k]) h = h + 1'b1;    // up to the checkpoint's µop
+            for (int b = 0; b < NB; b++)            // up to the checkpoint's µop
+                if (!seen && ds_wr[k] && (FP || ds_dst[k][TAGW-1 -: 2] == 2'(b))) h[b] = h[b] + 1'b1;
             if (seen) young[k] = ds_v[k] & ds_wr[k];
             if (ds_v[k] && ds_ck[k]) seen = 1'b1;
         end
@@ -347,7 +359,7 @@ module M4_RENAME #(
                 if (!hit && young[k] && ds_adst[k] == 5'(a)) begin v = ds_old[k]; hit = 1'b1; end
             ck_wd[(a - A0) * TAGW +: TAGW] = v;
         end
-        ck_wd[(32 - A0) * TAGW +: PW] = h;
+        ck_wd[(32 - A0) * TAGW +: NB * PW] = h;
     end
     (* ram_style = "distributed" *) logic [CKW-1:0] ckm [NCK];
     always_ff @(posedge clk) if (ck_we) ckm[ds_ckid] <= ck_wd;
@@ -355,49 +367,60 @@ module M4_RENAME #(
     assign ck_rd = ckm[restore_id];
 
     //-----------------------------------------------------------------------
-    // the free list's writes: the commits' old mappings at the tail; init
+    // the free lists. What a commit takes and gives back, by bank
     //-----------------------------------------------------------------------
-    logic [3:0]      f_w;
-    logic [3:0][3:0] f_r;
-    logic [3:0][TAGW-1:0] f_d;
-    logic [1:0]      f_n;
-    always_comb begin
-        logic [PW-1:0] t;
-        t = tail; f_w = '0; f_r = '0; f_d = '0; f_n = 2'd0;
-        for (int k = 0; k < W; k++)
-            if (cmt_wr[k]) begin
-                f_w[t[1:0]] = 1'b1;
-                f_r[t[1:0]] = t[5:2];
-                f_d[t[1:0]] = cmt_old[k];
-                t = t + 1'b1;
-                f_n = f_n + 2'd1;
-            end
-        if (init_b)
-            for (int b = 0; b < 4; b++) begin
-                f_w[b] = init[7:4] == 4'd0;
-                f_r[b] = init[3:0];
-                f_d[b] = TAGW'(32 + 4 * int'(init[3:0]) + b);
-            end
+    logic [NB-1:0][W-1:0] c_al, c_fr;
+    logic [W-1:0][5:0]    c_t;
+    if (FP) begin : g_now                          // (32 free tags only, no bank to find: in the same cycle)
+        assign c_al[0] = cmt_wr;
+        assign c_fr[0] = cmt_wr;
+        always_comb for (int k = 0; k < W; k++) c_t[k] = cmt_old[k][5:0];
+    end else begin : g_reg
+        always_ff @(posedge clk or negedge rst_n)
+            if (!rst_n) begin c_al <= '0; c_fr <= '0; end
+            else
+                for (int b = 0; b < NB; b++)
+                    for (int k = 0; k < W; k++) begin
+                        c_al[b][k] <= cmt_wr[k] && cmt_new[k][TAGW-1 -: 2] == 2'(b);
+                        c_fr[b][k] <= cmt_wr[k] && cmt_old[k][TAGW-1 -: 2] == 2'(b);
+                    end
+        always_ff @(posedge clk) for (int k = 0; k < W; k++) c_t[k] <= cmt_old[k][5:0];
     end
-    always_ff @(posedge clk) begin
-        if (f_w[0]) fl0[f_r[0]] <= f_d[0];
-        if (f_w[1]) fl1[f_r[1]] <= f_d[1];
-        if (f_w[2]) fl2[f_r[2]] <= f_d[2];
-        if (f_w[3]) fl3[f_r[3]] <= f_d[3];
+    for (genvar b = 0; b < NB; b++) begin : g_free
+        // {places, the most a group takes, the first free tag, how many} after arch0's 31 registers
+        localparam int N   = (FP || b == 0) ? 64 : 32;
+        localparam int POP = FP ? 3 : b < 2 ? 2 : 1;
+        localparam int FI  = FP ? 32 : b == 0 ? 1 : b == 1 ? 11 : 10;
+        localparam int CN  = FP ? 32 : b == 0 ? 63 : 32 - FI;
+        localparam int AW  = $clog2(N);
+        logic [POP-1:0][AW-1:0] t;
+        logic [AW:0]            h;
+        logic [W-1:0][AW-1:0]   ct;
+        always_comb begin
+            top[b] = '0;
+            for (int j = 0; j < POP; j++) top[b][j] = 6'(t[j]);
+            for (int k = 0; k < W; k++) ct[k] = c_t[k][AW-1:0];
+        end
+        assign head[b] = PW'(h);
+        M4_FREE #(.N(N), .POP(POP), .FIRST(FI), .CNT(CN)) u_free (
+            .clk(clk), .rst_n(rst_n), .init(init_b), .init_c(init[7:4] == 4'd0 ? init[3:0] : 4'd15),
+            .t(t), .go(go), .n(n2[b]), .head(h),
+            .restore(restore), .restore_h(ck_rd[(32 - A0) * TAGW + b * PW +: AW + 1]), .flush(flush_all),
+            .c_al(c_al[b]), .c_fr(c_fr[b]), .c_t(ct), .ok(b_ok[b]), .ge1(b_ge1[b]));
     end
+    // one uop alone (R2 empty now and in the next cycle: the heads as ge1 saw them)
+    logic r2_e;                                    // R2 was empty in the last cycle, and nothing went in
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) r2_e <= 1'b0;
+        else        r2_e <= !(|r2_v) && !adv1;
+    assign one_o   = FP ? 1'b0 : !(&b_ok) && (&b_ge1) && r2_e;
+    assign free_ok = (&b_ok) || one_o;
 
     //-----------------------------------------------------------------------
     // the clocked state (next states as whole arrays)
     //-----------------------------------------------------------------------
-    function automatic logic [3:0] row_of(input logic [PW-1:0] h, input int b);
-        return h[5:2] + 4'(b < int'(h[1:0]));
-    endfunction
-
     logic [TAGW-1:0] rat_n [32], arat_n [32];
-    logic [3:0]      rb_n [4];
-    logic [PW-1:0]   head_n, h_new;
     always_comb begin
-        h_new = flush_all ? chead : ck_rd[(32 - A0) * TAGW +: PW];
         // the RAT
         rat_n = rat;
         if (flush_all)
@@ -415,44 +438,130 @@ module M4_RENAME #(
         // the committed RAT
         arat_n = arat;
         for (int k = 0; k < W; k++) if (cmt_wr[k]) arat_n[cmt_arch[k]] = cmt_new[k];
-        // the head and the rows
-        head_n = head; rb_n = rb;
-        if (flush_all || restore) begin
-            head_n = h_new;
-            for (int b = 0; b < 4; b++) rb_n[b] = row_of(h_new, b);
-        end else if (go) begin
-            head_n = head + PW'(n2);
-            for (int b = 0; b < 4; b++) rb_n[b] = rb[b] + 4'(pre[b]);
-        end
     end
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             init    <= 8'd0; init_b <= 1'b1;
-            head    <= '0;
-            tail    <= PW'(NF);
-            chead   <= '0;
             ck_next <= '0;
-            free_ok <= 1'b0;
-            for (int b = 0; b < 4; b++) rb[b] <= 4'd0;
             for (int a = 0; a < 32; a++) begin
-                rat[a]  <= TAGW'(a);
-                arat[a] <= TAGW'(a);
+                rat[a]  <= arch0(a);
+                arat[a] <= arch0(a);
             end
         end else begin
             if (init_b) init <= init + 8'd1;
             init_b  <= init_b && init != 8'd207;
-            free_ok <= !init_b && PW'(tail - head) >= PW'(3 * W);
-            tail    <= init_b ? tail : tail + PW'(f_n);
-            chead   <= chead + PW'(f_n);
             rat     <= rat_n;
             arat    <= arat_n;
-            head    <= head_n;
-            rb      <= rb_n;
             if (flush_all)                      ck_next <= '0;          // none open (M4_ROB counts from 0)
             else if (restore)                   ck_next <= restore_id;
             else if (adv1 && |(take & in_ck))   ck_next <= cinc(ck_next);
         end
     end
 
+endmodule
+
+//---------------------------------------------------------------------------
+// M4_FREE : a bank's free list: a ring of N places in 4 LUT RAMs, place p in RAM p % 4. The next
+// POP tags are read at the head; pushes (the commits' old mappings) at the tail. A restore or a
+// flush puts the head back: the tags given out since are still in their places.
+// After init: CNT tags, (FIRST + place) % N
+//---------------------------------------------------------------------------
+module M4_FREE #(
+    parameter int N     = 64,
+    parameter int POP   = 3,                      // the most a group takes
+    parameter int FIRST = 32,
+    parameter int CNT   = 32,
+    parameter int AW    = $clog2(N),
+    parameter int PW    = AW + 1,                 // pointers (N free is not 0)
+    parameter int W     = 3
+)(
+    input  logic                       clk,
+    input  logic                       rst_n,
+    input  logic                       init,      // the ring is written, from init_c = 0
+    input  logic [3:0]                 init_c,
+    output logic [POP-1:0][AW-1:0]     t,         // the next tags
+    input  logic                       go,        // n of them taken
+    input  logic [1:0]                 n,
+    output logic [PW-1:0]              head,
+    input  logic                       restore,
+    input  logic [PW-1:0]              restore_h,
+    input  logic                       flush,
+    input  logic [W-1:0]               c_al,      // the commits: a tag of this bank given out,
+    input  logic [W-1:0]               c_fr,      // ... one back
+    input  logic [W-1:0][AW-1:0]       c_t,
+    output logic                       ok,        // room for 3 groups; at least one (registers)
+    output logic                       ge1
+);
+    localparam int RWD = AW - 2;                   // rows
+    logic [PW-1:0]       tail, chead, chead_n, head_n;
+    logic [3:0][RWD-1:0] rb, rb_n;                 // a RAM's row of the next place
+    logic [3:0]          f_w;
+    logic [3:0][RWD-1:0] f_r;
+    logic [3:0][AW-1:0]  f_d, top;
+    logic [1:0]          f_n, a_n;
+
+    for (genvar i = 0; i < 4; i++) begin : g_ram
+        (* ram_style = "distributed" *) logic [AW-1:0] mem [N / 4];
+        always_ff @(posedge clk) if (f_w[i]) mem[f_r[i]] <= f_d[i];
+        assign top[i] = mem[rb[i]];
+    end
+    always_comb begin
+        logic [1:0] p;
+        for (int j = 0; j < POP; j++) begin
+            p    = head[1:0] + 2'(j);
+            t[j] = top[p];
+        end
+    end
+
+    always_comb begin
+        logic [AW-1:0] a;
+        f_w = '0; f_r = '0; f_d = '0; f_n = 2'd0; a_n = 2'd0;
+        for (int k = 0; k < W; k++) begin
+            a = tail[AW-1:0] + AW'(f_n);
+            if (c_fr[k]) begin
+                f_w[a[1:0]] = 1'b1;
+                f_r[a[1:0]] = a[AW-1:2];
+                f_d[a[1:0]] = c_t[k];
+                f_n = f_n + 2'd1;
+            end
+            a_n = a_n + 2'(c_al[k]);
+        end
+        if (init)
+            for (int i = 0; i < 4; i++) begin
+                f_w[i] = int'(init_c) < N / 4;
+                f_r[i] = init_c[RWD-1:0];
+                f_d[i] = AW'(FIRST + 4 * int'(init_c) + i);
+            end
+    end
+
+    function automatic logic [RWD-1:0] row_of(input logic [PW-1:0] h, input int b);
+        return h[AW-1:2] + RWD'(b < int'(h[1:0]));
+    endfunction
+    assign chead_n = chead + PW'(a_n);
+    always_comb begin
+        logic [1:0] p;
+        head_n = head; rb_n = rb;
+        if (flush || restore) begin
+            head_n = flush ? chead_n : restore_h;
+            for (int b = 0; b < 4; b++) rb_n[b] = row_of(head_n, b);
+        end else if (go) begin
+            head_n = head + PW'(n);
+            for (int b = 0; b < 4; b++) begin
+                p = 2'(b) - head[1:0];
+                rb_n[b] = rb[b] + RWD'(p < n);
+            end
+        end
+    end
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+            head <= '0; tail <= PW'(CNT); chead <= '0; rb <= '0; ok <= 1'b0; ge1 <= 1'b0;
+        end else begin
+            head  <= head_n;
+            rb    <= rb_n;
+            tail  <= init ? tail : tail + PW'(f_n);
+            chead <= chead_n;
+            ok    <= !init && PW'(tail - head) >= PW'(3 * POP);
+            ge1   <= !init && tail != head;
+        end
 endmodule

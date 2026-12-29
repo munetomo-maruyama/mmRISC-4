@@ -64,13 +64,13 @@ fi
 # the core's parameters (M4_CORE.sv)
 em=$(sed -n 's/.*EA = 8, EM = \([0-9]*\),.*/\1/p' $R/M4_CORE/M4_CORE.sv)
 case $TOP in
-  M4_SCHED)  DP="EM=$em KD=5 LLAT=3 SHADOW=3 MCONS=1 SPLIT=1";;
-  M4_ROB)    DP="NCK=16 NCMP=8";;
-  M4_RENAME) DP="NCK=16 PAYW=187";;
+  M4_SCHED)  DP="EM=$em KD=5 LLAT=3 SHADOW=3 MCONS=1 SPLIT=1 TAGW=8";;
+  M4_ROB)    DP="NCK=16 NCMP=8 TAGW=8";;
+  M4_RENAME) DP="NCK=16 PAYW=188";;
   M4_EXU)    DP="NBR=3";;
-  M4_X0)     DP="IDXW=6";;
-  M4_LDP)    DP="EXB=1 TAGW=22";;
-  M4_SER)    DP="LTW=22 CW=4";;
+  M4_X0)     DP="IDXW=6 TAGW=8";;
+  M4_LDP)    DP="EXB=1 TAGW=23";;
+  M4_SER)    DP="LTW=23 CW=4";;
   *)         DP=;;
 esac
 PG=; for p in $([ "$PARAM" = - ] || echo ${PARAM:-$DP}); do PG="$PG -G $p"; done

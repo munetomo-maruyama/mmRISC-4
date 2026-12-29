@@ -88,7 +88,7 @@ MUT = [
     (C, "disp_old[k]   = fds_wr[k] ? TAGW'(fds_old[k]) : ds_old[k];", "disp_old[k]   = ds_old[k];", 'the FP register freed: another'),
     (C, ".cmt_wr(cmt_v & cmt_wr & cmt_fp),", ".cmt_wr(cmt_v & cmt_wr),", 'integer writes committed into the FP map'),
     (C, ".cmt_wr(cmt_v & cmt_wr & ~cmt_fp),", ".cmt_wr(cmt_v & cmt_wr),", 'FP writes committed into the integer map'),
-    (C, ".free_ok(free_ok), .adv_ok(ffree_ok),", ".free_ok(free_ok), .adv_ok(1'b1),", 'the integer renaming goes on without FP registers'),
+    (C, ".free_ok(free_ok), .adv_ok(ffree_ok), .one_o", ".free_ok(free_ok), .adv_ok(1'b1), .one_o", 'the integer renaming goes on without FP registers'),
     (C, ".cmt_v(cmt_v & ~{W{flush}}), .cmt_wf", ".cmt_v(3'b111), .cmt_wf", 'flags of what does not commit'),
     # M4_SCHED, M4_RENAME, M4_SYS, the decoding
     (Q, "| (fw[i] & (i < EA || (i >= MB && SPLIT", "| (fw[i] & ((i >= MB && SPLIT", 'queue 0 does not wait for the FP side'),

@@ -184,6 +184,18 @@ For comparison: mmRISC-2's `FPU_PIPE` makes about 250 MHz, synthesized (`FPU_PIP
 | `M4_SER` | `_s43` | 1,922 MHz |
 | `M4_DBG` | `_s43` | 2,469 MHz |
 
+### After the split of the integer register file (2026-12-30, `Plan/P1.md` 8.38)
+
+| Block, placed, 20 % at inputs and outputs | Output | Speed |
+|---|---|---|
+| `M4_EXU` | `_sp` | 1,305 MHz |
+| `M4_EXU`, `czero`'s zero test moved | `_sp2` | 1,344 MHz |
+| `M4_RENAME` | `_sp` | 1,300 MHz |
+| `M4_SCHED` | `_sp` | 1,295 MHz |
+| `M4_ROB` | `_sp` | 1,297 MHz |
+
+Each is of one mapping. The whole core is not measured.
+
 ## The flow
 
 | Step | Tool | What |

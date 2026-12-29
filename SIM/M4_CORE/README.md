@@ -391,3 +391,11 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - **`fp/dir/ifmiss.S`** (new): hands the value of a load that missed straight to FP. Added because number 50 of `mutate_fp.py` was missed (random programs had hit it by chance). `run_fp.sh`: 1,272 runs, all PASS.
 - **The other tests**: `run_cpu` 5,400, `run_core` 1,500, `priv` 912, `vm` 1,648, `plat` 1,632, arch-test's 614, the unit benches, standin: no failure.
 - **Bug injection**: `mutate_dbg` 65, `mutate_fp` 74, `mutate_core` 174, `mutate_cpu` 140, `mutate_vm` 83, `mutate_plat` 59 and `mutate_sys` 43: all 638 detected. 31 and 32 of `mutate_vm.py` were missed at first: the part of `vm/dir/vma.S` written for them had a wrong address. It is corrected, and all were run again.
+
+## The integer register file split (2026-12-30, `Plan/P1.md` 8.38)
+
+- **`fp/dir/regbank.S`** (new): all of x1 to x31 in one bank. `run_fp.sh` has 1,276 runs now.
+- **`mutate_core.py`** has 192 items: 15 for the banks and 3 for `czero`'s zero test are new. Items of `M4_RENAME` and `M4_EXU` that the programs miss go on to the unit bench.
+- **`M4_UNIT/M4_EXU`**: random initial values, and x1 to x31 checked after a reset. It takes `OBJ` and `M4_RTL` too.
+- **Do not run `vm/run_vm.sh` and `vm/mutate_vm.py` at the same time.** `build.sh` removes `vm/work` and makes it again, so the other's programs are gone and count as failures (467 runs on 2026-12-30).
+- The regression's and the bug injection's results are in `Plan/P1.md` 8.38.

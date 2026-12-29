@@ -176,7 +176,7 @@ module M4_MMU
             M_IDLE: begin r_d <= d_v; vpn <= d_v ? d_vpn : i_vpn; lvl <= 2'd2; pg <= 44'(d_v ? d_vpn : i_vpn);
                           pm_m <= d_v ? d_m : i_m; a_perm <= 7'b0001110; wlk <= 1'b0; ok <= 1'b0; end
             M_CK:   begin a_ppn <= h_ppn; a_perm <= h_perm; wlk <= !(|hw); pg <= satp_ppn; end
-            M_PT:   if (tbad) a_perm <= 7'b0000100;
+            M_PT:   a_perm <= 7'b0000100;       // (for tbad; otherwise M_PTE writes it again. tbad comes late from the PMP: Vivado run 30)
             M_REQ:  pte <= pt_q;
             M_PTE:  begin
                 ok     <= lok;

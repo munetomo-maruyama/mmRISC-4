@@ -57,6 +57,8 @@
 # training queue over another; the FTQ's block freed before its history is
 # read): CoreMark moves by 1 % at most, up or down. Those that need M4_CPU's
 # memory or CoreMark are at the end of mutate_cpu.py.
+# The register file's banks (2026-12-29): not here, the steering of a group in R1 counting the uops that stay
+# there (r1_v for in_tk): the ones taken go first, so only the queues' balance and room change, not a value.
 #---------------------------------------------------------------------------
 import glob, os, shutil, subprocess, sys
 import part
@@ -73,7 +75,7 @@ C, E, D, F = 'M4_CORE/M4_CORE.sv', 'M4_EXU/M4_EXU.sv', 'M4_DECODE/M4_DECODE.sv',
 X, M, S = 'M4_X0/M4_X0.sv', 'M4_MDU/M4_MDU.sv', 'M4_SCHED/M4_SCHED.sv'
 A, R = 'M4_ALU/M4_ALU.sv', 'M4_RENAME/M4_RENAME.sv'
 N, B, P = 'M4_TRAIN/M4_TRAIN.sv', 'M4_ROB/M4_ROB.sv', 'M4_LDP/M4_LDP.sv'
-UNIT = {D: ['M4_DECODE/run.sh'], S: ['M4_SCHED/run.sh', '1', 'core'], B: ['M4_ROB/run.sh'], P: ['M4_LDP/run.sh']}   # tried when the programs find nothing
+UNIT = {D: ['M4_DECODE/run.sh'], S: ['M4_SCHED/run.sh', '1', 'core'], B: ['M4_ROB/run.sh'], P: ['M4_LDP/run.sh'], R: ['M4_RENAME/run.sh'], E: ['M4_EXU/run.sh']}   # tried when the programs find nothing
 PERF = 'perf'
 BRP = [os.path.join(HERE, 's1/work/br-%d.elf' % i) for i in range(1, 21)]
 MUT = [
@@ -117,8 +119,8 @@ MUT = [
      'completion: the ROB index a stage early'),
     (C, "tr_insn[k]  = t_insn[cptr + RW'(k)];", "tr_insn[k]  = t_insn[cptr];",
      'trace: the instruction of slot 0 for all'),
-    (E, "assign nw_vp = ini ? {{NW-1{!ini2}}, 1'b1} : nw_v;", "assign nw_vp = nw_v;",
-     'EXU: the register file not written after a reset (its XOR copies disagree)'),
+    (E, "nw_vp[w] = nw_v[w] || (ini && w != NA);", "nw_vp[w] = nw_v[w];",
+     'EXU: x1 .. x31 not written after a reset'),
     # S1.2: branches and the redirect
     (C, "(!u.b_sel || u.is_branch || u.cls == C_ST || u.cls == C_AMO);", "(!u.b_sel || u.cls == C_ST);",
      'decode: a branch\'s rs2 not read (its b_sel is the immediate)'),
@@ -347,7 +349,7 @@ MUT = [
     # S2.4: the steering, the checkpoints, the forwarding, the split store, the misses' ring
     (C, "s.n2[0]   = |s.hi;", "s.n2[0]   = 1'b0;", 'steering: 2 x0 uops into queue 0 with room for 1'),
     (C, "s.n2[NQA] = (mm[0] && mm[1]) || (mm[0] && mm[2]) || (mm[1] && mm[2]);", "s.n2[NQA] = 1'b0;", 'steering: 2 memory uops with room for 1'),
-    (C, "st_q <= nx_go ? steer(nx_v, nx_pay, q_lt)", "st_q <= nx_go ? steer(ds_v, ds_pay, q_lt)", 'steering: the group before\'s'),
+    (C, "st_r <= in_adv_d ? steer(in_tk, in_pay, q_lt)", "st_r <= in_adv_d ? steer(nx_v, nx_pay, q_lt)", 'steering: the group before\'s'),
     (B, "ckd_n[cmp_ck[p]] = 1'b1;", "ckd_n[cmp_ck[p] + CW'(1)] = 1'b1;", 'ROB: the next checkpoint freed'),
     (B, "if (|(dv & disp_ck)) ckd_n[ck_head + ck_open[CW-1:0]] = 1'b0;", "", 'ROB: a checkpoint given out already free'),
     (S, "kmask[j] = kr && !k_f && kr_idx", "kmask[j] = kr && kr_idx", 'scheduler: a forwarded load blocked too (done twice)'),
@@ -384,10 +386,10 @@ MUT = [
      "scheduler: a new entry's column not cleared in the old rows"),
     (S, "Oa_n[q][i][jj] = allocd[q*EA + jj] ? 1'b0 : Oa[q][i][jj];", "Oa_n[q][i][jj] = Oa[q][i][jj];",
      "scheduler: a new ALU entry's column not cleared in the age matrix"),
-    (E, "always_ff @(posedge clk) t_q <= nw_tp[b];", "always_ff @(posedge clk) t_q <= nw_tp[(b + 1) % NW];",
+    (E, "t_q <= nw_tp[w][DW-1:0];", "t_q <= nw_tp[(w + 1) % NW][DW-1:0];",
      "EXU: a read group's bank written at another port's register"),
-    (E, ": mem_l[wg_t[NG][w][0][k][5:0]];", ": mem_l[wg_t[NG][w][0][w][5:0]];",
-     "EXU: the write group reads another bank at its own port's register"),
+    (E, "x = rb[r][rs[r][7:6]];", "x = rb[r][rs[r][7:6] == 2'd3 ? 2'd2 : rs[r][7:6]];",
+     "EXU: ALU 2's bank never read"),
     # after Vivado run 20
     (F, "if (rw_v)         ras_n[rw_ptr] = rw_top;", "if (1'b0)         ras_n[rw_ptr] = rw_top;",
      'fetch: the restore\'s RAS entry not written', PERF),
@@ -409,6 +411,26 @@ MUT = [
      'scheduler: entries given to a group that is not taken'),
     (C, ": sq_tail + SQW'(st_n) - h <= SQW'(SQN - 2)) && !ser_n;", ": sq_tail - h <= SQW'(SQN - 2)) && !ser_n;",
      'the store queue\'s room without the group dispatched now'),
+    # the register file's banks by write port (2026-12-29)
+    (C, "if (nx_go) st_q <= st_r;", "st_q <= st_r;", 'steering: the group in DS steered as the one in R2'),
+    (C, "s.sl = pl | xx;", "s.sl = pl;", "steering: an x0 uop's register from the loads' bank"),
+    (C, "(xx[k] && xx[m] && d.iwr) |", "(xx[k] && xx[m]) |", "steering: the second register though the first x0 uop writes none"),
+    (C, "| (lw[k] && lw[m]);", ";", 'steering: two loads given the same register'),
+    (R, "f_d[a[1:0]] = c_t[k];", "f_d[a[1:0]] = c_t[0];", 'free list: the first tag freed for all'),
+    (R, "a = tail[AW-1:0] + AW'(f_n);", "a = tail[AW-1:0] + AW'(k);", 'free list: a hole where a commit frees nothing of the bank'),
+    (R, "c_al[b][k] <= cmt_wr[k] && cmt_new[k][TAGW-1 -: 2] == 2'(b);", "c_al[b][k] <= cmt_wr[k] && cmt_old[k][TAGW-1 -: 2] == 2'(b);", "free list: the committed head moved by the old mapping's bank"),
+    (R, "head_n = flush ? chead_n : restore_h;", "head_n = flush ? chead : restore_h;", 'free list: a flush without the commits of the cycle before'),
+    (R, "rb_n[b] = rb[b] + RWD'(p < n);", "rb_n[b] = rb[b] + RWD'(2'(b) < n);", 'free list: the row of the RAM not at the head moved'),
+    (R, "ds_dst[k][TAGW-1 -: 2] == 2'(b))) h[b]", "1'b1)) h[b]", "checkpoint: every bank's head moved by every uop"),
+    (R, "ok    <= !init && PW'(tail - head) >= PW'(3 * POP);", "ok    <= !init;", 'free list: given out though empty'),
+    (R, "tk = tk & in_v[k] & ~(one_i && k != 0) &".replace('tk = tk', 'tk      = tk'), "tk      = tk & in_v[k] &", 'a whole group with one register left'),
+    (R, "r2_e <= !(|r2_v) && !adv1;", "r2_e <= 1'b1;", 'one uop alone, with another in R2'),
+    (R, "assign one_o   = FP ? 1'b0 : !(&b_ok) && (&b_ge1) && r2_e;", "assign one_o   = 1'b0;", 'all registers in one bank: nothing goes on'),
+    (E, "nw_tp[w] = (ini && w != NA) ? {1'b0, ini_t} : nw_t[w][5:0];", "nw_tp[w] = nw_t[w][5:0];", 'EXU: one register alone written after a reset'),
+    # after Vivado run 30: czero's zero test beside EX's mux
+    (E, "op_nz[p] = |opq[2*p + 1];", "op_nz[p] = 1'b0;", "EXU: czero's test without the operand from the register file"),
+    (E, "wx_nz[w] = |wx_d[w];", "wx_nz[w] = (w != NW-1) & |wx_d[w];", "EXU: czero's test without the last bypass"),
+    (E, "wx_nz[w] = |wx_d[w];", "wx_nz[w] = (w != 0) & |wx_d[w];", "EXU: czero's test without ALU 0's bypass"),
 ]
 
 

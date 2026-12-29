@@ -153,6 +153,7 @@ module M4_SCHED #(
     output logic [N-1:0]         d_hi_,       // state alone (the enables of the core's payload write)
     output logic [NQA:0]         q_ok,        // registered: at least 2 free entries
     output logic [NQA:0]         q_f1,        // registered: at least 1
+    input  logic [NQA-1:0][2:0]  q_add,       // uops on their way to each ALU queue (for q_lt: registers)
     output logic [2:0]           q_lt,        // registered: queue 1 has more room than 0, 2 than 0, 2 than 1
     // grants
     output logic [NP-1:0]        g_v,
@@ -572,8 +573,8 @@ module M4_SCHED #(
 
     always_ff @(posedge clk)
         for (int j = 0; j < N; j++) if (kmask[j]) begin bln[j] <= k_ln && j >= MB; bid[j] <= k_id; end
-    logic [NQA-1:0][$clog2(EA+1)-1:0] qn;        // the ALU queues' valid entries
-    always_comb for (int q = 0; q < NQA; q++) qn[q] = $bits(qn[q])'($countones(v[q*EA +: EA]));
+    logic [NQA-1:0][$clog2(EA+1):0] qn;          // the ALU queues' valid entries, and what is on its way
+    always_comb for (int q = 0; q < NQA; q++) qn[q] = $bits(qn[q])'($countones(v[q*EA +: EA])) + $bits(qn[q])'(q_add[q]);
 
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin

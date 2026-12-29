@@ -56,6 +56,7 @@
 //     rotation (106.5 MHz)
 //   - run 8 (cz_p, 4 copies, dont_touch): synthesis kept the 4 nets but
 //     drove 3 of them by LUT1s from the first, a LUT more (109.9 MHz)
+// Run 30 of M4_CPU (99.4 MHz): the test of b moved in front of EX's mux, into M4_EXU: b_z is an input.
 // sw is rot[31] of slliw, taken from r1 beside the rotation's last stage
 // (r1[31], r1[47], r1[63] or r1[15] by amt[5:4], and g_slw: 7 inputs, 2
 // LUTs and a MUXF7).
@@ -90,6 +91,7 @@ module M4_ALU
         input  logic        g_sxh,        // sext.h
         input  logic        g_cz,         // czero
         input  logic        cz_n,         // czero.nez
+        input  logic        b_z,          // b is 0 (M4_EXU: from the sources, beside its mux)
         input  logic [63:0] extra,        // ORed into the result
 
         output logic [63:0] result,
@@ -171,10 +173,8 @@ module M4_ALU
 
     // czero's zero test, the one late selection of many bits: its result,
     // copied by synthesis for each 16 bits of a
-    logic                    b_z;
     (* max_fanout = 16 *) logic cz;
     always @(*) begin
-        b_z = b == 64'd0;
         cz  = g_cz && (cz_n ? b_z : !b_z);
     end
 

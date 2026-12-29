@@ -137,9 +137,9 @@ a low throughput of 1 element/cycle**, and the width goes to int8 / 16 / 32 and 
 | Issue queues | **distributed by port: ALU 8 × 3, memory 8 (32 in all)** (P0 result, 2026-12-08: 10 × 3 + 12 missed 8 ns; −0.1 % in the model; the RTL has 12 for memory, `Plan/P1.md` 8.33), selected with a dependency matrix (a bit matrix, no tag CAM) and an age matrix | unified 24 |
 | Wakeup + select | 1 cycle (keeps back-to-back issue of one-cycle ALU ops). Loads wake speculatively assuming a hit, with replay. Ready is kept in a register; an entry is not selected in the cycle after its dispatch (DS → IS 2 cycles, −0.4 % in the model). The prototype `M4_SCHED` v6 reaches 127 MHz in Vivado (`Plan/P0.md` 2.9) | 1 cycle |
 | ROB / LQ / SQ | **64 / 16 / 16** | 48 / 16 / 16 |
-| Physical registers | integer 96, FP 64 (vector in chapter 5) | 80 |
+| Physical registers | integer 160 (64 for loads, 32 × 3 for the ALUs; `Plan/P1.md` 8.38; 96 in P0), FP 64 (vector in chapter 5) | 80 |
 | Rename | 3 a cycle over R1 / R2; a free list of 4 LUT RAM banks; **8 checkpoints** in LUT RAM, one a group, restored in one cycle (`M4_RENAME`, 137 MHz) | 4 a cycle, 12 checkpoints |
-| Register file | integer **9 reads** (6 ALU, 3 memory operands), **4 writes** (3 ALUs + load). LUT RAM in **XOR banks** (a bank per write port; LaForest and Steffan), no LVT. **Full bypass between the 3 ALUs** (one-hot, decided in RF) (`M4_EXU`, 116.5 MHz) | 10 reads, 6 writes |
+| Register file | integer **9 reads** (6 ALU, 3 memory operands), **4 writes** (3 ALUs + load). A destination is allocated from **its write port's bank**, and a read chooses the bank by the tag's top 2 bits (`Plan/P1.md` 8.38; XOR banks in P0). **Full bypass between the 3 ALUs** (one-hot, decided in RF) (`M4_EXU`, 116.5 MHz) | 10 reads, 6 writes |
 | Branch prediction | uBTB 32 (16 sets × 2 ways in LUT RAM; small loops without bubbles), TAGE (a base + 2 tagged tables, in BRAM), BTB 512 (indirect jumps), RAS 16 (top two in registers), FTQ 32. **F4 checks the uBTB's prediction** and overrides when wrong (`M4_FETCH`, 116.8 MHz) | uBTB 96, TAGE-M, BTB 256 |
 | Branch misprediction | about 13 cycles | about 10 |
 | Fusion | simple pairs such as LUI+ADDI, AUIPC+JALR (in decode) | none |
@@ -368,7 +368,7 @@ is the decision. **D9 to D13 were decided in P0, and the spec frozen on 2026-12-
 | D$ | 4 ways | **8 ways × 4 KB, VIPT, tag = PPN** | 2.3 |
 | I$ | 8 ways | **4 ways × 8 KB** | 2.12 |
 | Issue queues | 12 entries | **ALU 8 × 3 + memory 8**, ready in a register, DS → IS 2 cycles (−0.5 %) | 2.8, 2.9: `M4_SCHED` v6 127 MHz |
-| Register file | 8 reads, 4 writes | **9 reads, 4 writes, XOR banks; full bypass** | 2.10: `M4_EXU` 116.5 MHz |
+| Register file | 8 reads, 4 writes | **9 reads, 4 writes, a bank a write port (XOR in P0); full bypass** | 2.10: `M4_EXU` 116.5 MHz (XOR), `Plan/P1.md` 8.38 |
 | Rename | (not specified) | **8 checkpoints, one-cycle restore** | 2.11: `M4_RENAME` 137 MHz |
 | Fetch | 16 to 32 B, override at F4 | **16 B; F4 checks the uBTB's prediction**; BTB 512 | 2.12: `M4_FETCH` 116.8 MHz |
 | Vector lane | (not specified) | **1-cycle ALU with chaining, 8 DSPs a lane, `vqdot` 8 MACs a lane** | 2.13: `M4_VLANE` 115.8 MHz |

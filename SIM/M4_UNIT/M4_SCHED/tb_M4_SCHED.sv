@@ -37,6 +37,7 @@ module tb_M4_SCHED;
     logic [IDXW-1:0] d_idx [W];
     logic [N-1:0]    d_lo, d_hi_;
     logic [NQA:0]    q_ok, q_f1;
+    logic [2:0][2:0] q_add = '0;                 // (what is on its way to the ALU queues: at random)
     logic [2:0]      q_lt, q_ltx;
     logic [NP-1:0]   g_v;
     logic [IDXW-1:0] g_idx [NP];
@@ -152,7 +153,9 @@ module tb_M4_SCHED;
             if (cyc > 3 && q_lt !== q_ltx) begin $display("ERROR %0d: q_lt %b, expected %b", cyc, q_lt, q_ltx); errors++; end
             begin
                 int n [3];
-                for (int q = 0; q < 3; q++) n[q] = $countones(dut.v[q*EA +: EA]);
+                logic [8:0] add9;
+                add9 = 9'($urandom) & 9'o333; q_add = add9;
+                for (int q = 0; q < 3; q++) n[q] = $countones(dut.v[q*EA +: EA]) + int'(3'(add9 >> (3 * q)));
                 q_ltx = {n[2] < n[1], n[2] < n[0], n[1] < n[0]};
             end
             if (kq.size() > 0 && kq[0].cyc == cyc) begin

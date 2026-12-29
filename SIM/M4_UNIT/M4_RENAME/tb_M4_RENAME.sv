@@ -13,10 +13,13 @@
 //   - a new tag is not in use: neither in the committed map (A) nor the new
 //     tag of a µop in flight
 //   - a checkpoint id is not open
+//   - it is in the bank the bench gave the slot (the integer form: r2_bk, r2_hi as M4_CORE's steering
+//     gives them, chosen anew in every cycle in R2). In some phases nearly all go to ALU 0's bank,
+//     until all of x1 .. x31 may live in it and one uop at a time goes on: something must still move
 //   - a restore puts M back to what it was after the branch, a flush to A
 //---------------------------------------------------------------------------
 module tb_M4_RENAME #(parameter bit FP = 1'b0);  // 1: the FP registers' (P1 S4.2: 3 sources, 64 registers, register 0 as any other)
-    localparam int NS = FP ? 3 : 2, NREG = FP ? 64 : 96, TAGW = FP ? 6 : 7, NCK = 16, W = 3, CW = 4;
+    localparam int NS = FP ? 3 : 2, NREG = FP ? 64 : 256, TAGW = FP ? 6 : 8, NCK = 16, W = 3, CW = 4;
     localparam int NCYC = 200000;
     localparam int ROBN = 96;            // more than the registers: free_ok must hold R1
     localparam int ROBL = FP ? 60 : 80;
@@ -59,7 +62,41 @@ module tb_M4_RENAME #(parameter bit FP = 1'b0);  // 1: the FP registers' (P1 S4.
     logic [CW-1:0]              restore_id;
     logic                       ready;
 
-    M4_RENAME #(.NREG(NREG), .TAGW(TAGW), .NCK(NCK), .W(W), .NS(NS), .FP(FP)) dut (.*);
+    logic                       one_o, one_i;
+    logic [W-1:0]               in_tk, r2_hi;
+    logic [W-1:0][3:0]          r2_bk;
+    int                         q_bk [W];          // DS's
+    int                         lim [4] = '{2, 2, 1, 1};
+    logic                       skew;              // a phase that fills bank 1
+    assign one_i = FP ? 1'b0 : one_o;
+    // the steering: a bank for each slot of the group in R2, anew in every cycle; at most lim writers a bank
+    initial begin r2_bk = '0; r2_hi = '0; end
+    always @(posedge clk) begin
+        logic [W-1:0] w, nh;
+        logic [4*W-1:0] nb;
+        int b [W], c [4];
+        bit good;
+        for (int k = 0; k < W; k++) w[k] = in_adv_d ? in_tk[k] && in_wr[k] && in_dst[k] != 5'd0 : dut.r2_v[k] && dut.r2_wr[k];
+        good = 0;
+        while (!good) begin
+            c = '{0, 0, 0, 0}; good = 1;
+            for (int k = 0; k < W; k++) begin
+                b[k] = (skew && $urandom % 8 != 0) ? 1 : int'($urandom % 4);
+                if (w[k]) begin c[b[k]]++; if (c[b[k]] > lim[b[k]]) good = 0; end
+            end
+        end
+        nb = '0; nh = '0;
+        for (int k = 0; k < W; k++) begin
+            nb[4 * k + b[k]] = 1'b1;
+            for (int m = 0; m < k; m++) if (w[m] && b[m] == b[k]) nh[k] = 1'b1;
+        end
+        #1 r2_bk = nb; r2_hi = nh;               // (whole: Verilator 5.020 does not see an element written)
+    end
+    always @(posedge clk) if (nx_go) for (int k = 0; k < W; k++) q_bk[k] <= r2_bk[k][0] ? 0 : r2_bk[k][1] ? 1 : r2_bk[k][2] ? 2 : 3;
+    int n_one = 0, idle = 0;
+    function automatic int arch0(int a); return (FP || a == 0) ? a : 64 * ((a - 1) % 3 + 1) + (a - 1) / 3; endfunction
+
+    M4_RENAME #(.TAGW(TAGW), .NCK(NCK), .W(W), .NS(NS), .FP(FP)) dut (.*);
 
     // ---- the decoded stream (a ring)
     localparam int QN = 64;
@@ -109,8 +146,9 @@ module tb_M4_RENAME #(parameter bit FP = 1'b0);  // 1: the FP registers' (P1 S4.
         in_v = '0; in_wr = '0; in_ck = '0; in_src = '0; in_dst = '0; ck_ok = 1'b1;
         ds_take = 1'b0; ds_take_d = 1'b0; cmt_wr = '0; cmt_arch = '0; cmt_new = '0; cmt_old = '0;
         restore = 1'b0; flush_all = 1'b0; restore_id = '0;
-        for (int a = 0; a < 32; a++) begin M[a] = TAGW'(a); A[a] = TAGW'(a); end
-        for (int t = 0; t < NREG; t++) busy[t] = t < 32;
+        for (int t = 0; t < NREG; t++) busy[t] = 0;
+        for (int a = 0; a < 32; a++) begin M[a] = TAGW'(arch0(a)); A[a] = TAGW'(arch0(a)); busy[arch0(a)] = 1; end
+        skew = 0;
         for (int i = 0; i < NCK; i++) id_open[i] = 1'b0;
         last_id = NCK - 1;
         q_h = 0; q_n = 0; rob_h = 0; rob_n = 0;
@@ -135,6 +173,7 @@ module tb_M4_RENAME #(parameter bit FP = 1'b0);  // 1: the FP registers' (P1 S4.
             ck_ok = ck_room();
             // commits: from the ROB's head, never past an open checkpoint
             if (cyc % 2000 == 0) burst = 0;
+            skew = !FP && cyc % 16000 >= 8000;
             if (cyc % 2000 < 300) ncm = 0; else ncm = int'($urandom % 4);   // phases without commits
             cmt_wr = '0;
             begin
@@ -241,6 +280,9 @@ module tb_M4_RENAME #(parameter bit FP = 1'b0);  // 1: the FP registers' (P1 S4.
                             if (busy[ds_dst[k]]) begin
                                 $display("ERROR %0d: slot %0d new tag %0d is in use", cyc, k, ds_dst[k]); errors++;
                             end
+                            if (!FP && (int'(ds_dst[k][TAGW-1 -: 2]) != q_bk[k] || (ds_dst[k] >= 64 && ds_dst[k][5]))) begin
+                                $display("ERROR %0d: slot %0d new tag %0d, not of bank %0d", cyc, k, ds_dst[k], q_bk[k]); errors++;
+                            end
                             busy[ds_dst[k]] = 1'b1;
                             M[dut_arch[k]] = ds_dst[k];
                             r_new[x] = ds_dst[k]; r_old[x] = ds_old[k];
@@ -259,6 +301,7 @@ module tb_M4_RENAME #(parameter bit FP = 1'b0);  // 1: the FP registers' (P1 S4.
                     end
                 end else if (|ds_v) n_stall++;
                 if (!dut.free_ok && |in_v) n_free++;
+                if (one_o && in_adv) n_one++;
                 // R1's µops taken: the bench remembers their architectural fields for DS
                 for (int k = 0; k < int'(in_take); k++) begin
                     push_pipe(q_h);
@@ -266,11 +309,15 @@ module tb_M4_RENAME #(parameter bit FP = 1'b0);  // 1: the FP registers' (P1 S4.
                 end
             end
             if (restore || flush_all) pipe_n = 0;
+            idle = (rob_n > 0 || pipe_n > 0 || in_take != 0) && cyc % 2000 >= 300 ? (ncm > 0 || in_take != 0 || (ds_take && |ds_v) ? 0 : idle + 1) : 0;
+            if (rob_n == 0 && pipe_n == 0 && in_take == 0 && |in_v) idle++;
+            if (idle > 300) begin $display("ERROR %0d: nothing moves", cyc); errors++; break; end
             if (errors > 20) break;
         end
+        if (!FP && n_one < 100) begin $display("ERROR: only %0d uops went on alone", n_one); errors++; end
         if (n_uop < NCYC / 4) begin $display("ERROR: only %0d µops in %0d cycles", n_uop, cyc); errors++; end
-        $display("%s: %0d cycles, %0d µops, %0d writes, %0d checkpoints, %0d restores, %0d flushes, %0d commits, %0d stalls, %0d cycles short of registers",
-                 errors ? "FAIL" : "PASS", cyc, n_uop, n_wr, n_ck, n_rest, n_flush, n_cmt, n_stall, n_free);
+        $display("%s: %0d cycles, %0d µops, %0d writes, %0d checkpoints, %0d restores, %0d flushes, %0d commits, %0d stalls, %0d cycles short of registers, %0d uops alone",
+                 errors ? "FAIL" : "PASS", cyc, n_uop, n_wr, n_ck, n_rest, n_flush, n_cmt, n_stall, n_free, n_one);
         $finish;
     end
 

@@ -32,7 +32,7 @@ MUT = [
     (M, "lok = !pbad && leaf && !mis && pte[6];", "lok = !pbad && leaf && !mis;", 'walk: A not looked at'),
     (M, "pte[2] && pte[7], pte[1]", "pte[2], pte[1]", 'walk: D not looked at'),
     (M, "none = pg[43:PPNW] != '0 || nomem", "none = nomem", 'walk: a page beyond 40 bits'),
-    (M, "if (tbad) a_perm <= 7'b0000100;", "if (tbad) a_perm <= 7'd0;", 'walk: a table outside memory a page fault'),
+    (M, "M_PT:   a_perm <= 7'b0000100;", "M_PT:   a_perm <= 7'd0;", 'walk: a table outside memory a page fault'),
     (M, "tbad = none || dev || pm_deny[0];", "tbad = none || pm_deny[0];", 'walk: a table outside memory read'),
     (M, "2'd1:    ix = vpn[29:21];", "2'd1:    ix = vpn[20:12];", "walk: level 1's index"),
     (M, "pg <= satp_ppn; end", "pg <= satp_ppn & ~44'd1; end", 'walk: another root'),

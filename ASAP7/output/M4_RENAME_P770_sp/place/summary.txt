@@ -1,0 +1,73 @@
+top M4_RENAME  period 770 ps (1299 MHz)  ASAP7 RVT TT, placed and sized (OpenROAD)
+netlist        2 s  worst slack    188.8 ps  tns       0.0 ns  cells 44675  area 6144 um2
+placed        72 s  worst slack    -51.6 ps  tns      -0.3 ns  cells 41807  area 6173 um2
+repaired      81 s  worst slack    -22.2 ps  tns      -0.0 ns  cells 43749  area 6568 um2
+sized         84 s  worst slack      2.3 ps  tns       0.0 ns  cells 43759  area 6570 um2
+legal         87 s  worst slack      3.5 ps  tns       0.0 ns  cells 43759  area 6570 um2
+final         93 s  worst slack      0.6 ps  tns       0.0 ns  cells 43759  area 6570 um2
+time 104 s
+endpoints over the period: 0, total 0.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 7421 endpoints read): worst slack, endpoints, name
+       0.6   247  rat[]
+       2.8    52  g_free[].u_free.rb[]
+      10.9    24  r2_ro[]
+      23.2    47  r2_rv[]
+      30.4    87  r2_ws[]
+      35.8    14  r2_sp[]
+      40.5     3  r2_wr[]
+      45.1     3  r2_og[]
+      46.8     6  r2_sg[]
+      58.9     8  r2_op[]
+      63.3    15  r2_adst[]
+      63.9    24  head[]
+      70.1   513  nx_pay[]
+     106.8     3  nx_ck[]
+     126.9     4  r2_ckid[]
+     134.3     1  ds_src[]
+     136.6     3  ds_old[]
+     145.8    77  ckm[][]
+     146.1     4  ck_next[]
+all paths: worst slack 0.6 ps -> fmax 1300 MHz (769 ps), 16 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+       0.6  16  restore_id[0] -> rat[144]$_DFF_PN0_
+       2.8  23  restore_id[1] -> g_free[1].u_free.rb[7]$_DFF_PN0_
+       3.6  19  restore_id[0] -> g_free[0].u_free.rb[6]$_DFF_PN0_
+       5.0  24  restore_id[1] -> g_free[1].u_free.rb[6]$_DFF_PN0_
+       5.2  16  restore_id[0] -> rat[245]$_DFF_PN0_
+       8.4  15  restore_id[0] -> rat[74]$_DFF_PN1_
+       9.4  18  restore_id[0] -> rat[191]$_DFF_PN1_
+      10.8  16  restore_id[0] -> rat[145]$_DFF_PN0_
+      10.9  20  ds_take_d -> r2_ro[5]$_DFF_P_
+      11.4  20  ds_take_d -> r2_ro[1]$_DFF_P_
+      11.6  20  ds_take_d -> r2_ro[0]$_DFF_P_
+      11.8  17  restore_id[0] -> rat[11]$_DFF_PN1_
+      13.7  16  restore_id[0] -> rat[153]$_DFF_PN1_
+      13.8  16  restore_id[0] -> rat[75]$_DFF_PN0_
+      14.8  16  restore_id[0] -> rat[167]$_DFF_PN1_
+      15.4  16  restore_id[0] -> rat[199]$_DFF_PN0_
+      17.6  16  restore_id[0] -> rat[239]$_DFF_PN1_
+      18.8  20  restore_id[0] -> g_free[0].u_free.rb[3]$_DFF_PN0_
+      22.8  18  restore_id[0] -> g_free[0].u_free.rb[10]$_DFF_PN0_
+      23.2  20  ds_take_d -> r2_rv[36]$_DFF_P_
+reg2reg: worst slack 90.3 ps -> fmax 1471 MHz (680 ps), 17 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      90.3  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[245]$_DFF_PN0_
+      93.5  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[189]$_DFF_PN0_
+      93.5  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[157]$_DFF_PN0_
+      94.6  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[141]$_DFF_PN0_
+      94.7  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[21]$_DFF_PN0_
+      96.1  18  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[9]$_DFF_PN0_
+      96.5  18  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[137]$_DFF_PN0_
+      96.5  18  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[145]$_DFF_PN0_
+      97.2  18  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[153]$_DFF_PN1_
+      98.0  18  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[1]$_DFF_PN1_
+      99.8  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[165]$_DFF_PN0_
+     100.2  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[173]$_DFF_PN0_
+     100.4  18  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[57]$_DFF_PN1_
+     100.5  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[133]$_DFF_PN0_
+     101.4  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[213]$_DFF_PN0_
+     103.8  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[29]$_DFF_PN0_
+     104.1  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[45]$_DFF_PN0_
+     107.1  19  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[3]$_DFF_PN1_
+     107.5  18  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[225]$_DFF_PN0_
+     109.4  17  g_free[0].u_free.rb[0]$_DFF_PN0_ -> rat[69]$_DFF_PN0_

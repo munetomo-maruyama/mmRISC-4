@@ -310,7 +310,7 @@ module M4_CORE
     output logic               tr_xwait       // M4_MDU's write held back by a fixed-latency µop
 `endif
 );
-    localparam int W = 3, HL = THL, NF = 32, FW = 5, NREG = 96, TAGW = 7, FTW = 6, NCK = 16, CW = 4;
+    localparam int W = 3, HL = THL, NF = 32, FW = 5, TAGW = 8, FTW = 6, NCK = 16, CW = 4;
     localparam int NROB = 64, RW = 6, NCMP = 8, NBR = 3;
     localparam int PAW = 40, SQN = 16, SQW = 5;      // the store queue (a ring: SQW-bit pointers)
     localparam int KD = 5, LLAT = 3, SHADOW = 3;     // M4_LDP's LU 3: hit / miss known 5 cycles after the grant
@@ -449,6 +449,7 @@ module M4_CORE
             p.sy  = !u.ill && (u.is_csr || u.is_sfence || (|u.sys[7:5]));
             p.yop = u.is_csr ? Y_CSR : u.is_sfence ? Y_SFENCE : u.sys[5] ? Y_MRET : u.sys[6] ? Y_SRET : Y_WFI;
             p.fwr = in_fwr[k];
+            p.iwr = in_wr[k];
             p.fst = u.is_fp && u.cls == C_ST;
             p.fld = u.is_fp && u.cls == C_LD;
             p.fk  = !(u.is_fp && u.cls == C_X0) ? FK_NONE : u.rd != 5'd0 || !u.fp_we_rd ? FK_FI : FK_IF;
@@ -463,7 +464,7 @@ module M4_CORE
     logic [W-1:0][TAGW-1:0]      ds_dst, ds_old;
     logic [CW-1:0]               ds_ckid;
     logic [W-1:0][PAYW-1:0]      ds_pay;
-    logic                        ds_take, ds_take_d, ck_ok, nx_go, free_ok;
+    logic                        ds_take, ds_take_d, ck_ok, nx_go, free_ok, one;
     logic [W-1:0]                nx_v, nx_ck;
     logic [W-1:0][PAYW-1:0]      nx_pay;
     logic [W-1:0]                cmt_v, cmt_wr;
@@ -485,9 +486,12 @@ module M4_CORE
     logic [W-1:0][1:0]           cmt_ff;
     logic [W-1:0][FTW-1:0]       fds_dst, fds_old, cmt_fnew, cmt_fold;
     logic                        ffree_ok;
-    M4_RENAME #(.NREG(NREG), .TAGW(TAGW), .NCK(NCK), .W(W), .PAYW(PAYW)) u_ren (
+    logic [W-1:0]                in_tk;
+    logic [W-1:0][3:0]           r2_bk;            // the group in R2: a slot's register bank, one-hot (the steering, below)
+    logic [W-1:0]                r2_hi;            // ... the second of the group from that bank
+    M4_RENAME #(.TAGW(TAGW), .NCK(NCK), .W(W), .PAYW(PAYW)) u_ren (
         .clk(clk), .rst_n(rst_n),
-        .in_v(r1_v), .in_src(in_src), .in_wr(in_wr), .in_dst(in_dst), .in_ck(in_ck), .ck_ok(ck_ok), .free_ok(free_ok), .adv_ok(ffree_ok),
+        .in_v(r1_v), .in_src(in_src), .in_wr(in_wr), .in_dst(in_dst), .in_ck(in_ck), .ck_ok(ck_ok), .free_ok(free_ok), .adv_ok(ffree_ok), .one_o(one), .one_i(one), .in_tk(in_tk), .r2_bk(r2_bk), .r2_hi(r2_hi),
         /* verilator lint_off PINCONNECTEMPTY */
         .in_take(),
         /* verilator lint_on PINCONNECTEMPTY */
@@ -500,10 +504,11 @@ module M4_CORE
     );
     // the FP registers' (P1 S4.2): the same groups in the same cycles
     always_comb for (int k = 0; k < W; k++) begin cmt_fnew[k] = cmt_new[k][FTW-1:0]; cmt_fold[k] = cmt_old[k][FTW-1:0]; end
-    M4_RENAME #(.NREG(64), .TAGW(FTW), .NCK(NCK), .W(W), .PAYW(1), .NS(3), .FP(1'b1)) u_fren (
+    M4_RENAME #(.TAGW(FTW), .NCK(NCK), .W(W), .PAYW(1), .NS(3), .FP(1'b1)) u_fren (
         .clk(clk), .rst_n(rst_n),
-        .in_v(r1_v), .in_src(in_fsrc), .in_wr(in_fwr), .in_dst(in_fdst), .in_ck(in_ck), .ck_ok(ck_ok), .free_ok(ffree_ok), .adv_ok(free_ok),
+        .in_v(r1_v), .in_src(in_fsrc), .in_wr(in_fwr), .in_dst(in_fdst), .in_ck(in_ck), .ck_ok(ck_ok), .free_ok(ffree_ok), .adv_ok(free_ok), .one_i(one), .r2_bk('0), .r2_hi('0),
         /* verilator lint_off PINCONNECTEMPTY */
+        .one_o(), .in_tk(),
         .in_take(),
         /* verilator lint_on PINCONNECTEMPTY */
         .in_n(fin_n), .in_adv(fin_adv), .in_adv_d(fin_adv_d), .in_pay('0),
@@ -531,25 +536,28 @@ module M4_CORE
     logic [NQA:0]        q_ok, q_f1;             // a queue has 2 free entries, 1 (registers)
     logic [2:0]          q_lt;                   // the ALU queues' order by room (registers)
 
-    // the steering (P1 S2.4): the ALU queue of each of the group's uops, chosen in the cycle
-    // before, for the group in R2 or (while it waits) the one in DS:
+    // the steering (P1 S2.4): the ALU queue of each of the group's uops, so also the port that writes
+    // its result and the bank its register comes from (M4_RENAME, 2026-12-29: chosen for the group
+    // that goes into R2, again while it waits there, and fixed in DS):
     //   - an x0 uop (at most 2 a group, D1's rule): queue 0; the second at its other end (hi)
     //   - the others, in order, one a queue, the emptiest first (by the queues' room 2 cycles
-    //     ago); with an x0 uop in the group, queues 1 and 2 only
+    //     ago, less what was in DS and R2 for them then: q_add); with an x0 uop in the group, queues 1 and 2 only
     // so a queue takes at most 2, and ALU queue q's port takes slot ps[q]'s (a 3:1 mux of the
     // group before the queues, not one at each of the 24 entries). The group waits for the
     // entries it needs (n1: 1, n2: 2), not for 2 in every queue. Until S2.4 slot k's went to
-    // queue k: 8 % of the cycles in the model
+    // queue k: 8 % of the cycles in the model. Loads and M4_SER's uops write through the load port
     typedef struct packed {
         logic [W-1:0][1:0]     q;
         logic [W-1:0]          hi;
         logic [NQA-1:0][W-1:0] ps;
         logic [NQA:0]          n1, n2;
+        logic [W-1:0]          sl;               // the result by an ALU port (q's); else the load port
+        logic [W-1:0]          rh;               // the bank's second register of the group
     } st_t;
-    st_t st_q;
+    st_t st_q, st_r;                             // the group's in DS, in R2
     function automatic st_t steer(input logic [W-1:0] v, input logic [W-1:0][PAYW-1:0] y, input logic [2:0] lt);
         st_t        s;
-        logic [2:0] pl, xx, mm;
+        logic [2:0] pl, xx, mm, lw;
         logic [1:0] o [3];
         logic [1:0] n;
         dsp_t       d;
@@ -558,6 +566,7 @@ module M4_CORE
             pl[k] = v[k] && (d.cls == C_ALU || d.cls == C_BR);
             xx[k] = v[k] && d.cls == C_X0 && (d.x0k != X_NONE || d.fk != FK_NONE);
             mm[k] = v[k] && (d.cls == C_LD || d.cls == C_ST || d.cls == C_AMO);
+            lw[k] = v[k] && d.iwr && !pl[k] && !xx[k];
         end
         // the order (lt: 1 before 0, 2 before 0, 2 before 1)
         if (|xx) begin o[0] = lt[2] ? 2'd2 : 2'd1; o[1] = lt[2] ? 2'd1 : 2'd2; o[2] = 2'd0; end
@@ -575,11 +584,35 @@ module M4_CORE
         end
         for (int q = 0; q < NQA; q++) s.n1[q] = |s.ps[q];
         s.n1[NQA] = |mm;
+        s.sl = pl | xx;
+        // queue 0 takes two only with two x0 uops; the first of them may write nothing
+        for (int k = 0; k < W; k++) begin
+            s.rh[k] = 1'b0;
+            for (int m = 0; m < k; m++) begin
+                d = dsp_t'(y[m]);
+                s.rh[k] = s.rh[k] | (xx[k] && xx[m] && d.iwr) | (lw[k] && lw[m]);
+            end
+        end
         s.n2[0]   = |s.hi;
         s.n2[NQA] = (mm[0] && mm[1]) || (mm[0] && mm[2]) || (mm[1] && mm[2]);
         return s;
     endfunction
-    always_ff @(posedge clk) st_q <= nx_go ? steer(nx_v, nx_pay, q_lt) : steer(ds_v, ds_pay, q_lt);
+    always_ff @(posedge clk) begin
+        st_r <= in_adv_d ? steer(in_tk, in_pay, q_lt) : steer(nx_v, nx_pay, q_lt);
+        if (nx_go) st_q <= st_r;
+    end
+    assign r2_hi = st_r.rh;
+    always_comb
+        for (int k = 0; k < W; k++)
+            for (int b = 0; b < 4; b++) r2_bk[k][b] = b == 0 ? !st_r.sl[k] : st_r.sl[k] && st_r.q[k] == 2'(b - 1);
+    // the uops in DS and in R2 by ALU queue: without them the choice, now 2 cycles before the queue
+    // sees the group, would send group after group to the same ones (CoreMark 5.599 -> 5.652)
+    logic [NQA-1:0][2:0] q_add;
+    always_comb
+        for (int q = 0; q < NQA; q++) begin
+            q_add[q] = (|nx_v) ? 3'(st_r.n1[q]) + 3'(st_r.n2[q]) : 3'd0;
+            if (|ds_v) q_add[q] = q_add[q] + 3'(st_q.n1[q]) + 3'(st_q.n2[q]);
+        end
     // the FP queue's banks (P1 S4.2), in the same way: the group's FP uops in order, one a bank, the emptiest first
     typedef struct packed {
         logic [W-1:0][W-1:0]   ps;               // bank b takes slot k's
@@ -796,7 +829,7 @@ module M4_CORE
                .MCONS(1'b1), .SPLIT(1'b1)) u_sch (
         .clk(clk), .rst_n(rst_n),
         .d_vd(d_vd), .d_tk(ds_take), .d_q(d_q), .d_hi(st_q.hi), .d_ld(d_ld), .d_lat(d_lat), .d_s1v(d_s1v), .d_s1(d_s1), .d_s2v(d_s2v), .d_s2(d_s2),
-        .d_dv(d_dv), .d_d(d_d), .d_ser(d_ser), .d_ew(d_ew), .d_sp(d_sp), .d_fw(d_fw), .d_idx(d_idx), .d_lo(q_lo), .d_hi_(q_hi), .q_ok(q_ok), .q_f1(q_f1), .q_lt(q_lt),
+        .d_dv(d_dv), .d_d(d_d), .d_ser(d_ser), .d_ew(d_ew), .d_sp(d_sp), .d_fw(d_fw), .d_idx(d_idx), .d_lo(q_lo), .d_hi_(q_hi), .q_ok(q_ok), .q_f1(q_f1), .q_add(q_add), .q_lt(q_lt),
         .g_v(g_v), .g_idx(g_idx), .g_oh(g_oh), .g_sd(g_sd), .g_s2(g_s2),
         .k_v(k_v), .k_idx(k_idx), .k_f(fw_ok), .k_ln(mr_v && !mr_f), .k_id(mr_id), .refill(rl), .rf_v(rl_lv), .rf_id(rl_li), .fl(fl), .fa(flush),
         .b0(x_b0), .xw_v(x_wv), .xw_idx(x_widx), .fx_v(fx_v), .fx_idx(fx_idx)
@@ -1696,7 +1729,7 @@ module M4_CORE
     logic [RW-1:0]             x_crob;
 
     logic [63:0]               sd_d;             // an FP store's data (M4_FPC)
-    M4_EXU #(.NREG(NREG), .TAGW(TAGW), .NA(NA), .NBR(NA)) u_exu (
+    M4_EXU #(.TAGW(TAGW), .NA(NA), .NBR(NA)) u_exu (
         .clk(clk), .rst_n(rst_n),
         .rf_v(rf_v), .rf_op(rf_op), .rf_word(rf_word), .rf_uw(rf_uw), .rf_shift(rf_shift), .rf_wr(rf_wr),
         .rf_dst(rf_dst), .rf_br(rf_br), .rf_brop(rf_brop), .rf_jmp(rf_jmp), .rf_link(rf_link), .rf_use(rf_use), .rf_src(rf_src), .rf_const(rf_const),
@@ -2125,13 +2158,13 @@ module M4_CORE
     //-----------------------------------------------------------------------
     // the commit-trace port (simulation only)
     //-----------------------------------------------------------------------
-    logic [63:0] shadow [NREG];                  // the register file as M4_EXU writes it
+    logic [63:0] shadow [1 << TAGW];                  // the register file as M4_EXU writes it
     logic [63:0] fshadow [64];                   // and M4_FPC
     initial for (int i = 0; i < 64; i++) fshadow[i] = 64'd0;
     always_ff @(posedge clk) for (int p = 0; p < 3; p++) if (ft_v[p]) fshadow[ft_t[p]] <= ft_d[p];
     logic [31:0] t_insn [NROB];                  // the instruction of a ROB entry
     logic [RW-1:0] cptr;                         // the head (it moves by commits only)
-    initial for (int i = 0; i < NREG; i++) shadow[i] = 64'd0;
+    initial for (int i = 0; i < (1 << TAGW); i++) shadow[i] = 64'd0;
     logic          t_isst [NROB];                // a store
     logic [63:0]   t_sva [SQN], t_sd [SQN];      // an SQ entry's address and data (low bytes), size
     logic [1:0]    t_ssz [SQN];

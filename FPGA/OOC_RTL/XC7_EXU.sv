@@ -7,14 +7,12 @@
 //           XORed into one pin (mop is combinational: the register after it
 //           stands for the AGU's input).
 //---------------------------------------------------------------------------
-module XC7_EXU #(
-    parameter int NREG = 96
-)(
+module XC7_EXU (
     input  logic clk,
     input  logic rst_n,
     output logic o
 );
-    localparam int TAGW = 7, NA = 3, NM = 3;
+    localparam int TAGW = 8, NA = 3, NM = 3;
     localparam int PA = 1 + 6 + 1 + 1 + 2 + 1 + TAGW + 1 + 3 + 2 + 2 * TAGW + 128; // one ALU port
     localparam int PM = 1 + TAGW + 64;                                             // one memory read
     localparam int IW = NA * PA + NM * PM + (1 + TAGW + 1 + TAGW + 64) + (1 + TAGW + 64);
@@ -67,7 +65,7 @@ module XC7_EXU #(
         assign rf_mconst[m] = inq[B + 1 + TAGW +: 64];
     end
 
-    M4_EXU #(.NREG(NREG), .TAGW(TAGW), .NA(NA), .NM(NM)) u_exu (
+    M4_EXU #(.TAGW(TAGW), .NA(NA), .NM(NM)) u_exu (
         .clk(clk), .rst_n(rst_n),
         .rf_v(rf_v), .rf_op(rf_op), .rf_word(rf_word), .rf_uw(rf_uw), .rf_shift(rf_shift),
         .rf_wr(rf_wr), .rf_dst(rf_dst), .rf_br(rf_br), .rf_brop(rf_brop), .rf_jmp('0), .rf_link('0),

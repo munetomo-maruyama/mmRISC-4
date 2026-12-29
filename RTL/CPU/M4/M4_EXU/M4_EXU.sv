@@ -37,17 +37,15 @@
 // 7 the store's base, 8 the store's data. The memory ports' operands leave
 // after EX's mux (mop, combinational in EX: the AGU is M4_LDP's).
 //
-// The register file: one bank per write port (LUT RAM, NREG = 64 + NH),
-// XOR-based (LaForest and Steffan, FPGA 2012): a register's value is the XOR
-// of the banks at it, so a read is the banks' reads and one XOR; write port w
-// writes into its bank its value XOR the other banks at that register (read
-// in the cycle of the write, from the write group).
-// The v1 had a live value table (LVT, FFs, as mmRISC-3's OOO_PRF2): its 96:1
-// lookup in front of the bank select made the RF stage 7 LUT levels, 61.6 MHz
-// in openXC7 (P0_J.md 2.10). The read ports are in groups of 3, and every
-// group, and the write group (the 3 other write ports' registers), has its
-// own copy of the banks and its own registers of the write addresses (a copy
-// of a bank with 3 reads and one write is one RAM64M per bit). Register 0 is not special: whoever reads
+// The register file (P2 S0, 2026-12-29): a bank a write port, and a register is in the bank of the
+// port that writes it: tag = {bank, 6 bits}, bank 0 the load's with 64 registers, bank 1 + p ALU p's
+// with 32 (M4_RENAME takes the tag from the bank of the queue the uop goes to). So a write goes into
+// its bank as it is, and a read is the 4 banks' at the tag's low bits and a 4:1 mux by its top two.
+// Until then every port could write each of 96 registers: 4 banks of 96 whose XOR was the value
+// (LaForest and Steffan, FPGA 2012), each write reading the other 3 banks; a third more LUTs. Before
+// that a live value table, whose 96:1 look-up made the RF stage 7 levels (P0_J.md 2.10).
+// The read ports are in groups of 3, and every group has its own copy of the banks and its own
+// registers of the write addresses. Register 0 is not special: whoever reads
 // x0 has use = 0 and its constant (0).
 //
 // Jumps (P1 S1.2): a µop with rf_jmp writes rf_link (pc + its length, from
@@ -60,8 +58,7 @@
 // by an element of an unpacked input array that a bench writes).
 //---------------------------------------------------------------------------
 module M4_EXU #(
-    parameter int NREG = 96,
-    parameter int TAGW = 7,
+    parameter int TAGW = 8,        // {bank, 6 bits}
     parameter int NA   = 3,        // ALU ports
     parameter int NBR  = 2,        // ALU ports 0 .. NBR-1 also compare branches
     parameter int NM   = 3         // memory reads: load base, store base, store data
@@ -118,13 +115,10 @@ module M4_EXU #(
     localparam int NW = NA + 1;            // write ports
     localparam int NR = 2*NA + NM;         // read ports
     localparam int NG = (NR + 2) / 3;      // groups of 3 read ports
-        localparam int NH = NREG - 64;
-    localparam int HW = (NH > 1) ? $clog2(NH) : 1;
     localparam int NS = NW + 1;            // EX's mux: the write ports' values + the operand register
 
     initial begin
-        assert (NREG > 64 && NREG <= 128 && (NH & (NH - 1)) == 0) else $error("M4_EXU: NREG = 64 + 2**k");
-        assert (TAGW == $clog2(NREG)) else $error("M4_EXU: TAGW");
+        assert (NA == 3 && TAGW == 8) else $error("M4_EXU: TAGW");
     end
 
     localparam logic [5:0] ALU_ADD  = 6'd0,  ALU_SUB  = 6'd1,  ALU_SLL  = 6'd2,  ALU_SLT  = 6'd3,
@@ -183,11 +177,8 @@ module M4_EXU #(
         w_v[NA] = ld_v; w_t[NA] = ld_t; w_d[NA] = ld_d;
     end
 
-    // the write addresses: a copy per group of read ports and one for the
-    // write group (the reads that make the written values), and in each group
-    // a copy per bank (Vivado run 19: one address bit drove 588 pins of the
-    // LUT RAMs). wg_t[g][b]: the addresses bank b of group g uses; in a read
-    // group only its own write port's ([b]), in the write group all.
+    // the write addresses: a copy per group of read ports, and in each group a copy per bank (Vivado
+    // run 19: one address bit drove 588 pins of the LUT RAMs)
     // In the FPGA a read group has a copy of the address and of the arrays per read port (RC; Vivado
     // makes the arrays so anyhow): one bit still drove 588 pins and was run 29's worst path, all wire.
 `ifdef M4_ASIC
@@ -195,99 +186,66 @@ module M4_EXU #(
 `else
     localparam int RC = 3;
 `endif
-    // After a reset every register is written (P1 S5): a register's value is the XOR of the banks only if
-    // the copies of a bank agree, and a memory's contents are whatever they were, or differ when a reset cuts
-    // into a write (it reaches the copies' v_q at different times). First every bank at each register (the
-    // copies get the same word, whatever it is), then bank 0 alone, with ALU 0's result, 0 while nothing
-    // runs: the value 0. 2 x NREG cycles; M4_RENAME lets nothing in until then
-    logic            ini, ini2;
-    logic [TAGW-1:0] ini_t;
+    // After a reset x1 .. x31 are in the ALUs' banks, registers 0 .. 10 (M4_RENAME's arch0): they are
+    // written with the ALUs' results, 0 while nothing runs (P1 S5). 32 cycles; M4_RENAME lets nothing
+    // in until then. The other registers are written before they are read
+    logic       ini;
+    logic [4:0] ini_t;
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin ini <= 1'b1; ini2 <= 1'b0; ini_t <= '0; end
+        if (!rst_n) begin ini <= 1'b1; ini_t <= '0; end
         else if (ini) begin
-            ini_t <= ini_t + TAGW'(1);
-            if (ini_t == TAGW'(NREG - 1)) begin ini_t <= '0; ini2 <= 1'b1; ini <= !ini2; end
+            ini_t <= ini_t + 5'd1;
+            if (&ini_t) ini <= 1'b0;
         end
-    logic [NW-1:0]           nw_vp;
-    logic [NW-1:0][TAGW-1:0] nw_tp;
-    assign nw_vp = ini ? {{NW-1{!ini2}}, 1'b1} : nw_v;
-    always_comb for (int w = 0; w < NW; w++) nw_tp[w] = ini ? ini_t : nw_t[w];
-    logic [NW-1:0]           wg_v [NG + 1];
-    logic [NW-1:0][TAGW-1:0] wg_t [NG + 1][NW][RC];
-    for (genvar g = 0; g <= NG; g++) begin : g_wa
-        (* keep = "true" *) logic [NW-1:0]           v_q;
+    function automatic int bank(input int w);      // a write port's bank
+        return w == NA ? 0 : w + 1;
+    endfunction
+    logic [NW-1:0]      nw_vp;
+    logic [NW-1:0][5:0] nw_tp;
+    always_comb
+        for (int w = 0; w < NW; w++) begin
+            nw_vp[w] = nw_v[w] || (ini && w != NA);
+            nw_tp[w] = (ini && w != NA) ? {1'b0, ini_t} : nw_t[w][5:0];
+        end
+
+    //-----------------------------------------------------------------------
+    // the register file
+    //-----------------------------------------------------------------------
+    logic [63:0] rb [NR][4];               // read port r, bank b
+    for (genvar g = 0; g < NG; g++) begin : g_grp
+        (* keep = "true" *) logic [NW-1:0] v_q;
         always_ff @(posedge clk or negedge rst_n)
             if (!rst_n) v_q <= '0;
             else        v_q <= nw_vp;
-        assign wg_v[g] = v_q;
-        for (genvar b = 0; b < NW; b++) begin : g_b
-            if (g < NG) begin : g_rg
-                for (genvar c = 0; c < RC; c++) begin : g_c
-                    (* keep = "true" *) logic [TAGW-1:0] t_q;
-                    always_ff @(posedge clk) t_q <= nw_tp[b];
-                    assign wg_t[g][b][c] = (NW*TAGW)'(t_q) << (b*TAGW);
+        for (genvar w = 0; w < NW; w++) begin : g_bank
+            localparam int B  = bank(w);
+            localparam int DW = w == NA ? 6 : 5;
+            for (genvar c = 0; c < RC; c++) begin : g_c
+                (* keep = "true" *) logic [DW-1:0] t_q;
+                (* ram_style = "distributed" *) logic [63:0] mem [1 << DW];
+                always_ff @(posedge clk) begin
+                    t_q <= nw_tp[w][DW-1:0];
+                    if (v_q[w]) mem[t_q] <= w_d[w];
                 end
-            end else begin : g_wg
-                (* keep = "true" *) logic [NW-1:0][TAGW-1:0] t_q;
-                always_ff @(posedge clk) t_q <= nw_tp;
-                for (genvar c = 0; c < RC; c++) begin : g_c
-                    assign wg_t[g][b][c] = t_q;
+                for (genvar j = 0; j < 3; j++) begin : g_rd
+                    if (3*g + j < NR && c == j % RC) begin : g_on
+                        assign rb[3*g + j][B] = mem[rs[3*g + j][DW-1:0]];
+                    end
                 end
             end
         end
     end
-
-    //-----------------------------------------------------------------------
-    // the register file (XOR-based: a register's value is the XOR of the
-    // banks; write port w writes into its bank the value XOR the other
-    // banks at that register, read in the write group NG)
-    //-----------------------------------------------------------------------
 `ifndef SYNTHESIS
     logic ini_q;
     always_ff @(posedge clk) begin
-        ini_q <= rst_n && ini && ini2;
-        if (rst_n && ini_q) assert (w_d[0] == '0) else $error("M4_EXU: a register not 0 after a reset");
+        ini_q <= rst_n && ini;
+        if (rst_n)
+            for (int w = 0; w < NW; w++) begin
+                if (ini_q && w != NA) assert (w_d[w] == '0) else $error("M4_EXU: a register not 0 after a reset");
+                if (w_v[w]) assert (int'(w_t[w][7:6]) == bank(w) && (w == NA || !w_t[w][5])) else $error("M4_EXU: port %0d writes register %0d of another bank", w, w_t[w]);
+            end
     end
 `endif
-    logic [63:0] rb [NR][NW];              // read port r, bank w
-    logic [63:0] wb [NW][NW];              // the write group: bank b read at write port w's register
-    logic [63:0] wdat [NW];
-    always_comb begin
-        for (int w = 0; w < NW; w++) begin
-            wdat[w] = w_d[w];
-            for (int b = 0; b < NW; b++) if (b != w) wdat[w] = wdat[w] ^ wb[b][w];
-        end
-    end
-
-    for (genvar g = 0; g <= NG; g++) begin : g_grp
-        for (genvar w = 0; w < NW; w++) begin : g_bank
-          for (genvar c = 0; c < (g < NG ? RC : 1); c++) begin : g_c
-            (* ram_style = "distributed" *) logic [63:0] mem_l [64];
-            (* ram_style = "distributed" *) logic [63:0] mem_h [NH];
-            always_ff @(posedge clk) begin
-                if (wg_v[g][w] && !wg_t[g][w][c][w][TAGW-1]) mem_l[wg_t[g][w][c][w][5:0]]   <= wdat[w];
-                if (wg_v[g][w] &&  wg_t[g][w][c][w][TAGW-1]) mem_h[wg_t[g][w][c][w][HW-1:0]] <= wdat[w];
-            end
-            if (g < NG) begin : g_rgrp
-                for (genvar j = 0; j < 3; j++) begin : g_rd
-                    if (3*g + j < NR && c == j % RC) begin : g_on
-                        assign rb[3*g + j][w] = rs[3*g + j][TAGW-1] ? mem_h[rs[3*g + j][HW-1:0]]
-                                                                    : mem_l[rs[3*g + j][5:0]];
-                    end
-                end
-            end else begin : g_wgrp
-                for (genvar k = 0; k < NW; k++) begin : g_rd
-                    if (k != w) begin : g_on
-                        assign wb[w][k] = wg_t[NG][w][0][k][TAGW-1] ? mem_h[wg_t[NG][w][0][k][HW-1:0]]
-                                                                  : mem_l[wg_t[NG][w][0][k][5:0]];
-                    end else begin : g_off
-                        assign wb[w][k] = '0;
-                    end
-                end
-            end
-          end
-        end
-    end
 
     //-----------------------------------------------------------------------
     // RF stage: the read, the RF-stage bypass, EX's selection
@@ -298,8 +256,7 @@ module M4_EXU #(
         for (int r = 0; r < NR; r++) begin
             logic [63:0] x;
             logic [NW-1:0] hit;
-            x = '0;
-            for (int w = 0; w < NW; w++) x = x ^ rb[r][w];
+            x = rb[r][rs[r][7:6]];
             for (int w = 0; w < NW; w++) hit[w] = w_v[w] & (w_t[w] == rs[r]);
             // one-hot (a register has one writer at a time)
             opv[r] = ru[r] ? ({64{~|hit}} & x) : rc[r];
@@ -342,6 +299,18 @@ module M4_EXU #(
                 for (int w = 0; w < NW; w++)
                     xv[r][b] = xv[r][b] | (selq[b/16][r][w] & (r < 2*NA ? wx_d[w][b] : wm_d[w][b]));
             end
+    end
+    // czero's test: b (an OR of the sources selected) is 0 when none of them is other than 0, so each
+    // source is tested beside the mux, not b behind it (Vivado run 30)
+    (* keep = "true" *) logic [NW-1:0] wx_nz;
+    (* keep = "true" *) logic [NA-1:0] op_nz;
+    logic [NA-1:0]                     b_z;
+    always_comb begin
+        for (int w = 0; w < NW; w++) wx_nz[w] = |wx_d[w];
+        for (int p = 0; p < NA; p++) begin
+            op_nz[p] = |opq[2*p + 1];
+            b_z[p]   = ~(|(selq[0][2*p + 1] & {op_nz[p], wx_nz}));
+        end
     end
     for (genvar m = 0; m < NM; m++) begin : g_mop
         assign mop[m] = xv[2*NA + m];
@@ -423,7 +392,7 @@ module M4_EXU #(
             (.a(xv[2*p]), .b(xv[2*p + 1]), .inv(c_inv), .a_uw(c_uw), .a_shift(c_ash),
              .g_add(c_gadd), .g_addh(c_gaddh), .g_addw(c_gaddw), .g_log(c_glog), .lop(c_lop),
              .m(c_m), .fill63(c_f63), .fill31(c_f31), .g_slw(c_gslw), .amt(c_amt), .g_slt(c_gslt),
-             .g_sltu(c_gsltu), .g_zh(c_gzh), .g_sb(c_gsb), .g_sxh(c_gsxh), .g_cz(c_gcz), .cz_n(c_czn),
+             .g_sltu(c_gsltu), .g_zh(c_gzh), .g_sb(c_gsb), .g_sxh(c_gsxh), .g_cz(c_gcz), .cz_n(c_czn), .b_z(b_z[p]),
              .extra(extra), .result(r_dn[p]), .sum(sum), .c_eq(c_eq), .c_lt(c_lt), .c_ltu(c_ltu));
 
         // EX + 1: a branch, from the flags
