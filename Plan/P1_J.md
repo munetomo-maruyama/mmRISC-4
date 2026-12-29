@@ -1783,6 +1783,21 @@ S5 を 4 つに分けた。クロックの目標は、8.18 の方針により 11
 
 JTAG の書き込みは 10 MHz でも正しいが、読み出しは 10 MHz では誤る(アダプタの取り込みのタイミング)。設定は 1 MHz のままで、イメージの書き込みだけ 6 MHz で行う。
 
+**TCK の測り直し**(同じ日の夜、soc2、FT2232H と Pmod JA): 誤るのは OpenOCD が TDO を TCK の立ち上がりで取り込むとき(既定)で、立ち下がりで取り込む(`ftdi tdo_sample_edge falling`)と誤りがない。TAP だけを使う読み出しの誤りの数:
+
+| TDO の取り込み | TCK | IDCODE(12,000 回) | BYPASS に乱数(12,000 回) | BIOS の ROM 16 KB をシステムバスで読む(4,096 語) |
+|---|---|---|---|---|
+| 立ち上がり(今の設定) | 1 MHz | 0 | 0 | 0 |
+| 同 | 3、5 MHz | 0 | 0 | — |
+| 同 | 6 MHz | 45 | 32 | — |
+| 同 | 10 MHz | 35 | 34 | 17 |
+| 立ち下がり | 1 MHz | 0 | 0 | 0 |
+| 同 | 6 MHz | 0 | 0 | — |
+| 同 | 10 MHz | 0 | 0 | 0(2 回とも) |
+| 同 | 15、30 MHz | 0 | 0 | — |
+
+FPGA の側の TCK の制約は 10 MHz で、余裕は 35.5 ns(半周期 50 ns のパス)。内部だけなら 34 MHz 前後の計算になるが、TDI、TMS、TDO のピンの遅延には制約がなく、10 MHz を超える動作は保証しない。設定はまだ 1 MHz、立ち上がりのまま。cJTAG は測っていない。
+
 ### 8.36 S5.4: CoreMark、ストレス試験、Debian(2026-12-29)
 
 **S5.4 は済みで、P1 の関門を 100 MHz で通った。** 直した 120 分のストレス試験(下の「やり直し」)は 2,169 回の確認で誤り 0、カードから 3,530 MiB を読み戻した。Debian 13 が動き、CoreMark は 5.5 /MHz を超えた。Debian はルートがカードで、カーネルは TFTP から読んだ。
@@ -1838,7 +1853,7 @@ JTAG の書き込みは 10 MHz でも正しいが、読み出しは 10 MHz で�
 
 **リセットの後、カードの Debian が自分で起動するようにした**(作者の希望、2026-12-29)。BIOS はキーが押されなければカードの `boot.json` を起動するので、これを Debian 用(ルートは第 2 パーティション)に替え、BusyBox は `sdcardboot boot_initrd.json` に移した。`sd_update.py` が両方を置く。キーを押さずにリセットから 38 秒で Debian のシェルに着き、BusyBox のカードからの起動も `linux_check.py` が PASS。
 
-**フラッシュも mmRISC-4 にした**(作者の了承、2026-12-29)。Quad-SPI フラッシュには mmRISC-3 の 8 回目のビットストリームが入っていた(吸い出して照合し一致、`~/mmlitex_build/flash_backup_20261229.bin`)。`flash_nexys_video.sh` で soc2(md5 8383b3e9…)を書き、読み返して一致。openFPGALoader の FPGA のリセットでフラッシュから起動し、キーを押さずに Debian のログインに着いた。電源の入れ直しはまだ試していない。
+**フラッシュも mmRISC-4 にした**(作者の了承、2026-12-29)。Quad-SPI フラッシュには mmRISC-3 の 8 回目のビットストリームが入っていた(吸い出して照合し一致、`~/mmlitex_build/flash_backup_20261229.bin`)。`flash_nexys_video.sh` で soc2(md5 8383b3e9…)を書き、読み返して一致。openFPGALoader の FPGA のリセットでフラッシュから起動し、キーを押さずに Debian のログインに着いた。作者が電源を切って入れ直し、Debian が自動で立ち上がることを確かめた。
 
 **Debian を mmRISC-4 用に直した**(`software/linux/debian_mm4.sh`、ボードで実行。前のファイルは `/root/*.mmRISC-3`)。mmRISC-3 で作ったもので、動かすための修正は要らなかった。直したのは、ホスト名(`mmrisc4`)、chronyd の `-s`(RTC がないので 1970 年から始まっていた時計を、前回の時刻から始める)、`/root/coremark_onboard.sh`(mmRISC-4 の md5 と目安)。ボードでのビルドは 2 つともホストとバイトまで同じで、5.719 と 6.115 CoreMark/MHz。
 

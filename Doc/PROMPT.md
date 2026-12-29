@@ -6420,3 +6420,16 @@ Debian is corrected: the host name `mmrisc4`, a clock that begins at the last ti
 
 **The flash holds mmRISC-4 and the board started from it into Debian by itself, no key pressed.** The bitstream was read back the same. The flash had held mmRISC-3's bitstream; the dump is kept. CoreMark on the board: 5.719 and 6.115 CoreMark/MHz. Not tried: switching the power off and on, which I asked the author to do.
 <!-- /answer -->
+
+## 117. 2026-12-29 21:01:47 JST
+
+```text
+Debian came up fine after the power was switched off.
+By the way, a while ago there was an assessment that JTAG's TCK frequency is rather low; how does it stand now?
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The setting is still 1 MHz, but the limit was not the core: OpenOCD samples TDO at TCK's rising edge, which goes wrong now and then from 6 MHz up. With sampling at the falling edge there was no error in 12,000 reads at each speed up to 30 MHz, and 16 KB of the BIOS's ROM read right at 10 MHz. The FPGA is constrained to 10 MHz, so 10 MHz with the falling edge is what I suggest; I asked whether to change the setting.
+<!-- /answer -->
