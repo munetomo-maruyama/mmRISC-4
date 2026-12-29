@@ -6182,3 +6182,32 @@ The tab "Board UART" at the right of the screen shows the repeated boots now run
 ```text
 I want to put the PC to sleep and turn the board off. Please suspend the work at a good stopping point. I will resume later.
 ```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**The work is at a stopping point. You can turn the board off and put the PC to sleep.** No test or monitor of mine is running, and the board is back at the BIOS. The SD card is not mounted either.
+
+**S5.3 (Linux on the board) is done.** The documents are updated and pushed (dev `d5ee7a3`; main, READMEs only, `89938a9`).
+
+| Booted from | Result |
+|---|---|
+| SD card | 4 boots of 4, 14 checks PASS, 5 s to the shell |
+| TFTP | 2 boots of 2, about 105 s to the shell |
+
+The first TFTP run was cut short in its checks by a time limit I had set. The second passed all 14.
+
+**Vivado is still in synthesis.** If the PC sleeps without stopping it, it normally goes on after waking. If it stopped with an error, run `build_nexys_video.bat` again; also if you shut the PC down.
+
+**When you resume**
+1. Wake the PC, turn the board on, and tell me to resume. I check that the three USB cables are connected to this VM.
+2. I bring the live view at the right back and load the bitstream into the FPGA again (it is lost when the power goes off).
+3. If Vivado has finished, I look at its result.
+4. On to S5.4 (Debian 13, CoreMark, the 120-minute stress test). The SD card's second partition holds mmRISC-3's Debian now, so I will ask how to use it before writing to it.
+<!-- /answer -->
+
+## 109. 2026-12-29 12:39:41 JST
+
+```text
+I have connected the board, so please resume. Vivado is still running.
+```
