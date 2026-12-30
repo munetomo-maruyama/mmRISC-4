@@ -7,7 +7,8 @@
 #
 # Makes LitexSystem/build/trial_vlane<N>/ from build/gateware: the same Vivado
 # script and constraints, with a copy of M4_CORE.sv that has the lanes. build/gateware
-# and RTL/ are not changed. On the Windows VM: build_nexys_video.bat there.
+# and RTL/ are not changed. On the Windows VM: build_nexys_video.bat there, then
+# trial_vlane_floor.bat (the same netlist with the lanes kept in regions).
 #---------------------------------------------------------------------------
 set -e
 N=${1:-6}
@@ -17,7 +18,7 @@ G=$REPO/LitexSystem/build/gateware
 D=$REPO/LitexSystem/build/trial_vlane$N
 [ -e "$D" ] && { echo "$D is there already: move it away first"; exit 1; }
 mkdir "$D"
-cp "$G"/digilent_nexys_video.{v,xdc,tcl} "$G"/digilent_nexys_video_*.init "$G"/build_nexys_video.bat "$D/"
+cp "$G"/digilent_nexys_video.{v,xdc,tcl} "$G"/digilent_nexys_video_*.init "$G"/build_nexys_video.bat "$REPO"/LitexSystem/scripts/trial_vlane_floor.{tcl,bat} "$D/"
 python3 - "$REPO" "$D" "$N" <<'PY'
 import sys
 repo, d, n = sys.argv[1:]

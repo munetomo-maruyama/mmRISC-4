@@ -6543,3 +6543,15 @@ Vivado is done.
 
 **Run 31: 101.1 MHz (slack +0.108 ns): 100 MHz is met**, with 80.4k LUTs (60.1 %). The trial of a fuller chip is ready: the SoC with 6 lanes of the vector unit (`LitexSystem/scripts/trial_vlane.sh`, Plan/P1 8.39), about 108k LUTs (80 %), close to P2 with DLEN 128. Checked in simulation (the same to the cycle) and in yosys (the lanes stay in). Asked: run it in Vivado, about an hour or more?
 <!-- /answer -->
+
+## 123. 2026-12-30 18:47:58 JST
+
+```text
+Vivado is done.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**The SoC with 6 lanes misses 100 MHz: slack −2.244 ns**, 108.4k LUTs (81.0 %), 95.6 % of the slices, 7 hours of routing. But this does not yet answer whether the chip can be this full: the 10 worst paths are all inside lanes 2 and 3, which Vivado placed across a gap in the top row of the device that has no slices. There is real congestion as well. Whether the core's own paths keep 100 MHz is not visible in the report. A second run is prepared (`trial_vlane_floor.bat`, Plan/P1 8.39): it counts the failing endpoints by unit, places the same netlist in 2 ways with the lanes kept in regions, and routes the better one only if its placement is close enough. Checked only with stand-ins for Vivado's commands. Asked: run it in Vivado?
+<!-- /answer -->
