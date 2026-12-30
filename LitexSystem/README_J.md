@@ -34,6 +34,7 @@ mmRISC-3 の `LitexSystem` を mmRISC-4 に合わせたもの(P1 の S5、`Plan/
 | `scripts/board_bios.py [--program]` | J13 の UART で BIOS の起動、DDR3 のメモリテスト、速度。SD カード、Ethernet のリンク、DHCP、ping は結果を示すだけ |
 | `scripts/uart_monitor.py [ログ]` | UART の送受信をその場で表示する。別の端末で先に動かしておくと、ほかのスクリプトはこれを通してポートを使う |
 | `scripts/coremark_board.py`、`scripts/debian_board.py`、`scripts/stress_board.py`、`scripts/sd_bench.py`、`scripts/board_shell.py` | ボードの Linux で CoreMark、Debian の確認、SD カードの速度、長時間のストレス試験(メモリ、Ethernet、SD を同時に)、任意のコマンド。共通部分は `board_linux.py`。`stress_board.py` は既定でカードの第 2 パーティションに書く(`nosd` で書かない) |
+| `scripts/trial_vlane.sh [N]` | ベクトルのレーンを N 本(既定 6)足した SoC の、配置配線の試しを `build/trial_vlane<N>` に作る(`Plan/P1_J.md` 8.39) |
 | `scripts/sd_update.py <古いファイルのフォルダ>` | カードの第 1 パーティションの起動ファイルを、ボードの Linux から `build/linux` の新しいものに替える。前のファイルはフォルダに残す |
 | `sdcardboot` / `sdcardboot boot_initrd.json` | BIOS のコマンド。カードの Debian(リセットの後にキーを押さなければ、これが自動で起動する)/ カードの BusyBox |
 | `software/linux/debian_mm4.sh`、`coremark_onboard.sh` | mmRISC-3 の Debian を mmRISC-4 用に直す(ボードで実行)/ ボードで CoreMark をビルドして実行 |

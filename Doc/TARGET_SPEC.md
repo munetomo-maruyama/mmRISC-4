@@ -266,7 +266,7 @@ L5 5.9k). With decode, the ROB, LQ / SQ and multiply / divide (about 11k, estima
 **about 45k, 9k over**, and the total to about 109k (81 %), over the ceiling. The vector unit's 4 integer lanes are
 14.5k, inside its 22k. The integrated core of P1 gives the real number; the cutting order below applies.
 
-**Measured in P1 (2026-12-28, run 29)**: the L1 / L2, CSR, MMU, integer core and FPU part takes **85.2k**, against a budget of 66k. With the SoC, the vector and the matrix unit it comes to about 120k (90 %), some 19k over the limit (`Plan/P1.md` 8.33).
+**Measured in P1 (2026-12-28, run 29)**: the L1 / L2, CSR, MMU, integer core and FPU part takes **85.2k**, against a budget of 66k. With the SoC, the vector and the matrix unit it comes to about 120k (90 %), some 19k over the limit (`Plan/P1.md` 8.33). With the integer register file split: **80.4k** (run 31, 2026-12-30, `Plan/P1.md` 8.38).
 
 The budget is right at the ceiling. If it overflows, in this order: ① VLEN / DLEN 128, −8k; ② width 2, −10k; ③ drop
 FP64 vectors, like Zve64f (giving up RVA23).

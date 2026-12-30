@@ -6525,3 +6525,21 @@ In the trial of the fixes 467 of the 1,648 `vm` runs failed: the bug injection t
 
 Progress of the bug injection: 04:21 about 74 %, 04:51 about 87 %, 05:21 only the last few of `mutate_dbg` left; none missed. standin passes. With 3 new items for `czero` there are 658.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: a turn after background work)**
+
+**The split of the integer register file is finished and pushed to `dev`** (`d4debb3`), with the fixes of run 30's paths. CoreMark/MHz 5.601 → 5.652, `M4_CPU` 85.2k → 80.2k LUTs, `M4_EXU` on ASAP7 1,271 → 1,344 MHz. The regression on the final RTL has no failure, and all 658 bug injections are detected (part of them on the RTL before the fixes: Plan/P1 8.38). The whole core on ASAP7 is not measured. Next: run 31, to see whether 100 MHz is met; then the SoC with `M4_VLANE` added, to decide whether "100 MHz is met" can replace the LUT limit. Asked: run Vivado's run 31?
+<!-- /answer -->
+
+## 122. 2026-12-30 10:19:01 JST
+
+```text
+Vivado is done.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**Run 31: 101.1 MHz (slack +0.108 ns): 100 MHz is met**, with 80.4k LUTs (60.1 %). The trial of a fuller chip is ready: the SoC with 6 lanes of the vector unit (`LitexSystem/scripts/trial_vlane.sh`, Plan/P1 8.39), about 108k LUTs (80 %), close to P2 with DLEN 128. Checked in simulation (the same to the cycle) and in yosys (the lanes stay in). Asked: run it in Vivado, about an hour or more?
+<!-- /answer -->
