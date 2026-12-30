@@ -6648,3 +6648,21 @@ How is it written in the notation of RISC-V's profiles?
 - **All 11 suites of P1's regression pass; CoreMark is the same to the cycle.** The SoC with vectors is ready for Vivado (the author's run). Asked: is the Vivado run finished?
 - Bug injection: 6 of 59 were missed in the first round, all because of the tests, not the RTL. One had been counted as detected by mistake, as the test programs were rebuilt while it ran; found by running it again. Directed programs were added in `vec/dir`, and one injection that changed nothing was replaced. CPU_TOP's stress test passes.
 <!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background work)**
+
+V1.3 is finished and pushed: 1,847 vector runs without a failure, 59 of 59 bug injections detected. The Vivado run has begun; +0.411 ns after placement. Asked: is the Vivado run finished?
+<!-- /answer -->
+
+## 130. 2026-12-31 00:51:37 JST
+
+```text
+Vivado is done.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**The SoC with 2 vector lanes meets 100 MHz: +0.122 ns, nothing failing. V1 is done.** 95.4k LUTs (71.3 %), 89.5 % of the slices, 51 DSPs; the vector part about 7,560 LUTs. The lanes' places did not have to be given, and their registers were not merged. The worst paths are outside the vector unit. The bitstream is saved but not run on the board yet. Asked: go on to V2, loads and stores?
+<!-- /answer -->
