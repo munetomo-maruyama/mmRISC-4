@@ -31,8 +31,8 @@ echo "dcsr    = $dcsr (cause [expr {($dcsr >> 6) & 7}], privilege [lindex {U S ?
 echo "mstatus = [regval mstatus]"
 echo "satp    = [regval satp]"
 
-# misa: RV64 IMAFDC, S, U (as SIM/OCD/test_ocd.tcl)
-chk "misa" "0x800000000014112d" [regval misa]
+# misa: RV64 IMAFDC, V, S, U (as SIM/OCD/test_ocd.tcl; bitstreams before P2 V1.3, soc1 and soc2, have no V: 14112d)
+chk "misa" "0x800000000034112d" [regval misa]
 chk "dcsr.xdebugver" "4" [expr {($dcsr >> 28) & 15}]
 
 # The identifier of the SoC, one character per 32 bit word in the CSR space:

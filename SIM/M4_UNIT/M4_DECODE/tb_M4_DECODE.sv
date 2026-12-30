@@ -54,7 +54,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     uop_t [2:0]          r1_u;
 
     // the FP state (P1 S4.2; M4_CORE's lock-step has the rest: FS off, the reserved modes)
-    logic                fs_off = 1'b0;
+    logic                fs_off = 1'b0, vs_off = 1'b0;
     logic [2:0]          frm = 3'd2;
 
     M4_DECODE #(.HL(HL), .BYP(BYP)) dut (.*);
@@ -113,6 +113,19 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
                 else if (j < 7)  put32(p, {12'hf20, s1, 3'b000, d, 7'b1010011}, C_X0, 0, s1, 0, 1, 0);                // fmv.d.x
                 else if (j < 8)  put32(p, {7'b1010000, s2, s1, 3'b010, d, 7'b1010011}, C_X0, d, 0, 0, 0, 0);          // feq.s
                 else if (j < 9)  put32(p, {7'b0000001, s2, s1, 3'b101, d, 7'b1010011}, C_NONE, 0, 0, 0, 0, 0, 0, 0, 0, 1); // a reserved mode
+                else if (j < 14) begin                                                                                 // vectors (P2 V1.3)
+                    logic [4:0] s0 = (s1 == 0) ? 5'd3 : s1;
+                    case ($urandom_range(0, 9))
+                        0, 1, 2: put32(p, {7'b0000001, s2, s1, 3'b000, d, 7'b1010111}, C_X0, 0, 0, 0, 0, 0);           // vadd.vv
+                        3:       put32(p, {7'b0000001, s2, s1, 3'b011, d, 7'b1010111}, C_X0, 0, 0, 0, 0, 0);           // vadd.vi
+                        4:       put32(p, {7'b0000001, s2, s1, 3'b100, d, 7'b1010111}, C_X0, 0, s1, 0, 1, 0);          // vadd.vx
+                        5:       put32(p, {7'b0100001, s2, 5'd0, 3'b010, d, 7'b1010111}, C_X0, d, 0, 0, 0, 0);         // vmv.x.s
+                        6:       put32(p, {1'b0, 11'h0d8, s0, 3'b111, d, 7'b1010111}, C_X0, d, s0, 0, 1, 0);          // vsetvli rs1
+                        7:       put32(p, {1'b0, 11'h0d8, 5'd0, 3'b111, d, 7'b1010111}, C_ALU, d, 0, 0, 0, 0);        // vsetvli x0
+                        8:       put32(p, {2'b11, 10'h0d8, s1, 3'b111, d, 7'b1010111}, C_ALU, d, 0, 0, 0, 0);         // vsetivli
+                        default: put32(p, {7'b1000000, s2, s1, 3'b111, d, 7'b1010111}, C_AMO, d, s1, s2, 1, 1, 0, 1, 1, 0, 1); // vsetvl
+                    endcase
+                end
                 else if (j < 18) put32(p, {7'b0000000, s2, s1, 3'b000, d, 7'b0110011}, C_ALU, d, s1, s2, 1, 1);      // add
                 else if (j < 22) put32(p, {7'b0100000, s2, s1, 3'b000, d, 7'b0110011}, C_ALU, d, s1, s2, 1, 1);      // sub
                 else if (j < 28) put32(p, {12'($urandom), s1, 3'b000, d, 7'b0010011}, C_ALU, d, s1, 0, 1, 0);        // addi
@@ -203,7 +216,7 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
     int     cyc = 0, n_err = 0, n_uop = 0, n_blk = 0, n_red = 0, n_fl = 0, n_hin = 0, n_part = 0, n_g3 = 0;
     int     rs_seq = -1;
     int     n_rare = 0, n_ck = 0, n_rq = 0, n_rel = 0, n_x0 = 0, n_x0p = 0, n_m2 = 0;
-    int     rq_seq = -1, n_drop = 0;
+    int     rq_seq = -1, n_drop = 0, n_vec = 0;
 
     task automatic err(string s);
         n_err++;
@@ -285,7 +298,12 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             logic [1:0] xk;                       // the x0 port's unit expected
             if (i.cls == C_FP && (u.fp_we_rd !== 1'b1 || u.frd !== i.inst[11:7] || u.fp_fmt !== i.inst[26:25] || u.fp_rm !== (i.inst[12 +: 3] == 3'd7 ? frm : i.inst[12 +: 3])
                 || u.use_fs !== {i.inst[6:0] == 7'b1000011, 2'b11})) err($sformatf("FP fields (inst %h)", i.inst));
-            if (i.cls != C_X0 || i.rare || i.inst[6:0] == 7'b1010011)                              xk = X_NONE;
+            if (u.vc !== (i.inst[6:0] == 7'b1010111 && !i.rare) || u.vsl !== (i.inst[6:0] == 7'b1010111 && i.rare)) err("vc, vsl");
+            if (i.inst[6:0] == 7'b1010111 && i.inst[14:12] == 3'b111 && i.cls != C_AMO) begin
+                // (e64, m1: VLMAX 4)
+                if (u.imm !== (i.inst[31] && i.inst[19:15] < 5'd4 ? 32'(i.inst[19:15]) : 32'd4) || u.vk !== (i.cls == C_X0 ? FK_VX : FK_NONE)) err("vset's constant");
+            end
+            if (i.cls != C_X0 || i.rare || i.inst[6:0] == 7'b1010011 || (i.inst[6:0] == 7'b1010111 && i.inst[14:12] != 3'b111))                              xk = X_NONE;
             else if (i.inst[6:0] == 7'b0110011 && i.inst[31:25] == 7'b0000001)
                 xk = (i.inst[14:12] == 3'b000) ? X_MUL : X_MDU;
             else                                                      xk = X_ALUR;
@@ -316,6 +334,10 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             // checks of R1 as it is
             for (int k = 1; k < 3; k++)
                 if (r1_v[k] && pin[int'(r1_u[k].pc)].rare) err($sformatf("a rare µop in slot %0d", k));
+            nck = 0;
+            for (int k = 0; k < 3; k++) if (r1_v[k] && r1_u[k].vc) nck++;
+            if (nck > 1) err("two vector instructions in R1");
+            n_vec += nck;
             nck = 0;
             for (int k = 0; k < 3; k++) if (r1_v[k] && r1_u[k].ck) nck++;
             if (nck > 1) err("two checkpoints in R1");
@@ -419,8 +441,8 @@ module tb_M4_DECODE #(parameter bit BYP = 1'b1);
             rq_seq = -1;
             if (m_tail > m_head) begin rq_seq = $urandom_range(m_head, m_tail - 1); rq_id = 5'(rq_seq % 32); end
         end
-        $display("%0d µops, %0d blocks, %0d redirects, %0d flushes, %0d hin, %0d partial takes, %0d groups of 3, %0d rare, %0d ck, %0d FTQ reads, %0d released, %0d blocks dropped at a redirect, %0d x0 (%0d in slots 0 and 1), %0d groups with memory µops in slots 0 and 1",
-                 n_uop, n_blk, n_red, n_fl, n_hin, n_part, n_g3, n_rare, n_ck, n_rq, n_rel, n_drop, n_x0, n_x0p, n_m2);
+        $display("%0d µops, %0d blocks, %0d redirects, %0d flushes, %0d hin, %0d partial takes, %0d groups of 3, %0d rare, %0d ck, %0d FTQ reads, %0d released, %0d blocks dropped at a redirect, %0d x0 (%0d in slots 0 and 1), %0d groups with memory µops in slots 0 and 1, %0d vector ones",
+                 n_uop, n_blk, n_red, n_fl, n_hin, n_part, n_g3, n_rare, n_ck, n_rq, n_rel, n_drop, n_x0, n_x0p, n_m2, n_vec);
         if (n_err == 0) $display("PASS"); else $display("FAIL (%0d errors)", n_err);
         if (n_err != 0) $fatal(1);          // (the exit code: the bug injection reads it)
         $finish;

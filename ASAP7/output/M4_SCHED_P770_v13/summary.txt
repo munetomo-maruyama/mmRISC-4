@@ -1,0 +1,82 @@
+top M4_SCHED  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 27 s, STA 2 s
+cells 30409, area 3846.481020 um2, flip-flops 3219, 0 SRAM shapes
+buffer trees: 510 trees, 748 buffers; the largest fan-outs: 62 59 56 53 51 50 49 48 47 47
+endpoints over the period: 1741, total -35.5 ns
+  the tightest registers (slack under 20 % of the period; the worst 3386 endpoints read): worst slack, endpoints, name
+     -63.5  1296  Dm[]
+     -54.7     4  q_ok[]
+     -51.0    36  dvld[]
+     -49.7    36  avl[]
+     -49.7   108  age[]
+     -48.7   108  latr[]
+     -48.6   288  dtag[]
+     -42.5    36  lat1[]
+     -42.2   432  Dd[]
+     -41.9    36  iss[]
+     -41.6     4  q_f1[]
+     -41.5   144  Om[]
+     -39.9    36  ta[]
+     -39.8   192  Oa[]
+     -34.5    36  wq[]
+     -30.8    12  dok[]
+     -28.4    36  v[]
+     -26.6    36  ser[]
+     -26.6     8  ew[]
+     -24.2    12  sd[]
+     -23.9    12  blk[]
+     -23.2    36  nr[]
+     -18.5    36  isld[]
+      -2.6    20  fw[]
+      -1.4    11  d_idx[]
+      87.7     1  g_sd
+      87.9     3  q_lt[]
+     110.8     4  g_v[]
+     113.2     1  g_s2
+     122.6     6  g_idx[]
+     136.3     1  d_lo[]
+all paths: worst slack -63.5 ps -> fmax 1200 MHz (834 ps), 15 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -63.5  15  d_s2[4] -> Dm[184]$_DFF_PN0_
+     -63.5  15  d_s2[4] -> Dm[220]$_DFF_PN0_
+     -60.4  13  d_s2[4] -> Dm[487]$_DFF_PN0_
+     -60.4  13  d_s2[4] -> Dm[559]$_DFF_PN0_
+     -60.4  13  d_s2[4] -> Dm[667]$_DFF_PN0_
+     -60.4  13  d_s2[4] -> Dm[775]$_DFF_PN0_
+     -60.4  13  d_s2[4] -> Dm[1099]$_DFF_PN0_
+     -60.4  13  d_s2[4] -> Dm[523]$_DFF_PN0_
+     -60.4  13  d_s2[4] -> Dm[955]$_DFF_PN0_
+     -60.4  13  d_s2[4] -> Dm[1135]$_DFF_PN0_
+     -59.8  15  d_d[20] -> Dm[319]$_DFF_PN0_
+     -58.4  15  d_s2[4] -> Dm[42]$_DFF_PN0_
+     -55.8  15  d_q[5] -> Dm[103]$_DFF_PN0_
+     -55.5  13  d_s2[4] -> Dm[1189]$_DFF_PN0_
+     -55.5  13  d_s2[4] -> Dm[1153]$_DFF_PN0_
+     -55.5  13  d_s2[4] -> Dm[469]$_DFF_PN0_
+     -55.5  13  d_s2[4] -> Dm[577]$_DFF_PN0_
+     -55.5  13  d_s2[4] -> Dm[433]$_DFF_PN0_
+     -55.5  13  d_s2[4] -> Dm[505]$_DFF_PN0_
+     -55.5  13  d_s2[4] -> Dm[649]$_DFF_PN0_
+  failing endpoints of these by name: Dm$_DFF_PN0_ 48, q_ok$_DFF_PN1_ 1, dvld$_DFF_PN0_ 1
+reg2reg: worst slack 5.0 ps -> fmax 1307 MHz (765 ps), 18 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+       5.0  18  v[33]$_DFF_PN0_ -> q_ok[3]$_DFF_PN1_
+      15.5  14  v[33]$_DFF_PN0_ -> wq[25]$_DFF_PN0_
+      16.8  15  v[33]$_DFF_PN0_ -> Dm[247]$_DFF_PN0_
+      16.9  15  v[33]$_DFF_PN0_ -> Dm[355]$_DFF_PN0_
+      17.0  15  v[33]$_DFF_PN0_ -> Dm[391]$_DFF_PN0_
+      17.0  15  v[33]$_DFF_PN0_ -> Dm[427]$_DFF_PN0_
+      17.0  15  v[33]$_DFF_PN0_ -> Dm[319]$_DFF_PN0_
+      17.0  14  v[33]$_DFF_PN0_ -> Dm[364]$_DFF_PN0_
+      17.2  14  v[33]$_DFF_PN0_ -> Dm[387]$_DFF_PN0_
+      17.2  14  v[33]$_DFF_PN0_ -> Dm[388]$_DFF_PN0_
+      17.2  14  v[33]$_DFF_PN0_ -> Dm[389]$_DFF_PN0_
+      17.2  14  v[33]$_DFF_PN0_ -> Dm[390]$_DFF_PN0_
+      20.2  17  v[24]$_DFF_PN0_ -> Dm[71]$_DFF_PN0_
+      20.6  17  v[35]$_DFF_PN0_ -> Dm[354]$_DFF_PN0_
+      22.6  17  v[35]$_DFF_PN0_ -> Dm[30]$_DFF_PN0_
+      23.3  13  v[33]$_DFF_PN0_ -> Dm[351]$_DFF_PN0_
+      23.3  13  v[33]$_DFF_PN0_ -> Dm[353]$_DFF_PN0_
+      24.0  19  v[7]$_DFF_PN0_ -> q_ok[0]$_DFF_PN1_
+      24.1  15  v[33]$_DFF_PN0_ -> Dm[288]$_DFF_PN0_
+      24.1  15  v[33]$_DFF_PN0_ -> Dm[316]$_DFF_PN0_

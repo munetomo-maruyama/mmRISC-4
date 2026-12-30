@@ -56,8 +56,8 @@ module tb_M4_SCHED;
     logic [IDXW-1:0] xw_idx = '0;
     // what waits for the FP side (P1 S4.2): some of queue 0's and of the stores that may be split
     logic [W-1:0]    d_fw = '0;
-    logic [1:0]      fx_v = '0;
-    logic [1:0][IDXW-1:0] fx_idx = '0;
+    logic [2:0]      fx_v = '0;
+    logic [2:0][IDXW-1:0] fx_idx = '0;
     int  u_fw [NUOP];           // -1: none; -2: waits; else the cycle of its value's announcement
     int  n_fw = 0;
 

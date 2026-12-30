@@ -1,0 +1,96 @@
+top M4_DECODE  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 78 s, STA 7 s
+cells 179204, area 23160.956940 um2, flip-flops 25512, 0 SRAM shapes
+buffer trees: 430 trees, 4223 buffers; the largest fan-outs: 5636 4095 3980 3216 2488 1924 1384 1229 1104 1030
+endpoints over the period: 14490, total -1477.1 ns
+  the tightest registers (slack under 20 % of the period; the worst 20000 endpoints read): worst slack, endpoints, name
+    -156.5   787  q_hbase[][]
+    -147.2    16  wx0[]
+    -146.6    16  wck[]
+    -145.5    15  wra[]
+    -145.3     7  wo[]
+    -144.9    16  wmm[]
+    -144.3     6  wg[]
+    -140.4    16  wvv[]
+    -139.0   256  q_x0[][]
+    -135.8   256  q_rare[][]
+    -135.2  8192  q_w[][]
+    -132.7    96  g_slot[].xi[]
+    -130.9   130  dg[]
+    -129.7  4096  q_par[][]
+    -127.7   256  q_cill[][]
+    -127.0   256  q_mm[][]
+    -125.8   256  q_vv[][]
+    -123.1   256  q_rvc[][]
+    -120.2     5  a3[]
+    -119.9    48  d1_par[]
+    -117.8   768  q_pos[][]
+    -115.8     3  g_slot[].rvc
+    -113.6     5  a1[]
+    -106.4     5  a2[]
+    -102.7     6  d1_ff[]
+     -92.7     6  nd[]
+     -88.9   256  q_ck[][]
+     -88.6     3  g_slot[].c_ill
+     -88.2     5  a0[]
+     -84.2     8  wn[]
+     -77.9     3  wof[]
+     -57.7   308  r1_u[]
+     -47.7    73  g_u[]
+     -27.5    35  rq_base[]
+     -23.6     1  rq_taken
+     -20.4    38  rs_rsec[]
+     -16.9    80  rs_hist[]
+     -16.9    38  rs_rtop[]
+     -16.8     4  rs_rptr[]
+     -11.4    38  rq_next[]
+      -5.9    80  tq_hist[]
+      -0.9     1  rlast
+      51.6   128  q_n[][]
+     150.6     1  tail[]
+all paths: worst slack -156.5 ps -> fmax 1079 MHz (926 ps), 22 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -156.5  22  f_pc[5] -> q_hbase[22][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[19][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[12][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[18][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[4][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[8][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[23][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[20][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[25][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[31][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[15][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[16][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[27][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[28][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[2][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[0][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[11][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[24][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[6][34]$_DFF_P_
+    -156.5  22  f_pc[5] -> q_hbase[7][34]$_DFF_P_
+  failing endpoints of these by name: q_hbase$_DFF_P_ 50
+reg2reg: worst slack -132.7 ps -> fmax 1108 MHz (903 ps), 20 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+    -132.7  20  a0[0]$_DFF_PN0_ -> g_slot[0].xi[6]$_DFF_P_
+    -130.9  20  a1[0]$_DFF_PN1_ -> dg[648]$_DFF_P_
+    -126.0  20  a1[0]$_DFF_PN1_ -> g_slot[1].xi[15]$_DFF_P_
+    -125.1  19  a1[0]$_DFF_PN1_ -> g_slot[2].xi[15]$_DFF_P_
+    -123.0  19  a0[0]$_DFF_PN0_ -> dg[193]$_DFF_P_
+    -122.1  19  a0[0]$_DFF_PN0_ -> dg[421]$_DFF_P_
+    -122.1  19  a0[0]$_DFF_PN0_ -> dg[649]$_DFF_P_
+    -121.9  19  a0[0]$_DFF_PN0_ -> dg[198]$_DFF_P_
+    -120.9  19  a0[0]$_DFF_PN0_ -> dg[654]$_DFF_P_
+    -120.9  19  a0[0]$_DFF_PN0_ -> dg[426]$_DFF_P_
+    -120.2  21  wg[1]$_DFF_PN0_ -> a3[4]$_DFF_PN0_
+    -119.9  20  a0[0]$_DFF_PN0_ -> d1_par[42]$_DFF_P_
+    -119.2  20  a1[0]$_DFF_PN1_ -> g_slot[1].xi[7]$_DFF_P_
+    -119.0  19  a0[0]$_DFF_PN0_ -> dg[203]$_DFF_P_
+    -119.0  19  a0[0]$_DFF_PN0_ -> dg[212]$_DFF_P_
+    -119.0  19  a0[0]$_DFF_PN0_ -> dg[205]$_DFF_P_
+    -118.6  20  a0[0]$_DFF_PN0_ -> g_slot[0].xi[7]$_DFF_P_
+    -118.6  19  a0[1]$_DFF_PN0_ -> d1_par[31]$_DFF_P_
+    -118.0  19  a0[0]$_DFF_PN0_ -> dg[659]$_DFF_P_
+    -118.0  19  a0[0]$_DFF_PN0_ -> dg[431]$_DFF_P_
+  failing endpoints of these by name: dg$_DFF_P_ 38, g_slot.xi$_DFF_P_ 6, d1_par$_DFF_P_ 4, a3$_DFF_PN0_ 1, g_slot.rvc$_DFF_P_ 1

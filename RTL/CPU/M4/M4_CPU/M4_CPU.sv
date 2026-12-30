@@ -18,6 +18,7 @@ module M4_CPU
     parameter int PAW     = 40,
     parameter int L2_SIZE = 512 * 1024,
     parameter int L2_WAYS = 8,
+    parameter int NVL     = 2,                    // the vector unit's lanes (0: no vectors; P2 V1.3)
     parameter int TICK    = 1                     // the cycles of a step of mtime
 )(
     input  logic               clk,
@@ -109,7 +110,10 @@ module M4_CPU
     output logic               tr_xcap,       // an x0 µop into M4_X0
     output logic               tr_xmdu,       // ... into M4_MDU
     output logic [2:0]         tr_xkill,      // x0 µops dropped (a restore or flush)
-    output logic               tr_xwait       // M4_MDU's write held back by a fixed-latency µop
+    output logic               tr_xwait,      // M4_MDU's write held back by a fixed-latency µop
+    output logic               tr_vv,         // the vector registers after the tr_vn-th vector instruction (P2 V1.3): taken
+    output logic [31:0]        tr_vn,         // when the vector unit is empty after some
+    output logic [31:0][255:0] tr_vrf
 `endif
 );
     logic               miss_v, miss_tlb, miss_done;
@@ -170,7 +174,7 @@ module M4_CPU
 
     logic               dbg_m, dbg_mem_wr;       // debug mode; the debugger wrote memory
     logic [2:0][31:0]   dbg_i;                   // the instructions to run in it
-    M4_CORE #(.RESET_PC(RESET_PC)) u_core (
+    M4_CORE #(.RESET_PC(RESET_PC), .NVL(NVL)) u_core (
         .clk(clk), .rst_n(rst_n),
         .miss_v(miss_v), .miss_tlb(miss_tlb), .miss_pc(miss_pc), .miss_ppn(miss_ppn), .miss_done(miss_done),
         .icf_v(icf_v), .icf_way(icf_way), .icf_addr(icf_addr), .icf_d(icf_d),
@@ -195,7 +199,8 @@ module M4_CPU
         .tr_v(tr_v), .tr_pc(tr_pc), .tr_insn(tr_insn), .tr_trap(tr_trap), .tr_cause(tr_cause), .tr_wr(tr_wr), .tr_fp(tr_fp),
         .tr_rd(tr_rd), .tr_val(tr_val), .tr_st(tr_st), .tr_st_addr(tr_st_addr), .tr_st_data(tr_st_data), .tr_st_size(tr_st_size),
         .tr_kv(tr_kv), .tr_dmiss(tr_dmiss), .tr_restore(tr_restore), .tr_train(tr_train), .tr_tdrop(tr_tdrop), .tr_xcap(tr_xcap),
-        .tr_xmdu(tr_xmdu), .tr_xkill(tr_xkill), .tr_xwait(tr_xwait)
+        .tr_xmdu(tr_xmdu), .tr_xkill(tr_xkill), .tr_xwait(tr_xwait),
+        .tr_vv(tr_vv), .tr_vn(tr_vn), .tr_vrf(tr_vrf)
 `endif
     );
 

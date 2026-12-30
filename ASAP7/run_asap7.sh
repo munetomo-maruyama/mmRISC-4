@@ -57,7 +57,7 @@ ABCLIB=""; for f in $LIBS; do ABCLIB="$ABCLIB -liberty $f"; done
 KEEP=; UNKEEP=; KH=
 if [ -n "$HIER" ]; then
   KH=--keep-hierarchy; KEEP="setattr -mod -set keep_hierarchy 1"
-  for b in FETCH DECODE RENAME ROB SCHED LDP SER SYS EXU X0 TRAIN FPC FMA FMSC FDS VLANE VSEQ; do KEEP="$KEEP M4_$b*"; done
+  for b in FETCH DECODE RENAME ROB SCHED LDP SER SYS EXU X0 TRAIN FPC FMA FMSC FDS VLANE VSEQ VFE; do KEEP="$KEEP M4_$b*"; done
   KEEP="$KEEP;"; UNKEEP="setattr -mod -unset keep_hierarchy *; flatten;"
 fi
 
@@ -65,8 +65,8 @@ fi
 em=$(sed -n 's/.*EA = 8, EM = \([0-9]*\),.*/\1/p' $R/M4_CORE/M4_CORE.sv)
 case $TOP in
   M4_SCHED)  DP="EM=$em KD=5 LLAT=3 SHADOW=3 MCONS=1 SPLIT=1 TAGW=8";;
-  M4_ROB)    DP="NCK=16 NCMP=8 TAGW=8";;
-  M4_RENAME) DP="NCK=16 PAYW=188";;
+  M4_ROB)    DP="NCK=16 NCMP=9 TAGW=8";;
+  M4_RENAME) DP="NCK=16 PAYW=190";;
   M4_EXU)    DP="NBR=3";;
   M4_X0)     DP="IDXW=6 TAGW=8";;
   M4_LDP)    DP="EXB=1 TAGW=23";;

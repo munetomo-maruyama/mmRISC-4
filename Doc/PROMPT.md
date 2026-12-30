@@ -6603,3 +6603,48 @@ Go on to V1.2.
 
 **V1.2 is done: the sequencer `M4_VSEQ` runs 2 lanes, 1,304 MHz in ASAP7 after placement (goal 1,299), and dependent `vadd`s at LMUL 1 chain without a gap.** At first the two lanes together made only 1,135 MHz, because the synthesis had merged their address registers into one; kept apart, they meet the goal. Whether Vivado merges them is to be checked in the SoC. Random tests against a model pass for 1, 2 and 4 lanes, all 45 bug injections are detected (one hole in the test found and closed). About 8,290 LUTs in openXC7's synthesis; not measured in Vivado. Slower than the bound: waiting for products and for compares, left to V6 after measuring real loops. Not connected to the core yet; that is V1.3, the largest part of V1. Asked: go on to V1.3?
 <!-- /answer -->
+
+## 128. 2026-12-30 20:52:45 JST
+
+```text
+Go on to V1.3.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+`M4_VFE` is connected and runs in the core: 256 random programs agree with Spike, CoreMark is 5.652/MHz as before to the cycle, also without vectors. `M4_VFE` with the lanes: 1,315 MHz in ASAP7 after synthesis; about 480 LUTs of its own. 4 errors corrected (shift amounts, the full queue, `mtval`, a checkpoint). A `vsetvli` that changes the type only is nearly free, a loop that counts its elements takes 5.9 cycles a turn, `vmv.x.s` about 24, `vsetvl` 33. The regression and the placement are running.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background work)**
+
+- More random programs showed one more error: the misprediction of a branch behind an illegal vector instruction erased its record, and `mtval` was wrong. Corrected; the regression begun again.
+- The corrected `M4_VFE` makes 1,294 MHz after placement (goal 1,299): one path inside a lane, not changed here, misses by 2.8 ps. Left as it is until V3 changes the multiplier.
+- The regression's progress, 4, 5 and 6 of 11 suites without a failure. OpenOCD's test passes with `misa`'s new value. The SoC with vectors is generated and its BIOS starts in simulation.
+<!-- /answer -->
+
+## 129. 2026-12-30 22:55:15 JST
+
+```text
+Does the vector function being added now correspond to "V" in RISC-V's ISA specification?
+How is it written in the notation of RISC-V's profiles?
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**Yes: it is "V", the vector extension 1.0, all of it and not a subset such as `Zve32x`.** V1.3 is only part of the way: loads and stores (V2, V4), the rest of the integer instructions (V3) and floating point (V5) are missing, so the core does not conform to V yet. `misa` has the bit already, for the development; the device tree gets V in V7.
+
+- ISA string after P2: `rv64gcv_zvl256b_...`, with `zvfh`, `zvfbfmin`, `zvfbfwma`, `zvbb` and `zvkt` written apart, as V does not include them.
+- Profiles do not name V; they say whether it is mandatory. RVA22U64: optional. **RVA23U64: mandatory**, with `Zvfhmin`, `Zvbb` and `Zvkt`.
+- mmRISC-4 aims at RVA23U64. V alone is not enough: the device tree still lacks mandatory ones such as `Zicbom`, `Zicbop`, `Zawrs` and `Supm`, to be checked against the list. RVA23S64 is out, as it needs the hypervisor extension. The profile's name does not show VLEN 256, so `Zvl256b` is added.
+- `vqdot` (the draft `Zvqdotq`) and the matrix unit belong neither to V nor to RVA23's mandatory list.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background work)**
+
+- **All 11 suites of P1's regression pass; CoreMark is the same to the cycle.** The SoC with vectors is ready for Vivado (the author's run). Asked: is the Vivado run finished?
+- Bug injection: 6 of 59 were missed in the first round, all because of the tests, not the RTL. One had been counted as detected by mistake, as the test programs were rebuilt while it ran; found by running it again. Directed programs were added in `vec/dir`, and one injection that changed nothing was replaced. CPU_TOP's stress test passes.
+<!-- /answer -->

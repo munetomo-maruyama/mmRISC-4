@@ -53,7 +53,7 @@ reg a0 0x0123456789abcdef
 chk "reg a0" "0x0123456789abcdef" [lindex [reg a0] 2]
 reg s11 0xfedcba9876543210
 chk "reg s11" "0xfedcba9876543210" [lindex [reg s11] 2]
-chk "misa" "0x800000000014112d" [lindex [reg misa] 2]
+chk "misa" "0x800000000034112d" [lindex [reg misa] 2]
 chk "mhartid" "0x0" [format 0x%x [lindex [reg mhartid] 2]]
 reg pc 0x80001000
 chk "pc (dpc)" "0x0000000080001000" [lindex [reg pc] 2]

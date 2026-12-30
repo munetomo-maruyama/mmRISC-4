@@ -447,6 +447,7 @@ bool Lockstep::csr(unsigned addr, uint64_t* v) const
 void Lockstep::set_csr(unsigned addr, uint64_t v) { p->proc->put_csr(addr, v); }
 uint32_t Lockstep::next_insn() { return p->fetch(p->proc->get_state()->pc); }
 void Lockstep::step_no_irq(bool on) { p->no_irq = on; }
+const uint64_t* Lockstep::vreg(int r) const { return (const uint64_t*)((const char*)p->proc->VU.reg_file + 32 * r); }
 bool Lockstep::fs_on() const { return p->proc->get_state()->sstatus->enabled(SSTATUS_FS); }
 bool Lockstep::poke(uint64_t pa, int size, uint64_t v)
 {

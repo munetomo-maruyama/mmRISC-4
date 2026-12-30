@@ -34,7 +34,7 @@ module tb_M4_ROB;
     logic [W-1:0]                 disp_wr;
     logic [W-1:0][4:0]            disp_arch;
     logic [W-1:0][TAGW-1:0]       disp_new, disp_old;
-    logic [W-1:0]                 disp_ld, disp_st, disp_ns, disp_fp;
+    logic [W-1:0]                 disp_ld, disp_st, disp_ns, disp_vc, disp_fp;
     logic [W-1:0][1:0]            disp_ff, cmt_ff;     // (P1 S4.2: carried; here made of the new tag's bits)
     logic [W-1:0]                 cmt_fp;
     always_comb for (int k = 0; k < W; k++) begin disp_fp[k] = disp_new[k][3]; disp_ff[k] = disp_new[k][2:1]; end
@@ -60,7 +60,7 @@ module tb_M4_ROB;
     logic [W-1:0][TAGW-1:0]       cmt_new, cmt_old;
     logic [W-1:0][VA-1:1]         cmt_pc;
     logic [W-1:0]                 cmt_ck, cmt_mp;
-    logic [1:0]                   cmt_ld_n, cmt_st_n, rel_n;
+    logic [1:0]                   cmt_ld_n, cmt_st_n, cmt_vc_n, rel_n;
     logic                         restore, flush, trap, ck_ok;
     logic [RW-1:0]                restore_rob;
     logic [CW-1:0]                restore_ck;
@@ -70,7 +70,7 @@ module tb_M4_ROB;
 
     M4_ROB #(.NCK(NCK), .CW(CW)) dut (.*);
 
-    logic [W-1:0]           t_v, t_wr, t_ld, t_st, t_ns, t_blast, t_ck, t_exc;
+    logic [W-1:0]           t_v, t_wr, t_ld, t_st, t_ns, t_vc, t_blast, t_ck, t_exc;
     logic [W-1:0][VA-1:1]   t_pc;
     logic [W-1:0][4:0]      t_arch, t_cause;
     logic [W-1:0][TAGW-1:0] t_new, t_old;
@@ -84,7 +84,7 @@ module tb_M4_ROB;
         logic           wr;
         logic [4:0]     arch;
         logic [TAGW-1:0] nw, od;
-        logic           ld, st, ns, blast, ck;
+        logic           ld, st, ns, vc, blast, ck;
         logic [2:0]     len;
         logic [FW-1:0]  ftq;
         logic [CW-1:0]  ckid;
@@ -108,7 +108,7 @@ module tb_M4_ROB;
     // expected outputs of the next cycle
     logic [W-1:0]          e_cv;
     ent_t                  e_c [W];
-    int                    e_rel, e_ld, e_st;
+    int                    e_rel, e_ld, e_st, e_vc;
     logic                  e_rs, e_fl, e_tr;
     int                    e_rrob;
     logic [CW-1:0]         e_rck;
@@ -142,7 +142,7 @@ module tb_M4_ROB;
                 err($sformatf("cmt[%0d] ck %b mp %b, expected %b %b (seq %0d)", k, cmt_ck[k], cmt_mp[k], e_c[k].ckv, e_c[k].mp, e_c[k].seq));
         end
         if (rel_n !== 2'(e_rel)) err($sformatf("rel_n %0d, expected %0d", rel_n, e_rel));
-        if (cmt_ld_n !== 2'(e_ld) || cmt_st_n !== 2'(e_st)) err("cmt_ld_n / cmt_st_n");
+        if (cmt_ld_n !== 2'(e_ld) || cmt_st_n !== 2'(e_st) || cmt_vc_n !== 2'(e_vc)) err("cmt_ld_n / cmt_st_n / cmt_vc_n");
         if (restore !== e_rs) err($sformatf("restore %b, expected %b", restore, e_rs));
         if (e_rs && (restore_rob !== RW'(e_rrob) || restore_ck !== e_rck || restore_ftq !== e_rftq || restore_pc !== e_rpc || restore_hx !== e_rpc[2:1]))
             err($sformatf("restore fields: rob %0d (%0d) ck %0d (%0d)", restore_rob, e_rrob, restore_ck, e_rck));
@@ -160,7 +160,7 @@ module tb_M4_ROB;
     initial begin
         for (int i = 0; i < NCK; i++) ckr[i] = 0;
         disp_v = '0; cmp_v = '0; cmp_mp = '0; cmp_br = '0; irq = 0; one = 0;
-        e_cv = '0; e_rel = 0; e_ld = 0; e_st = 0; e_rs = 0; e_fl = 0; e_tr = 0; e_hv = 0; e_hns = 0; e_hm = 0; e_rok = 1; e_ckok = 1;
+        e_cv = '0; e_rel = 0; e_ld = 0; e_st = 0; e_vc = 0; e_rs = 0; e_fl = 0; e_tr = 0; e_hv = 0; e_hns = 0; e_hm = 0; e_rok = 1; e_ckok = 1;
         #22 rst_n = 1;
         @(negedge clk);
         for (cyc = 1; cyc <= NCYC; cyc++) begin
@@ -192,7 +192,7 @@ module tb_M4_ROB;
                     ent_t e;
                     e = '0;
                     e.pc = {$urandom, $urandom}; e.wr = $urandom % 5 != 0; e.arch = $urandom; e.nw = $urandom; e.od = $urandom;
-                    e.ld = $urandom % 5 == 0; e.st = !e.ld && $urandom % 8 == 0; e.ns = $urandom % 40 == 0;
+                    e.ld = $urandom % 5 == 0; e.st = !e.ld && $urandom % 8 == 0; e.ns = $urandom % 40 == 0; e.vc = $urandom % 4 == 0;
                     e.len = ($urandom % 2) ? 3'd2 : 3'd1; e.ftq = $urandom; e.blast = $urandom % 3 == 0;
                     e.ck = !ck_used && ck_ok && $urandom % 5 == 0;
                     if (e.ck) begin ck_used = 1; e.ckid = ck_next; end
@@ -203,10 +203,10 @@ module tb_M4_ROB;
                     e.due = cyc + 1 + $urandom_range(0, 12) + (($urandom % 20 == 0) ? 40 : 0);
                     // (whole vectors: Verilator 5.020 missed element writes of wide vectors from a timed process)
                     t_v[k] = 1; t_pc[k] = e.pc; t_wr[k] = e.wr; t_arch[k] = e.arch; t_new[k] = e.nw;
-                    t_old[k] = e.od; t_ld[k] = e.ld; t_st[k] = e.st; t_ns[k] = e.ns; t_len[k] = e.len;
+                    t_old[k] = e.od; t_ld[k] = e.ld; t_st[k] = e.st; t_ns[k] = e.ns; t_vc[k] = e.vc; t_len[k] = e.len;
                     t_ftq[k] = e.ftq; t_blast[k] = e.blast; t_ck[k] = e.ck; t_exc[k] = e.exc; t_cause[k] = e.cause;
                     disp_v = t_v; disp_pc = t_pc; disp_wr = t_wr; disp_arch = t_arch; disp_new = t_new; disp_old = t_old;
-                    disp_ld = t_ld; disp_st = t_st; disp_ns = t_ns; disp_len = t_len; disp_ftq = t_ftq; disp_blast = t_blast;
+                    disp_ld = t_ld; disp_st = t_st; disp_ns = t_ns; disp_vc = t_vc; disp_len = t_len; disp_ftq = t_ftq; disp_blast = t_blast;
                     disp_ck = t_ck; disp_exc = t_exc; disp_cause = t_cause;
                     if (!rsn) begin
                         if (disp_rob[k] !== RW'((hidx + rob.size() + k) % NROB))
@@ -227,7 +227,7 @@ module tb_M4_ROB;
                     disp_pc[k] = {$urandom, $urandom}; disp_arch[k] = $urandom; disp_new[k] = $urandom; disp_old[k] = $urandom;
                     disp_ftq[k] = $urandom; disp_cause[k] = $urandom;
                 end
-                disp_wr = $urandom; disp_ld = $urandom; disp_st = $urandom; disp_ns = $urandom; disp_blast = $urandom;
+                disp_wr = $urandom; disp_ld = $urandom; disp_st = $urandom; disp_ns = $urandom; disp_vc = $urandom; disp_blast = $urandom;
                 disp_exc = $urandom; disp_ck = W'(1 << $urandom_range(0, 2)) & disp_v;
             end
 
@@ -285,12 +285,13 @@ module tb_M4_ROB;
                 begin int nm = 0; for (int p = 0; p < NBR; p++) if (cps[p] >= 0 && cmp_mp[p]) nm++; if (nm > 1) n_multi++; end
                 for (int p = 0; p < NBR; p++) if (cps[p] >= 0 && cmp_mp[p] && (win < 0 || cps[p] < cps[win])) win = p;
                 // expected outputs
-                e_cv = c; e_rel = 0; e_ld = 0; e_st = 0;
+                e_cv = c; e_rel = 0; e_ld = 0; e_st = 0; e_vc = 0;
                 for (int k = 0; k < W; k++) if (c[k]) begin
                     e_c[k] = rob[k];
                     if (rob[k].blast || rob[k].mp) e_rel++;
                     if (rob[k].ld) e_ld++;
                     if (rob[k].st) e_st++;
+                    if (rob[k].vc) e_vc++;
                 end
                 e_fl = trp || irq;
                 e_tr = trp && !irq;

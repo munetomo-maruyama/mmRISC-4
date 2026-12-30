@@ -75,6 +75,8 @@ module CORE_CSR
         // misa : MXL = 2 (64 bit) and one bit per implemented letter,
         // bit 0 is 'A' ... bit 8 is 'I' ... bit 18 is 'S', bit 20 is 'U'
         parameter logic [63:0] MISA      = (64'd2 << 62) | (64'd1 << 8),
+        // (mmRISC-4, P2) the vector unit's mstatus.VS
+        parameter bit          VEC       = 1'b0,
         // number of implemented PMP entries (0, 16 or 64; 0 removes PMP)
         parameter int          PMP_ENTRIES = 8,
         // The privileged specification lets an implementation provide zero,
@@ -175,6 +177,8 @@ module CORE_CSR
         input  logic        fs_dirty,      // an FP register or fcsr was written
         output logic [2:0]  frm_out,       // the dynamic rounding mode
         output logic [1:0]  fs_out,        // mstatus.FS
+        input  logic        vs_dirty,      // (mmRISC-4, P2) a vector instruction, or a write of its CSRs
+        output logic [1:0]  vs_out,        // mstatus.VS
 
         // debug (RISC-V Debug Spec 1.0, 4.9). dcsr, dpc and dscratch0/1
         // exist only for accesses of the debugger (dbg_access), which the
@@ -300,7 +304,7 @@ module CORE_CSR
     logic        mstatus_spp;
     logic        mstatus_mprv, mstatus_sum, mstatus_mxr;
     logic        mstatus_tvm, mstatus_tw, mstatus_tsr;
-    logic [1:0]  mstatus_fs;
+    logic [1:0]  mstatus_fs, mstatus_vs;
     logic [63:0] mtvec, mscratch, mepc, mtval;
     logic [63:0] stvec, sscratch, sepc, stval;
     logic        mcause_int, scause_int;
@@ -356,6 +360,7 @@ module CORE_CSR
 
     assign frm_out = frm;
     assign fs_out  = mstatus_fs;
+    assign vs_out  = mstatus_vs;
     assign priv    = priv_r;
     assign dcsr_step    = dcsr_step_r;
     assign dcsr_ebreakm = dcsr_ebreakm_r;
@@ -427,7 +432,7 @@ module CORE_CSR
     logic [63:0] mcause_val, scause_val, sie_val, sip_val;
     logic        sd_bit;
 
-    assign sd_bit = (mstatus_fs == 2'b11);
+    assign sd_bit = (mstatus_fs == 2'b11) || (mstatus_vs == 2'b11);
 
     always @(*) begin
         mstatus_val        = 64'd0;
@@ -438,6 +443,7 @@ module CORE_CSR
         mstatus_val[8]     = mstatus_spp;
         mstatus_val[12:11] = mstatus_mpp;
         mstatus_val[14:13] = mstatus_fs;
+        mstatus_val[10:9]  = mstatus_vs;
         mstatus_val[17]    = mstatus_mprv;
         mstatus_val[18]    = mstatus_sum;
         mstatus_val[19]    = mstatus_mxr;
@@ -454,6 +460,7 @@ module CORE_CSR
         sstatus_val[5]     = mstatus_spie;
         sstatus_val[8]     = mstatus_spp;
         sstatus_val[14:13] = mstatus_fs;
+        sstatus_val[10:9]  = mstatus_vs;
         sstatus_val[18]    = mstatus_sum;
         sstatus_val[19]    = mstatus_mxr;
         sstatus_val[33:32] = 2'b10;          // UXL
@@ -850,6 +857,7 @@ module CORE_CSR
             mstatus_tw   <= 1'b0;
             mstatus_tsr  <= 1'b0;
             mstatus_fs   <= 2'b00;
+            mstatus_vs   <= 2'b00;
             mtvec        <= 64'd0;
             mscratch     <= 64'd0;
             mepc         <= 64'd0;
@@ -954,6 +962,7 @@ module CORE_CSR
             // takes precedence over the accumulation of the same cycle
             if (fflags_we) fflags <= fflags | fflags_set;
             if (fs_dirty)  mstatus_fs <= 2'b11;
+            if (VEC && vs_dirty) mstatus_vs <= 2'b11;
 
             if (dbg_enter) begin
                 // debug mode runs at M privilege (mmRISC-3 executes its own
@@ -1045,6 +1054,7 @@ module CORE_CSR
                         mstatus_mpp  <= (wr_data[12:11] == 2'b10) ? PRIV_U
                                                                   : wr_data[12:11];
                         mstatus_fs   <= wr_data[14:13];
+                        if (VEC) mstatus_vs <= wr_data[10:9];
                         mstatus_mprv <= wr_data[17];
                         mstatus_sum  <= wr_data[18];
                         mstatus_mxr  <= wr_data[19];
@@ -1057,6 +1067,7 @@ module CORE_CSR
                         mstatus_spie <= wr_data[5];
                         mstatus_spp  <= wr_data[8];
                         mstatus_fs   <= wr_data[14:13];
+                        if (VEC) mstatus_vs <= wr_data[10:9];
                         mstatus_sum  <= wr_data[18];
                         mstatus_mxr  <= wr_data[19];
                     end

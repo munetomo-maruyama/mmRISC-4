@@ -399,3 +399,14 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - **`M4_UNIT/M4_EXU`**: random initial values, and x1 to x31 checked after a reset. It takes `OBJ` and `M4_RTL` too.
 - **Do not run `vm/run_vm.sh` and `vm/mutate_vm.py` at the same time.** `build.sh` removes `vm/work` and makes it again, so the other's programs are gone and count as failures (467 runs on 2026-12-30).
 - The regression's and the bug injection's results are in `Plan/P1.md` 8.38.
+
+## Vectors: `vec` (P2 V1.3, 2026-12-30, `Plan/P2.md` 8.3)
+
+- **`vec/build.sh [n]`** builds the programs and **`vec/run_vec.sh [n]`** runs them on `M4_CPU` (`results/vec.txt`). Before it: `./build_core.sh cpu`.
+  - n random programs of each kind from `vec/gen_v.py` (default 100): `vi` has `vset*`, integer operations, compares, masks and `vmv.x.s`; `vx` adds traps, interrupts, VS off, illegal instructions and `vtype`s, and the CSRs
+  - Some runs have a debugger that halts the hart about every 300 cycles. Those with a halt every 100 take about 20 s each, so only the first 10 programs of each kind have them
+  - `vec/dir/*.S`, written by hand: `xsdrop` (a dropped `vmv.x.s`), `vsill` (VS, SD, illegal compares, `mtval`), `avlmiss` (an AVL from a load that missed)
+- **What is compared**: `vl`, `vtype` and so on through CSR reads; the 32 vector registers all together, when the vector unit is empty and the number of instructions equals Spike's.
+- **`NVL=<n> ./build_core.sh cpu`**: the number of lanes (default 2; 0: no vectors).
+- **Bug injection** (`vec/mutate_vec.py`): **59 of 59 detected**. 6 were missed at first. 5 are detected with directed programs (`vec/dir`): the value of a dropped `vmv.x.s` that wakes another µop, a compare's destination inside `vs1`, VS dirty and SD, `mtval` of an older illegal instruction. The other one changed nothing in the behaviour and was replaced; with a program for a `vsetvli` whose AVL comes from a load that missed, it is detected too. None of them was an error in the RTL.
+- 16 injections of the other scripts no longer applied, their text in the RTL having changed, and were corrected (`mutate_core.py` 7, `fp/mutate_fp.py` 3, `priv/mutate_sys.py` 3, `M4_UNIT/M4_SYS/mutate.py` 3). Run again, all 16 are detected. `M4_SYS`'s has 3 new ones, for the vector CSRs and `vsetvl`.

@@ -177,9 +177,9 @@ module M4_SCHED #(
     input  logic                 b0,          // no ew entry of queue 0 selected next cycle
     input  logic                 xw_v,        // an entry of d_lat 0 woken: its dependents in 2 cycles
     input  logic [IDXW-1:0]      xw_idx,
-    // the FP side has a value for an entry with d_fw
-    input  logic [1:0]           fx_v,
-    input  logic [1:0][IDXW-1:0] fx_idx
+    // the FP side (P2 V1.3: [2]: the vector unit) has a value for an entry with d_fw
+    input  logic [2:0]           fx_v,
+    input  logic [2:0][IDXW-1:0] fx_idx
 );
 
     localparam int MB = NQA*EA;    // first entry of the memory queue
@@ -465,7 +465,7 @@ module M4_SCHED #(
             else                                age_n[j] = age[j];
             blk_n[j]  = kmask[j] ? 1'b1 : (rls[j] ? 1'b0 : blk[j]);
             isld_n[j] = isld[j]; dvld_n[j] = dvld[j]; dtag_n[j] = dtag[j]; ser_n[j] = ser[j]; ew_n[j] = ew[j];
-            fw_n[j]   = fw[j] & ~(fx_v[0] && fx_idx[0] == IDXW'(j)) & ~(fx_v[1] && fx_idx[1] == IDXW'(j));
+            fw_n[j]   = fw[j] & ~(fx_v[0] && fx_idx[0] == IDXW'(j)) & ~(fx_v[1] && fx_idx[1] == IDXW'(j)) & ~(fx_v[2] && fx_idx[2] == IDXW'(j));
             latr_n[j] = latr[j]; lat1_n[j] = lat1[j];
         end
         // new entries (by seld: before the decision, as Dm above. What a free entry holds is masked

@@ -60,7 +60,8 @@ module M4_SYS
     import M4_PKG::*;
 #(
     parameter logic [63:0] HART_ID = 64'd0,
-    parameter logic [63:0] MISA = (64'd2 << 62) | 64'h14_112D      // I M A F D C S U
+    parameter bit          VEC  = 1'b1,                                   // the vector unit is there (P2 V1.3)
+    parameter logic [63:0] MISA = (64'd2 << 62) | 64'h14_112D | (64'(VEC) << 21)      // I M A F D C S U V
 )(
     input  logic             clk,
     input  logic             rst_n,
@@ -117,6 +118,14 @@ module M4_SYS
     input  logic             ff_dirty,
     output logic [2:0]       frm,
     output logic             fs_off,
+    // the vector unit's state (P2 V1.3: M4_VFE): its CSRs and vsetvl; a vector instruction committed
+    output logic             v_vs,               // vsetvl (else a CSR), of inst, held until x_done
+    output logic [31:7]      v_inst,
+    input  logic [63:0]      v_q,                // (a cycle later)
+    output logic             v_we,
+    output logic [63:0]      v_d,
+    input  logic             v_dirty,
+    output logic             vs_off,
     input  logic [30:0][3:0] hpm_ev,
     // the state (registers)
     output logic [1:0]       priv,
@@ -164,7 +173,8 @@ module M4_SYS
     logic [63:0]  rd_data, rmw_data, tvec64, mret64, sret64;
     logic         ex_exists, ex_ro, ex_dn, tvm, tw, tsr, m_cbze, s_cbze, irq_req, irq_any;
     logic [4:0]   irq_cs;
-    logic [1:0]   fs;
+    logic [1:0]   fs, vs;
+    logic         isv, vw;                       // a CSR of M4_VFE's, or vsetvl
     logic         wr_en, mret_en, sret_en;
     logic [63:0]  wdata;
     logic         te_v, te_i;
@@ -181,7 +191,8 @@ module M4_SYS
     logic [63:0]  r_q, r_m;
     always_comb begin
         case (op)
-            Y_CSR:   ill = !ex_exists || ex_dn || (wants && ex_ro) ||
+            Y_CSR:   ill = isv ? (vs == 2'b00 && !dm) || (wants && a[11]) :
+                           !ex_exists || ex_dn || (wants && ex_ro) ||
                            (fs == 2'b00 && !dm && (a == 12'h001 || a == 12'h002 || a == 12'h003));
             Y_MRET:  ill = priv != PM;
             Y_SRET:  ill = priv == PU || (priv == PS && tsr);
@@ -190,7 +201,15 @@ module M4_SYS
             default: ill = 1'b0;
         endcase
     end
-    assign wr_en   = st == S_WR && !r_ill && op == Y_CSR && wants;
+    // vstart, vxsat, vxrm, vcsr; vl, vtype, vlenb. After a vsetvl nothing is fetched again (vtype is used in M4_VFE
+    // alone, where nothing younger is yet)
+    assign isv     = VEC && (a == 12'h008 || a == 12'h009 || a == 12'h00A || a == 12'h00F || a == 12'hC20 || a == 12'hC21 || a == 12'hC22);
+    assign vw      = op == Y_VSET || (op == Y_CSR && isv);
+    assign v_vs    = op == Y_VSET;
+    assign v_inst  = inst[31:7];
+    assign v_we    = st == S_WR && !r_ill && (op == Y_VSET || (op == Y_CSR && isv && wants));
+    assign v_d     = wdata;
+    assign wr_en   = st == S_WR && !r_ill && op == Y_CSR && wants && !isv;
     assign mret_en = st == S_WR && !r_ill && op == Y_MRET;
     assign sret_en = st == S_WR && !r_ill && op == Y_SRET;
 
@@ -211,7 +230,7 @@ module M4_SYS
                     st     <= S_IDLE;
                     x_done <= 1'b1;
                     x_exc  <= r_ill;
-                    x_rf   <= !r_ill && (op != Y_CSR || wants) && op != Y_WFI;
+                    x_rf   <= !r_ill && (op != Y_CSR || wants) && op != Y_WFI && op != Y_VSET;
                     x_tlb  <= !r_ill && (op == Y_SFENCE || (op == Y_CSR && wants && (a == 12'h180 || (a[11:8] == 4'h3 && a[7:4] >= 4'hA && a[7:4] != 4'hF))));
                 end
             endcase
@@ -223,7 +242,7 @@ module M4_SYS
             src   <= x_inst[14] ? {59'd0, x_inst[19:15]} : x_src;
         end
         if (st == S_CK) r_ill <= ill;
-        if (st == S_RD) begin r_q <= rd_data; r_m <= rmw_data; end
+        if (st == S_RD) begin r_q <= vw ? v_q : rd_data; r_m <= vw ? v_q : rmw_data; end
         if (st == S_OP)
             case (inst[13:12])
                 2'b10:   wdata <= r_m | src;
@@ -301,6 +320,7 @@ module M4_SYS
         end
     assign tg_a = tadr;
     assign fs_off = fs == 2'b00;
+    assign vs_off = vs == 2'b00;
 
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin irq <= 1'b0; irq_h <= 1'b0; end
@@ -339,7 +359,7 @@ module M4_SYS
     M4_PMP #(.N(PMPN), .PAW(40)) u_pmp (.cfg(pmpc), .a(pma), .k(pmk), .m(pm_m), .pg(pm_pg), .deny(pm_deny));
 
     /* verilator lint_off PINCONNECTEMPTY */
-    CORE_CSR #(.HART_ID(HART_ID), .MISA(MISA), .PMP_ENTRIES(PMPN), .PMP_CSRS(16), .PMP_G(10), .TRIGGERS(TRG),
+    CORE_CSR #(.HART_ID(HART_ID), .MISA(MISA), .VEC(VEC), .PMP_ENTRIES(PMPN), .PMP_CSRS(16), .PMP_G(10), .TRIGGERS(TRG),
                .HPM_COUNTERS(2), .HPM_EVENTS(NEV), .HPM_EVW(EVW)) u_csr (
         .clk(clk), .rst_n(rst_n),
         .rd_addr(a), .rd_data(rd_data), .rmw_data(rmw_data), .rd_exists(), .rd_readonly(),
@@ -355,7 +375,7 @@ module M4_SYS
         .mstatus_tsr_out(tsr), .menvcfg_cbze_out(m_cbze), .senvcfg_cbze_out(s_cbze),
         .pmpcfg_out(pmpc), .pmpaddr_out(pmpa), .pmpmask_out(pmpk), .pmp_lock_out(lock),
         .instret_inc(ir_inc), .instret_force(ir_force), .hpm_ev(hpm_ev),
-        .fflags_we(ff_we), .fflags_set(ff_set), .fs_dirty(ff_dirty), .frm_out(frm), .fs_out(fs),
+        .fflags_we(ff_we), .fflags_set(ff_set), .fs_dirty(ff_dirty), .frm_out(frm), .fs_out(fs), .vs_dirty(v_dirty || v_we), .vs_out(vs),
         .dbg_access(1'b0), .dbg_mode(dm), .dbg_enter(de_v), .dbg_cause(de_c), .dbg_pc({{(64-VA){te_pc[VA-1]}}, te_pc, 1'b0}), .dbg_resume(d_res),
         .dcsr_step(d_step), .dcsr_ebreakm(d_ebm), .dcsr_ebreaks(d_ebs), .dcsr_ebreaku(d_ebu), .dpc_out(dpc),
         .trig_cfg(tcfg), .trig_addr(tadr), .tcontrol_mte(), .trig_a0_ok(a0_ok), .trig_fired(fired)

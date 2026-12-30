@@ -22,7 +22,7 @@ CC=${CC:-/opt/riscv/bin/riscv64-unknown-elf-gcc}
 OBJCOPY=${OBJCOPY:-/opt/riscv/bin/riscv64-unknown-elf-objcopy}
 T=$(cd ../../RTL/CPU && pwd)
 O=obj/${PROG:-m}${TICKS:-200}; mkdir -p $O
-SRC="$T/M4/M4_PKG/M4_PKG.sv $(ls $T/CORE/*/*.sv) $(ls $T/M4/*/*.sv | grep -v 'M4_PKG\|M4_V') $(ls $T/DBG/*/*.sv) $T/TOP/CPU_TOP.sv"
+SRC="$T/M4/M4_PKG/M4_PKG.sv $(ls $T/CORE/*/*.sv) $(ls $T/M4/*/*.sv | grep -v 'M4_PKG') $(ls $T/DBG/*/*.sv) $T/TOP/CPU_TOP.sv"
 TB="MEM_LAT.sv ../TOP/AXIL_RAM.sv tb_STRESS.sv"
 PROG=${PROG:-m}
 if [ "$PROG" = vm ]; then PSRC="crt_vm.S trap.S vm.c stress_prog.c"; PDEF=-DVM

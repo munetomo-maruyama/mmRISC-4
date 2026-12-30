@@ -334,6 +334,10 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     bc.elf = elf;
     bc.ref.isa  = "rv64imafdc_zfa_zfh_zcb_zcmop_zimop_zicboz_zicntr_zicond_zicsr_zifencei_zihintntl_zihintpause_zihpm_zba_zbb_zbc_zbs_smcntrpmf_sscofpmf_sstc";
     bc.ref.misa = 0x800000000014112Dull;
+#if M4_NVL
+    bc.ref.isa = "rv64imafdcv_zvl256b" + bc.ref.isa.substr(10);
+    bc.ref.misa |= 1ull << 21;
+#endif
     bc.exit_sym = exit_sym;
     bc.max_cycles = max;
     bc.hang_cycles = hang;
@@ -346,11 +350,34 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     ctx.commandArgs(g_argc, g_argv);
     ctx.randSeed((int)seed);
     Top* t = new Top(&ctx);
+    // the vector registers (P2 V1.3): the core's when its vector unit was empty after vsn vector instructions, against
+    // the reference's after as many
+    uint64_t vcn = 0, vsn = ~0ull, vcmps = 0;
+    std::vector<uint32_t> vsv(256);
+    auto vcheck = [&]() {
+        if (vsn != vcn || !b.refp() || b.done()) return;
+        vsn = ~0ull; vcmps++;
+        for (int r = 0; r < 32; r++) {
+            const uint64_t* q = b.refp()->vreg(r);
+            if (!memcmp(q, &vsv[8 * r], 32)) continue;
+            char m[256]; uint64_t d[4]; memcpy(d, &vsv[8 * r], 32);
+            snprintf(m, sizeof m, "v%d after %llu vector instructions: %016llx_%016llx_%016llx_%016llx, the reference's %016llx_%016llx_%016llx_%016llx", r, (unsigned long long)vcn,
+                     (unsigned long long)d[3], (unsigned long long)d[2], (unsigned long long)d[1], (unsigned long long)d[0],
+                     (unsigned long long)q[3], (unsigned long long)q[2], (unsigned long long)q[1], (unsigned long long)q[0]);
+            b.dbg_fail(m); return;
+        }
+    };
+    auto vcount = [&](const Commit& x) {
+        if (x.trap || (x.insn & 0x7f) != 0x57 || ((x.insn >> 12 & 7) == 7 && x.insn >> 30 == 2)) return;    // (vsetvl is a system instruction)
+        if (vsn == vcn) b.dbg_fail("the vector registers were not compared in time");
+        vcn++; vcheck();
+    };
+    b.on_commit = [&](const Commit& x, bool) { vcount(x); };
 #ifdef M4_CPU
     Axi ax(seed, mwait);
     Uc uc(seed, mwait);
     // (the CLINT's and the PLIC's are answered in M4_CPU: nothing of them comes to the bench)
-    b.on_commit = [&](const Commit& x, bool dl) { uc.commit(x, dl && (!b.refp() || Uc::dev(b.refp()->last_dev_pa())), b.refp() ? b.refp()->last_st_pa() : x.st_addr); };
+    b.on_commit = [&](const Commit& x, bool dl) { vcount(x); uc.commit(x, dl && (!b.refp() || Uc::dev(b.refp()->last_dev_pa())), b.refp() ? b.refp()->last_st_pa() : x.st_addr); };
     t->ext_irq = 0; t->sim_irq = 0;
     t->u_done = 0; t->u_rdata = 0;
     uint64_t l2r = 0, l2m = 0, l2e = 0, tlm = 0, pts = 0;
@@ -476,6 +503,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
         if (dbg) dbg->trace(s, n);
 #endif
         b.commit(s, n);
+        if (t->tr_vv) { vsn = t->tr_vn; memcpy(vsv.data(), t->tr_vrf.data(), 1024); if (vsn < vcn) b.dbg_fail("a vector state older than the trace"); vcheck(); }
         b.tick();
         if (g_progress && cyc % g_progress == 0) {
             printf("\n@@ %llu cycles, %llu instructions, IPC %.3f; traps %llu, of them interrupts %llu; pc %llx\n", (unsigned long long)cyc,
@@ -497,6 +525,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
 #ifndef M4_CPU
         printf(" ITLB refills %llu, I$ refills %llu;", U rf.n_tlb, U rf.n_ic);
 #endif
+        if (vcn) printf(" vector instructions %llu, their registers compared %llu times;", U vcn, U vcmps);
         printf(" from the first commit: %llu cycles, IPC %.3f; restores %llu, trainings %llu, not trained %llu;"
                " x0 %llu (M4_MDU %llu), x0 killed %llu, M4_MDU's write held %llu; take-backs %llu, misses %llu,",
                U(cyc - first + 1), (double)insns / (double)(cyc - first + 1), U restores, U trains, U tdrops,

@@ -7,14 +7,17 @@ H = os.path.dirname(os.path.abspath(__file__))
 CPU = os.path.normpath(os.path.join(H, '../../../RTL/CPU'))
 S, R, P = 'M4/M4_SYS/M4_SYS.sv', 'CORE/CORE_CSR/CORE_CSR.sv', 'M4/M4_PMP/M4_PMP.sv'
 MUT = [
-    (S, "ill = !ex_exists || ex_dn ||", "ill = !ex_exists ||", 'a CSR of a higher level allowed'),
+    ('M4/M4_SYS/M4_SYS.sv', "(vs == 2'b00 && !dm) || (wants && a[11])", "(wants && a[11])", 'a vector CSR with VS off'),
+    ('M4/M4_SYS/M4_SYS.sv', "(vs == 2'b00 && !dm) || (wants && a[11])", "(vs == 2'b00 && !dm)", 'vl written'),
+    ('M4/M4_SYS/M4_SYS.sv', "&& op != Y_WFI && op != Y_VSET;", "&& op != Y_WFI;", 'fetched again after vsetvl (time only)'),
+    (S, "!ex_exists || ex_dn ||", "!ex_exists ||", 'a CSR of a higher level allowed'),
     (S, "|| (wants && ex_ro) ||", "||", 'a read-only CSR written'),
     (S, "(fs == 2'b00 && !dm && (a == 12'h001", "(1'b0 && !dm && (a == 12'h001", 'the FP CSRs with FS off'),
     (S, "Y_MRET:  ill = priv != PM;", "Y_MRET:  ill = priv == PU;", 'mret in S'),
     (S, "Y_SRET:  ill = priv == PU || (priv == PS && tsr);", "Y_SRET:  ill = priv == PU;", 'sret with TSR'),
     (S, "Y_WFI:   ill = priv != PM && (tw || priv == PU);", "Y_WFI:   ill = priv == PU;", 'wfi with TW'),
     (S, "Y_SFENCE: ill = priv == PU || (priv == PS && tvm);", "Y_SFENCE: ill = priv == PU;", 'sfence.vma with TVM'),
-    (S, "assign wr_en   = st == S_WR && !r_ill && op == Y_CSR && wants;", "assign wr_en   = st == S_WR && !r_ill && op == Y_CSR;", 'csrrs x0 writes'),
+    (S, "assign wr_en   = st == S_WR && !r_ill && op == Y_CSR && wants && !isv;", "assign wr_en   = st == S_WR && !r_ill && op == Y_CSR && !isv;", 'csrrs x0 writes'),
     (S, "assign wr_en   = st == S_WR && !r_ill && op", "assign wr_en   = st == S_WR && op", 'an illegal access writes'),
     (S, "wants <= x_inst[13:12] == 2'b01 || x_inst[19:15] != 5'd0;", "wants <= x_inst[19:15] != 5'd0;", 'csrrw with x0 does not write'),
     (S, "src   <= x_inst[14] ? {59'd0, x_inst[19:15]} : x_src;", "src   <= x_src;", 'the immediate forms use rs1'),
@@ -22,7 +25,7 @@ MUT = [
     (S, "2'b11:   wdata <= r_m & ~src;", "2'b11:   wdata <= r_m & src;", 'csrrc'),
     (S, "S_WFI:  if (wake) st <= S_END;", "S_WFI:  st <= S_END;", 'wfi does not wait'),
     (S, "S_WFI:  if (wake) st <= S_END;", "S_WFI:  if (irq_req) st <= S_END;", 'wfi waits for an interrupt that is taken'),
-    (S, "(op != Y_CSR || wants) && op != Y_WFI;", "op != Y_CSR && op != Y_WFI;", 'a CSR write does not fetch again'),
+    (S, "(op != Y_CSR || wants) && op != Y_WFI &&", "op != Y_CSR && op != Y_WFI &&", 'a CSR write does not fetch again'),
     (S, "(a == 12'h180 || (", "(1'b0 || (", 'satp written, the TLBs kept'),
     (S, "|| (a[11:8] == 4'h3 && a[7:4] >= 4'hA && a[7:4] != 4'hF)", "", 'PMP written, the TLBs kept'),
     (S, "op == Y_SRET ? sret64[VA-1:1] : x_next;", "op == Y_SRET ? mret64[VA-1:1] : x_next;", 'sret to mepc'),

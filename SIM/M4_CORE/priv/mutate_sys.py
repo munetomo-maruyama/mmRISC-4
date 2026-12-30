@@ -50,8 +50,8 @@ MUT = [
     (D, "u.rs2 = (S0 && l_csr) ? rs1 : rs2;", "u.rs2 = rs2;", "a CSR write with rs2's register"),
     (D, "|| f_ill;", ";", 'FP instructions with FS off not illegal'),
     (S, "&& sq_e && !u_bsy && !hold && !kf;", "&& sq_e && !u_bsy && !kf;", "a device's load begins although an interrupt waits"),
-    (S, "S_HEAD && hq && sq_e && !hold && !kf && !s_tw;", "S_HEAD && hq && sq_e && !kf && !s_tw;", 'a serial uop begins although an interrupt waits'),
-    (S, "S_HEAD && hq && sq_e && !hold && !kf && !s_tw;", "S_HEAD && hq && sq_e && !hold && !s_tw;", 'a serial uop begins in the cycle of the flush'),
+    (S, "S_HEAD && hq && sq_e && !hold && !kf && !s_tw &&", "S_HEAD && hq && sq_e && !kf && !s_tw &&", 'a serial uop begins although an interrupt waits'),
+    (S, "S_HEAD && hq && sq_e && !hold && !kf && !s_tw &&", "S_HEAD && hq && sq_e && !hold && !s_tw &&", 'a serial uop begins in the cycle of the flush'),
     (S, "&& sq_e && !u_bsy && !hold && !kf;", "&& sq_e && !u_bsy && !hold;", "a device's load begins in the cycle of the flush"),
     (S, "act  <= (act && !cmt && !kf) || go || u_go;", "act  <= (act && !cmt && !kf) || go;", "act: not for a device's load"),
     (S, "act  <= (act && !cmt && !kf) || go || u_go;", "act  <= (act && !cmt && !kf && st != S_IN && st != S_FI) || go || u_go;", 'act: down before the commit'),
@@ -60,7 +60,7 @@ MUT = [
     (S, "s_ma ? (at_op == AT_LR ? 5'd4 : 5'd6)", "s_ma ? 5'd6", "a misaligned LR: a store's cause"),
     (S, "st <= x_exc ? S_EX : S_IN;", "st <= S_IN;", 'an illegal CSR access done'),
     (S, "c_mp <= x_rf; c_next <= x_pc;", "c_mp <= x_rf;", 'mret goes to the next instruction'),
-    (S, "if (st == S_HEAD && (s_sy || s_zb)) c_tv", "if (st == S_HEAD && s_sy) c_tv", "mtval: cbo.zero's address"),
+    (S, "if (st == S_HEAD && ((s_sy && x_op != Y_VSET) || s_zb)) c_tv", "if (st == S_HEAD && s_sy && x_op != Y_VSET) c_tv", "mtval: cbo.zero's address"),
     (S, "s_q <= at_done ? at_q : x_done ? x_q : 64'd0;", "s_q <= at_done ? at_q : 64'd0;", "a CSR's value lost"),
 ]
 

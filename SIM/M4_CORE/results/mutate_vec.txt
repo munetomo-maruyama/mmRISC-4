@@ -1,0 +1,60 @@
+ 0 DETECTED      a restore drops nothing
+ 1 DETECTED      a flush drops nothing
+ 2 DETECTED      a checkpoint's tail without the older one of its group
+ 3 DETECTED      a checkpoint's tail with the younger one of its group
+ 4 DETECTED      one too many in the queue
+ 5 DETECTED      what was looked at of the dropped ones stays
+ 6 DETECTED      vl and vtype not taken back
+ 7 DETECTED      vsetvl's state not kept for a restore
+ 8 DETECTED      after an illegal one: it goes on
+ 9 DETECTED      an illegal one of a wrong path is not forgotten
+10 DETECTED      an illegal one forgotten at the restore of a younger branch
+11 DETECTED      the operand not waited for
+12 DETECTED      an operand of the entry before taken for there
+13 DETECTED      given before it has committed
+14 DETECTED      a large AVL cut off
+15 DETECTED      a shift's constant sign-extended
+16 DETECTED      a constant not sign-extended
+17 DETECTED      the value of a dropped vmv.x.s goes to the next
+18 DETECTED      the half woken for a dropped one
+19 DETECTED      the next vmv.x.s given while a dropped one is in the unit
+20 DETECTED      vmv.s.x writes at vl 0
+21 DETECTED      vill not looked at
+22 DETECTED      vstart not looked at
+23 DETECTED      vstart looked at before an older vset* has set it to 0
+24 DETECTED      v0 written under a mask
+25 DETECTED      vs2 not aligned
+26 DETECTED      a scalar's number taken for a register group
+27 DETECTED      a mask register has to be aligned
+28 DETECTED      a mask inside vs2
+29 DETECTED      a mask inside vs1
+30 DETECTED      a fraction of LMUL taken for a group
+31 DETECTED      vmv.v.* with a vs2
+32 DETECTED      vmv<n>r.v: elements of SEW
+33 DETECTED      rs1 x0: vl kept
+34 DETECTED      vill never set
+35 DETECTED      vtype kept when it is illegal
+36 DETECTED      vstart not set to 0
+37 DETECTED      the unit not waited for
+38 DETECTED      SEW over LMUL * 64 taken
+39 DETECTED      the vector CSRs with VS off
+40 DETECTED      vl written by a CSR instruction
+41 DETECTED      a vector instruction does not make VS dirty
+42 DETECTED      a vector CSR write does not make VS dirty
+43 DETECTED      VS off: vectors go on
+44 DETECTED      SD without VS
+45 DETECTED      a CSR of the vector state does not wait
+46 DETECTED      two in a group
+47 DETECTED      two in a group, the third slot
+48 DETECTED      vsetivli: rd not limited to VLMAX
+49 DETECTED      a scalar operand not waited for
+50 DETECTED      vmv.x.s's half does not wait for the value
+51 DETECTED      an operand of a load that missed
+52 DETECTED      the same a cycle later
+53 DETECTED      done by the operand's half
+54 DETECTED      the full queue not looked at
+55 DETECTED      mtval of an illegal one
+56 DETECTED      mtval: of an older instruction's trap
+57 DETECTED      VLMAX cut to 6 bits
+58 DETECTED      the third commit not counted
+59 mutations, 59 detected (51 run again with dir/avlmiss.S, added for it)

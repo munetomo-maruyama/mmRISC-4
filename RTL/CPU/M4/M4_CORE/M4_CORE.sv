@@ -164,7 +164,8 @@
 module M4_CORE
     import M4_PKG::*;
 #(
-    parameter logic [VA-1:1] RESET_PC = 38'h4000_0000     // 0x8000_0000
+    parameter logic [VA-1:1] RESET_PC = 38'h4000_0000,    // 0x8000_0000
+    parameter int            NVL      = 2                 // the vector unit's lanes (P2 V1.3; 0: no vectors)
 )(
     input  logic               clk,
     input  logic               rst_n,
@@ -307,11 +308,15 @@ module M4_CORE
     output logic               tr_xcap,       // an x0 µop into M4_X0
     output logic               tr_xmdu,       // ... into M4_MDU
     output logic [2:0]         tr_xkill,      // x0 µops dropped (a restore or flush)
-    output logic               tr_xwait       // M4_MDU's write held back by a fixed-latency µop
+    output logic               tr_xwait,      // M4_MDU's write held back by a fixed-latency µop
+    output logic               tr_vv,         // the vector registers after the tr_vn-th vector instruction (P2 V1.3): taken
+    output logic [31:0]        tr_vn,         // when the vector unit is empty after some
+    output logic [31:0][255:0] tr_vrf
 `endif
 );
+    localparam bit VEC = NVL != 0;
     localparam int W = 3, HL = THL, NF = 32, FW = 5, TAGW = 8, FTW = 6, NCK = 16, CW = 4;
-    localparam int NROB = 64, RW = 6, NCMP = 8, NBR = 3;
+    localparam int NROB = 64, RW = 6, NCMP = 8 + int'(VEC), NBR = 3;
     localparam int PAW = 40, SQN = 16, SQW = 5;      // the store queue (a ring: SQW-bit pointers)
     localparam int KD = 5, LLAT = 3, SHADOW = 3;     // M4_LDP's LU 3: hit / miss known 5 cycles after the grant
     localparam int NQA = 3, EA = 8, EM = 12, NS = NQA*EA + EM, IDXW = $clog2(NS), NP = NQA + 2, QW = $clog2(NQA + 1);
@@ -374,7 +379,7 @@ module M4_CORE
         .tl_v(tl_v), .tl_idx(tl_idx), .tl_d(tl_d)
     );
 
-    logic               fs_off;                   // the FP state (M4_SYS)
+    logic               fs_off, vs_off;           // the FP state, the vector state (M4_SYS)
     logic [2:0]         frm;
 
     //-----------------------------------------------------------------------
@@ -397,7 +402,7 @@ module M4_CORE
     logic [VA-1:1]      rq_next, rq_nq;            // (read for the group in R2; in DS)
     logic [FW-1:0]      rq_id;
 
-    M4_DECODE #(.HL(HL), .NF(NF)) u_dec (
+    M4_DECODE #(.HL(HL), .NF(NF), .VEC(VEC)) u_dec (
         .clk(clk), .rst_n(rst_n),
         .f_v(f_v), .f_pc(f_pc), .f_data(f_data), .f_st(f_st), .f_hin(f_hin),
         .f_taken(f_taken), .f_next(f_next), .f_hist(f_hist), .fq_ok(fq_ok),
@@ -406,7 +411,7 @@ module M4_CORE
         .rs_hist(rs_hist), .rs_rptr(rs_rptr), .rs_rtop(rs_rtop), .rs_rsec(rs_rsec),
         .tq_id(tq_id), .tq_hist(tq_hist), .q_head(q_head),
         .rq_id(rq_id), .rq_base(rq_base), .rq_taken(rq_taken), .rq_next(rq_next),
-        .r1_v(r1_v), .r1_u(r1_u), .in_n(in_n), .in_adv(in_adv), .in_adv_d(in_adv_d), .fs_off(fs_off), .frm(frm)
+        .r1_v(r1_v), .r1_u(r1_u), .in_n(in_n), .in_adv(in_adv), .in_adv_d(in_adv_d), .fs_off(fs_off), .frm(frm), .vs_off(vs_off)
     );
 
     //-----------------------------------------------------------------------
@@ -446,14 +451,15 @@ module M4_CORE
             p.mem_size = u.is_csr ? 2'd3 : u.mem_size; p.mem_signed = u.mem_signed;
             p.at_op = u.sys[2] ? AT_ZERO : u.mem_cmd[3:0]; p.fence = u.sys[0]; p.fencei = u.sys[1];
             p.ecall = u.sys[3]; p.ebreak = u.sys[4];
-            p.sy  = !u.ill && (u.is_csr || u.is_sfence || (|u.sys[7:5]));
-            p.yop = u.is_csr ? Y_CSR : u.is_sfence ? Y_SFENCE : u.sys[5] ? Y_MRET : u.sys[6] ? Y_SRET : Y_WFI;
+            p.sy  = !u.ill && (u.is_csr || u.is_sfence || u.vsl || (|u.sys[7:5]));
+            p.yop = u.vsl ? Y_VSET : u.is_csr ? Y_CSR : u.is_sfence ? Y_SFENCE : u.sys[5] ? Y_MRET : u.sys[6] ? Y_SRET : Y_WFI;
             p.fwr = in_fwr[k];
             p.iwr = in_wr[k];
             p.fst = u.is_fp && u.cls == C_ST;
             p.fld = u.is_fp && u.cls == C_LD;
-            p.fk  = !(u.is_fp && u.cls == C_X0) ? FK_NONE : u.rd != 5'd0 || !u.fp_we_rd ? FK_FI : FK_IF;
-            p.fq  = p.fst || p.fk != FK_NONE || u.cls == C_FP;
+            p.vc  = u.vc;
+            p.fk  = VEC && u.vk != FK_NONE ? u.vk : !(u.is_fp && u.cls == C_X0) ? FK_NONE : u.rd != 5'd0 || !u.fp_we_rd ? FK_FI : FK_IF;
+            p.fq  = p.fst || p.fk == FK_IF || p.fk == FK_FI || u.cls == C_FP;
             p.fop = u.fp_op; p.ffmt = u.fp_fmt; p.fdfmt = u.fp_dfmt; p.frm = u.fp_rm; p.fuse = u.use_fs;
             p.fisg = u.fp_int_signed; p.fiw = u.fp_int_w;
             in_pay[k] = p;
@@ -645,14 +651,15 @@ module M4_CORE
     // steering (ASAP7: ds_v -> the classes -> the scheduler's enables)
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            d_iq <= '0; d_mq <= '0; d_isld <= '0; d_isst <= '0; d_isat <= '0; ds_ser <= 1'b0; rq_nq <= '0;
+            d_iq <= '0; d_mq <= '0; d_isld <= '0; d_isst <= '0; d_isat <= '0; d_isv <= '0; ds_ser <= 1'b0; rq_nq <= '0;
         end else if (restore || flush) begin      // (as ds_v)
-            d_iq <= '0; d_mq <= '0; d_isld <= '0; d_isst <= '0; d_isat <= '0; ds_ser <= 1'b0;
+            d_iq <= '0; d_mq <= '0; d_isld <= '0; d_isst <= '0; d_isat <= '0; d_isv <= '0; ds_ser <= 1'b0;
         end else if (nx_go) begin
             dsp_t d;
             for (int k = 0; k < W; k++) begin
                 d = dsp_t'(nx_pay[k]);
                 d_iq[k]   <= nx_v[k] && (d.cls == C_ALU || d.cls == C_BR || (d.cls == C_X0 && (d.x0k != X_NONE || d.fk != FK_NONE)));   // (system: S3)
+                d_isv[k]  <= VEC && nx_v[k] && d.vc;
                 d_isld[k] <= nx_v[k] && d.cls == C_LD;
                 d_isst[k] <= nx_v[k] && d.cls == C_ST;
                 d_isat[k] <= nx_v[k] && d.cls == C_AMO && k == 0;
@@ -662,6 +669,8 @@ module M4_CORE
             ds_ser <= nx_v[0] && (d.cls == C_AMO || d.fence || d.fencei || d.sy);
             rq_nq  <= rq_next;
         end
+    logic [W-1:0]        d_isv;                  // the group's vector instruction (at most one), for M4_VFE
+    logic                vq_f1;                  // M4_VFE has room for one (a register)
     logic                sq_ok;                  // the SQ has room for 2 (a register)
     logic                rob_ok;
     logic [W-1:0][RW-1:0] disp_rob;
@@ -676,6 +685,7 @@ module M4_CORE
         ok = rob_ok && sq_ok;
         for (int q = 0; q <= NQA; q++) ok = ok && (!st_q.n1[q] || q_f1[q]) && (!st_q.n2[q] || q_ok[q]);
         for (int b = 0; b < W; b++) ok = ok && (!(|fst_q.ps[b]) || fq_f1[b]);
+        ok = ok && (!(|d_isv) || vq_f1);
         ds_take_d = ok;                          // (the data's enables in M4_RENAME, M4_DECODE: Vivado run 18)
         ds_take   = ok && !restore && !flush;
     end
@@ -758,12 +768,12 @@ module M4_CORE
     /* verilator lint_off UNUSEDSIGNAL */
     logic                       head_v, head_ns, head_m;
     logic [RW-1:0]              head_rob;
-    logic [1:0]                 cmt_ld_n, cmt_st_n;
+    logic [1:0]                 cmt_ld_n, cmt_st_n, cmt_vc_n;
     /* verilator lint_on UNUSEDSIGNAL */
 
     M4_ROB #(.VA(VA), .W(W), .NROB(NROB), .TAGW(TAGW), .NCK(NCK), .NCMP(NCMP), .NBR(NBR), .FW(FW)) u_rob (
         .clk(clk), .rst_n(rst_n),
-        .rob_ok(rob_ok), .disp_v(ds_v), .disp_take(ds_take), .disp_pc(disp_pc), .disp_wr(disp_wr), .disp_fp(disp_fp), .disp_ff(disp_ff), .disp_arch(disp_arch),
+        .rob_ok(rob_ok), .disp_v(ds_v), .disp_take(ds_take), .disp_pc(disp_pc), .disp_wr(disp_wr), .disp_fp(disp_fp), .disp_ff(disp_ff), .disp_vc(d_isv), .disp_arch(disp_arch),
         .disp_new(disp_new), .disp_old(disp_old), .disp_ld(disp_ld), .disp_st(disp_st), .disp_ns(disp_ns),
         .disp_len(disp_len), .disp_ftq(disp_ftq), .disp_blast(disp_blast), .disp_ck(ds_ck),
         .disp_exc(disp_exc), .disp_cause(disp_cause), .disp_rob(disp_rob),
@@ -772,7 +782,7 @@ module M4_CORE
         .irq(irq_t), .one(stp), .stop(rob_stop),
         .head_v(head_v), .head_rob(head_rob), .head_ns(head_ns), .head_m(head_m),
         .cmt_v(cmt_v), .cmt_wr(cmt_wr), .cmt_fp(cmt_fp), .cmt_ff(cmt_ff), .cmt_arch(cmt_arch), .cmt_new(cmt_new), .cmt_old(cmt_old),
-        .cmt_pc(cmt_pc), .cmt_ck(cmt_ck), .cmt_mp(cmt_mp), .cmt_ld_n(cmt_ld_n), .cmt_st_n(cmt_st_n), .rel_n(rel_n),
+        .cmt_pc(cmt_pc), .cmt_ck(cmt_ck), .cmt_mp(cmt_mp), .cmt_ld_n(cmt_ld_n), .cmt_st_n(cmt_st_n), .cmt_vc_n(cmt_vc_n), .rel_n(rel_n),
         .restore(restore), .redir(redir), .restore_rob(restore_rob), .restore_ck(restore_ck), .restore_ftq(restore_ftq),
         .restore_pc(restore_pc), .cmp_hx(c_hx), .restore_hx(restore_hx), .flush(flush), .trap(trap), .trap_cause(trap_cause), .trap_pc(trap_pc),
         .ck_ok(ck_ok)
@@ -784,8 +794,8 @@ module M4_CORE
     logic [W-1:0]        d_sp;
     logic                g_sd, g_s2;                 // the store's grant: with its data; the second one
     logic [W-1:0]        d_vd, d_ld, d_s1v, d_s2v, d_dv, d_ser, d_ew, d_x0, d_fw;
-    logic [1:0]          fx_v;                       // M4_FPC has a value for an entry (d_fw)
-    logic [1:0][IDXW-1:0] fx_idx;
+    logic [2:0]          fx_v;                       // M4_FPC ([2]: M4_VFE) has a value for an entry (d_fw)
+    logic [2:0][IDXW-1:0] fx_idx;
     logic [QW-1:0]       d_q   [W];
     logic [2:0]          d_lat [W];
     logic [TAGW-1:0]     d_s1  [W], d_s2 [W], d_d [W];
@@ -805,11 +815,11 @@ module M4_CORE
             d_vd[k]  = d_iq[k] || d_mq[k];
             d_q[k]   = d_mq[k] ? QW'(NQA) : st_q.q[k];
             d_ld[k]  = d_isld[k];
-            d_lat[k] = d_isld[k] ? 3'(LLAT) : (!d_x0[k] || dp[k].fk != FK_NONE) ? 3'd1 : (dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX);
+            d_lat[k] = d_isld[k] ? 3'(LLAT) : (!d_x0[k] || (dp[k].fk != FK_NONE && dp[k].x0k == X_NONE)) ? 3'd1 : (dp[k].x0k == X_MDU) ? 3'd0 : 3'(LX);
             d_sp[k]  = d_isst[k] && !d_isat[k];        // (an atomic: both at once, for M4_SER)
             d_ser[k] = d_x0[k] && dp[k].x0k == X_MDU;
-            d_ew[k]  = ds_wr[k] && (!d_x0[k] || dp[k].fk != FK_NONE) && !d_mq[k];
-            d_fw[k]  = dp[k].fst || dp[k].fk == FK_FI;
+            d_ew[k]  = ds_wr[k] && (!d_x0[k] || (dp[k].fk != FK_NONE && dp[k].x0k == X_NONE)) && !d_mq[k];
+            d_fw[k]  = dp[k].fst || dp[k].fk == FK_FI || dp[k].fk == FK_XV;
             d_s1v[k] = dp[k].s1v;
             d_s1[k]  = ds_src[k][0];
             d_s2v[k] = dp[k].s2v;
@@ -835,6 +845,7 @@ module M4_CORE
         .b0(x_b0), .xw_v(x_wv), .xw_idx(x_widx), .fx_v(fx_v), .fx_idx(fx_idx)
     );
 
+    logic [3:0]          vq_e;                       // M4_VFE's entry for the group's vector instruction
     // the payload of an ALU queue's entry: what the RF stage needs; written
     // whether or not the group is taken (an entry not taken stays free): the
     // enable of some 3,600 flip-flops kept off the dispatch decision (ds_take:
@@ -860,10 +871,11 @@ module M4_CORE
         logic [FW-1:0]       ftq;
         logic [1:0]          xk;                  // the x0 port's unit (X_NONE: not x0)
         logic [3:0]          mop;                 // M4_MDU's op
-        logic [1:0]          fk;                  // FK_*, the FP queue's entry (S4.2)
+        logic [2:0]          fk;                  // FK_*, the FP queue's entry (S4.2), or M4_VFE's (P2 V1.3)
         logic [FQW-1:0]      fi;
     } iqp_t;
     localparam int NIA = NQA*EA;
+    localparam int XIB = VEC ? 9 : 6;             // an x0 uop's immediate: a shift amount, a bit index; vsetvli's VLMAX (2 .. 256)
     iqp_t iq [NIA];
     // who writes an entry: a µop that is not x0, or the group's first x0 µop, by the
     // steering's one-hot per queue (st_q.ps, a register: pq); queue 0's also from the group's
@@ -882,11 +894,11 @@ module M4_CORE
         logic [1:0]           use_;
         logic [1:0][TAGW-1:0] src;
         logic [1:0]           a_sel;
-        logic [5:0]           imm;
+        logic [XIB-1:0]       imm;
         logic [RW-1:0]        rob;
         logic [1:0]           xk;
         logic [3:0]           mop;
-        logic [1:0]           fk;
+        logic [2:0]           fk;
         logic [FQW-1:0]       fi;
     } iqx_t;
     function automatic iqp_t pay(int k);       // slot k's payload
@@ -915,7 +927,7 @@ module M4_CORE
         e.xk    = dp[k].cls == C_X0 ? dp[k].x0k : X_NONE;
         e.mop   = dp[k].mdu_op;
         e.fk    = dp[k].fk;
-        e.fi    = fq_idx[fst_q.b[k]];
+        e.fi    = (dp[k].fk == FK_VX) ? FQW'(vq_e) : fq_idx[fst_q.b[k]];
         return e;
     endfunction
     logic            xs_v, x1;                 // the group has a second x0 µop (x1: in slot 1)
@@ -926,7 +938,7 @@ module M4_CORE
         e      = x1 ? pay(1) : pay(2);
         xs_v   = |st_q.hi;
         xs     = '{op: e.op, word: e.word, uw: e.uw, shift: e.shift, wr: e.wr, dst: e.dst, use_: e.use_,
-                   src: e.src, a_sel: e.a_sel, imm: e.imm[5:0], rob: e.rob, xk: e.xk, mop: e.mop, fk: e.fk, fi: e.fi};
+                   src: e.src, a_sel: e.a_sel, imm: e.imm[XIB-1:0], rob: e.rob, xk: e.xk, mop: e.mop, fk: e.fk, fi: e.fi};
     end
     iqp_t [NQA-1:0] pq;                          // the payload of each queue's port
     always_comb
@@ -947,7 +959,7 @@ module M4_CORE
                 e = iq[i];
                 e.op    = xs.op;    e.word = xs.word; e.uw  = xs.uw;  e.shift = xs.shift;
                 e.wr    = xs.wr;    e.dst  = xs.dst;  e.use_ = xs.use_; e.src = xs.src;
-                e.a_sel = xs.a_sel; e.imm[5:0] = xs.imm; e.rob = xs.rob;
+                e.a_sel = xs.a_sel; e.imm[XIB-1:0] = xs.imm; e.rob = xs.rob;
                 e.br    = 1'b0;     e.jmp  = 1'b0;    e.jr  = 1'b0;
                 e.xk    = xs.xk;    e.mop  = xs.mop;  e.fk  = xs.fk;  e.fi  = xs.fi;
                 iq[i] <= e;
@@ -1109,8 +1121,8 @@ module M4_CORE
     //-----------------------------------------------------------------------
     // issue: the grants' payload into M4_EXU's RF stage registers
     //-----------------------------------------------------------------------
-    logic [1:0]                    rf0_fk;            // port 0's FK_*; its value from the FP side
-    logic [63:0]                   fi_d;
+    logic [2:0]                    rf0_fk;            // port 0's FK_*; its value from the FP side, from M4_VFE
+    logic [63:0]                   fi_d, vx_d;
     logic [NA-1:0]                 rf_v, rf_word, rf_uw, rf_wr, rf_br, rf_jmp;
     logic [NA-1:0][63:0]           rf_link;
     logic [NA-1:0][VA-1:1]         rf_lpc;
@@ -1121,7 +1133,7 @@ module M4_CORE
         for (int p = 0; p < NA; p++) begin
             logic [VA-1:1] l;
             l = rf_lpc[p] + (rf_lrvc[p] ? (VA-1)'(1) : (VA-1)'(2));
-            rf_link[p] = (p == 0 && rf0_fk == FK_FI) ? fi_d : {{(64-VA){l[VA-1]}}, l, 1'b0};
+            rf_link[p] = (p == 0 && rf0_fk == FK_FI) ? fi_d : (VEC && p == 0 && rf0_fk == FK_XV) ? vx_d : {{(64-VA){l[VA-1]}}, l, 1'b0};
         end
     // the resolution's fields beside a µop: RF -> EX -> r_ex
     typedef struct packed {
@@ -1164,11 +1176,11 @@ module M4_CORE
             rf_use[p]      <= e.use_;
             rf_src[p]      <= e.src;
             rf_const[p][0] <= (e.a_sel == A_PC) ? {{(64-VA){e.pc[VA-1]}}, e.pc, 1'b0} : 64'd0;
-            rf_const[p][1] <= e.br ? 64'd0 : (p == 0 && e.xk != X_NONE) ? {58'd0, e.imm[5:0]}   // (x0: imm[5:0] only)
+            rf_const[p][1] <= e.br ? 64'd0 : (p == 0 && e.xk != X_NONE) ? {{(64-XIB){1'b0}}, e.imm[XIB-1:0]}   // (x0: imm[5:0] only, but for vsetvli)
                                            : {{32{e.imm[31]}}, e.imm};   // (a branch's rs2 x0: 0)
             rf_br[p]       <= e.br;
             rf_brop[p]     <= e.brop;
-            rf_jmp[p]      <= e.jmp || (p == 0 && e.fk == FK_FI);   // (FP to integer: the value as a link)
+            rf_jmp[p]      <= e.jmp || (p == 0 && (e.fk == FK_FI || (VEC && e.fk == FK_XV)));   // (FP to integer: the value as a link)
             rf_lpc[p]      <= e.pc;
             rf_lrvc[p]     <= e.rvc;
             rf_rob[p]      <= e.rob;
@@ -1183,7 +1195,7 @@ module M4_CORE
     logic [TAGW-1:0]   ex0_dst;
     // integer to FP: the operand out of EX, to M4_FPC a cycle later
     logic [FQW-1:0]    rf0_fi, ex0_fi, if_idx;
-    logic              ex0_fv, if_v;
+    logic              ex0_fv, if_v, ex0_vv, iv_x;      // (iv_x: to M4_VFE)
     logic [63:0]       if_d;
     logic [1:0][63:0]  x0_op;
     always_ff @(posedge clk) begin
@@ -1207,11 +1219,13 @@ module M4_CORE
     assign rf0_ok = !flush && !rp_f && !(restore && (rf_rob[0] - restore_rob - RW'(1)) < knb)
                                     && !(rp_v    && (rf_rob[0] - rp_rob      - RW'(1)) < rp_nb);
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin ex0_xv <= 1'b0; ex0_fv <= 1'b0; if_v <= 1'b0; end
+        if (!rst_n) begin ex0_xv <= 1'b0; ex0_fv <= 1'b0; if_v <= 1'b0; ex0_vv <= 1'b0; iv_x <= 1'b0; end
         else begin
             ex0_xv <= rf_v[0] && rf0_xk != X_NONE && rf0_ok && !k_v;
             ex0_fv <= rf_v[0] && rf0_fk == FK_IF && rf0_ok && !k_v;
             if_v   <= ex0_fv && !k_v;
+            ex0_vv <= VEC && rf_v[0] && rf0_fk == FK_VX && rf0_ok && !k_v;
+            iv_x   <= ex0_vv && !k_v;
         end
 
     //-----------------------------------------------------------------------
@@ -1312,7 +1326,8 @@ module M4_CORE
             2'd2:    sw_be <= 8'h0f << se_va[2:0];
             default: sw_be <= 8'hff;
         endcase
-        sw_data <= mop[2] << {se_va[2:0], 3'b000};
+        // (8 bytes are aligned, or not written. vsetvl's rs2, S0's data, beside any rs1 as the address: P2 V1.3)
+        sw_data <= (&se.size) ? mop[2] : mop[2] << {se_va[2:0], 3'b000};
         sw_va   <= se_va;
         sw_ma   <= misal(se.size, se_va[2:0]);
         sw_rt   <= rt_go;
@@ -1508,6 +1523,15 @@ module M4_CORE
     logic [4:0]    irq_code, t_icode;
     logic          se_x;                          // M4_SER: the µop at the head has an exception
     logic [4:0]    se_c;
+    // what waits until the vector unit is empty (P2 V1.3): the fences, cbo.zero, vsetvl, and the CSRs of its
+    // state and fcsr's (vector FP's flags: V5)
+    logic          d_sve, v_e;
+    always_comb begin
+        logic [11:0] a;
+        a = dp[0].inst[31:20];
+        d_sve = VEC && (dp[0].sy ? dp[0].yop == Y_VSET || (dp[0].yop == Y_CSR && (a[11:4] == 8'h00 || a[11:2] == 10'h308))
+                                 : dp[0].fence || dp[0].fencei || dp[0].at_op == AT_ZERO);
+    end
     logic          s_clv, s_ivv, b_clv, b_ivv, b_xv;  // M4_SER's, M4_DBG's (never both)
     logic [31:0]   b_xi;
     logic [63:0]   b_xs;
@@ -1515,7 +1539,7 @@ module M4_CORE
     assign iv_v = s_ivv || b_ivv;
     M4_SER #(.PAW(PAW), .RW(RW), .LTW(LTW), .CW(CW), .FW(FW)) u_ser (
         .clk(clk), .rst_n(rst_n),
-        .d_v(ds_take && ds_ser), .d_mem(d_isat[0]), .d_fi(dp[0].fencei), .d_sy(dp[0].sy), .d_yop(dp[0].yop), .d_inst(dp[0].inst), .d_op(dp[0].at_op), .d_w(dp[0].mem_size == 2'd2),
+        .d_v(ds_take && ds_ser), .d_mem(d_isat[0]), .d_fi(dp[0].fencei), .d_ve(d_sve), .v_e(v_e), .d_sy(dp[0].sy), .d_yop(dp[0].yop), .d_inst(dp[0].inst), .d_op(dp[0].at_op), .d_w(dp[0].mem_size == 2'd2),
         .d_rob(disp_rob[0]), .d_tag({{IDXW{dp[0].sy}}, disp_rob[0], ds_wr[0], 2'd0, ds_dst[0]}), .d_next(d_pcl[0]), .d_ck(ds_ckid), .d_ftq(dp[0].ftq),
         .m_v(swk && sw_at && !sw_rt), .m_ma(sw_ma), .m_tg(sw_tg), .m_va(sw_va), .m_pa(sw_pa), .m_be(sw_be), .m_data(sw_data),
         .m_tr(d_tr), .m_flt(sw_nc), .r_v(sc_vv && sc_at), .r_tm(sc_tm), .r_flt(sc_flt), .r_ppn(sc_ppn), .tw_v(ser_tw), .s_tr(ser_tr),
@@ -1619,6 +1643,13 @@ module M4_CORE
         endcase
     end
     logic [30:0][3:0] hpm_ev;
+    // the vector side (P2 V1.3: M4_VFE)
+    logic          vs_vs, vs_we;                  // M4_SYS: vsetvl, a CSR of it
+    logic [31:7]   vs_inst;
+    logic [63:0]   vs_q, vs_d;
+    logic          vf_v, vf_exc, vf_x;            // its completion; an illegal one is there: its instruction, its place
+    logic [RW-1:0] vf_rob, vf_xr;
+    logic [31:0]   vf_i;
     logic          ff_we, ff_dirty;               // the FP flags of what has committed; an FP register written
     logic [4:0]    ff_set;
     logic          b_run, b_res, b_end, b_ok;
@@ -1629,18 +1660,19 @@ module M4_CORE
         .reg_ack(reg_ack), .reg_rdata(reg_rdata), .reg_err(reg_err), .mem_wr(dbg_mem_wr),
         .dm(dbg_m), .d_run(b_run), .d_res(b_res), .d_end(b_end), .d_ok(b_ok),
         .x_v(b_xv), .x_inst(b_xi), .x_src(b_xs), .x_done(x_done), .x_q(x_q), .x_exc(x_exc), .fs_off(fs_off),
-        .sq_e(sq_e), .cl_v(b_clv), .cl_done(cl_done), .iv_v(b_ivv), .iv_done(iv_done), .run_i(dbg_i)
+        .sq_e(sq_e && v_e), .cl_v(b_clv), .cl_done(cl_done), .iv_v(b_ivv), .iv_done(iv_done), .run_i(dbg_i)
     );
-    M4_SYS u_sys (
+    M4_SYS #(.VEC(VEC)) u_sys (
         .clk(clk), .rst_n(rst_n),
         .x_v(x_v || b_xv), .x_op(b_xv ? Y_CSR : x_op), .x_inst(b_xv ? b_xi : x_inst), .x_src(b_xv ? b_xs : at_data), .x_next(fi_nx), .x_done(x_done), .x_q(x_q),
         .x_exc(x_exc), .x_rf(x_rf), .x_pc(x_pc), .x_tlb(x_tlb),
         .t_v(flush), .t_int(!trap), .t_cause(trap_cause), .t_icode(t_icode), .t_hlt(t_hlt), .t_pc(trap_pc),
-        .t_inst(td_i), .t_addr(t_addr), .v_v(v_v), .v_pc(v_pc),
+        .t_inst((vf_x && vf_xr == cq) ? vf_i : td_i), .t_addr(t_addr), .v_v(v_v), .v_pc(v_pc),
         .irq_m_soft(irq_m_soft), .irq_m_timer(irq_m_timer), .irq_m_ext(irq_m_ext), .irq_s_ext(irq_s_ext), .mtime(mtime),
         .irq(irq), .irq_h(irq_h), .irq_code(irq_code), .tg_x(tg_x), .tg_l(tg_l), .tg_s(tg_s), .tg_a(tg_a),
         .d_halt(hart_haltreq), .d_rhalt(hart_resethaltreq), .d_run(b_run), .d_res(b_res), .d_end(b_end), .d_ok(b_ok), .dm(dbg_m), .one(stp),
         .cmt_v(cmt_v), .ff_we(ff_we), .ff_set(ff_set), .ff_dirty(ff_dirty), .frm(frm), .fs_off(fs_off), .hpm_ev(hpm_ev),
+        .v_vs(vs_vs), .v_inst(vs_inst), .v_q(vs_q), .v_we(vs_we), .v_d(vs_d), .v_dirty(cmt_vc_n != 2'd0), .vs_off(vs_off),
         .priv(priv), .satp(satp), .sum(sum), .mxr(mxr), .mprv(mprv), .mpp(mpp), .cbze(cbze),
         .lock(lock), .pm_pg(pm_pg), .pm_m(pm_m), .pm_deny(pm_deny)
     );
@@ -1752,7 +1784,7 @@ module M4_CORE
     // the FP side (P1 S4.2)
     //-----------------------------------------------------------------------
     logic [W-1:0][4:0]         f_op, f_li;
-    logic [W-1:0][1:0]         f_fmt, f_dfmt, f_fk;
+    logic [W-1:0][1:0]         f_fmt, f_dfmt, f_fk;        // (FK_IF, FK_FI: 2 bits)
     logic [W-1:0][2:0]         f_rm, f_use;
     logic [W-1:0]              f_sg, f_iw, f_fst;
     logic [W-1:0][SQW-2:0]     f_sq;
@@ -1768,7 +1800,7 @@ module M4_CORE
 `endif
     always_comb
         for (int k = 0; k < W; k++) begin
-            f_op[k] = dp[k].fop; f_li[k] = dp[k].inst[19:15]; f_fmt[k] = dp[k].ffmt; f_dfmt[k] = dp[k].fdfmt; f_fk[k] = dp[k].fk;
+            f_op[k] = dp[k].fop; f_li[k] = dp[k].inst[19:15]; f_fmt[k] = dp[k].ffmt; f_dfmt[k] = dp[k].fdfmt; f_fk[k] = dp[k].fk[1:0];
             f_rm[k] = dp[k].frm; f_use[k] = dp[k].fuse; f_sg[k] = dp[k].fisg; f_iw[k] = dp[k].fiw; f_fst[k] = dp[k].fst;
             f_sq[k] = d_sqt[k][SQW-2:0]; f_ix[k] = d_idx[k];
         end
@@ -1788,6 +1820,60 @@ module M4_CORE
 `endif
     );
 
+    //-----------------------------------------------------------------------
+    // the vector side (P2 V1.3): the queue of the vector instructions, vl and vtype, the unit behind it
+    //-----------------------------------------------------------------------
+    if (VEC) begin : g_vec
+        logic [31:7]     vi;
+        logic            vx, vo;
+        logic [RW-1:0]   vr;
+        logic [IDXW-1:0] vj;
+        always_comb begin
+            vi = '0; vx = 1'b0; vr = '0; vj = '0;
+            for (int k = 0; k < W; k++) if (d_isv[k]) begin
+                vi = vi | dp[k].inst[31:7]; vx = vx | (dp[k].fk == FK_VX); vr = vr | disp_rob[k]; vj = vj | d_idx[k];
+            end
+            // the checkpoint of the group is a younger uop's
+            vo = (d_isv[0] && |(ds_v[2:1] & ds_ck[2:1])) || (d_isv[1] && ds_v[2] && ds_ck[2]);
+        end
+        M4_VFE #(.NL(NVL), .RW(RW), .CW(CW), .IDXW(IDXW)) u_vfe (
+            .clk(clk), .rst_n(rst_n),
+            .d_v(|d_isv), .d_tk(ds_take), .d_inst(vi), .d_x(vx), .d_rob(vr), .d_idx(vj), .d_ck(|(ds_v & ds_ck)), .d_ckid(ds_ckid), .d_cko(vo),
+            .d_e(vq_e), .q_f1(vq_f1), .i_v(iv_x), .i_e(if_idx[3:0]), .i_d(if_d),
+            .c_v(vf_v), .c_exc(vf_exc), .c_rob(vf_rob), .c_ill(vf_x), .c_inst(vf_i), .c_irob(vf_xr),
+            .cmt_n(cmt_vc_n), .kv(restore), .kck(restore_ck), .kf(flush),
+            .fx_v(fx_v[2]), .fx_idx(fx_idx[2]), .x_d(vx_d),
+            .s_vs(vs_vs), .s_inst(vs_inst), .s_a(se_tv), .s_b(at_data), .s_q(vs_q), .s_we(vs_we), .s_d(vs_d), .idle(v_e)
+        );
+`ifdef M4_TRACE
+        logic [31:0] vnc;                         // the vector instructions committed
+        always_ff @(posedge clk or negedge rst_n)
+            if (!rst_n) begin vnc <= '0; tr_vn <= '0; tr_vv <= 1'b0; end
+            else begin
+                vnc   <= vnc + 32'(cmt_vc_n);
+                tr_vv <= v_e && vnc != tr_vn;
+                if (v_e) tr_vn <= vnc;
+            end
+        // (a beat's word: {register, beat}; its bit 0 the bank)
+        for (genvar g = 0; g < NVL; g++) begin : g_tg
+            for (genvar b = 0; b < 256 / 64 / NVL; b++) begin : g_tb
+                for (genvar k = 0; k < 8; k++) begin : g_tk
+                    localparam int NB = 256 / 64 / NVL;
+                    always_ff @(posedge clk) if (v_e && vnc != tr_vn)
+                        for (int r = 0; r < 32; r++)
+                            tr_vrf[r][64*(b*NVL + g) + 8*k +: 8] <= u_vfe.u_vu.g_ln[g].u_ln.g_bk[b % 2].g_by[k].m[(r*NB + b) / 2];
+                end
+            end
+        end
+`endif
+    end else begin : g_vec
+        assign vq_e = '0; assign vq_f1 = 1'b1; assign vf_v = 1'b0; assign vf_exc = 1'b0; assign vf_rob = '0; assign vf_i = '0; assign vf_xr = '0;
+        assign fx_v[2] = 1'b0; assign fx_idx[2] = '0; assign vx_d = '0; assign vs_q = '0; assign v_e = 1'b1; assign vf_x = 1'b0;
+`ifdef M4_TRACE
+        assign tr_vv = 1'b0; assign tr_vn = '0; assign tr_vrf = '0;
+`endif
+    end
+
     assign obs_cmt_v = cmt_v;
     assign obs_cmt_pc = cmt_pc;
     assign obs_wb_v = r_v;
@@ -1797,7 +1883,7 @@ module M4_CORE
     // (an x0 µop completes from M4_X0, not here)
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin ex_v <= '0; rx_v <= '0; end
-        else        begin ex_v <= rf_v & ~{{(NA-1){1'b0}}, rf0_xk != X_NONE || rf0_fk == FK_IF} & ~{NA{k_v}}; rx_v <= ex_v & ~{NA{k_v}}; end
+        else        begin ex_v <= rf_v & ~{{(NA-1){1'b0}}, rf0_xk != X_NONE || rf0_fk == FK_IF || rf0_fk == FK_VX} & ~{NA{k_v}}; rx_v <= ex_v & ~{NA{k_v}}; end
     always_ff @(posedge clk) begin ex_rob <= rf_rob; rx_rob <= ex_rob; ex_bi <= rf_bi; rx_bi <= ex_bi; end
 
     // the resolution at r_ex (EX + 1), registered: the completion a cycle later
@@ -1865,6 +1951,7 @@ module M4_CORE
             cmp_v[NA+2] = 1'b1; cmp_rob[NA+2] = fi_rob; cmp_exc[NA+2] = 1'b1; cmp_cause[NA+2] = se_c;
         end
         for (int i = 0; i < 2; i++) begin cmp_v[NA+3+i] = fc_v[i]; cmp_rob[NA+3+i] = fc_rob[i]; end    // M4_FPC's
+        if (VEC) begin cmp_v[NCMP-1] = vf_v; cmp_rob[NCMP-1] = vf_rob; cmp_exc[NCMP-1] = vf_exc; cmp_cause[NCMP-1] = 5'd2; end   // M4_VFE's
         cmp_mp = c_mp; cmp_ck = c_ck; cmp_ftq = c_ftq; cmp_tgt = c_tgt;
     end
 

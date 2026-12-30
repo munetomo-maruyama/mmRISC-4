@@ -84,6 +84,7 @@ module M4_ROB #(
     input  logic [W-1:0]                 disp_ns,
     input  logic [W-1:0]                 disp_fp,    // P1 S4.2: disp_arch is an FP register
     input  logic [W-1:0][1:0]            disp_ff,    // ... it gives FP flags: {M4_FMSC's, M4_FMA's}
+    input  logic [W-1:0]                 disp_vc,    // P2 V1.3: it is in M4_VFE's queue
     input  logic [W-1:0][2:0]            disp_len,   // halfwords (1 .. 4)
     input  logic [W-1:0][FW-1:0]         disp_ftq,
     input  logic [W-1:0]                 disp_blast, // the block's last µop
@@ -126,6 +127,7 @@ module M4_ROB #(
     output logic [W-1:0]                 cmt_mp,     // the restoring branch (mispredicted)
     output logic [1:0]                   cmt_ld_n,
     output logic [1:0]                   cmt_st_n,
+    output logic [1:0]                   cmt_vc_n,
     output logic [1:0]                   rel_n,      // FTQ blocks finished
 
     // ---- recovery (registered)
@@ -156,7 +158,7 @@ module M4_ROB #(
         logic [1:0]      ff;
         logic [4:0]      arch;
         logic [TAGW-1:0] nw, od;
-        logic            ld, st, ns;
+        logic            ld, st, ns, vc;
         logic [2:0]      len;
         logic [FW-1:0]   ftq;
         logic            blast;
@@ -188,7 +190,7 @@ module M4_ROB #(
             bwe[b] = 1'b0; bwa[b] = '0; bwd[b] = '0;
             for (int k = 0; k < W; k++)
                 if (ti[k][1:0] == 2'(b)) begin bwe[b] = dw[k]; bwa[b] = ti[k][RW-1:2]; bwd[b] = {disp_pc[k], disp_wr[k], disp_fp[k], disp_ff[k], disp_arch[k], disp_new[k], disp_old[k], disp_ld[k], disp_st[k],
-                                                                    disp_ns[k], disp_len[k], disp_ftq[k], disp_blast[k]}; end
+                                                                    disp_ns[k], disp_vc[k], disp_len[k], disp_ftq[k], disp_blast[k]}; end
             o      = 2'(b) - head[1:0];          // this bank holds head + o
             bra[b] = hi[o][RW-1:2];
         end
@@ -349,7 +351,7 @@ module M4_ROB #(
             head <= '0; tail <= '0; ck_head <= '0; ck_open <= '0; ckd <= '0; used <= '0;
             for (int k = 0; k < NB; k++) begin hi[k] <= RW'(k); ti[k] <= RW'(k); hb[k] <= RW'(k) - RW'(1); end
             rob_ok <= 1'b0; ck_ok <= 1'b0; head_v <= 1'b0; head_ns <= 1'b0; head_m <= 1'b0; head_rob <= '0;
-            cmt_v <= '0; cmt_ck <= '0; cmt_mp <= '0; rel_n <= '0; cmt_ld_n <= '0; cmt_st_n <= '0;
+            cmt_v <= '0; cmt_ck <= '0; cmt_mp <= '0; rel_n <= '0; cmt_ld_n <= '0; cmt_st_n <= '0; cmt_vc_n <= '0;
             restore <= 1'b0; flush <= 1'b0; trap <= 1'b0; redir <= 1'b0; stop <= 1'b0;
         end else begin
             head    <= head_n;                   // (nothing commits in a trap or interrupt)
@@ -378,6 +380,7 @@ module M4_ROB #(
                       + 2'(c[2] && (hp[2].blast || mp[hi[2]]));
             cmt_ld_n <= 2'(c[0] && hp[0].ld) + 2'(c[1] && hp[1].ld) + 2'(c[2] && hp[2].ld);
             cmt_st_n <= 2'(c[0] && hp[0].st) + 2'(c[1] && hp[1].st) + 2'(c[2] && hp[2].st);
+            cmt_vc_n <= 2'(c[0] && hp[0].vc) + 2'(c[1] && hp[1].vc) + 2'(c[2] && hp[2].vc);
             // recovery
             restore <= rs;
             redir   <= rs || trp || irq;

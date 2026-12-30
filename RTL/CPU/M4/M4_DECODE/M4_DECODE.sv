@@ -47,6 +47,7 @@ module M4_DECODE
     parameter int HL = THL,                      // global history
     parameter int NF = 32,                       // FTQ entries
     parameter bit BYP = 1'b1,                    // D1 may take the block written in the cycle
+    parameter bit VEC = 1'b1,                    // the vector instructions are there (P2 V1.3)
     parameter int FW = $clog2(NF)
 )(
     input  logic                clk,
@@ -99,7 +100,8 @@ module M4_DECODE
 
     // ---- the FP state (P1 S4.2: registers; a write of them fetches again what is behind it)
     input  logic                fs_off,          // mstatus.FS is Off
-    input  logic [2:0]          frm
+    input  logic [2:0]          frm,
+    input  logic                vs_off           // mstatus.VS is Off (P2 V1.3)
 );
 
     //-----------------------------------------------------------------------
@@ -138,6 +140,13 @@ module M4_DECODE
         return w[6:0] == 7'b0000011 || w[6:0] == 7'b0100011 || w[6:0] == 7'b0000111 ||
                w[6:0] == 7'b0100111 || w[6:0] == 7'b0101111;
     endfunction
+    // a vector instruction (P2 V1.3): at most one a group (into M4_VFE); vsetvl is a system µop, rare
+    function automatic logic vcp(input logic [31:0] w);
+        return VEC && w[6:0] == 7'b1010111;
+    endfunction
+    function automatic logic vslp(input logic [31:0] w);
+        return VEC && w[6:0] == 7'b1010111 && w[14:12] == 3'b111 && w[31:30] == 2'b10;
+    endfunction
     function automatic logic ckp(input logic [15:0] p);     // a branch or a jalr
         if (p[1:0] == 2'b11) return p[6:0] == 7'b1100011 || p[6:0] == 7'b1100111;
         return (p[1:0] == 2'b01 && p[15:14] == 2'b11) ||                        // c.beqz, c.bnez
@@ -163,6 +172,7 @@ module M4_DECODE
     logic [7:0]    q_ck   [NF];
     logic [7:0]    q_x0   [NF];                 // may be an x0 µop
     logic [7:0]    q_mm   [NF];                 // may be a memory µop
+    logic [7:0]    q_vv   [NF];                 // a vector instruction
     logic [1:0]    q_ff   [NF];                 // a fault of its fetch
     logic          q_hin  [NF];                 // instruction 0 begins in the block before
     logic          q_tk   [NF];
@@ -180,7 +190,7 @@ module M4_DECODE
     logic [7:0][31:0] w_w, w_x;                  // by start: the word; by parcel: expanded
     logic [7:0][15:0] w_par;
     logic [7:0][2:0]  w_pos;
-    logic [7:0]   w_rare, w_ck, w_x0, w_mm, w_rvc, w_cill, w_xi;
+    logic [7:0]   w_rare, w_ck, w_x0, w_mm, w_vv, w_rvc, w_cill, w_xi;
     logic [3:0]   w_n;
     logic         wr, wr0;                       // written; the same unless a redirect or a flush comes
     logic         rlast;                         // the block before has a rare one (registered)
@@ -193,7 +203,7 @@ module M4_DECODE
         logic [15:0] fp;
         logic [7:0][31:0] pw;
         logic [7:0][15:0] pp;
-        logic [7:0]  pr, pc, px, pm, pv, pi;
+        logic [7:0]  pr, pc, px, pm, pn, pv, pi;
         logic [2:0]  rk;
         for (int p = 0; p < 8; p++) par[p] = f_data[16*p +: 16];
         par[8] = 16'h0;
@@ -210,15 +220,18 @@ module M4_DECODE
             pc[p] = ckp(fp);
         end
         if (f_hin) begin pw[0] = {par[0], hpar}; pv[0] = 1'b0; end
-        for (int p = 0; p < 8; p++) begin px[p] = x0p(pw[p]); pm[p] = mp(pw[p]); end
+        for (int p = 0; p < 8; p++) begin
+            px[p] = x0p(pw[p]) || vcp(pw[p]); pm[p] = mp(pw[p]); pn[p] = vcp(pw[p]);
+            pr[p] = pr[p] || vslp(pw[p]);
+        end
         // packed by start
-        w_w = '0; w_par = '0; w_pos = '0; w_rare = '0; w_ck = '0; w_x0 = '0; w_mm = '0; w_rvc = '0; w_cill = '0;
+        w_w = '0; w_par = '0; w_pos = '0; w_rare = '0; w_ck = '0; w_x0 = '0; w_mm = '0; w_vv = '0; w_rvc = '0; w_cill = '0;
         rk = '0;
         for (int p = 0; p < 8; p++) begin
             for (int k = 0; k < 8; k++) begin
                 if (w_vm[p] && rk == 3'(k)) begin
                     w_w[k] = pw[p]; w_par[k] = pp[p]; w_pos[k] = 3'(p);
-                    w_rare[k] = pr[p]; w_ck[k] = pc[p]; w_x0[k] = px[p]; w_mm[k] = pm[p]; w_rvc[k] = pv[p]; w_cill[k] = pi[p];
+                    w_rare[k] = pr[p]; w_ck[k] = pc[p]; w_x0[k] = px[p]; w_mm[k] = pm[p]; w_vv[k] = pn[p]; w_rvc[k] = pv[p]; w_cill[k] = pi[p];
                 end
             end
             rk = rk + 3'(w_vm[p]);
@@ -250,6 +263,7 @@ module M4_DECODE
             q_ck[tail[FW-1:0]]    <= w_ck;
             q_x0[tail[FW-1:0]]    <= w_x0;
             q_mm[tail[FW-1:0]]    <= w_mm;
+            q_vv[tail[FW-1:0]]    <= w_vv;
             q_hin[tail[FW-1:0]]   <= f_hin;
             q_ff[tail[FW-1:0]]    <= f_flt;
             q_tk[tail[FW-1:0]]    <= f_taken;
@@ -293,10 +307,10 @@ module M4_DECODE
     // the same decoded, registers too: wg[b][i]: wn[b] > i; wo[b][i]: wn[b] == i. The cuts start from
     // these (ASAP7: 4 gates and 5 buffers to decode wn, a third of the loop wn -> nt -> a0 .. a3)
     logic [1:0][3:0] wg, wo;
-    logic [1:0][7:0] wra, wck, wx0, wmm;              // rare, ck, x0, from the next one
+    logic [1:0][7:0] wra, wck, wx0, wmm, wvv;              // rare, ck, x0, from the next one
     logic [2:0]    wof;                          // block dh's instructions already gone
 
-    logic [2:0]    sv, sb, srr, scc, sxx, smm;        // per slot: there, from block dh + 1, rare, ck, x0
+    logic [2:0]    sv, sb, srr, scc, sxx, smm, svv;        // per slot: there, from block dh + 1, rare, ck, x0
     logic [2:0][2:0] si;                         // its index in its entry
     logic [2:0]    sl;                           // the block's last
     logic [2:0]    ok;
@@ -306,20 +320,21 @@ module M4_DECODE
             // from block dh
             sv[j] = wg[0][j]; sb[j] = ~wg[0][j];
             srr[j] = wg[0][j] & wra[0][j]; scc[j] = wg[0][j] & wck[0][j];
-            sxx[j] = wg[0][j] & wx0[0][j]; smm[j] = wg[0][j] & wmm[0][j];
+            sxx[j] = wg[0][j] & wx0[0][j]; smm[j] = wg[0][j] & wmm[0][j]; svv[j] = wg[0][j] & wvv[0][j];
             si[j] = {3{wg[0][j]}} & (wof + 3'(j)); sl[j] = wo[0][j+1];
             // or, with i left there, instruction j - i of block dh + 1
             for (int i = 0; i <= j; i++) begin
                 sv[j]  = sv[j]  | (wo[0][i] & wg[1][j-i]);
                 srr[j] = srr[j] | (wo[0][i] & wra[1][j-i]); scc[j] = scc[j] | (wo[0][i] & wck[1][j-i]);
                 sxx[j] = sxx[j] | (wo[0][i] & wx0[1][j-i]); smm[j] = smm[j] | (wo[0][i] & wmm[1][j-i]);
+                svv[j] = svv[j] | (wo[0][i] & wvv[1][j-i]);
                 si[j]  = si[j]  | ({3{wo[0][i]}} & 3'(j - i));
                 sl[j]  = sl[j]  | (wo[0][i] & wo[1][j-i+1]);
             end
         end
         ok[0] = sv[0];
-        ok[1] = ok[0] & sv[1] & ~srr[1] & ~(scc[0] & scc[1]);
-        ok[2] = ok[1] & sv[2] & ~srr[2] & ~((scc[0] | scc[1]) & scc[2]) & ~(sxx[0] & sxx[1] & sxx[2]) & ~(smm[0] & smm[1] & smm[2]);
+        ok[1] = ok[0] & sv[1] & ~srr[1] & ~(scc[0] & scc[1]) & ~(svv[0] & svv[1]);
+        ok[2] = ok[1] & sv[2] & ~srr[2] & ~((scc[0] | scc[1]) & scc[2]) & ~(sxx[0] & sxx[1] & sxx[2]) & ~(smm[0] & smm[1] & smm[2]) & ~((svv[0] | svv[1]) & svv[2]);
         nt = !acc ? 2'd0 : ok[2] ? 2'd3 : ok[1] ? 2'd2 : ok[0] ? 2'd1 : 2'd0;   // ok is a prefix
     end
 
@@ -377,7 +392,7 @@ module M4_DECODE
     end
     logic [3:0][1:0]       adv_c;
     logic [3:0][1:0][3:0]  nn_c, ng_c, no_c;     // (wn, wg, wo)
-    logic [3:0][1:0][7:0]  nra_c, nck_c, nx0_c, nmm_c;
+    logic [3:0][1:0][7:0]  nra_c, nck_c, nx0_c, nmm_c, nvv_c;
     logic [3:0][2:0]       nof_c;
     always_comb begin
         for (int t = 0; t < 4; t++) begin
@@ -395,22 +410,22 @@ module M4_DECODE
                 logic [2:0] o;
                 o = 3'(adv_c[t]) + 3'(j);
                 if (o == 3'd0 && wg[0][0]) begin
-                    nn_c[t][j] = wn[0] - 4'(t); nra_c[t][j] = wra[0] >> t; nck_c[t][j] = wck[0] >> t; nx0_c[t][j] = wx0[0] >> t; nmm_c[t][j] = wmm[0] >> t;
+                    nn_c[t][j] = wn[0] - 4'(t); nra_c[t][j] = wra[0] >> t; nck_c[t][j] = wck[0] >> t; nx0_c[t][j] = wx0[0] >> t; nmm_c[t][j] = wmm[0] >> t; nvv_c[t][j] = wvv[0] >> t;
                     nof_c[t] = wof + 3'(t);
                 end else if (o == 3'd1 && wg[1][0]) begin
-                    nn_c[t][j] = wn[1] - u; nra_c[t][j] = wra[1] >> u; nck_c[t][j] = wck[1] >> u; nx0_c[t][j] = wx0[1] >> u; nmm_c[t][j] = wmm[1] >> u;
+                    nn_c[t][j] = wn[1] - u; nra_c[t][j] = wra[1] >> u; nck_c[t][j] = wck[1] >> u; nx0_c[t][j] = wx0[1] >> u; nmm_c[t][j] = wmm[1] >> u; nvv_c[t][j] = wvv[1] >> u;
                     if (j == 0) nof_c[t] = u[2:0];
                 end else if ((o >= 3'd2 || !BYP) && o < 3'd4 && ndg[o[1:0]]) begin   // in the FTQ
                     // (without BYP a block comes into the window from the FTQ only)
                     case (o[1:0])
-                        2'd0:    begin nn_c[t][j] = q_n[a0]; nra_c[t][j] = q_rare[a0]; nck_c[t][j] = q_ck[a0]; nx0_c[t][j] = q_x0[a0]; nmm_c[t][j] = q_mm[a0]; end
-                        2'd1:    begin nn_c[t][j] = q_n[a1]; nra_c[t][j] = q_rare[a1]; nck_c[t][j] = q_ck[a1]; nx0_c[t][j] = q_x0[a1]; nmm_c[t][j] = q_mm[a1]; end
-                        2'd2:    begin nn_c[t][j] = q_n[a2]; nra_c[t][j] = q_rare[a2]; nck_c[t][j] = q_ck[a2]; nx0_c[t][j] = q_x0[a2]; nmm_c[t][j] = q_mm[a2]; end
-                        default: begin nn_c[t][j] = q_n[a3]; nra_c[t][j] = q_rare[a3]; nck_c[t][j] = q_ck[a3]; nx0_c[t][j] = q_x0[a3]; nmm_c[t][j] = q_mm[a3]; end
+                        2'd0:    begin nn_c[t][j] = q_n[a0]; nra_c[t][j] = q_rare[a0]; nck_c[t][j] = q_ck[a0]; nx0_c[t][j] = q_x0[a0]; nmm_c[t][j] = q_mm[a0]; nvv_c[t][j] = q_vv[a0]; end
+                        2'd1:    begin nn_c[t][j] = q_n[a1]; nra_c[t][j] = q_rare[a1]; nck_c[t][j] = q_ck[a1]; nx0_c[t][j] = q_x0[a1]; nmm_c[t][j] = q_mm[a1]; nvv_c[t][j] = q_vv[a1]; end
+                        2'd2:    begin nn_c[t][j] = q_n[a2]; nra_c[t][j] = q_rare[a2]; nck_c[t][j] = q_ck[a2]; nx0_c[t][j] = q_x0[a2]; nmm_c[t][j] = q_mm[a2]; nvv_c[t][j] = q_vv[a2]; end
+                        default: begin nn_c[t][j] = q_n[a3]; nra_c[t][j] = q_rare[a3]; nck_c[t][j] = q_ck[a3]; nx0_c[t][j] = q_x0[a3]; nmm_c[t][j] = q_mm[a3]; nvv_c[t][j] = q_vv[a3]; end
                     endcase
                 end else begin                   // written now, or nothing
                     nn_c[t][j]  = (BYP && wr0 && o < 3'd4 && nde[o[1:0]]) ? w_n : 4'd0;
-                    nra_c[t][j] = BYP ? w_rare : 8'h0; nck_c[t][j] = BYP ? w_ck : 8'h0; nx0_c[t][j] = BYP ? w_x0 : 8'h0; nmm_c[t][j] = BYP ? w_mm : 8'h0;
+                    nra_c[t][j] = BYP ? w_rare : 8'h0; nck_c[t][j] = BYP ? w_ck : 8'h0; nx0_c[t][j] = BYP ? w_x0 : 8'h0; nmm_c[t][j] = BYP ? w_mm : 8'h0; nvv_c[t][j] = BYP ? w_vv : 8'h0;
                 end
                 for (int i = 0; i < 4; i++) begin
                     ng_c[t][j][i] = nn_c[t][j] > 4'(i);
@@ -465,7 +480,7 @@ module M4_DECODE
         end
     end
     always_ff @(posedge clk) begin
-        wra <= nra_c[nt]; wck <= nck_c[nt]; wx0 <= nx0_c[nt]; wmm <= nmm_c[nt]; wof <= nof_c[nt];
+        wra <= nra_c[nt]; wck <= nck_c[nt]; wx0 <= nx0_c[nt]; wmm <= nmm_c[nt]; wvv <= nvv_c[nt]; wof <= nof_c[nt];
     end
     always_ff @(posedge clk) begin
         if (acc) begin
@@ -529,6 +544,24 @@ module M4_DECODE
         // CORE_DEC's rm is 0 for the operations that do not round; fcvtmod's is 1
         logic f_ill;
         assign f_ill = l_fp && (fs_off || (l_fp_ar && (l_fp_rm == 3'd5 || l_fp_rm == 3'd6 || (l_fp_rm == 3'd7 && frm >= 3'd5))));
+
+        // vectors (P2 V1.3): what the scalar side needs of them; whether one is legal otherwise M4_VFE says.
+        //   vset*: rd by an ALU (VLMAX, or a constant AVL's), or the x0 port's minu (rs1 the AVL)
+        logic       vc, v_ill, v_cfg, v_sl, v_x, v_xs, v_alu;
+        logic [2:0] vf3;
+        logic [4:0] v_lg;
+        logic [8:0] v_max, v_imm;
+        assign vc    = VEC && xi[6:0] == 7'b1010111;
+        assign vf3   = xi[14:12];
+        assign v_cfg = vc && vf3 == 3'd7;
+        assign v_sl  = v_cfg && xi[31:30] == 2'b10;
+        assign v_ill = vs_off || vf3 == 3'd1 || vf3 == 3'd5 || (v_sl && (xi[29:25] != 5'd0 || !S0));   // (OPFVV, OPFVF: V5)
+        assign v_x   = vf3 == 3'd4 || vf3 == 3'd6 || (v_cfg && !xi[31] && xi[19:15] != 5'd0);
+        assign v_alu = v_cfg && !v_x && !v_sl;
+        assign v_xs  = vf3 == 3'd2 && xi[31:26] == 6'b010000 && xi[19:15] == 5'd0;
+        assign v_lg  = vt_lg(xi[27:20], xi[31] ? {1'b0, xi[29:28]} : xi[30:28]);
+        assign v_max = v_lg[4] ? 9'd0 : 9'd1 << v_lg[3:0];
+        assign v_imm = (xi[31] && 9'(xi[19:15]) < v_max) ? 9'(xi[19:15]) : v_max;
 
         // the slow ALU's operations (what M4_ALU does not do: P1 S1.3, the x0 port):
         // shifts by a register and slli.uw, rotations, min / max, clz / ctz / cpop,
@@ -595,6 +628,21 @@ module M4_DECODE
             u.is_fp = l_fp; u.fp_op = l_fp_op; u.fp_fmt = l_fp_fmt; u.fp_dfmt = l_fp_dfmt; u.fp_rm = l_fp_rm == 3'd7 ? frm : l_fp_rm; u.use_fs = l_use_fs;
             u.rs3 = xi[31:27]; u.frd = xi[11:7]; u.fp_we_rd = l_fp_we_rd;
             u.fp_int_signed = l_fp_int_signed; u.fp_int_w = l_fp_int_w;
+            if (vc) begin
+                u.ill = d1_ff[k][0] || v_ill;
+                u.cls = u.ill ? C_NONE : v_sl ? C_AMO : v_alu ? C_ALU : C_X0;
+                u.x0k = (!u.ill && v_cfg && v_x) ? X_ALUR : X_NONE;
+                u.ck  = !u.ill && v_sl; u.nonspec = !u.ill && v_sl;
+                u.rd  = (!u.ill && (v_cfg || v_xs)) ? xi[11:7] : 5'd0;
+                u.use_rs1 = v_x || v_sl; u.use_rs2 = v_sl;
+                u.imm = v_sl ? 32'd0 : 32'(v_imm);
+                u.alu_op = v_x ? 6'd14 : 6'd0; u.a_sel = v_alu ? A_ZERO : A_RS1; u.b_sel = 1'b1;      // (minu; add)
+                u.a_uw = 1'b0; u.a_shift = 2'd0; u.word_op = 1'b0;
+                u.mem_size = 2'd3; u.mem_cmd = '0;
+                u.is_fp = 1'b0; u.fp_we_rd = 1'b0;
+                u.vc  = !u.ill && !v_sl; u.vsl = !u.ill && v_sl;
+                u.vk  = (u.ill || v_sl) ? FK_NONE : v_x ? FK_VX : v_xs ? FK_XV : FK_NONE;
+            end
             dg[k] = u;
         end
     end

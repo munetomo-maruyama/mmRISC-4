@@ -85,7 +85,8 @@ package M4_PKG;
     localparam logic [2:0] C_ALU = 3'd0, C_BR = 3'd1, C_X0 = 3'd2, C_LD = 3'd3,
                            C_ST  = 3'd4, C_AMO = 3'd5, C_FP = 3'd6, C_NONE = 3'd7;
     // the system µops (M4_SYS; P1 S3.1)
-    localparam logic [2:0] Y_CSR = 3'd0, Y_MRET = 3'd1, Y_SRET = 3'd2, Y_WFI = 3'd3, Y_SFENCE = 3'd4;
+    localparam logic [2:0] Y_CSR = 3'd0, Y_MRET = 3'd1, Y_SRET = 3'd2, Y_WFI = 3'd3, Y_SFENCE = 3'd4,
+                           Y_VSET = 3'd5;                        // vsetvl (P2 V1.3)
     localparam logic [1:0] X_NONE = 2'd0, X_ALUR = 2'd1, X_MUL = 2'd2, X_MDU = 2'd3;
 
     // ---- floating point (P1 S4.1): the formats (the ISA's fmt), the operations of M4_FMA, M4_FDS
@@ -108,7 +109,20 @@ package M4_PKG;
     endfunction
     // a µop with operands or a result in the other register file (dsp_t.fk; P1 S4.2): two halves,
     // one in ALU queue 0, one in the FP queue
-    localparam logic [1:0] FK_NONE = 2'd0, FK_IF = 2'd1, FK_FI = 2'd2;     // integer to FP, FP to integer
+    // (P2 V1.3: or in M4_VFE: a half in ALU queue 0 that gives it a scalar operand, or writes rd)
+    localparam logic [2:0] FK_NONE = 3'd0, FK_IF = 3'd1, FK_FI = 3'd2,     // integer to FP, FP to integer
+                           FK_VX = 3'd4, FK_XV = 3'd5;                     // integer to vector, vector to integer
+
+    // ---- vectors (P2 V1.3). A vtype's low 8 bits {vma, vta, vsew 3, vlmul 3} and any bit above them: {illegal,
+    //      log2 of VLMAX} (VLEN 256: 2 .. 8)
+    localparam int VLG = 8;
+    function automatic logic [4:0] vt_lg(input logic [7:0] t, input logic [2:0] r);
+        logic       ill;
+        logic [3:0] g;
+        ill = (|r) || t[5] || (t[2] && t[4:3] >= t[1:0]);     // (SEW > LMUL * 64)
+        g   = 4'(VLG - 3) + {t[2], t[2:0]} - 4'(t[4:3]);
+        return {ill, g};
+    endfunction
 
     // a value as the units see it. sig: the hidden bit and the fraction, left aligned (a subnormal is
     // not normalized: its hidden bit is 0); ex: the biased exponent, a subnormal's 1. A narrow value
@@ -173,7 +187,7 @@ package M4_PKG;
         logic          ill;
         logic          ff;         // its fetch faulted (P1 S3.2; ill too): inst is {.., of its second half, an access fault}
         logic [2:0]    cls;
-        logic [1:0]    x0k;        // C_X0: the unit (X_NONE: a system µop)
+        logic [1:0]    x0k;        // C_X0: the unit (X_NONE: a system µop, or a vector one's half or nothing: vk)
         logic          ck;         // takes a checkpoint (a branch or jalr)
         logic          nonspec;    // only at the ROB head
         logic [4:0]    rd;         // 0: no integer register written
@@ -215,6 +229,9 @@ package M4_PKG;
         logic          fp_we_rd;
         logic          fp_int_signed;
         logic          fp_int_w;
+        logic          vc;         // goes to M4_VFE (P2 V1.3)
+        logic [2:0]    vk;         // ... with a half in ALU queue 0: FK_VX, FK_XV
+        logic          vsl;        // vsetvl, a system µop
     } uop_t;
 
     localparam logic [1:0] A_RS1 = 2'd0, A_PC = 2'd1, A_ZERO = 2'd2;    // CORE_DEC's a_sel
@@ -262,7 +279,7 @@ package M4_PKG;
         logic          fld;        // an FP load
         logic          fwr;        // writes an FP register (rd)
         logic          iwr;        // ... an integer register
-        logic [1:0]    fk;         // FK_*
+        logic [2:0]    fk;         // FK_*
         logic [4:0]    fop;        // FO_*
         logic [1:0]    ffmt;
         logic [1:0]    fdfmt;
@@ -270,6 +287,7 @@ package M4_PKG;
         logic [2:0]    fuse;       // fs1, fs2, fs3
         logic          fisg;
         logic          fiw;
+        logic          vc;         // goes to M4_VFE (P2 V1.3)
     } dsp_t;
 
 // TAGE (M4_FETCH's tables, M4_TRAIN's copies; P1 S2.4): a base table and 3 tagged ones of

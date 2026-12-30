@@ -55,6 +55,8 @@ module M4_SER
     input  logic             d_v,
     input  logic             d_mem,              // an atomic or cbo.zero (its operands come later)
     input  logic             d_fi,               // fence.i (else, without d_mem, fence)
+    input  logic             d_ve,               // it waits until the vector unit is empty (P2 V1.3)
+    input  logic             v_e,                // the vector unit is empty
     input  logic             d_sy,               // a system µop (M4_SYS's)
     input  logic [2:0]       d_yop,
     input  logic [31:0]      d_inst,
@@ -100,7 +102,7 @@ module M4_SER
     input  logic             at_done,
     input  logic [63:0]      at_q,               // (with at_done) the old value, or an SC's 0 / 1
     // the system µops: M4_SYS (rs1 in at_data)
-    output logic             x_v,                // until x_done
+    output logic             x_v,                // until x_done (vsetvl's rs1 in c_tv, rs2 in at_data)
     output logic [2:0]       x_op,
     output logic [31:0]      x_inst,
     input  logic             x_done,
@@ -159,13 +161,14 @@ module M4_SER
     st_t            st;
     logic           s_fi, s_mem, s_sy, s_ma, hq, d1, go, u_go, s_zb;
     logic           s_tg;                        // a trigger fires: before every other exception but its own right
+    logic           s_ve;
     logic           s_tw, s_x;                   // waits for its page; an exception
     logic [1:0]     s_flt;
     assign s_tr = s_mem && !s_sy;
     assign s_x  = s_zb || s_tg || s_ma || (|s_flt) || uncached(at_pa[39:31]);
     assign s_zb = at_op == AT_ZERO && !cbze;
     // (not in a flush's cycle: the line may have fallen right after the ROB took its interrupt)
-    assign go   = st == S_HEAD && hq && sq_e && !hold && !kf && !s_tw;
+    assign go   = st == S_HEAD && hq && sq_e && !hold && !kf && !s_tw && (!s_ve || v_e);
     logic [RW-1:0]  s_rob;
     logic [63:0]    s_q;
     always_ff @(posedge clk or negedge rst_n)
@@ -201,7 +204,7 @@ module M4_SER
     always_ff @(posedge clk) begin
         if (st == S_IDLE) begin
             s_mem <= d_mem; s_fi <= d_fi; s_rob <= d_rob; at_op <= d_op; at_w <= d_w; in_tag <= d_tag;
-            s_sy <= d_sy; x_op <= d_yop; x_inst <= d_inst; c_mp <= d_fi; c_next <= d_next; c_nx <= d_next; c_ck <= d_ck; c_ftq <= d_ftq;
+            s_ve <= d_ve; s_sy <= d_sy; x_op <= d_yop; x_inst <= d_inst; c_mp <= d_fi; c_next <= d_next; c_nx <= d_next; c_ck <= d_ck; c_ftq <= d_ftq;
         end
         if (st == S_OPND) begin c_tv <= m_va; s_ma <= m_ma && at_op != AT_ZERO && !s_sy; at_pa <= m_pa; at_be <= m_be; at_data <= m_data; s_flt <= m_flt;
             s_tg <= !s_sy && ((m_tg[1] && at_op != AT_LR) || (m_tg[0] && at_op != AT_SC && at_op != AT_ZERO)); end
@@ -210,7 +213,7 @@ module M4_SER
         if (x_done) begin c_mp <= x_rf; c_next <= x_pc; end
         if (st == S_HEAD) c_cause <= (s_sy || s_zb) ? 5'd2 : s_tg ? (at_op == AT_LR ? 5'd25 : (at_op == AT_SC || at_op == AT_ZERO) ? 5'd26 : 5'd27) : s_ma ? (at_op == AT_LR ? 5'd4 : 5'd6) :
                                      s_flt[0] ? (at_op == AT_LR ? 5'd13 : 5'd15) : (at_op == AT_LR ? 5'd5 : 5'd7);
-        if (st == S_HEAD && (s_sy || s_zb)) c_tv <= {32'd0, x_inst};
+        if (st == S_HEAD && ((s_sy && x_op != Y_VSET) || s_zb)) c_tv <= {32'd0, x_inst};
     end
     assign in_v  = st == S_IN;
     assign c_fi  = st == S_FI;
