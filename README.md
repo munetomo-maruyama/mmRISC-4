@@ -49,6 +49,7 @@ The FPU (F, D, Zfh, Zfa) is in the core too and passes riscv-arch-test (`Plan/P1
 | `Doc/TARGET_SPEC.md` / `Doc/TARGET_SPEC_J.md` | The target specification (second edition, frozen): frequency, ISA, microarchitecture, AI extensions, resources, decisions |
 | `Plan/P0.md` / `Plan/P0_J.md` | P0: the performance model, the loop prototypes, their timing in Vivado and openXC7 |
 | `Plan/P1.md` / `Plan/P1_J.md` | P1 plan: the scalar OoO core, steps S1 to S5 |
+| `Plan/P2.md` / `Plan/P2_J.md` | P2 plan: the vector unit (RVV 1.0), steps V1 to V7 |
 | `ASAP7/README.md` / `ASAP7/README_J.md` | The core synthesized and timed in an open 7 nm PDK: the flow and the results |
 | `Doc/PROMPT_J.md` / `Doc/PROMPT.md` | Every prompt of the author to Claude Code and Claude Code's answer (Japanese original and English translation) |
 

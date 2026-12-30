@@ -6567,3 +6567,15 @@ Vivado is done.
 
 **With the lanes' places given, the SoC with 6 lanes meets 100 MHz**: slack +0.019 ns, no failing endpoint, 80.8 % of the LUTs, 94.7 % of the slices, 20 minutes of routing instead of 7 hours. In the first run 165 of the 780 failing endpoints were inside the lanes and 615 outside; the same circuit has none now, so the placement was bad, not the circuit too big. As the author decided on 2026-12-29, "100 MHz is met" now takes the place of the limit of 75 % of the LUTs (Plan/P1 8.39, the specification 2.1 and 7). The slack is thin, and the lanes are not connected back to the core, so it is no promise for P2. Asked: go on to P2 with DLEN 128 and VLEN 256?
 <!-- /answer -->
+
+## 125. 2026-12-30 19:56:08 JST
+
+```text
+Go on to P2.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**The plan of P2 is written (`Plan/P2.md`), for the author to look at before any RTL.** A vector unit of 2 lanes, decoupled and fed after commit, in 7 steps V1 to V7; about 22.5k LUTs estimated, which makes the SoC about 109k (81 %), the size that met 100 MHz in the trial. Measured beforehand: P0's lane makes only 976 MHz in ASAP7 (goal 1,299), so its ALU is to take 2 cycles; 40 of the 100 vector instructions GCC makes of 14 small loops are `vsetvli`, so these must not stop the flow. 5 decisions are the author's: the way to memory (recommended: 128 bits directly on the L2), the ALU's 2 cycles, the width of FP (4 × FP32), `vqdot` and the TCM in P3. Asked: begin V1 as recommended?
+<!-- /answer -->

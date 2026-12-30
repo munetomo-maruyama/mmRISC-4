@@ -189,7 +189,7 @@ steps:
 
 | Item | Proposal |
 |---|---|
-| VLEN / DLEN | **256 / 256** (alternatives: 128 / 128 for fewer LUTs, 512 / 256 for fewer instructions) |
+| VLEN / DLEN | **a start with 256 / 128** (D3, `Plan/P2.md`). First proposed: 256 / 256 (alternatives: 128 / 128 for fewer LUTs, 512 / 256 for fewer instructions) |
 | Organization | **64 bits × 4 lanes**, in order; the scalar core **sends instructions after commit** (decoupled, the same idea as Berkeley's Saturn). Scalar register values are read at dispatch and sent with them |
 | Vector registers | 32 × 256 bits, split by lane (32 × 64 bits a lane), 3 reads 1 write in LUT RAM |
 | Chaining | yes: ALU → ALU back to back (W's result bypassed), multiply / MAC 4 cycles (X1 to X4); load → operation → store overlap |
@@ -328,7 +328,7 @@ is the decision. **D9 to D13 were decided in P0, and the spec frozen on 2026-12-
 |---|---|---|---|
 | D1 | CPU clock target on the FPGA | **100 MHz** (since 2026-12-22; 125, then 115 in P0) | fixed 100 MHz (synchronous with LiteX, easier) / 150 MHz (assumes 2-wide) |
 | D2 | Width | **3** (2 if it does not fit in 8 ns in P0) | start with 2 |
-| D3 | Vector configuration | **VLEN 256 / DLEN 256** | 128 / 128 (saves LUTs), 512 / 256 |
+| D3 | Vector configuration | **a start with VLEN 256 / DLEN 128, the number of lanes a parameter** (from 2026-12-29; first DLEN 256. `Plan/P2.md`) | 128 / 128 (saves LUTs), 512 / 256 |
 | D4 | Extensions for AI | **Zvqdotq (draft) + DSP matrix unit** | standard RVV only / no matrix unit, DLEN 512 |
 | D5 | Profile | **RVA23U64 compliance (V in full, no H)** | a Zve subset for area |
 | D6 | Main metrics | **the ground for the frequency in N2 + AI inference time; CoreMark per second** | keep CoreMark/MHz as a main target |
