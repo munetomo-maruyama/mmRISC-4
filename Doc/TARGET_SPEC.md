@@ -68,7 +68,7 @@ middle**. As design rules:
 | Block RAM / DSP | **always use the output registers** (BRAM's DOB_REG, DSP's MREG / PREG). At most 4 LUT levels in the stage after a read |
 | LUT RAM | at most 4 LUT levels after the read |
 | Fanout | control signals over 32 are replicated. Reset is synchronous and not on the datapath |
-| Fill of the chip | **70 to 75 % of the LUTs, 85 % or less of the slices**. Pblocks for the main blocks |
+| Fill of the chip | **100 MHz is met** (changed on 2026-12-30 from "70 to 75 % of the LUTs, 85 % or less of the slices"; met with 81 % and 95 %, `Plan/P1.md` 8.39). Pblocks for the main blocks |
 
 ### 2.2 From the FPGA-to-ASIC ratio (support)
 
@@ -248,7 +248,7 @@ bandwidth, and the vector unit is enough for them.
 
 ## 7. FPGA resource budget (XC7A200T-1)
 
-134,600 LUTs, 365 BRAM tiles, 740 DSPs. **LUT ceiling 75 % (about 101k), target 70 % (about 94k).**
+134,600 LUTs, 365 BRAM tiles, 740 DSPs. The LUT ceiling was 75 % (about 101k), the target 70 % (about 94k); **on 2026-12-30 "100 MHz is met" took their place** (`Plan/P1.md` 8.39).
 
 | Part | LUT | BRAM tiles | DSP |
 |---|---|---|---|

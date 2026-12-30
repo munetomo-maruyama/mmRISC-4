@@ -6555,3 +6555,15 @@ Vivado is done.
 
 **The SoC with 6 lanes misses 100 MHz: slack −2.244 ns**, 108.4k LUTs (81.0 %), 95.6 % of the slices, 7 hours of routing. But this does not yet answer whether the chip can be this full: the 10 worst paths are all inside lanes 2 and 3, which Vivado placed across a gap in the top row of the device that has no slices. There is real congestion as well. Whether the core's own paths keep 100 MHz is not visible in the report. A second run is prepared (`trial_vlane_floor.bat`, Plan/P1 8.39): it counts the failing endpoints by unit, places the same netlist in 2 ways with the lanes kept in regions, and routes the better one only if its placement is close enough. Checked only with stand-ins for Vivado's commands. Asked: run it in Vivado?
 <!-- /answer -->
+
+## 124. 2026-12-30 19:52:44 JST
+
+```text
+Vivado is done.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**With the lanes' places given, the SoC with 6 lanes meets 100 MHz**: slack +0.019 ns, no failing endpoint, 80.8 % of the LUTs, 94.7 % of the slices, 20 minutes of routing instead of 7 hours. In the first run 165 of the 780 failing endpoints were inside the lanes and 615 outside; the same circuit has none now, so the placement was bad, not the circuit too big. As the author decided on 2026-12-29, "100 MHz is met" now takes the place of the limit of 75 % of the LUTs (Plan/P1 8.39, the specification 2.1 and 7). The slack is thin, and the lanes are not connected back to the core, so it is no promise for P2. Asked: go on to P2 with DLEN 128 and VLEN 256?
+<!-- /answer -->
