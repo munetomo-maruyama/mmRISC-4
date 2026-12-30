@@ -46,6 +46,7 @@ FPU(F、D、Zfh、Zfa)もコアに入り、riscv-arch-test を通る(`Plan/P1_J.
 | `Doc/TARGET_SPEC_J.md` / `Doc/TARGET_SPEC.md` | 目標仕様(第 2 版、凍結): 周波数、ISA、マイクロアーキテクチャ、AI 拡張、資源、決定事項 |
 | `Plan/P0_J.md` / `Plan/P0.md` | P0: 性能モデル、ループの試作、Vivado と openXC7 でのタイミング |
 | `Plan/P1_J.md` / `Plan/P1.md` | P1 の計画: スカラーの OoO コア、ステップ S1〜S5 |
+| `Plan/P2_J.md` / `Plan/P2.md` | P2 の計画: ベクトルユニット(RVV 1.0)、ステップ V1〜V7 |
 | `ASAP7/README_J.md` / `ASAP7/README.md` | オープンな 7 nm PDK でのコアの合成と STA: 流れと結果 |
 | `Doc/PROMPT_J.md` / `Doc/PROMPT.md` | 作者が Claude Code に入力したプロンプトと Claude Code の回答のすべて(日本語の原文と英訳) |
 
