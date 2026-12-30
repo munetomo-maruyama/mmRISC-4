@@ -37,7 +37,7 @@ mmRISC-3 は 9.13 CoreMark/MHz に達したが、50 MHz で、1 サイクルに�
 
 **P1(進行中、2026-12-27 現在)**: スカラーの OoO コアは整数、メモリ(D$ / I$ / L2)、特権(M / S / U)、仮想記憶(Sv39)、PMP、割り込みコントローラ、デバッグとトリガまで
 RTL で動き、全命令を Spike とロックステップで照合している。**Linux もこのシミュレーションでシェルまで起動する**(`SIM/LINUX`、FP を使うユーザランド)。CoreMark は RTL で 5.60 /MHz、100 MHz のボードの Linux で 5.72 /MHz。OpenOCD からも JTAG で操作できる(シミュレーション)。
-FPU(F、D、Zfh、Zfa)もコアに入り、riscv-arch-test を通る(`Plan/P1_J.md` 8.32、8.33)。FPU 付きで、Vivado の配置配線で 100 MHz を満たす(余裕は 0.012 ns、85.2k LUT、8.33)。SoC 全体でも Vivado で 100 MHz を満たす(余裕は 0.175 ns、91.0k LUT)。Nexys Video で BIOS が起動して DDR3 のメモリテストを通り、JTAG で OpenOCD がつながり、**Linux も起動した**(`Plan/P1_J.md` 8.34、8.35)。SD カードから 5 秒で起動し、TFTP からも起動する。Debian 13 も動く。メモリ、Ethernet、SD カードを同時に使う 120 分のストレス試験を誤りなしで通り、**P1 の関門を 100 MHz で通過した**(8.36)。
+FPU(F、D、Zfh、Zfa)もコアに入り、riscv-arch-test を通る(`Plan/P1_J.md` 8.32、8.33)。FPU 付きで、Vivado の配置配線で 100 MHz を満たす(余裕は 0.108 ns、80.4k LUT、8.38)。SoC 全体でも Vivado で 100 MHz を満たす(余裕は 0.175 ns、91.0k LUT)。Nexys Video で BIOS が起動して DDR3 のメモリテストを通り、JTAG で OpenOCD がつながり、**Linux も起動した**(`Plan/P1_J.md` 8.34、8.35)。SD カードから 5 秒で起動し、TFTP からも起動する。Debian 13 も動く。メモリ、Ethernet、SD カードを同時に使う 120 分のストレス試験を誤りなしで通り、**P1 の関門を 100 MHz で通過した**(8.36)。
 
 ## 文書(dev ブランチ)
 
