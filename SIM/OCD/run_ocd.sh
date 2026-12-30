@@ -25,7 +25,7 @@ fi
 O=${OBJ:-$HERE/obj}
 rm -rf $O; mkdir -p $O
 verilator --binary --timing -j ${BJ:-8} -O2 --top-module tb_OCD --Mdir $O -Wno-fatal -Wno-WIDTH -Wno-UNOPTFLAT --unroll-count 256 \
-    $R/M4_PKG/M4_PKG.sv $C/*/*.sv $(ls $R/*/*.sv | grep -v "M4_PKG\|M4_VLANE") $D/*/*.sv $VIA \
+    $R/M4_PKG/M4_PKG.sv $C/*/*.sv $(ls $R/*/*.sv | grep -v "M4_PKG\|M4_V") $D/*/*.sv $VIA \
     $HERE/tb_OCD.sv $HERE/jtag_rbb.cpp > $O/build.log 2>&1
 [ -x $O/Vtb_OCD ] || { echo "run_ocd: build failed (see $O/build.log)"; exit 1; }
 [ "$1" = build ] && exit 0

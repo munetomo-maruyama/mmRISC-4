@@ -53,11 +53,11 @@ CPU_DIR  = os.path.dirname(os.path.realpath(__file__))
 REPO_DIR = os.path.abspath(os.path.join(CPU_DIR, "..", "..", ".."))
 RTL_DIR  = os.path.join(REPO_DIR, "RTL", "CPU")
 
-# The sources: the package first, every unit but P2's M4_VLANE (not used yet).
+# The sources: the package first, every unit but P2's, M4_V* (not used yet).
 def rtl_sources():
     def d(*p): return sorted(glob.glob(os.path.join(RTL_DIR, *p)))
     pkg = os.path.join(RTL_DIR, "M4", "M4_PKG", "M4_PKG.sv")
-    m4  = [f for f in d("M4", "*", "*.sv") if f != pkg and "M4_VLANE" not in f]
+    m4  = [f for f in d("M4", "*", "*.sv") if f != pkg and "M4_V" not in f]
     return [pkg] + d("CORE", "*", "*.sv") + m4 + d("DBG", "*", "*.sv") + [os.path.join(RTL_DIR, "TOP", "CPU_TOP.sv")]
 
 

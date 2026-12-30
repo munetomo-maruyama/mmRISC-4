@@ -6591,3 +6591,15 @@ On to V1 as recommended.
 
 **V1's first part, the lane, is reworked and meets the silicon goal alone: 976 -> 1,319 MHz in ASAP7 after placement (goal 1,299).** The ALU takes 2 cycles, the multiplier 5 stages; `vmacc`s to one register still go one a cycle. The VRF is doubled to 64 words, and yet the lane has fewer LUTs in openXC7's synthesis (about 3,460 -> 3,200; not measured in Vivado). Added: add and subtract with carry, compares, `vmerge`. The random test passes for the FPGA's and the ASIC's multiplier, all 55 bug injections are detected. The 5 decisions are recorded in Plan/P2 chapter 7 as recommended. Not connected to the core yet: V1.2 (the sequencer `M4_VSEQ` with 2 lanes) and V1.3 (`M4_VFE` in the core) are left. Asked: go on to V1.2?
 <!-- /answer -->
+
+## 127. 2026-12-30 20:15:10 JST
+
+```text
+Go on to V1.2.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**V1.2 is done: the sequencer `M4_VSEQ` runs 2 lanes, 1,304 MHz in ASAP7 after placement (goal 1,299), and dependent `vadd`s at LMUL 1 chain without a gap.** At first the two lanes together made only 1,135 MHz, because the synthesis had merged their address registers into one; kept apart, they meet the goal. Whether Vivado merges them is to be checked in the SoC. Random tests against a model pass for 1, 2 and 4 lanes, all 45 bug injections are detected (one hole in the test found and closed). About 8,290 LUTs in openXC7's synthesis; not measured in Vivado. Slower than the bound: waiting for products and for compares, left to V6 after measuring real loops. Not connected to the core yet; that is V1.3, the largest part of V1. Asked: go on to V1.3?
+<!-- /answer -->

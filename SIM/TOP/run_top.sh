@@ -13,7 +13,7 @@ CC=${CC:-/opt/riscv/bin/riscv64-unknown-elf-gcc}
 OBJCOPY=${OBJCOPY:-/opt/riscv/bin/riscv64-unknown-elf-objcopy}
 T=$(cd ../../RTL/CPU && pwd)
 O=${OBJ:-$HERE/obj}
-SRC="$T/M4/M4_PKG/M4_PKG.sv $(ls $T/CORE/*/*.sv) $(ls $T/M4/*/*.sv | grep -v 'M4_PKG\|M4_VLANE') $(ls $T/DBG/*/*.sv) ${TOP:-$T/TOP/CPU_TOP.sv}"
+SRC="$T/M4/M4_PKG/M4_PKG.sv $(ls $T/CORE/*/*.sv) $(ls $T/M4/*/*.sv | grep -v 'M4_PKG\|M4_V') $(ls $T/DBG/*/*.sv) ${TOP:-$T/TOP/CPU_TOP.sv}"
 one() {     # <bench> <program>
     local W=$O/$1
     rm -rf $W; mkdir -p $W/v

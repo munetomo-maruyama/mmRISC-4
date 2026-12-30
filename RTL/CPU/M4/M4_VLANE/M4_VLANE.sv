@@ -139,10 +139,12 @@ module M4_VLANE #(
     //-----------------------------------------------------------------------
     // R
     //-----------------------------------------------------------------------
-    logic          r_v, r_sx, r_ac;
-    logic [5:0]    r_op;
-    logic [AW-1:0] r_vd, r_vs1, r_vs2, r_vs3;
-    logic [1:0]    r_sew;
+    // (keep: these are the same in all lanes, and bit 0 of the words is mostly the same: one register for
+    // all of them would reach over the VRFs of every lane)
+    (* keep = "true" *) logic          r_v, r_sx, r_ac;
+    (* keep = "true" *) logic [5:0]    r_op;
+    (* keep = "true" *) logic [AW-1:0] r_vd, r_vs1, r_vs2, r_vs3;
+    (* keep = "true" *) logic [1:0]    r_sew;
     logic [63:0]   r_x;
     logic [7:0]    r_en, r_m;
     logic [TW-1:0] r_t;
@@ -157,6 +159,7 @@ module M4_VLANE #(
     logic [7:0]    n_be;
     logic [7:0]    r_f1, r_f2, r_f3;
     logic          r_mul, r_mac;               // the multiplier's; it reads an accumulator
+    logic [1:0]    r_a3;                       // it is in bank b
     logic          r_ms, r_mb, r_mh, r_mw;     // its operands: signed bytes; bytes, 16 bits, 32 bits
     always_ff @(posedge clk) begin
         for (int k = 0; k < 8; k++) begin
@@ -166,6 +169,7 @@ module M4_VLANE #(
         end
         r_mul <= in_op[4];
         r_mac <= in_op[4] && in_op != MUL;
+        r_a3  <= {2{in_v && in_op[4] && in_op != MUL}} & {in_vs3[0], !in_vs3[0]};
         r_ms  <= in_op != QDOTU;
         r_mb  <= in_op == QDOT || in_op == QDOTU || in_sew == 2'd0;
         r_mh  <= !(in_op == QDOT || in_op == QDOTU) && in_sew == 2'd1;
@@ -185,7 +189,7 @@ module M4_VLANE #(
         assign wa   = mine ? w_vd[AW-1:1] : l_a[AW-1:1];
         assign be   = mine ? w_be : l_be;
         assign wd   = mine ? w_d : l_d;
-        assign a3   = (r_v && r_mac && r_vs3[0] == 1'(b)) ? r_vs3[AW-1:1] : s_a[AW-1:1];
+        assign a3   = r_a3[b] ? r_vs3[AW-1:1] : s_a[AW-1:1];
         for (genvar k = 0; k < 8; k++) begin : g_by
             (* ram_style = "distributed" *) logic [7:0] m [2**(AW-1)];
             initial for (int i = 0; i < 2**(AW-1); i++) m[i] = '0;
@@ -447,6 +451,7 @@ module M4_VLANE #(
     logic          m_q [6], m_ac [6];
     logic [TW-1:0] m_t [6];
     logic [63:0]   m_c [6];                    // the accumulator
+    logic          m_z;                        // there is none: 0 from M2 on
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) m_v <= '0;
         else        m_v <= {m_v[4:1], r_v & r_mul};
@@ -458,12 +463,12 @@ module M4_VLANE #(
         s = q ? 2'd2 : r_sew;
         m_op[1] <= r_op; m_q[1] <= q; m_sew[1] <= s; m_vd[1] <= r_vd; m_be[1] <= en_b(r_en, s); m_t[1] <= r_t;
         m_ac[1] <= r_ac && r_mac;
-        m_c[1]  <= r_mac ? op3 : '0;
+        m_c[1]  <= op3; m_z <= !r_mac;
         for (int j = 2; j <= 5; j++) begin
             m_op[j] <= m_op[j-1]; m_q[j] <= m_q[j-1]; m_sew[j] <= m_sew[j-1]; m_vd[j] <= m_vd[j-1]; m_be[j] <= m_be[j-1];
             m_t[j] <= m_t[j-1]; m_ac[j] <= m_ac[j-1];
             for (int k = 0; k < 8; k++)        // an older write to the accumulator
-                m_c[j][8*k +: 8] <= (m_ac[j-1] && w_v && w_be[k] && w_vd == m_vd[j-1]) ? w_d[8*k +: 8] : m_c[j-1][8*k +: 8];
+                m_c[j][8*k +: 8] <= (m_ac[j-1] && w_v && w_be[k] && w_vd == m_vd[j-1]) ? w_d[8*k +: 8] : m_c[j-1][8*k +: 8] & {8{!(j == 2 && m_z)}};
         end
     end
     // M4: the products to 2 rows

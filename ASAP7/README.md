@@ -55,7 +55,7 @@ The same RTL is mapped in two ways, since the mapping alone moves the result by 
 | **after round 2** (`f3`, `h3`) | **1,009 MHz** (-221 ps) | **-451 ns** | **857 MHz** (-397 ps) | **-615 ns** |
 
 - **Flat: better in all respects**, the area too (137.7k µm² against 140.6k). **Block by block: the total violation is about half, but the worst path is 35 ps worse** than before. Its 3 worst groups are the ROB's `flush` to the scheduler's free counts and its order.
-- Options of `run_asap7.sh`: `HIER=1` maps the core's blocks one by one and flattens after ABC, so a block's paths are not relaxed to the core's worst; nothing is optimized or buffered across blocks before placement. `FAST=1` maps for speed alone (ABC `map -r`), with `HIER` also for named blocks (`FAST="X0 DECODE"`). `M4_RTL=<dir>` takes another copy of the RTL (`CORE_RTL=<dir>` of `RTL/CPU/CORE`).
+- Options of `run_asap7.sh`: `HIER=1` maps the core's blocks (and the vector unit's lanes and sequencer) one by one and flattens after ABC, so a block's paths are not relaxed to the core's worst; nothing is optimized or buffered across blocks before placement. `FAST=1` maps for speed alone (ABC `map -r`), with `HIER` also for named blocks (`FAST="X0 DECODE"`). `M4_RTL=<dir>` takes another copy of the RTL (`CORE_RTL=<dir>` of `RTL/CPU/CORE`).
 - `h1` (round 1, `HIER=1` with `FAST` on every block): 925 MHz at 167.1k µm². It has no counterpart with the old RTL, so it is not in the table.
 
 ### How much one placement says: the spread (2026-12-24, `Plan/P1.md` 8.21)

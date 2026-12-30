@@ -14,7 +14,7 @@ MUT = [
     # the VRF and its bypasses
     ("if (we && be[k]) m[wa]", "if (we && (be[k] || k == 5)) m[wa]", 'a byte written without its enable'),
     ("assign wa   = mine ? w_vd[AW-1:1] : l_a[AW-1:1];", "assign wa   = l_v ? l_a[AW-1:1] : w_vd[AW-1:1];", 'a load takes the other bank\'s write address'),
-    ("assign a3   = (r_v && r_mac && r_vs3[0] == 1'(b)) ?", "assign a3   = (r_v && r_mac) ?", 'a store takes the accumulator\'s address'),
+    ("& {in_vs3[0], !in_vs3[0]};", "& 2'b11;", 'a store takes the accumulator\'s address'),
     ("r_f1[k] <= n_v && n_be[k] && n_vd == in_vs1;", "r_f1[k] <= 1'b0;", 'R: op1 without W\'s bypass'),
     ("r_f2[k] <= n_v && n_be[k] && n_vd == in_vs2;", "r_f2[k] <= n_v && n_vd == in_vs2;", 'R: the bypass of bytes not written'),
     ("r_f3[k] <= n_v && n_be[k] && n_vd == in_vs3;", "r_f3[k] <= 1'b0;", 'R: the accumulator without W\'s bypass'),
@@ -53,7 +53,7 @@ MUT = [
     ("{36{(g == 3'b011) || (g == 3'b100)}}", "{36{(g == 3'b011)}}", 'Booth: -2 times', 'asic'),
     ("r[9][2*i] = g[2];", "r[9][2*i] = g[2] && i != 7;", 'Booth: a +1 lost', 'asic'),
     ("for (int l = 0; l < 5; l++) begin      // 10", "for (int l = 0; l < 4; l++) begin      // 10", 'Booth: a level of adders short', 'asic'),
-    ("m_c[1]  <= r_mac ? op3 : '0;", "m_c[1]  <= op3;", 'mul adds the old value'),
+    ("m_z <= !r_mac;", "m_z <= 1'b0;", 'mul adds the old value'),
     ("s = q ? 2'd2 : r_sew;", "s = r_sew;", 'qdot at the SEW given'),
     ("(m_ac[j-1] && w_v && w_be[k] && w_vd == m_vd[j-1])", "(m_ac[j-1] && w_v && w_be[k] && w_vd == m_vd[j-1] && j != 3)", 'an accumulator missed in M2'),
     ("(m_ac[j-1] && w_v && w_be[k] && w_vd == m_vd[j-1])", "(w_v && w_be[k] && w_vd == m_vd[j-1])", 'an accumulator that is not vd overwritten'),

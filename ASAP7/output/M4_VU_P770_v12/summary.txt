@@ -1,0 +1,72 @@
+top M4_VU  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 46 s, STA 6 s
+cells 124649, area 15685.470180 um2, flip-flops 14590, 0 SRAM shapes
+buffer trees: 424 trees, 2221 buffers; the largest fan-outs: 1694 1665 1288 1257 985 975 932 915 526 522
+endpoints over the period: 0, total 0.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 14657 endpoints read): worst slack, endpoints, name
+       5.7   240  g_ln[].u_ln.mb[]
+      10.8   236  g_ln[].u_ln.ma[]
+      29.3     8  g_ln[].u_ln.x_f2[]
+      29.6  7168  g_ln[].u_ln.g_bk[].g_by[].m[][]
+      29.8   284  u_seq.f[][]
+      34.7   119  g_ln[].u_ln.x_a[]
+      38.1   120  g_ln[].u_ln.w_d[]
+      38.6   142  u_seq.c[]
+      38.6   116  g_ln[].u_ln.x_b[]
+      40.5   612  g_ln[].u_ln.g_mu[].mm[]
+      58.2     4  u_seq.k[]
+      64.7     2  u_seq.fn[]
+      73.5    77  g_ln[].u_ln.y_z[]
+      73.5    78  g_ln[].u_ln.y_sh[]
+      78.0     8  g_ln[].u_ln.x_f1[]
+      80.7   126  u_seq.ca[]
+      81.2     6  u_seq.o_en[]
+      86.5   128  g_ln[].u_ln.m_c[][]
+     130.2     3  u_seq.c0[]
+     131.8    26  g_ln[].u_ln.s_d[]
+     145.9     8  g_ln[].u_ln.mp[][]
+     150.1     1  u_seq.cw[]
+all paths: worst slack 5.7 ps -> fmax 1308 MHz (764 ps), 17 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+       5.7  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[20]$_DFF_P_
+       8.3  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[93]$_DFF_P_
+       8.8  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[109]$_DFF_P_
+       9.7  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[111]$_DFF_P_
+      10.7  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[31]$_DFF_P_
+      10.8  16  g_ln[0].u_ln.r_vs2[1]$_DFF_P_ -> g_ln[0].u_ln.ma[111]$_DFF_P_
+      11.2  16  g_ln[1].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[1].u_ln.mb[112]$_DFF_P_
+      11.3  16  g_ln[1].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[1].u_ln.mb[94]$_DFF_P_
+      11.8  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[91]$_DFF_P_
+      13.6  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[56]$_DFF_P_
+      13.6  16  g_ln[0].u_ln.r_vs2[1]$_DFF_P_ -> g_ln[0].u_ln.ma[129]$_DFF_P_
+      13.6  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[112]$_DFF_P_
+      13.9  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[37]$_DFF_P_
+      13.9  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[19]$_DFF_P_
+      14.0  16  g_ln[1].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[1].u_ln.mb[39]$_DFF_P_
+      14.0  16  g_ln[1].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[1].u_ln.mb[21]$_DFF_P_
+      15.0  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[94]$_DFF_P_
+      15.1  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[40]$_DFF_P_
+      16.5  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[42]$_DFF_P_
+      17.3  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[108]$_DFF_P_
+reg2reg: worst slack 5.7 ps -> fmax 1308 MHz (764 ps), 17 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+       5.7  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[20]$_DFF_P_
+       8.3  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[93]$_DFF_P_
+       8.8  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[109]$_DFF_P_
+       9.7  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[111]$_DFF_P_
+      10.7  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[31]$_DFF_P_
+      10.8  16  g_ln[0].u_ln.r_vs2[1]$_DFF_P_ -> g_ln[0].u_ln.ma[111]$_DFF_P_
+      11.2  16  g_ln[1].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[1].u_ln.mb[112]$_DFF_P_
+      11.3  16  g_ln[1].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[1].u_ln.mb[94]$_DFF_P_
+      11.8  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[91]$_DFF_P_
+      13.6  17  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[56]$_DFF_P_
+      13.6  16  g_ln[0].u_ln.r_vs2[1]$_DFF_P_ -> g_ln[0].u_ln.ma[129]$_DFF_P_
+      13.6  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[112]$_DFF_P_
+      13.9  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[37]$_DFF_P_
+      13.9  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[19]$_DFF_P_
+      14.0  16  g_ln[1].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[1].u_ln.mb[39]$_DFF_P_
+      14.0  16  g_ln[1].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[1].u_ln.mb[21]$_DFF_P_
+      15.0  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[94]$_DFF_P_
+      15.1  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[40]$_DFF_P_
+      16.5  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[42]$_DFF_P_
+      17.3  16  g_ln[0].u_ln.r_vs1[1]$_DFF_P_ -> g_ln[0].u_ln.mb[108]$_DFF_P_
