@@ -1,65 +1,87 @@
 `timescale 1ns/1ps
 //---------------------------------------------------------------------------
-// M4_VLANE : one 64-bit lane of mmRISC-4's vector unit
-//            (P0 prototype, loop 6; Plan/P0_J.md 2.13; Doc/TARGET_SPEC 5.2)
+// M4_VLANE : one 64-bit lane of mmRISC-4's vector unit (P2 V1.1; Plan/P2.md 2.4, 8.1;
+//            P0's prototype, Plan/P0_J.md 2.13, changed)
 //
-// VLEN 256 is 4 lanes of 64 bits; a lane holds 64 bits of each of the 32
-// vector registers (LUT RAM, 3 reads and 1 write) and runs the µops the
-// sequencer gives it in order:
-//   R   the µop's register (in_* taken when in_rdy); the VRF read at vs1,
-//       vs2 and vd (the old value, for an accumulation or the elements not
-//       enabled), the write of this cycle bypassed. The hazards are checked
-//       here: R holds while a source is not ready
-//   X   the ALU (SEW 8 .. 64): add, sub, rsub, and, or, xor, minu, min, maxu,
-//       max, sll, srl, sra, mv; its operands bypass the result in W, so a
-//       dependent ALU µop follows the next cycle (chaining). One cycle
-//   X1 .. X4  the multiplier: 8 DSPs a lane (AREG / BREG at the end of R,
-//       MREG, PREG), then the products put together (X3) and the
-//       accumulation (X4). vmul / vmacc / vnmsac at SEW 8 (8 products), 16
-//       (4) and 32 (2 elements, 3 partial products each, the low 32 bits);
-//       vqdot / vqdotu (Zvqdotq: vd's 32-bit elements += the dot product of
-//       4 int8 of vs2 and vs1): 8 products, 8 MACs a cycle
-//   W   the result written (one port: the ALU's and the multiplier's never
-//       meet, R holds an ALU µop that would)
+// VLEN 256 with 2 lanes: a vector register is 2 words of 64 bits in each lane, a word's
+// address {register, beat}. The lane is a pipe that never stops: M4_VSEQ issues a µop only
+// when its operands will be there and nothing collides (the rules below), once for all lanes,
+// so the lanes can lie far from it and from each other.
 //
-// The sequencer gives per µop: the scalar of a .vx form already replicated
-// to SEW (in_x, with in_sx), and the enabled elements of the lane (in_en: the
-// mask v0 and vl together; element i of the lane is bit i, for SEW 16 bits
-// 3:0, for SEW 32 bits 1:0, for SEW 64 bit 0). An element not enabled keeps
-// vd's old value (mask- and tail-undisturbed).
+//   R        the µop's register; the VRF read, the write of this cycle bypassed
+//   X1, X2   the ALU (SEW 8 .. 64), 2 cycles: X1 takes W's result over its operand (a
+//            dependent µop 2 cycles later), adds and does the shift's bits; X2 the shift's
+//            bytes, min / max, merge, the logic, the compare's bits
+//   M1 .. M5 the multiplier, 8 DSPs: M1 the operands (AREG / BREG), M2 MREG, M3 PREG, M4 the
+//            products to 2 rows, M5 the accumulation. mul / macc / nmsac at SEW 8 (8 products),
+//            16 (4) and 32 (2 elements, the low 32 bits); qdot / qdotu (vd's 32-bit elements +=
+//            the dot product of 4 int8): 8 MACs a cycle. No instruction makes qdot in P2
+//   W        the result written, one port for both
 //
-// Hazards held in R: a source written by a multiplier µop in X1 .. X4 (its
-// result comes through W, bypassed to R); for a multiplier µop, a source
-// written by the ALU µop in X (the DSP takes its operands at the end of R,
-// past the bypass in X); an ALU µop while a multiplier µop is in X3 (both
-// would reach W together) or writes its vd in X1 / X2 (it would write after).
+//   The VRF is 2 banks by the word address's bit 0 (LUT RAM, 3 reads and 1 write each): the
+//   memory side (s_* a store's read on the third port, l_* a load's write) uses the bank
+//   that the arithmetic leaves free. Writes have byte enables, so an element not enabled
+//   keeps its value without the old one being read.
+//
+//   The accumulator (in_ac: it is vd itself): not needed in R. An older write to it is taken as
+//   it passes W, up to M5, so dependent macc's go one a cycle.
+//
+// The issuer's rules, times counted from the cycles in which µops are given (in_v):
+//   a source written by an ALU µop at t:     an ALU µop from t + 2 on, a multiplier's from t + 3
+//          ... by a multiplier µop at t:     an ALU µop from t + 5 on, a multiplier's from t + 6
+//          the accumulator with in_ac:       from t + 1 on (without in_ac: as any source)
+//   an ALU µop not at t + 3 of a multiplier µop (W); if it writes the same word, from t + 4 on
+//   s_v at t + 5 of the ALU µop that wrote the word at the earliest (t + 8 of a multiplier's), and not
+//       a cycle after a µop that reads its accumulator from that bank
+//   l_v not at t + 4 of an ALU µop (t + 7 of a multiplier's) that writes the same bank; a µop that
+//       reads the word: in the same cycle as l_v or later (R is a cycle after in_v)
 //---------------------------------------------------------------------------
-module M4_VLANE (
-    input  logic        clk,
-    input  logic        rst_n,
+module M4_VLANE #(
+    parameter int AW = 6,                     // the words: 32 registers of 2 beats
+    parameter int TW = 4                      // a tag carried along
+)(
+    input  logic          clk,
+    input  logic          rst_n,
 
-    input  logic        in_v,
-    input  logic [4:0]  in_op,
-    input  logic [1:0]  in_sew,               // 0: 8, 1: 16, 2: 32, 3: 64
-    input  logic [4:0]  in_vd,
-    input  logic [4:0]  in_vs1,
-    input  logic [4:0]  in_vs2,
-    input  logic        in_sx,                // op1 is in_x, not vs1
-    input  logic [63:0] in_x,
-    input  logic [7:0]  in_en,
-    output logic        in_rdy,
+    input  logic          in_v,
+    input  logic [5:0]    in_op,
+    input  logic [1:0]    in_sew,             // 0: 8, 1: 16, 2: 32, 3: 64
+    input  logic [AW-1:0] in_vd,
+    input  logic [AW-1:0] in_vs1,
+    input  logic [AW-1:0] in_vs2,
+    input  logic [AW-1:0] in_vs3,             // the accumulator
+    input  logic          in_ac,              // it is vd
+    input  logic          in_sx,              // op1 is in_x (replicated to SEW), not vs1
+    input  logic [63:0]   in_x,
+    input  logic [7:0]    in_en,              // the elements written (element i of the lane: bit i)
+    input  logic [7:0]    in_m,               // by element: merge's choice of op1; adc's carry, sbc's borrow
+    input  logic [TW-1:0] in_t,
 
-    output logic        w_v,                  // the write of this cycle
-    output logic [4:0]  w_vd,
-    output logic [63:0] w_d
+    output logic          w_v,                // a µop done, its write in this cycle
+    output logic [AW-1:0] w_vd,
+    output logic [7:0]    w_be,
+    output logic [63:0]   w_d,
+    output logic [7:0]    w_c,                // the compare's bits, by element (nothing written then; bits that are no element: any)
+    output logic [TW-1:0] w_t,
+
+    // the memory side
+    input  logic          s_v,
+    input  logic [AW-1:0] s_a,
+    output logic [63:0]   s_d,                // a cycle after s_v
+    input  logic          l_v,
+    input  logic [AW-1:0] l_a,
+    input  logic [7:0]    l_be,
+    input  logic [63:0]   l_d
 );
-    // the µops (op1: vs1 or x; op2: vs2)
-    localparam logic [4:0] ADD = 5'd0, SUB = 5'd1, RSUB = 5'd2, AND = 5'd3, OR = 5'd4, XOR = 5'd5,
-                           MINU = 5'd6, MIN = 5'd7, MAXU = 5'd8, MAX = 5'd9,
-                           SLL = 5'd10, SRL = 5'd11, SRA = 5'd12, MV = 5'd13,
-                           MUL = 5'd16, MACC = 5'd17, NMSAC = 5'd18, QDOT = 5'd19, QDOTU = 5'd20;
+    // the µops (op1: vs1 or x; op2: vs2). [5:4]: 0 the ALU, 1 the multiplier, 2 a compare
+    localparam logic [5:0] ADD = 6'd0, SUB = 6'd1, RSUB = 6'd2, AND = 6'd3, OR = 6'd4, XOR = 6'd5,
+                           MINU = 6'd6, MIN = 6'd7, MAXU = 6'd8, MAX = 6'd9,
+                           SLL = 6'd10, SRL = 6'd11, SRA = 6'd12, MERGE = 6'd13, ADC = 6'd14, SBC = 6'd15,
+                           MUL = 6'd16, MACC = 6'd17, NMSAC = 6'd18, QDOT = 6'd19, QDOTU = 6'd20,
+                           CEQ = 6'd32, CNE = 6'd33, CLTU = 6'd34, CLT = 6'd35, CLEU = 6'd36, CLE = 6'd37,
+                           CGTU = 6'd38, CGT = 6'd39, CADC = 6'd40, CSBC = 6'd41;
 
-    // byte k ends an element of SEW s
+    // byte k ends (begins) an element of SEW s
     function automatic logic etop(input int k, input logic [1:0] s);
         case (s)                               // a table (k is a constant): no arithmetic on s
             2'd0:    return 1'b1;
@@ -68,277 +90,431 @@ module M4_VLANE (
             default: return k == 7;
         endcase
     endfunction
-    // the separators of seg_add, made a stage ahead (registered): {x, y} a byte
-    function automatic logic [15:0] seps(input logic sub, input logic [1:0] s);
-        logic [15:0] r;
-        for (int k = 0; k < 8; k++) begin
-            r[k]     = etop(k, s) ? sub : 1'b1;
-            r[8 + k] = etop(k, s) ? sub : 1'b0;
-        end
-        return r;
+    function automatic logic ebot(input int k, input logic [1:0] s);
+        return k == 0 ? 1'b1 : etop(k - 1, s);
     endfunction
-    // the enables by byte
+    // a bit an element, spread to its bytes
     function automatic logic [7:0] en_b(input logic [7:0] en, input logic [1:0] s);
         logic [7:0] r;
         for (int k = 0; k < 8; k++) r[k] = en[k >> s];
         return r;
     endfunction
-    // the add of SEW s on one carry chain: a separator bit between bytes
-    // passes the carry (1 + 0) or, at an element's end, stops it (0 + 0) or
-    // makes the next element's carry in (1 + 1, a subtraction); its sum bit is
-    // the element's carry out
-    function automatic logic [71:0] seg_add(input logic [63:0] a, input logic [63:0] b, input logic sub, input logic [15:0] sp);
-        logic [71:0] x, y;
+    // the add of SEW s on one carry chain, a separator bit above each byte: in an element 1 + 0, the
+    // carry goes on; at its end n + n: the sum bit is the element's carry out, and n the carry into the
+    // next one. {the first element's carry, y, x}, made a stage ahead from the carries by element
+    function automatic logic [16:0] seps(input logic [7:0] ci, input logic [1:0] s);
+        logic [16:0] r;
+        logic [7:0]  cb;
+        cb = en_b(ci, s);                      // byte k: its element's carry in
         for (int k = 0; k < 8; k++) begin
-            x[9*k +: 8] = a[8*k +: 8];
-            y[9*k +: 8] = sub ? ~b[8*k +: 8] : b[8*k +: 8];
-            x[9*k + 8]  = sp[k];
-            y[9*k + 8]  = sp[8 + k];
+            r[k]     = etop(k, s) ? (k < 7 && cb[(k + 1) % 8]) : 1'b1;
+            r[8 + k] = etop(k, s) ? (k < 7 && cb[(k + 1) % 8]) : 1'b0;
         end
-        return x + y + 72'(sub);
+        r[16] = cb[0];
+        return r;
+    endfunction
+    function automatic logic [71:0] seg_add(input logic [63:0] a, input logic [63:0] b, input logic [16:0] sp);
+        logic [72:0] x, y, z;
+        x[0] = sp[16]; y[0] = sp[16];
+        for (int k = 0; k < 8; k++) begin
+            x[9*k + 1 +: 8] = a[8*k +: 8];
+            y[9*k + 1 +: 8] = b[8*k +: 8];
+            x[9*k + 9]      = sp[k];
+            y[9*k + 9]      = sp[8 + k];
+        end
+        z = x + y;
+        return z[72:1];
     endfunction
     function automatic logic [63:0] seg_sum(input logic [71:0] z);
         logic [63:0] r;
         for (int k = 0; k < 8; k++) r[8*k +: 8] = z[9*k +: 8];
         return r;
     endfunction
+    function automatic logic [63:0] rev(input logic [63:0] a);
+        logic [63:0] r;
+        for (int i = 0; i < 64; i++) r[i] = a[63 - i];
+        return r;
+    endfunction
 
     //-----------------------------------------------------------------------
     // R
     //-----------------------------------------------------------------------
-    logic        r_v, r_sx;
-    logic [4:0]  r_op, r_vd, r_vs1, r_vs2;
-    logic [1:0]  r_sew;
-    logic [63:0] r_x;
-    logic [7:0]  r_en;
-    logic        stall, go;
-
-    always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n)      r_v <= 1'b0;
-        else if (in_rdy) r_v <= in_v;
-    end
+    logic          r_v, r_sx, r_ac;
+    logic [5:0]    r_op;
+    logic [AW-1:0] r_vd, r_vs1, r_vs2, r_vs3;
+    logic [1:0]    r_sew;
+    logic [63:0]   r_x;
+    logic [7:0]    r_en, r_m;
+    logic [TW-1:0] r_t;
+    always_ff @(posedge clk or negedge rst_n) if (!rst_n) r_v <= 1'b0; else r_v <= in_v;
     always_ff @(posedge clk) begin
-        if (in_rdy) begin
-            r_op <= in_op; r_sew <= in_sew; r_vd <= in_vd; r_vs1 <= in_vs1; r_vs2 <= in_vs2;
-            r_sx <= in_sx; r_x <= in_x; r_en <= in_en;
+        r_op <= in_op; r_sew <= in_sew; r_vd <= in_vd; r_vs1 <= in_vs1; r_vs2 <= in_vs2; r_vs3 <= in_vs3; r_ac <= in_ac;
+        r_sx <= in_sx; r_x <= in_x; r_en <= in_en; r_m <= in_m; r_t <= in_t;
+    end
+    // made a stage ahead: what is written into W at the end of this cycle (n_*) and will be read past the VRF, by byte
+    logic          n_v;
+    logic [AW-1:0] n_vd;
+    logic [7:0]    n_be;
+    logic [7:0]    r_f1, r_f2, r_f3;
+    logic          r_mul, r_mac;               // the multiplier's; it reads an accumulator
+    logic          r_ms, r_mb, r_mh, r_mw;     // its operands: signed bytes; bytes, 16 bits, 32 bits
+    always_ff @(posedge clk) begin
+        for (int k = 0; k < 8; k++) begin
+            r_f1[k] <= n_v && n_be[k] && n_vd == in_vs1;
+            r_f2[k] <= n_v && n_be[k] && n_vd == in_vs2;
+            r_f3[k] <= n_v && n_be[k] && n_vd == in_vs3;
+        end
+        r_mul <= in_op[4];
+        r_mac <= in_op[4] && in_op != MUL;
+        r_ms  <= in_op != QDOTU;
+        r_mb  <= in_op == QDOT || in_op == QDOTU || in_sew == 2'd0;
+        r_mh  <= !(in_op == QDOT || in_op == QDOTU) && in_sew == 2'd1;
+        r_mw  <= !(in_op == QDOT || in_op == QDOTU) && in_sew[1];
+    end
+
+    // the VRF: a RAM a byte of a bank
+    logic [63:0] rd1 [2], rd2 [2], rd3 [2];
+    for (genvar b = 0; b < 2; b++) begin : g_bk
+        logic          we;
+        logic [AW-2:0] wa, a3;
+        logic [7:0]    be;
+        logic [63:0]   wd;
+        logic          mine;
+        assign mine = w_v && w_vd[0] == 1'(b);
+        assign we   = mine || (l_v && l_a[0] == 1'(b));
+        assign wa   = mine ? w_vd[AW-1:1] : l_a[AW-1:1];
+        assign be   = mine ? w_be : l_be;
+        assign wd   = mine ? w_d : l_d;
+        assign a3   = (r_v && r_mac && r_vs3[0] == 1'(b)) ? r_vs3[AW-1:1] : s_a[AW-1:1];
+        for (genvar k = 0; k < 8; k++) begin : g_by
+            (* ram_style = "distributed" *) logic [7:0] m [2**(AW-1)];
+            initial for (int i = 0; i < 2**(AW-1); i++) m[i] = '0;
+            always_ff @(posedge clk) if (we && be[k]) m[wa] <= wd[8*k +: 8];
+            assign rd1[b][8*k +: 8] = m[r_vs1[AW-1:1]];
+            assign rd2[b][8*k +: 8] = m[r_vs2[AW-1:1]];
+            assign rd3[b][8*k +: 8] = m[a3];
         end
     end
-    assign go     = r_v & ~stall;
-    assign in_rdy = ~r_v | ~stall;
+    always_ff @(posedge clk) s_d <= rd3[s_a[0]];
 
-    // the VRF slice
-    logic [63:0] vrf [32];
-    initial for (int i = 0; i < 32; i++) vrf[i] = '0;
-    always_ff @(posedge clk) if (w_v) vrf[w_vd] <= w_d;
-    logic [63:0] op1, op2, vdo;
+    logic [63:0] op1, op2, op3;
     always_comb begin
-        op1 = (w_v && w_vd == r_vs1) ? w_d : vrf[r_vs1];
-        op2 = (w_v && w_vd == r_vs2) ? w_d : vrf[r_vs2];
-        vdo = (w_v && w_vd == r_vd)  ? w_d : vrf[r_vd];
+        op1 = rd1[r_vs1[0]]; op2 = rd2[r_vs2[0]]; op3 = rd3[r_vs3[0]];
+        for (int k = 0; k < 8; k++) begin
+            if (r_f1[k]) op1[8*k +: 8] = w_d[8*k +: 8];
+            if (r_f2[k]) op2[8*k +: 8] = w_d[8*k +: 8];
+            if (r_f3[k]) op3[8*k +: 8] = w_d[8*k +: 8];
+        end
         if (r_sx) op1 = r_x;
     end
 
-    // the pipe's µops, for the hazards
-    logic        x_v;                          // an ALU µop in X
-    logic [4:0]  x_vd;
-    logic [4:1]  m_v;                          // a multiplier µop in X1 .. X4
-    logic [4:0]  m_vd [5];
+    //-----------------------------------------------------------------------
+    // X1: the add, the shift by 0 to 7 bits
+    //-----------------------------------------------------------------------
+    logic          x_v, y_v;                   // an ALU µop in X1, X2
+    logic [AW-1:0] x_vd, y_vd;
+    logic [7:0]    x_be, y_be;
+    logic [TW-1:0] x_t, y_t;
+    logic [5:1]    m_v;                        // a multiplier µop in M1 .. M5
+    logic [AW-1:0] m_vd [6];
+    logic [7:0]    m_be [6];
+
+    // what is written into W at the end of this cycle: X1 of the µop in R takes it (x_f1, x_f2)
     always_comb begin
-        logic        r_mul, u1, u2, u3;
-        logic [7:0]  ena;
-        r_mul = r_op[4];
-        ena   = en_b(r_en, (r_op == QDOT || r_op == QDOTU) ? 2'd2 : r_sew);
-        u1 = ~r_sx;
-        u2 = r_op != MV;
-        u3 = r_op == MACC || r_op == NMSAC || r_op == QDOT || r_op == QDOTU || ~&ena;
-        stall = 1'b0;
-        for (int j = 1; j <= 4; j++)
-            if (m_v[j] && ((u1 && m_vd[j] == r_vs1) || (u2 && m_vd[j] == r_vs2) || (u3 && m_vd[j] == r_vd))) stall = 1'b1;
-        if (r_mul && x_v && ((u1 && x_vd == r_vs1) || (u2 && x_vd == r_vs2) || (u3 && x_vd == r_vd))) stall = 1'b1;
-        if (!r_mul && m_v[3]) stall = 1'b1;
-        if (!r_mul && ((m_v[1] && m_vd[1] == r_vd) || (m_v[2] && m_vd[2] == r_vd))) stall = 1'b1;
+        n_v  = y_v | m_v[5];
+        n_vd = m_v[5] ? m_vd[5] : y_vd;
+        n_be = m_v[5] ? m_be[5] : y_be;
     end
 
-    //-----------------------------------------------------------------------
-    // X: the ALU
-    //-----------------------------------------------------------------------
-    logic [4:0]  x_op;
-    logic [1:0]  x_sew;
-    logic [63:0] x_a, x_b, x_c;
-    // take W's result (the ALU µop that was in X): a copy a byte (the fanout),
-    // and one more for the shift amounts
-    (* keep = "true" *) logic [7:0] x_f1, x_f2, x_f3, x_fs;
-    // the result's select, decoded in R: sum, and, or, xor, min / max, shift, op1
-    logic        x_ssum, x_sand, x_sor, x_sxor, x_smm, x_ssh, x_smv, x_smin;
-    logic [7:0]  x_eb, x_ce;                   // the enabled bytes; the others (vd's old value). 0 when the multiplier writes
-    logic        x_sgn;                        // min / max signed
+    logic [63:0] x_a, x_b;
+    (* keep = "true" *) logic [7:0] x_f1, x_f2;    // W's result over the operand, by byte
+    logic [16:0] x_sp;
     logic [3:0]  x_sw;                         // SEW one-hot
-    logic        x_sub, x_rsub;
-    logic [15:0] x_sp;                         // seg_add's separators
+    logic        x_na, x_nb, x_l, x_sgn, x_sra;    // the add's operands inverted; a left shift
+    // X2's selects, made in R
+    typedef struct packed {
+        logic sum, land, lor, lxor, mm, mg, sh;    // the result
+        logic min, sgn;                            // min / max: the smaller; signed
+        logic cq, cc, cs, ci;                      // compares: equal, the carry, signed less; inverted
+        logic l;
+    } sel_t;
+    sel_t        x_s, y_s;
+    logic [7:0]  x_m, y_m;                     // merge's choice, by byte
+    logic [2:0]  x_sm;                         // the shift amount's bits 5:3 that count
     always_ff @(posedge clk or negedge rst_n) begin
-        if (!rst_n) x_v <= 1'b0;
-        else        x_v <= go & ~r_op[4];
+        if (!rst_n) begin x_v <= 1'b0; y_v <= 1'b0; end
+        else        begin x_v <= r_v && !r_mul; y_v <= x_v; end
     end
     always_ff @(posedge clk) begin
-        x_op <= r_op; x_sew <= r_sew; x_vd <= r_vd;
-        x_a <= op1; x_b <= op2; x_c <= vdo;
-        x_f1 <= {8{x_v && x_vd == r_vs1 && !r_sx}};
-        x_fs <= {8{x_v && x_vd == r_vs1 && !r_sx}};
-        x_f2 <= {8{x_v && x_vd == r_vs2}};
-        x_f3 <= {8{x_v && x_vd == r_vd}};
-        x_ssum <= r_op == ADD || r_op == SUB || r_op == RSUB;
-        x_sand <= r_op == AND; x_sor <= r_op == OR; x_sxor <= r_op == XOR;
-        x_smm  <= r_op == MINU || r_op == MIN || r_op == MAXU || r_op == MAX;
-        x_smin <= r_op == MINU || r_op == MIN;
-        x_ssh  <= r_op == SLL || r_op == SRL || r_op == SRA;
-        x_smv  <= r_op == MV;
-        // the multiplier's µop in X3 now writes W when this one is in X: then
-        // the ALU's result is 0 and W takes the OR of both
-        x_eb   <= en_b(r_en, r_sew) & {8{~m_v[3]}};
-        x_ce   <= ~en_b(r_en, r_sew) & {8{~m_v[3]}};
-        x_sgn  <= r_op == MIN || r_op == MAX;
-        x_sw   <= 4'b0001 << r_sew;
-        x_sub  <= r_op != ADD;
-        x_rsub <= r_op == RSUB;
-        x_sp   <= seps(r_op != ADD, r_sew);
+        logic sb, sr;                          // op2 - op1, op1 - op2
+        sr = r_op == RSUB || r_op == CGTU || r_op == CGT || r_op == CLEU || r_op == CLE;
+        sb = r_op == SUB || r_op == MINU || r_op == MIN || r_op == MAXU || r_op == MAX || r_op == SBC ||
+             r_op == CLTU || r_op == CLT || r_op == CSBC;
+        x_vd <= r_vd; x_t <= r_t; x_be <= r_op[5] ? 8'd0 : en_b(r_en, r_sew);
+        x_a  <= op1; x_b <= op2;
+        for (int k = 0; k < 8; k++) begin
+            x_f1[k] <= n_v && n_be[k] && n_vd == r_vs1 && !r_sx;
+            x_f2[k] <= n_v && n_be[k] && n_vd == r_vs2;
+        end
+        x_na <= sb; x_nb <= sr;
+        x_sp <= seps((r_op == ADC || r_op == CADC) ? r_m : (r_op == SBC || r_op == CSBC) ? ~r_m : {8{sb || sr}}, r_sew);
+        x_sw <= 4'b0001 << r_sew;
+        x_l  <= r_op == SLL; x_sra <= r_op == SRA;
+        x_sm <= {r_sew == 2'd3, r_sew[1], r_sew != 2'd0};
+        x_m  <= en_b(r_m, r_sew);
+        x_s.sum  <= r_op == ADD || r_op == SUB || r_op == RSUB || r_op == ADC || r_op == SBC;
+        x_s.land <= r_op == AND; x_s.lor <= r_op == OR; x_s.lxor <= r_op == XOR;
+        x_s.mm   <= r_op == MINU || r_op == MIN || r_op == MAXU || r_op == MAX;
+        x_s.min  <= r_op == MINU || r_op == MIN;
+        x_s.sgn  <= r_op == MIN || r_op == MAX || r_op == CLT || r_op == CLE || r_op == CGT;
+        x_s.mg   <= r_op == MERGE;
+        x_s.sh   <= r_op == SLL || r_op == SRL || r_op == SRA;
+        x_s.l    <= r_op == SLL;
+        x_s.cq   <= r_op == CEQ || r_op == CNE;
+        x_s.cc   <= r_op == CADC || r_op == CSBC;
+        x_s.cs   <= r_op == CLTU || r_op == CLT || r_op == CLEU || r_op == CLE || r_op == CGTU || r_op == CGT;
+        x_s.ci   <= r_op == CNE || r_op == CLEU || r_op == CLE || r_op == CSBC;
     end
-    logic [63:0] ares;
+
+    logic [63:0] a, b;                         // op1, op2
+    always_comb
+        for (int k = 0; k < 8; k++) begin
+            a[8*k +: 8] = x_f1[k] ? w_d[8*k +: 8] : x_a[8*k +: 8];
+            b[8*k +: 8] = x_f2[k] ? w_d[8*k +: 8] : x_b[8*k +: 8];
+        end
+    // the shift, always to the right: for a left shift the lane's bits (and so its elements) reversed
+    logic [63:0] sh1;                          // shifted by the amount's bits 2:0
+    logic [7:0]  shs;                          // by byte: what is shifted in
+    logic [7:0][2:0] shq;                      // by byte: the bytes to go
     always_comb begin
-        logic [63:0] a, b, c, sh, sum;
-        logic [71:0] z;
-        logic [7:0]  lt, pb;
-        logic        sub;
-        logic [63:0] as;                       // op1 for the shift amounts
+        logic [63:0] d;
+        logic [7:0]  am [8];                   // byte k's element's amount (its lowest byte)
+        logic [7:0]  sg;
+        d = x_l ? rev(b) : b;
         for (int k = 0; k < 8; k++) begin
-            a[8*k +: 8]  = x_f1[k] ? w_d[8*k +: 8] : x_a[8*k +: 8];   // op1
-            b[8*k +: 8]  = x_f2[k] ? w_d[8*k +: 8] : x_b[8*k +: 8];   // op2
-            c[8*k +: 8]  = x_f3[k] ? w_d[8*k +: 8] : x_c[8*k +: 8];   // vd's old value
-            as[8*k +: 8] = x_fs[k] ? w_d[8*k +: 8] : x_a[8*k +: 8];
+            am[k] = (a[8*k +: 8] & {8{x_sw[0]}}) | (a[16*(k/2) +: 8] & {8{x_sw[1]}}) |
+                    (a[32*(k/4) +: 8] & {8{x_sw[2]}}) | (a[7:0] & {8{x_sw[3]}});
         end
-        // add, sub, rsub, and the compare of min / max (op2 - op1)
-        sub = x_sub;
-        z   = x_rsub ? seg_add(a, b, 1'b1, x_sp) : seg_add(b, a, sub, x_sp);
-        sum = seg_sum(z);
-        for (int k = 0; k < 8; k++) begin      // take op2? (op2 < op1 for min), at each byte as if it ended an element
-            logic ltu, sb, sa;
-            ltu = ~z[9*k + 8];
-            sb  = b[8*k + 7]; sa = a[8*k + 7];
-            lt[k] = x_smin ~^ (x_sgn ? ((sb ^ sa) ? sb : ltu) : ltu);
-        end
-        for (int k = 0; k < 8; k++)            // spread from the element's last byte
-            pb[k] = |(x_sw & {lt[k | 7], lt[k | 3], lt[k | 1], lt[k]});
-        // shifts: op2 by op1's low bits, per element
-        case (x_sew)
-            2'd0: for (int e = 0; e < 8; e++) begin
-                logic [7:0] v; logic [2:0] s; v = b[8*e +: 8]; s = as[8*e +: 3];
-                sh[8*e +: 8] = (x_op == SLL) ? v << s : (x_op == SRA) ? 8'($signed(v) >>> s) : v >> s;
-            end
-            2'd1: for (int e = 0; e < 4; e++) begin
-                logic [15:0] v; logic [3:0] s; v = b[16*e +: 16]; s = as[16*e +: 4];
-                sh[16*e +: 16] = (x_op == SLL) ? v << s : (x_op == SRA) ? 16'($signed(v) >>> s) : v >> s;
-            end
-            2'd2: for (int e = 0; e < 2; e++) begin
-                logic [31:0] v; logic [4:0] s; v = b[32*e +: 32]; s = as[32*e +: 5];
-                sh[32*e +: 32] = (x_op == SLL) ? v << s : (x_op == SRA) ? 32'($signed(v) >>> s) : v >> s;
-            end
-            default: begin
-                logic [5:0] s; s = as[5:0];
-                sh = (x_op == SLL) ? b << s : (x_op == SRA) ? 64'($signed(b) >>> s) : b >> s;
-            end
-        endcase
-        // one AND-OR a byte: the result, or vd's old value where not enabled
+        for (int k = 0; k < 8; k++)
+            sg[k] = x_sra & ((b[8*k + 7] & x_sw[0]) | (b[16*(k/2) + 15] & x_sw[1]) | (b[32*(k/4) + 31] & x_sw[2]) | (b[63] & x_sw[3]));
         for (int k = 0; k < 8; k++) begin
-            logic e, sa, sb;
-            e  = x_eb[k];
-            sa = e & (x_smv | (x_smm & ~pb[k]));
-            sb = e & x_smm & pb[k];
-            ares[8*k +: 8] = ({8{e & x_ssum}} & sum[8*k +: 8]) | ({8{e & x_sand}} & (a[8*k +: 8] & b[8*k +: 8]))
-                           | ({8{e & x_sor}} & (a[8*k +: 8] | b[8*k +: 8])) | ({8{e & x_sxor}} & (a[8*k +: 8] ^ b[8*k +: 8]))
-                           | ({8{e & x_ssh}} & sh[8*k +: 8]) | ({8{sa}} & a[8*k +: 8]) | ({8{sb}} & b[8*k +: 8])
-                           | ({8{x_ce[k]}} & c[8*k +: 8]);
+            logic [7:0]  h, q;
+            logic        t;
+            t = (x_sw[0]) | (x_sw[1] && k % 2 == 1) | (x_sw[2] && k % 4 == 3) | (k == 7);
+            q = x_l ? am[7 - k] : am[k];
+            h = t ? {8{sg[k]}} : d[(8*k + 8) % 64 +: 8];
+            sh1[8*k +: 8] = 8'({h, d[8*k +: 8]} >> q[2:0]);
+            shs[k] = sg[k];
+            shq[k] = q[5:3] & x_sm;
         end
     end
 
     //-----------------------------------------------------------------------
-    // X1 .. X4: the multiplier
+    // X2: the shift by bytes, the selects
+    //-----------------------------------------------------------------------
+    logic [63:0] y_a, y_b, y_sh;
+    logic [71:0] y_z;
+    logic [7:0]  y_ss;
+    logic [7:0][2:0] y_q;
+    logic [3:0]  y_sw;
+    always_ff @(posedge clk) begin
+        y_vd <= x_vd; y_be <= x_be; y_t <= x_t; y_s <= x_s; y_m <= x_m; y_sw <= x_sw;
+        y_a <= a; y_b <= b; y_sh <= sh1; y_ss <= shs; y_q <= shq;
+        y_z <= seg_add(a ^ {64{x_na}}, b ^ {64{x_nb}}, x_sp);
+    end
+    logic [63:0] ares;
+    logic [7:0]  acmp;
+    always_comb begin
+        logic [63:0] s0, s1, s2, sum;
+        logic [7:0]  lt, eq, eqe, p, ltb;
+        // the bytes: 1, 2, 4 places down, within the element (the amounts are 0 where they would leave a smaller one)
+        for (int k = 0; k < 8; k++) begin
+            logic i1;                          // the byte 1 above (below: 2) is in the element
+            i1 = (y_sw[1] && k % 2 == 0) || (y_sw[2] && k % 4 != 3) || (y_sw[3] && k != 7);
+            s0[8*k +: 8] = !y_q[k][0] ? y_sh[8*k +: 8] : (i1 ? y_sh[(8*k + 8) % 64 +: 8] : {8{y_ss[k]}});
+        end
+        for (int k = 0; k < 8; k++) begin
+            logic i2;
+            i2 = (y_sw[2] && k % 4 < 2) || (y_sw[3] && k < 6);
+            s1[8*k +: 8] = !y_q[k][1] ? s0[8*k +: 8] : (i2 ? s0[(8*k + 16) % 64 +: 8] : {8{y_ss[k]}});
+        end
+        for (int k = 0; k < 8; k++)
+            s2[8*k +: 8] = !y_q[k][2] ? s1[8*k +: 8] : (k < 4 ? s1[(8*k + 32) % 64 +: 8] : {8{y_ss[k]}});
+        if (y_s.l) s2 = rev(s2);
+        // op2 < op1 (after op1 - op2: op1 < op2), at each byte as if it ended an element
+        sum = seg_sum(y_z);
+        for (int k = 0; k < 8; k++) begin
+            logic sa, sb;
+            sa = y_a[8*k + 7]; sb = y_b[8*k + 7];
+            ltb[k] = !y_z[9*k + 8];
+            lt[k]  = (y_s.sgn && (sa ^ sb)) ? !ltb[k] : ltb[k];
+            eq[k]  = y_a[8*k +: 8] == y_b[8*k +: 8];
+        end
+        // spread from the element's last byte; min / max and merge: op1 there
+        for (int k = 0; k < 8; k++) begin
+            p[k]   = (lt[k] & y_sw[0]) | (lt[2*(k/2) + 1] & y_sw[1]) | (lt[4*(k/4) + 3] & y_sw[2]) | (lt[7] & y_sw[3]);
+            p[k]   = y_s.mg ? y_m[k] : (p[k] ~^ !y_s.min);
+        end
+        for (int k = 0; k < 8; k++)
+            ares[8*k +: 8] = (sum[8*k +: 8] & {8{y_s.sum}}) | (s2[8*k +: 8] & {8{y_s.sh}}) |
+                             (y_a[8*k +: 8] & y_b[8*k +: 8] & {8{y_s.land | y_s.lor}}) | ((y_a[8*k +: 8] ^ y_b[8*k +: 8]) & {8{y_s.lxor | y_s.lor}}) |
+                             (y_a[8*k +: 8] & {8{(y_s.mm | y_s.mg) &  p[k]}}) | (y_b[8*k +: 8] & {8{(y_s.mm | y_s.mg) & !p[k]}});
+        // the compare's bits: element e's from its last byte
+        for (int e = 0; e < 8; e++) begin
+            logic q, l, c;
+            q = (eq[e] & y_sw[0]) | (e < 4 && (&eq[2*(e%4) +: 2]) & y_sw[1]) | (e < 2 && (&eq[4*(e%2) +: 4]) & y_sw[2]) | (e < 1 && (&eq) & y_sw[3]);
+            l = (lt[e] & y_sw[0]) | (e < 4 && lt[2*(e%4) + 1] & y_sw[1]) | (e < 2 && lt[4*(e%2) + 3] & y_sw[2]) | (e < 1 && lt[7] & y_sw[3]);
+            c = (!ltb[e] & y_sw[0]) | (e < 4 && !ltb[2*(e%4) + 1] & y_sw[1]) | (e < 2 && !ltb[4*(e%2) + 3] & y_sw[2]) | (e < 1 && !ltb[7] & y_sw[3]);
+            acmp[e] = ((q & y_s.cq) | (l & y_s.cs) | (c & y_s.cc)) ^ y_s.ci;
+        end
+    end
+
+    //-----------------------------------------------------------------------
+    // M1 .. M5: the multiplier
     //-----------------------------------------------------------------------
     // the DSPs' operands, made in R: product d of the lane
     logic signed [17:0] ma_n [8], mb_n [8];
-    always_comb begin
-        for (int d = 0; d < 8; d++) begin ma_n[d] = '0; mb_n[d] = '0; end
-        if (r_op == QDOT || r_op == QDOTU || r_sew == 2'd0) begin
-            for (int d = 0; d < 8; d++) begin
-                logic sg;
-                sg = (r_op != QDOTU);
-                ma_n[d] = {{10{sg & op2[8*d + 7]}}, op2[8*d +: 8]};
-                mb_n[d] = {{10{sg & op1[8*d + 7]}}, op1[8*d +: 8]};
-            end
-        end else if (r_sew == 2'd1) begin
-            for (int e = 0; e < 4; e++) begin
-                ma_n[2*e] = {2'b00, op2[16*e +: 16]};
-                mb_n[2*e] = {2'b00, op1[16*e +: 16]};
-            end
-        end else begin                         // SEW 32: al * bl, al * bh, ah * bl
-            for (int e = 0; e < 2; e++) begin
-                ma_n[4*e]     = {2'b00, op2[32*e +: 16]};      mb_n[4*e]     = {2'b00, op1[32*e +: 16]};
-                ma_n[4*e + 1] = {2'b00, op2[32*e +: 16]};      mb_n[4*e + 1] = {2'b00, op1[32*e + 16 +: 16]};
-                ma_n[4*e + 2] = {2'b00, op2[32*e + 16 +: 16]}; mb_n[4*e + 2] = {2'b00, op1[32*e +: 16]};
-            end
-        end
-    end
-    logic signed [17:0] ma [8], mb [8];        // AREG / BREG
-    logic signed [35:0] mm [8], mp [8];        // MREG / PREG
-    always_ff @(posedge clk) begin
-        ma <= ma_n; mb <= mb_n;
+    always_comb
         for (int d = 0; d < 8; d++) begin
-            mm[d] <= ma[d] * mb[d];
-            mp[d] <= mm[d];
+            ma_n[d] = {{10{r_ms & op2[8*d + 7]}}, op2[8*d +: 8]} & {18{r_mb}};
+            mb_n[d] = {{10{r_ms & op1[8*d + 7]}}, op1[8*d +: 8]} & {18{r_mb}};
+            if (d % 2 == 0) begin              // SEW 16
+                ma_n[d] |= {2'b00, op2[8*d +: 16] & {16{r_mh}}};
+                mb_n[d] |= {2'b00, op1[8*d +: 16] & {16{r_mh}}};
+            end
+            if (d % 4 != 3) begin              // SEW 32: al * bl, al * bh, ah * bl
+                ma_n[d] |= {2'b00, op2[32*(d/4) + (d % 4 == 2 ? 16 : 0) +: 16] & {16{r_mw}}};
+                mb_n[d] |= {2'b00, op1[32*(d/4) + (d % 4 == 1 ? 16 : 0) +: 16] & {16{r_mw}}};
+            end
+        end
+    logic signed [17:0] ma [8], mb [8];        // AREG / BREG
+    logic [35:0]        mp [8];                // PREG
+    always_ff @(posedge clk) begin ma <= ma_n; mb <= mb_n; end
+`ifdef M4_ASIC
+    // Booth's digits of 2 bits: 9 rows and the row of their +1's, carry-save adders to 2 rows; added in M3
+    function automatic logic [71:0] mul_cs(input logic signed [17:0] x, input logic signed [17:0] y);
+        logic [35:0] r [10];
+        logic [35:0] q [10];
+        logic [18:0] yy;
+        int n, m;
+        yy = {y, 1'b0};
+        r[9] = '0;
+        for (int i = 0; i < 9; i++) begin
+            logic [2:0]  g;
+            logic [35:0] t;
+            g = yy[2*i +: 3];
+            t = ({36{g[1] ^ g[0]}} & 36'(x)) | ({36{(g == 3'b011) || (g == 3'b100)}} & (36'(x) << 1));
+            r[i] = (t ^ {36{g[2]}}) << (2*i);
+            r[9][2*i] = g[2];
+        end
+        n = 10;
+        for (int l = 0; l < 5; l++) begin      // 10, 7, 5, 4, 3, 2
+            m = 0;
+            for (int i = 0; i < 10; i++) q[i] = '0;
+            for (int i = 0; i < 4; i++)
+                if (3*i + 2 < n) begin
+                    q[m]   = r[3*i] ^ r[3*i+1] ^ r[3*i+2];
+                    q[m+1] = ((r[3*i] & r[3*i+1]) | (r[3*i] & r[3*i+2]) | (r[3*i+1] & r[3*i+2])) << 1;
+                    m = m + 2;
+                end
+                else if (3*i < n) begin
+                    q[m] = r[3*i]; m = m + 1;
+                    if (3*i + 1 < n) begin q[m] = r[3*i+1]; m = m + 1; end
+                end
+            r = q; n = m;
+        end
+        return {r[1], r[0]};
+    endfunction
+    for (genvar d = 0; d < 8; d++) begin : g_mu
+        logic [71:0] mm;
+        always_ff @(posedge clk) begin
+            mm    <= mul_cs(ma[d], mb[d]);
+            mp[d] <= mm[71:36] + mm[35:0];
         end
     end
+`else
+    for (genvar d = 0; d < 8; d++) begin : g_mu
+        logic signed [35:0] mm;                // MREG
+        always_ff @(posedge clk) begin
+            mm    <= ma[d] * mb[d];
+            mp[d] <= mm;
+        end
+    end
+`endif
     // the µops alongside
-    logic [4:0]  m_op [5];
-    logic [1:0]  m_sew [5];
-    logic [7:0]  m_en [5];
-    logic [63:0] m_c [5];                      // vd's old value
+    logic [5:0]    m_op [6];
+    logic [1:0]    m_sew [6];                  // (qdot: 32 from M1 on)
+    logic          m_q [6], m_ac [6];
+    logic [TW-1:0] m_t [6];
+    logic [63:0]   m_c [6];                    // the accumulator
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) m_v <= '0;
-        else        m_v <= {m_v[3:1], go & r_op[4]};
+        else        m_v <= {m_v[4:1], r_v & r_mul};
     end
     always_ff @(posedge clk) begin
-        m_op[1] <= r_op; m_sew[1] <= r_sew; m_vd[1] <= r_vd; m_en[1] <= r_en; m_c[1] <= vdo;
-        for (int j = 2; j <= 4; j++) begin
-            m_op[j] <= m_op[j-1]; m_sew[j] <= m_sew[j-1]; m_vd[j] <= m_vd[j-1]; m_en[j] <= m_en[j-1]; m_c[j] <= m_c[j-1];
+        logic       q;
+        logic [1:0] s;
+        q = r_op == QDOT || r_op == QDOTU;
+        s = q ? 2'd2 : r_sew;
+        m_op[1] <= r_op; m_q[1] <= q; m_sew[1] <= s; m_vd[1] <= r_vd; m_be[1] <= en_b(r_en, s); m_t[1] <= r_t;
+        m_ac[1] <= r_ac && r_mac;
+        m_c[1]  <= r_mac ? op3 : '0;
+        for (int j = 2; j <= 5; j++) begin
+            m_op[j] <= m_op[j-1]; m_q[j] <= m_q[j-1]; m_sew[j] <= m_sew[j-1]; m_vd[j] <= m_vd[j-1]; m_be[j] <= m_be[j-1];
+            m_t[j] <= m_t[j-1]; m_ac[j] <= m_ac[j-1];
+            for (int k = 0; k < 8; k++)        // an older write to the accumulator
+                m_c[j][8*k +: 8] <= (m_ac[j-1] && w_v && w_be[k] && w_vd == m_vd[j-1]) ? w_d[8*k +: 8] : m_c[j-1][8*k +: 8];
         end
     end
-    // X3: the products put together
-    logic [63:0] prod_n, prod;
-    always_comb begin
-        if (m_op[3] == QDOT || m_op[3] == QDOTU) begin
-            for (int e = 0; e < 2; e++)
-                prod_n[32*e +: 32] = mp[4*e][31:0] + mp[4*e + 1][31:0] + mp[4*e + 2][31:0] + mp[4*e + 3][31:0];
+    // M4: the products to 2 rows
+    logic [63:0] ps, pc;
+    always_ff @(posedge clk) begin
+        ps <= '0; pc <= '0;
+        if (m_q[3]) begin
+            for (int e = 0; e < 2; e++) begin
+                logic [31:0] p0, p1, p2, p3, u, v;
+                p0 = mp[4*e][31:0]; p1 = mp[4*e + 1][31:0]; p2 = mp[4*e + 2][31:0]; p3 = mp[4*e + 3][31:0];
+                u = p0 ^ p1 ^ p2;
+                v = ((p0 & p1) | (p0 & p2) | (p1 & p2)) << 1;
+                ps[32*e +: 32] <= u ^ v ^ p3;
+                pc[32*e +: 32] <= ((u & v) | (u & p3) | (v & p3)) << 1;
+            end
         end else case (m_sew[3])
-            2'd0:    for (int d = 0; d < 8; d++) prod_n[8*d +: 8] = mp[d][7:0];
-            2'd1:    for (int e = 0; e < 4; e++) prod_n[16*e +: 16] = mp[2*e][15:0];
-            default: for (int e = 0; e < 2; e++)
-                         prod_n[32*e +: 32] = mp[4*e][31:0] + {mp[4*e + 1][15:0] + mp[4*e + 2][15:0], 16'd0};
+            2'd0:    for (int d = 0; d < 8; d++) ps[8*d +: 8]   <= mp[d][7:0];
+            2'd1:    for (int e = 0; e < 4; e++) ps[16*e +: 16] <= mp[2*e][15:0];
+            default: for (int e = 0; e < 2; e++) begin
+                logic [31:0] p0, p1, p2;
+                p0 = mp[4*e][31:0]; p1 = {mp[4*e + 1][15:0], 16'd0}; p2 = {mp[4*e + 2][15:0], 16'd0};
+                ps[32*e +: 32] <= p0 ^ p1 ^ p2;
+                pc[32*e +: 32] <= ((p0 & p1) | (p0 & p2) | (p1 & p2)) << 1;
+            end
         endcase
     end
-    logic [15:0] m4_sp;                        // X4's separators
+    // M5: accumulator + rows, or - rows: + ~ps + 1 + ~pc + 1, one 1 as the add's carry in, one in the
+    // empty lowest bit of the carries' row
+    logic        m5_n;
+    logic [7:0]  m5_b, m5_f;                   // a byte begins an element; W's result is the accumulator
+    logic [16:0] m5_sp;
     always_ff @(posedge clk) begin
-        prod  <= prod_n;
-        m4_sp <= seps(m_op[3] == NMSAC, (m_op[3] == QDOT || m_op[3] == QDOTU) ? 2'd2 : m_sew[3]);
+        m5_n  <= m_op[4] == NMSAC;
+        m5_sp <= seps({8{m_op[4] == NMSAC}}, m_sew[4]);
+        for (int k = 0; k < 8; k++) begin
+            m5_b[k] <= ebot(k, m_sew[4]);
+            m5_f[k] <= m_ac[4] && n_v && n_be[k] && n_vd == m_vd[4];
+        end
     end
-    // X4: the accumulation
+    logic [63:0] ps5, pc5;
+    always_ff @(posedge clk) begin ps5 <= ps; pc5 <= pc; end
     logic [63:0] mres;
     always_comb begin
-        logic [1:0] s;
-        logic [7:0] eb;
-        logic       q;
-        q = m_op[4] == QDOT || m_op[4] == QDOTU;
-        s = q ? 2'd2 : m_sew[4];
-        mres = (m_op[4] == MUL) ? prod : seg_sum(seg_add(m_c[4], prod, m_op[4] == NMSAC, m4_sp));
-        eb = en_b(m_en[4], s);
-        for (int k = 0; k < 8; k++) if (!eb[k]) mres[8*k +: 8] = m_c[4][8*k +: 8];
+        logic [63:0] c, s, t, u, v;
+        for (int k = 0; k < 8; k++) c[8*k +: 8] = m5_f[k] ? w_d[8*k +: 8] : m_c[5][8*k +: 8];
+        s = ps5 ^ {64{m5_n}}; t = pc5 ^ {64{m5_n}};
+        u = c ^ s ^ t;
+        v = ((c & s) | (c & t) | (s & t));
+        v = {v[62:0], 1'b0};
+        for (int k = 0; k < 8; k++) if (m5_b[k]) v[8*k] = m5_n;
+        mres = seg_sum(seg_add(u, v, m5_sp));
     end
 
     //-----------------------------------------------------------------------
@@ -346,14 +522,20 @@ module M4_VLANE (
     //-----------------------------------------------------------------------
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) w_v <= 1'b0;
-        else        w_v <= x_v | m_v[4];
+        else        w_v <= n_v;
     end
     always_ff @(posedge clk) begin
-        w_vd <= m_v[4] ? m_vd[4] : x_vd;
-        w_d  <= ares | ({64{m_v[4]}} & mres);   // ares is 0 when m_v[4]
+        w_vd <= n_vd;
+        w_be <= n_be;
+        w_t  <= m_v[5] ? m_t[5] : y_t;
+        w_c  <= acmp;
+        w_d  <= m_v[5] ? mres : ares;
     end
     // synthesis translate_off
-    always_ff @(posedge clk) if (rst_n && x_v && m_v[4]) $error("M4_VLANE: the ALU and the multiplier reach W together");
+    always_ff @(posedge clk) if (rst_n) begin
+        if (y_v && m_v[5]) $error("M4_VLANE: the ALU and the multiplier reach W together");
+        if (l_v && w_v && |w_be && w_vd[0] == l_a[0]) $error("M4_VLANE: a load's write and W's in one bank");
+        if (s_v && r_v && r_mac && r_vs3[0] == s_a[0]) $error("M4_VLANE: a store's read and the accumulator's in one bank");
+    end
     // synthesis translate_on
-
-endmodule
+endmodule : M4_VLANE

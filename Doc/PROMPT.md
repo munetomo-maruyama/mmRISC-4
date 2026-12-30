@@ -6579,3 +6579,15 @@ Go on to P2.
 
 **The plan of P2 is written (`Plan/P2.md`), for the author to look at before any RTL.** A vector unit of 2 lanes, decoupled and fed after commit, in 7 steps V1 to V7; about 22.5k LUTs estimated, which makes the SoC about 109k (81 %), the size that met 100 MHz in the trial. Measured beforehand: P0's lane makes only 976 MHz in ASAP7 (goal 1,299), so its ALU is to take 2 cycles; 40 of the 100 vector instructions GCC makes of 14 small loops are `vsetvli`, so these must not stop the flow. 5 decisions are the author's: the way to memory (recommended: 128 bits directly on the L2), the ALU's 2 cycles, the width of FP (4 × FP32), `vqdot` and the TCM in P3. Asked: begin V1 as recommended?
 <!-- /answer -->
+
+## 126. 2026-12-30 20:02:36 JST
+
+```text
+On to V1 as recommended.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**V1's first part, the lane, is reworked and meets the silicon goal alone: 976 -> 1,319 MHz in ASAP7 after placement (goal 1,299).** The ALU takes 2 cycles, the multiplier 5 stages; `vmacc`s to one register still go one a cycle. The VRF is doubled to 64 words, and yet the lane has fewer LUTs in openXC7's synthesis (about 3,460 -> 3,200; not measured in Vivado). Added: add and subtract with carry, compares, `vmerge`. The random test passes for the FPGA's and the ASIC's multiplier, all 55 bug injections are detected. The 5 decisions are recorded in Plan/P2 chapter 7 as recommended. Not connected to the core yet: V1.2 (the sequencer `M4_VSEQ` with 2 lanes) and V1.3 (`M4_VFE` in the core) are left. Asked: go on to V1.2?
+<!-- /answer -->
