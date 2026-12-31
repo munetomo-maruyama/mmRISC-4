@@ -6687,3 +6687,15 @@ Go on to V2.
 - ASAP7 after placement: the vector unit 1,298 MHz (goal 1,299). **The L2, placed for the first time, only 488 MHz** (845 before V2), because of the long wires between its SRAMs: proposed as a piece of work of its own.
 - Asked: is the Vivado run finished?
 <!-- /answer -->
+
+## 132. 2026-12-31 11:28:08 JST
+
+```text
+Vivado is done.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**The SoC with the vectors' loads and stores meets 100 MHz: +0.111 ns, nothing failing. V2 is done.** 99.2k LUTs (74.2 %), 92.6 % of the slices, 51 DSPs; the vector unit about 11,890 LUTs. The worst paths are inside the L2, the block that is also far from the goal in ASAP7 (488 MHz). Not run on the board yet. Asked: do the L2's stages of wire first, or go on to V3?
+<!-- /answer -->
