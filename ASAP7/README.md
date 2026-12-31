@@ -196,6 +196,12 @@ For comparison: mmRISC-2's `FPU_PIPE` makes about 250 MHz, synthesized (`FPU_PIP
 
 Each is of one mapping. The whole core is not measured.
 
+### The vectors' loads and stores, the L2 (2026-12-31, `Plan/P2.md` 8.4)
+
+- `HIER=1 ./run_asap7.sh M4_VFE 770 v2` (without `RF_MIN`): without `HIER=1` registers of the 2 lanes and the sequencer that hold the same value are merged, and it looks slower than it is. `M4_LDP`, `M4_DMISS`, `M4_DECODE`, `M4_L2`: `RF_MIN=1024`, for the synthesis and the placement.
+- After placement: `M4_VFE` (the whole vector unit) 1,298, `M4_LDP` 1,493, `M4_DMISS` 1,299, `M4_DECODE` 1,294 MHz.
+- **`M4_L2` 488 MHz (845 MHz before V2)**. The figure after synthesis (1,489 MHz) has nothing of the long wires between the SRAMs of 512 KB.
+
 ## The flow
 
 | Step | Tool | What |

@@ -275,6 +275,14 @@ struct Lockstep::Impl {
     // a trigger's trap (Sdtrig, step 1.8 J1): Spike takes it inside step(1) and goes on to run the handler's first
     // instruction in the same step (the matched_t catch does not end it); that instruction's record is kept here and
     // given as the next commit
+    // vector loads and stores (P2 V2): the opcodes of the FP ones with other widths. Of one that traps the core has done
+    // nothing, vstart is as it was (the specification allows it; Spike has done the elements before the exception's):
+    // the registers, vstart and the memory are put back
+    static bool vmem(uint32_t i) { unsigned o = i & 0x7f, w = i >> 12 & 7; return (o == 0x07 || o == 0x27) && (w == 0 || w > 4); }
+    std::vector<std::pair<uint64_t, uint8_t>> vst;     // a vector store's bytes
+    std::vector<char> v_regs, v_mem;
+    reg_t v_start = 0;
+
     bool pend_v = false, pend_htif = false, pend_dev = false;
     Commit pend;
 
@@ -321,6 +329,20 @@ struct Lockstep::Impl {
             proc->put_csr(CSR_MEPC, r.pc ^ 4); m_sv = proc->get_csr(CSR_MEPC);
             proc->put_csr(CSR_SEPC, r.pc ^ 4); s_sv = proc->get_csr(CSR_SEPC);
         }
+        bool vm = vmem(r.insn);
+        std::vector<char*> v_at;
+        vst.clear();
+        if (vm) {
+            v_regs.assign((char*)proc->VU.reg_file, (char*)proc->VU.reg_file + 1024);
+            v_start = proc->VU.vstart->read();
+            if (r.insn & 0x20) {                              // (256 bytes at most, from vstart's element on)
+                v_at.assign(512, nullptr); v_mem.assign(512, 0);
+                for (int k = 0; k < 512; k++) {
+                    uint64_t pa;
+                    if (walk(src + k, false, pa) && (v_at[k] = mem->addr_to_mem(pa))) v_mem[k] = *v_at[k];
+                }
+            }
+        }
         proc->step(1);
         nsteps++;
         if (hide_mie) proc->put_csr(CSR_MIE, mie0);
@@ -358,6 +380,11 @@ struct Lockstep::Impl {
                 pend_v = true;
             }
             r.trap = true;
+            if (vm) {
+                std::memcpy(proc->VU.reg_file, v_regs.data(), 1024);
+                if (proc->VU.vstart->read() != v_start) proc->VU.vstart->write_raw(v_start);
+                for (size_t k = 0; k < v_at.size(); k++) if (v_at[k]) *v_at[k] = v_mem[k];
+            }
             r.cause = (s->prv == PRV_S) ? proc->get_csr(CSR_SCAUSE) : proc->get_csr(CSR_MCAUSE);
             // CBO.ZERO's fault: the given address in tval (the core's, mmRISC-2's and QEMU's choice; Spike's is the block's
             // base, the byte it stored first; the specification names neither, step 1.8 L1)
@@ -375,6 +402,11 @@ struct Lockstep::Impl {
             r.st = true;
             r.st_addr = std::get<0>(m); r.st_data = std::get<1>(m); r.st_size = std::get<2>(m);
             r.st_pa = pa_of(r.st_addr);
+        }
+        if (vm && r.st) {
+            for (auto& m : s->log_mem_write)
+                for (unsigned k = 0; k < std::get<2>(m); k++) vst.push_back({pa_of(std::get<0>(m) + k), (uint8_t)(std::get<1>(m) >> 8 * k)});
+            r.st = false;                                     // (the core's trace has none)
         }
         // CBO.ZERO: Spike's 64 stores of a byte are one store of 64 zero bytes at the block (lockstep.h)
         if (cbo_zero(r.insn) && r.st) {
@@ -447,6 +479,7 @@ bool Lockstep::csr(unsigned addr, uint64_t* v) const
 void Lockstep::set_csr(unsigned addr, uint64_t v) { p->proc->put_csr(addr, v); }
 uint32_t Lockstep::next_insn() { return p->fetch(p->proc->get_state()->pc); }
 void Lockstep::step_no_irq(bool on) { p->no_irq = on; }
+const std::vector<std::pair<uint64_t, uint8_t>>& Lockstep::last_vst() const { return p->vst; }
 const uint64_t* Lockstep::vreg(int r) const { return (const uint64_t*)((const char*)p->proc->VU.reg_file + 32 * r); }
 bool Lockstep::fs_on() const { return p->proc->get_state()->sstatus->enabled(SSTATUS_FS); }
 bool Lockstep::poke(uint64_t pa, int size, uint64_t v)

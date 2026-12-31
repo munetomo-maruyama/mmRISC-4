@@ -1,0 +1,76 @@
+top M4_VAG  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 5 s, STA 1 s
+cells 5327, area 738.549900 um2, flip-flops 880, 0 SRAM shapes
+buffer trees: 11 trees, 34 buffers; the largest fan-outs: 97 54 37 36 29 22 20 18 10 6
+endpoints over the period: 0, total 0.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 1127 endpoints read): worst slack, endpoints, name
+      59.7     3  a_rem[]
+      62.8    52  vt_vpn[]
+      67.0     1  xq
+      78.7     1  fq[]
+      79.9     1  a_v
+      83.5    28  pp0[]
+      90.5    28  a_p1[]
+      90.8     3  n_vl[]
+      92.1     2  n_vst[]
+      96.5    31  g2[]
+      96.5    63  g2_a[]
+      96.5     4  g2_n[]
+     102.4     3  s[]
+     108.1     6  eq[]
+     116.3    26  t[]
+     116.3    64  t_a[]
+     116.3     8  t_n[]
+     116.3    47  t_p1[]
+     116.3     3  vt_rob[]
+     121.3     2  flt0[]
+     122.0     1  flt1[]
+     127.7     1  t_v
+     134.2     1  a_vm
+     134.2     1  t_ma
+     135.3     1  pg
+     137.8     1  t_cr
+all paths: worst slack 59.7 ps -> fmax 1408 MHz (710 ps), 15 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      59.7  15  t_a[0]$_DFF_P_ -> a_rem[7]
+      62.8  12  c_rdy -> vt_vpn[12]$_DFF_P_
+      62.8  12  c_rdy -> vt_vpn[31]$_DFF_P_
+      62.8  12  c_rdy -> vt_vpn[63]$_DFF_P_
+      66.8  12  c_rdy -> vt_vpn[51]$_DFF_P_
+      66.8  12  c_rdy -> vt_vpn[53]$_DFF_P_
+      66.8  12  c_rdy -> vt_vpn[57]$_DFF_P_
+      66.8  12  c_rdy -> vt_vpn[59]$_DFF_P_
+      66.8  12  c_rdy -> vt_vpn[61]$_DFF_P_
+      67.0  18  t[5]$_DFF_P_ -> xq$_DFF_P_
+      67.1  12  c_rdy -> vt_vpn[25]$_DFF_P_
+      67.1  12  c_rdy -> vt_vpn[33]$_DFF_P_
+      67.1  12  c_rdy -> vt_vpn[37]$_DFF_P_
+      67.1  12  c_rdy -> vt_vpn[39]$_DFF_P_
+      67.1  12  c_rdy -> vt_vpn[41]$_DFF_P_
+      67.1  12  c_rdy -> vt_vpn[43]$_DFF_P_
+      67.1  12  c_rdy -> vt_vpn[45]$_DFF_P_
+      67.1  12  c_rdy -> vt_vpn[47]$_DFF_P_
+      69.9  12  c_rdy -> vt_vpn[30]$_DFF_P_
+      69.9  12  c_rdy -> vt_vpn[32]$_DFF_P_
+reg2reg: worst slack 67.0 ps -> fmax 1422 MHz (703 ps), 18 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      67.0  18  t[5]$_DFF_P_ -> xq$_DFF_P_
+      78.7  17  t[5]$_DFF_P_ -> fq[1]$_DFF_P_
+      90.8  16  t_a[3]$_DFF_P_ -> n_vl[7]$_DFF_P_
+      92.1  16  t_a[3]$_DFF_P_ -> n_vst[7]$_DFF_P_
+      97.1  14  s[1]$_DFF_PN0_ -> vt_vpn[25]$_DFF_P_
+      97.1  14  s[1]$_DFF_PN0_ -> vt_vpn[33]$_DFF_P_
+      97.1  14  s[1]$_DFF_PN0_ -> vt_vpn[37]$_DFF_P_
+      97.1  14  s[1]$_DFF_PN0_ -> vt_vpn[39]$_DFF_P_
+     100.2  16  t_a[3]$_DFF_P_ -> n_vl[8]$_DFF_P_
+     105.2  14  s[1]$_DFF_PN0_ -> vt_vpn[12]$_DFF_P_
+     105.2  14  s[1]$_DFF_PN0_ -> vt_vpn[31]$_DFF_P_
+     105.2  14  s[1]$_DFF_PN0_ -> vt_vpn[63]$_DFF_P_
+     105.8  14  s[1]$_DFF_PN0_ -> vt_vpn[51]$_DFF_P_
+     105.8  14  s[1]$_DFF_PN0_ -> vt_vpn[53]$_DFF_P_
+     105.8  14  s[1]$_DFF_PN0_ -> vt_vpn[57]$_DFF_P_
+     105.8  14  s[1]$_DFF_PN0_ -> vt_vpn[59]$_DFF_P_
+     105.8  14  s[1]$_DFF_PN0_ -> vt_vpn[61]$_DFF_P_
+     106.1  14  s[1]$_DFF_PN0_ -> vt_vpn[41]$_DFF_P_
+     106.1  14  s[1]$_DFF_PN0_ -> vt_vpn[43]$_DFF_P_
+     106.1  14  s[1]$_DFF_PN0_ -> vt_vpn[45]$_DFF_P_

@@ -132,6 +132,7 @@ public:
     bool     csr(unsigned addr, uint64_t* v) const;             // a CSR's value (false: Spike has none)
     void     set_csr(unsigned addr, uint64_t v);
     bool     fs_on() const;              // mstatus.FS not Off
+    const std::vector<std::pair<uint64_t, uint8_t>>& last_vst() const;   // the bytes a vector store just checked wrote (physical addresses; P2 V2)
     const uint64_t* vreg(int r) const;   // a vector register's 4 words (VLEN 256; mmRISC-4 P2 V1.3)
     uint32_t next_insn();                // the instruction at pc (a compressed one in the low 16)
     void     step_no_irq(bool on);       // the DUT is stepped by its debugger: no interrupt (dcsr.stepie 0), SSIP neither

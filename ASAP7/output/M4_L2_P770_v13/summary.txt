@@ -1,0 +1,53 @@
+top M4_L2  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 2 s, STA 1 s
+cells 4881, area 737.091900 um2, flip-flops 1051, 3 SRAM shapes
+buffer trees: 52 trees, 168 buffers; the largest fan-outs: 133 131 130 98 71 70 65 50 33 32
+endpoints over the period: 0, total 0.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 2400 endpoints read): worst slack, endpoints, name
+      58.0     1  ev_evict
+     141.4     3  e_n[]
+     142.4     1  e_w[]
+all paths: worst slack 58.0 ps -> fmax 1404 MHz (712 ps), 8 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      58.0   8  g_tag[0].tm -> ev_evict
+     141.4   9  g_tag[0].tm -> e_n[0]$_DFF_PN0_
+     141.4   9  g_tag[0].tm -> e_n[1]$_DFF_PN0_
+     141.4   9  g_tag[0].tm -> e_n[2]$_DFF_PN0_
+     142.4   9  g_tag[0].tm -> e_w[0]$_DFF_PN0_
+     161.6   9  g_tag[0].tm -> m_awaddr[35]$_DFF_P_
+     161.6   9  g_tag[0].tm -> m_awaddr[36]$_DFF_P_
+     161.6   9  g_tag[0].tm -> m_awaddr[37]$_DFF_P_
+     161.6   9  g_tag[0].tm -> m_awaddr[38]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[11]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[12]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[13]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[14]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[15]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[16]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[17]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[18]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[19]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[20]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[21]$_DFF_P_
+reg2reg: worst slack 141.4 ps -> fmax 1591 MHz (629 ps), 9 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     141.4   9  g_tag[0].tm -> e_n[0]$_DFF_PN0_
+     141.4   9  g_tag[0].tm -> e_n[1]$_DFF_PN0_
+     141.4   9  g_tag[0].tm -> e_n[2]$_DFF_PN0_
+     142.4   9  g_tag[0].tm -> e_w[0]$_DFF_PN0_
+     161.6   9  g_tag[0].tm -> m_awaddr[35]$_DFF_P_
+     161.6   9  g_tag[0].tm -> m_awaddr[36]$_DFF_P_
+     161.6   9  g_tag[0].tm -> m_awaddr[37]$_DFF_P_
+     161.6   9  g_tag[0].tm -> m_awaddr[38]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[11]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[12]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[13]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[14]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[15]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[16]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[17]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[18]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[19]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[20]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[21]$_DFF_P_
+     161.7   9  g_tag[0].tm -> m_awaddr[22]$_DFF_P_

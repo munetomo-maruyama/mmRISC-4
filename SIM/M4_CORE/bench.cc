@@ -263,6 +263,7 @@ bool Bench::commit(const TraceSlot* s, int n)
             if (on_commit) on_commit(x, ref && ref->last_dev_load());
             if (over) return false;
             if (exit_pc && x.pc == exit_pc && !x.trap) { over = true; return false; }      // (exit_sym: no HTIF)
+            if (ref) for (auto& b : ref->last_vst()) a->poke(b.first, &b.second, 1);       // (a vector store's bytes: mmRISC-4 P2 V2)
             if (!x.st || x.trap) continue;
             // (the physical address, by the reference's tables: step 1.8 V1)
             uint64_t pa = ref ? ref->last_st_pa() : x.st_addr;

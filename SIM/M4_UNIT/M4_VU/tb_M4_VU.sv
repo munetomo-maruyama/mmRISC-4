@@ -8,6 +8,10 @@
 // element by element. After every 1 to 12 instructions the unit runs empty and all registers,
 // the copy of v0 and vmv.x.s's results must be the model's.
 //
+// Loads and stores (P2 V2) among them: a load's beats come from the bench (M4_VLSU's part), at once or
+// with gaps; a store's beats, their bytes enabled and what goes with them must be the model's as of then,
+// the bench's room for them now and then gone.
+//
 // At the end the cycles of short sequences (what chaining costs), against the numbers expected.
 //---------------------------------------------------------------------------
 module tb_M4_VU;
@@ -25,7 +29,42 @@ module tb_M4_VU;
     logic [63:0] in_x = 0, r_d;
     logic [8:0]  in_vl = 0;
     logic [7:0]  in_vst = 0;
+    localparam int BB = 8 * NL, LB = $clog2(BB);
+    logic          in_mem = 0, in_st = 0, lb_v = 0, lb_pop, sb_rdy = 0, sb_v, sb_f, sb_l, sb_fe, sb_fl;
+    logic [8*BB-1:0] lb_d = 0, sb_d;
+    logic [BB-1:0] sb_be;
+    logic [LB-1:0] sb_r;
+    logic [$clog2(VLEN)-1:0] m_i = 0;          // (M4_VAG's look at v0: vec/mutate_vec.py)
+    logic          m_b;
     M4_VU #(.VLEN(VLEN), .NL(NL)) dut (.*);
+
+    typedef struct { logic [8*BB-1:0] d; logic [BB-1:0] be; logic [LB-1:0] r; logic f, l, fe, fl; } sb_t;
+    logic [8*BB-1:0] lq [$];                   // the loads' beats to come
+    sb_t           sq [$];                     // the stores' expected
+    int            slow = 0;                   // gaps on the memory side
+    always @(posedge clk) if (lb_pop) begin
+        if (!lb_v) err("a beat taken that is not there");
+        void'(lq.pop_front());
+    end
+    always @(negedge clk) begin
+        lb_v   <= lq.size() > 0 && ($urandom_range(0, 99) >= slow);
+        lb_d   <= lq.size() > 0 ? lq[0] : 'x;
+        sb_rdy <= $urandom_range(0, 99) >= slow;
+    end
+    logic [3:0]    rh = 0;                     // sb_rdy as it was: a beat is asked for only with it, and comes 4 cycles later
+    always @(posedge clk) rh <= {rh[2:0], sb_rdy};
+    always @(negedge clk) if (sb_v && !rh[3]) err("a store's beat without room for it");
+    always @(negedge clk) if (sb_v) begin
+        if (sq.size() == 0) err("a store's beat not expected");
+        else begin
+            sb_t e;
+            logic [8*BB-1:0] mm;
+            e = sq.pop_front();
+            for (int b = 0; b < BB; b++) mm[8*b +: 8] = {8{e.be[b]}};
+            if (sb_be !== e.be || ((sb_d ^ e.d) & mm) !== '0) err($sformatf("a store's beat: %h %b, expected %h %b", sb_d, sb_be, e.d, e.be));
+            if (sb_f !== e.f || sb_l !== e.l || sb_r !== e.r || (sb_f && sb_fe !== e.fe) || (sb_l && sb_fl !== e.fl)) err("a store's beat: first, last, the address");
+        end
+    end
 
     logic [VLEN-1:0] D [32];                   // the lanes' registers
     for (genvar g = 0; g < NL; g++) for (genvar w = 0; w < NW; w++) for (genvar b = 0; b < 8; b++)
@@ -43,7 +82,7 @@ module tb_M4_VU;
 
     logic [VLEN-1:0] M [32];
     logic [63:0]     rq [$];
-    int  n_ins = 0, n_err = 0, n_cmp = 0, n_msk = 0, n_xs = 0, n_run = 0, cyc = 0;
+    int  mempc = 0, n_mem = 0, n_ins = 0, n_err = 0, n_cmp = 0, n_msk = 0, n_xs = 0, n_run = 0, cyc = 0;
     always @(posedge clk) cyc <= cyc + 1;
 
     function automatic void err(string s);
@@ -65,6 +104,26 @@ module tb_M4_VU;
         longint unsigned msk = (n == 64) ? '1 : (64'd1 << n) - 1;
         logic [VLEN-1:0] v0 = M[0], md = M[in_vd];
         logic km = in_op == MERGE || in_op == ADC || in_op == SBC || in_op == CADC || in_op == CSBC;
+        if (in_mem) begin
+            int nb = n / 8, a0 = in_vst * nb, a1 = in_vl * nb - 1, r0 = int'(in_x[LB-1:0]);
+            if (in_vst >= in_vl) return;
+            for (int k = a0 / BB; k <= a1 / BB; k++) begin
+                logic [8*BB-1:0] d;
+                logic [BB-1:0]   be;
+                sb_t             e;
+                for (int j = 0; j < 2 * NL; j++) d[32*j +: 32] = $urandom;
+                for (int b = 0; b < BB; b++) begin
+                    int y = k * BB + b;
+                    be[b] = y >= a0 && y <= a1 && (in_vm || v0[y / nb]);
+                    if (in_st) d[8*b +: 8] = M[(in_vd + y * 8 / VLEN) % 32][(y * 8) % VLEN +: 8];
+                    else if (be[b]) M[in_vd + y * 8 / VLEN][(y * 8) % VLEN +: 8] = d[8*b +: 8];
+                end
+                e.d = d; e.be = be; e.r = LB'(r0); e.f = k == a0 / BB; e.l = k == a1 / BB;
+                e.fe = a0 % BB + r0 >= BB; e.fl = a1 % BB + r0 >= BB;
+                if (in_st) sq.push_back(e); else lq.push_back(d);
+            end
+            return;
+        end
         if (in_xs) begin rq.push_back(64'(sx(rd(in_vs2, n, 0), n))); return; end
         for (int i = in_vst; i < in_vl; i++) begin
             longint unsigned a, b, c, v, t;
@@ -171,7 +230,13 @@ module tb_M4_VU;
         if ($urandom_range(0, 19) == 0) begin                                 // vmv.x.s
             in_op = MERGE; in_xs = 1; in_sx = 0; in_vm = 1; in_mad = 0; in_vs2 = 5'($urandom_range(0, 7)); n_xs++;
         end
-        if (in_op[5]) n_cmp++;
+        in_mem = 0; in_st = 0;
+        if ($urandom_range(0, 99) < mempc) begin                              // a load, a store
+            in_mem = 1; in_st = $urandom_range(0, 1) == 0; in_xs = 0; in_mad = 0; in_sx = 1;
+            in_vd = reg_(l); if (!in_st && !in_vm && in_vd == 5'd0) in_vd = 5'(l);
+            n_mem++;
+        end
+        if (in_op[5] && !in_mem) n_cmp++;
         if (!in_vm) n_msk++;
     endtask
 
@@ -188,7 +253,7 @@ module tb_M4_VU;
     int t0, t1;
     task automatic set(logic [5:0] op, int sew, int vl, int vd, int vs1, int vs2, logic vm = 1);
         in_op = op; in_sew = 2'(sew); in_vl = 9'(vl); in_vst = 0; in_vd = 5'(vd); in_vs1 = 5'(vs1); in_vs2 = 5'(vs2); in_vm = vm;
-        in_sx = 0; in_mad = 0; in_xs = 0;
+        in_sx = 0; in_mad = 0; in_xs = 0; in_mem = 0; in_st = 0;
     endtask
     task automatic seq(string nm, logic [5:0] a, logic [5:0] b, int sew, int vl, int kind, int want, int tail);
         int t, x;
@@ -221,6 +286,7 @@ module tb_M4_VU;
         for (int t = 0; t < NBAT && n_err < 10; t++) begin
             int len, gap;
             len = $urandom_range(1, 12);
+            slow = ($urandom_range(0, 1) == 0) ? 0 : $urandom_range(0, 90); mempc = ($urandom_range(0, 3) == 0) ? 0 : 50;
             gap = $urandom_range(0, 3) == 0 ? 60 : 0;
             for (int i = 0; i < len; i++) begin
                 make(); send();
@@ -229,8 +295,10 @@ module tb_M4_VU;
             drain();
             for (int r = 0; r < 32; r++) if (D[r] !== M[r]) err($sformatf("v%0d = %h, expected %h (the last: op %0d sew %0d vl %0d vd %0d vm %b)", r, D[r], M[r], in_op, in_sew, in_vl, in_vd, in_vm));
             if (dut.u_seq.vm0 !== M[0]) err("the copy of v0");
+            if (sq.size() != 0 || lq.size() != 0) err("beats of loads or stores left");
             if (rq.size() != 0) err("vmv.x.s: a result never came");
         end
+        slow = 0;
         // rare in the above: v0's upper half from the multiplier (vstart), its lower half from the ALU
         // right after, then the upper half as a mask
         for (int t = 0; t < 50; t++) begin
@@ -241,7 +309,7 @@ module tb_M4_VU;
             drain();
             for (int i = 0; i < 32; i++) if (D[i] !== M[i]) err($sformatf("v0 from both: v%0d = %h, expected %h", i, D[i], M[i]));
         end
-        $display("%0d instructions (compares %0d, masked %0d, vmv.x.s %0d), %0d cycles", n_ins, n_cmp, n_msk, n_xs, cyc);
+        $display("%0d instructions (compares %0d, masked %0d, vmv.x.s %0d, loads and stores %0d), %0d cycles", n_ins, n_cmp, n_msk, n_xs, n_mem, cyc);
         if (n_err == 0) begin
             $display("cycles, NL = %0d:", NL);
             seq("vadd -> vadd, vl 32 bytes (LMUL 1)",  ADD, ADD, 2, 8,  0, NL == 2 ? 64 : -1, 12);
@@ -253,6 +321,19 @@ module tb_M4_VU;
             seq("vmacc into one register, 32 bytes",   MACC, MACC, 2, 8,  2, NL == 2 ? 64 : -1, 12);
             seq("vmacc into one register, 16 bytes",   MACC, MACC, 2, 4,  2, NL == 2 ? 32 : -1, 12);
             seq("vmslt v0, vadd masked, vl 32 bytes",  CLT, ADD, 2, 8,  3, NL == 2 ? 160 : -1, 12);
+            // vle, vadd, vse of 256 and 32 bytes (LMUL 8, 1), again and again, their data always there
+            for (int q = 0; q < 2; q++) begin
+                int t, n;
+                n = q ? 32 : 256;
+                drain(); @(negedge clk); t = cyc;
+                for (int i = 0; i < 16; i++) begin
+                    set(ADD, 0, n, 8, 0, 0);    in_mem = 1; in_x = 0; send();
+                    set(ADD, 0, n, 16, 8, 8);   send();
+                    set(ADD, 0, n, 16, 0, 0);   in_mem = 1; in_st = 1; in_x = 0; send();
+                end
+                drain();
+                $display("  vle, vadd, vse, %3d bytes                     %6.2f cycles a turn", n, real'(cyc - t) / 16);
+            end
             for (int r = 0; r < 32; r++) if (D[r] !== M[r]) err($sformatf("after the sequences: v%0d", r));
         end
         if (n_ins < NBAT * 5) err("too few");

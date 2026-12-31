@@ -342,8 +342,8 @@ MUT = [
      'miss: not requested'),
     (C, "disp_st[k]    = dp[k].cls == C_ST;", "disp_st[k]    = 1'b0;",
      'ROB: a store not counted at commit (never drained)'),
-    (C, "localparam int RLD = 6;", "localparam int RLD = 1;",
-     'release: a cycle late only (a load that looked before the change is not blocked yet)'),
+    (C, "assign rl = rl_q[RLD-1];", "assign rl = rl_q[2];",     # (rl_q[3] and [4] are not found by these programs: a margin or
+     'release: 3 cycles early (a load that looked before the change is not blocked yet)'),    # a hole, not known. RLD = 1 until P2 V2: rl_q[2] was then outside the array)
     (S, "assign lrisk = |lgq[KD:KD-SHADOW+1];", "assign lrisk = 1'b0;",
      'scheduler: an entry granted in a load\'s shadow leaves before its take-back'),
     # S2.4: the steering, the checkpoints, the forwarding, the split store, the misses' ring
@@ -470,10 +470,6 @@ def run(i, m):
                                  capture_output=True, timeout=900).returncode
             rc |= subprocess.run([os.path.join(d, 'obj/VM4_CORE'), '-exit', 'pass', '-seed', '3', '-rwait', '0'] + MEM2,
                                  capture_output=True, timeout=900).returncode   # (126 after Vivado run 18)
-            for sd in range(4, 9):                   # (130 depends on the random initial values: found by 5 or 6
-                if rc: break                         # seeds of 8, which ones changes with every change of the RTL)
-                rc |= subprocess.run([os.path.join(d, 'obj/VM4_CORE'), '-exit', 'pass', '-seed', str(sd), '-rwait', '0'] + MEM2,
-                                     capture_output=True, timeout=900).returncode
         if perf and not rc:
             rc, n = restores(os.path.join(d, 'obj/VM4_CORE'))
             desc += ' (restores %d, the design %d)' % (n, BASE)

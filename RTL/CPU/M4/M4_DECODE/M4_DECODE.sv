@@ -136,13 +136,16 @@ module M4_DECODE
     endfunction
     // may be a memory µop (a load, a store, an AMO; integer or FP: P1 S2.1, at
     // most 2 a group into the memory queue), from the (expanded) word
+    function automatic logic vmp(input logic [31:0] w);     // a vector load or store (P2 V2): the FP ones' opcodes, other widths
+        return VEC && w[6] == 1'b0 && w[4:0] == 5'b00111 && (w[14:12] == 3'd0 || (w[14] && w[13:12] != 2'd0));
+    endfunction
     function automatic logic mp(input logic [31:0] w);
-        return w[6:0] == 7'b0000011 || w[6:0] == 7'b0100011 || w[6:0] == 7'b0000111 ||
-               w[6:0] == 7'b0100111 || w[6:0] == 7'b0101111;
+        return !vmp(w) && (w[6:0] == 7'b0000011 || w[6:0] == 7'b0100011 || w[6:0] == 7'b0000111 ||
+               w[6:0] == 7'b0100111 || w[6:0] == 7'b0101111);
     endfunction
     // a vector instruction (P2 V1.3): at most one a group (into M4_VFE); vsetvl is a system µop, rare
     function automatic logic vcp(input logic [31:0] w);
-        return VEC && w[6:0] == 7'b1010111;
+        return VEC && (w[6:0] == 7'b1010111 || vmp(w));
     endfunction
     function automatic logic vslp(input logic [31:0] w);
         return VEC && w[6:0] == 7'b1010111 && w[14:12] == 3'b111 && w[31:30] == 2'b10;
@@ -547,18 +550,19 @@ module M4_DECODE
 
         // vectors (P2 V1.3): what the scalar side needs of them; whether one is legal otherwise M4_VFE says.
         //   vset*: rd by an ALU (VLMAX, or a constant AVL's), or the x0 port's minu (rs1 the AVL)
-        logic       vc, v_ill, v_cfg, v_sl, v_x, v_xs, v_alu;
+        logic       vc, vm, v_ill, v_cfg, v_sl, v_x, v_xs, v_alu;
         logic [2:0] vf3;
         logic [4:0] v_lg;
         logic [8:0] v_max, v_imm;
-        assign vc    = VEC && xi[6:0] == 7'b1010111;
+        assign vm    = vmp(xi);                  // (a load or a store: the half reads its address)
+        assign vc    = VEC && (xi[6:0] == 7'b1010111 || vm);
         assign vf3   = xi[14:12];
-        assign v_cfg = vc && vf3 == 3'd7;
+        assign v_cfg = vc && !vm && vf3 == 3'd7;
         assign v_sl  = v_cfg && xi[31:30] == 2'b10;
-        assign v_ill = vs_off || vf3 == 3'd1 || vf3 == 3'd5 || (v_sl && (xi[29:25] != 5'd0 || !S0));   // (OPFVV, OPFVF: V5)
-        assign v_x   = vf3 == 3'd4 || vf3 == 3'd6 || (v_cfg && !xi[31] && xi[19:15] != 5'd0);
+        assign v_ill = vs_off || (!vm && (vf3 == 3'd1 || vf3 == 3'd5)) || (v_sl && (xi[29:25] != 5'd0 || !S0));   // (OPFVV, OPFVF: V5)
+        assign v_x   = vm || vf3 == 3'd4 || vf3 == 3'd6 || (v_cfg && !xi[31] && xi[19:15] != 5'd0);
         assign v_alu = v_cfg && !v_x && !v_sl;
-        assign v_xs  = vf3 == 3'd2 && xi[31:26] == 6'b010000 && xi[19:15] == 5'd0;
+        assign v_xs  = !vm && vf3 == 3'd2 && xi[31:26] == 6'b010000 && xi[19:15] == 5'd0;
         assign v_lg  = vt_lg(xi[27:20], xi[31] ? {1'b0, xi[29:28]} : xi[30:28]);
         assign v_max = v_lg[4] ? 9'd0 : 9'd1 << v_lg[3:0];
         assign v_imm = (xi[31] && 9'(xi[19:15]) < v_max) ? 9'(xi[19:15]) : v_max;
@@ -639,7 +643,7 @@ module M4_DECODE
                 u.alu_op = v_x ? 6'd14 : 6'd0; u.a_sel = v_alu ? A_ZERO : A_RS1; u.b_sel = 1'b1;      // (minu; add)
                 u.a_uw = 1'b0; u.a_shift = 2'd0; u.word_op = 1'b0;
                 u.mem_size = 2'd3; u.mem_cmd = '0;
-                u.is_fp = 1'b0; u.fp_we_rd = 1'b0;
+                u.is_fp = 1'b0; u.fp_we_rd = 1'b0; u.use_fs = '0;
                 u.vc  = !u.ill && !v_sl; u.vsl = !u.ill && v_sl;
                 u.vk  = (u.ill || v_sl) ? FK_NONE : v_x ? FK_VX : v_xs ? FK_XV : FK_NONE;
             end

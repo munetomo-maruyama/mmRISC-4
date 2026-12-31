@@ -108,6 +108,7 @@ module M4_LDP
     input  logic             mxr,
     input  logic [1:0]       a_nc,       // M1's address is none: {an access fault, a page fault}
     output logic [1:0]       b_flt,      // M2's load faults
+    input  logic             b_cf,       // M2's load waits for a vector store (P2 V2): no hit, no miss, nothing forwarded
     // the loads of each stage, and their kill
     output logic [2:0]       st_v,       // EX, M1, M2
     output logic [2:0][TAGW-1:0] st_tag,
@@ -435,9 +436,9 @@ module M4_LDP
             end else begin
                 o_v    <= bk_v;
                 o_tlbm <= bk_v & b_tm;
-                o_late <= bk_v &  b_tlbh &  b_fany;
-                o_ok   <= bk_v &  b_tlbh & ~b_fany &  hit;
-                o_miss <= bk_v &  b_tlbh & ~b_fany & ~hit;
+                o_late <= bk_v &  b_tlbh &  b_fany & ~b_cf;
+                o_ok   <= bk_v &  b_tlbh & ~b_fany &  hit & ~(b_cf & ~b_in);
+                o_miss <= bk_v &  b_tlbh & ~b_fany & ~hit & ~b_cf;
                 o_rp   <= 1'b0;
             end
         end

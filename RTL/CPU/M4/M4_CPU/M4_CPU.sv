@@ -169,6 +169,12 @@ module M4_CPU
 `endif
 
     logic               ev_ti, ev_wk, i_v, i_rdy, d_v, d_rdy;
+    // the vector unit's loads and stores (P2 V2)
+    logic               pb_v, pb_st, pb_rdy, pb_done, d_ok, v_v, v_we, v_full, v_rdy, v_wpop, rv_v;
+    logic [39:6]        pb_line, v_line, d_line;
+    logic [1:0]         v_b0, v_b1;
+    logic [127:0]       v_wd, rv_d;
+    logic [15:0]        v_wbe;
     logic [6:0]         ev_mem;
     assign ev_mem = {ev_wk, ev_ti, ev_tlb_miss, ev_l2_miss, ev_l2_req, d_v && d_rdy, i_v && i_rdy};
 
@@ -187,6 +193,9 @@ module M4_CPU
         .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
         .cl_v(cl_v), .cl_done(cl_done), .iv_v(iv_v), .iv_done(iv_done),
         .ul_v(ul_v), .ul_pa(ul_pa), .ul_size(ul_size), .ul_done(ul_done), .ul_data(ul_data),
+        .pb_v(pb_v), .pb_line(pb_line), .pb_st(pb_st), .pb_rdy(pb_rdy), .pb_done(pb_done), .rd_v(d_v), .rd_line(d_line), .d_ok(d_ok),
+        .vq_v(v_v), .v_we(v_we), .v_line(v_line), .v_b0(v_b0), .v_b1(v_b1), .v_full(v_full), .v_rdy(v_rdy), .v_wpop(v_wpop), .v_wd(v_wd), .v_wbe(v_wbe),
+        .rv_v(rv_v), .rv_d(rv_d),
         .irq_m_soft(irqs[0]), .irq_m_timer(irqs[1]), .irq_m_ext(irqs[2]), .irq_s_ext(irqs[3]), .mtime(mtime), .ev_mem(ev_mem),
         .hart_haltreq(hart_haltreq), .hart_resethaltreq(hart_resethaltreq), .hart_resumereq(hart_resumereq),
         .hart_halted(hart_halted), .hart_running(hart_running), .hart_resumed(hart_resumed),
@@ -218,7 +227,7 @@ module M4_CPU
         .e_we(e_we), .e_pa(e_pa), .e_size(e_size), .e_be(e_be), .e_data(e_data)
     );
     logic               w_v, w_done, r_v, r_d;
-    logic [PAW-1:6]     i_line, d_line, w_line;
+    logic [PAW-1:6]     i_line, w_line;
     logic [2:0]         w_word;
     logic [63:0]        w_data, r_data;
     /* verilator lint_off UNUSEDSIGNAL */
@@ -246,6 +255,7 @@ module M4_CPU
         .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
         .pt_v(pt_v), .pt_pa(pt_pa), .pt_done(pt_done), .pt_q(pt_q),
         .eb_v(ec_v), .eb_we(e_we), .eb_pa(e_pa[PAW-1:3]), .eb_be(e_be), .eb_data(e_data), .eb_done(ec_done),
+        .pb_v(pb_v), .pb_line(pb_line), .pb_st(pb_st), .pb_rdy(pb_rdy), .pb_done(pb_done),
         .cl_v(cl_v), .cl_done(cl_done), .us_v(us_v), .us_pa(us_pa), .us_be(us_be), .us_data(us_data), .us_done(us_done),
 `ifdef M4_TRACE
         .sim_uc_line(sim_uc_line),
@@ -268,9 +278,13 @@ module M4_CPU
         .u_v(u_v), .u_done(u_done), .u_rdata(u_rdata), .ext_irq(ext_irq),
         .irq_m_soft(p_ms), .irq_m_timer(p_mt), .irq_m_ext(p_me), .irq_s_ext(p_se), .mtime(mtime)
     );
+    logic               l2_drdy;                  // (its grant without a request held back)
+    assign d_rdy = l2_drdy && d_ok;
     M4_L2 #(.PAW(PAW), .SIZE(L2_SIZE), .WAYS(L2_WAYS)) u_l2 (
         .clk(clk), .rst_n(rst_n),
-        .i_v(i_v), .i_line(i_line), .i_rdy(i_rdy), .d_v(d_v), .d_line(d_line), .d_rdy(d_rdy),
+        .i_v(i_v), .i_line(i_line), .i_rdy(i_rdy), .d_v(d_v && d_ok), .d_line(d_line), .d_rdy(l2_drdy),
+        .v_v(v_v), .v_we(v_we), .v_line(v_line), .v_b0(v_b0), .v_b1(v_b1), .v_full(v_full), .v_rdy(v_rdy), .v_wpop(v_wpop), .v_wd(v_wd), .v_wbe(v_wbe),
+        .rv_v(rv_v), .rv_d(rv_d),
         .w_v(w_v), .w_line(w_line), .w_word(w_word), .w_data(w_data), .w_done(w_done),
         .r_v(r_v), .r_d(r_d), .r_word(r_word), .r_data(r_data),
         .ev_req(ev_l2_req), .ev_miss(ev_l2_miss), .ev_evict(ev_l2_evict),

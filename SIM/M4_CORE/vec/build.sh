@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 N=${1:-100}
 export CC=${CCV:-$HOME/RISCV/toolchain/xpack-riscv-none-elf-gcc-15.2.0-1/bin/riscv-none-elf-gcc}
 mkdir -p work
-rm -f work/v[ix]-[0-9]*.S work/v[ix]-[0-9]*.elf work/d-*.elf
+rm -f work/v[ixmp]-[0-9]*.S work/v[ixmp]-[0-9]*.elf work/d-*.elf
 for f in dir/*.S; do
     $CC -nostdlib -nostartfiles -march=rv64gcv_zba_zbb_zbs_zicond_zicboz_zifencei -mabi=lp64d -T ../s1/link.ld $f -o work/d-$(basename $f .S).elf || exit 1
 done
@@ -17,4 +17,4 @@ one() {
     rm -f work/$1-$2.log
 }
 export -f one
-for k in ${KINDS:-vi vx}; do for s in $(seq 1 $N); do echo $k $s 150; done; done | xargs -P 8 -L 1 bash -c 'one $0 $1 $2'
+for k in ${KINDS:-vi vx vm vp}; do for s in $(seq 1 $N); do echo $k $s 150; done; done | xargs -P 8 -L 1 bash -c 'one $0 $1 $2'

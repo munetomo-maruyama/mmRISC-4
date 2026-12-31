@@ -368,7 +368,9 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
         }
     };
     auto vcount = [&](const Commit& x) {
-        if (x.trap || (x.insn & 0x7f) != 0x57 || ((x.insn >> 12 & 7) == 7 && x.insn >> 30 == 2)) return;    // (vsetvl is a system instruction)
+        if (!b.refp()) return;
+        unsigned o = x.insn & 0x7f, w = x.insn >> 12 & 7;
+        if (x.trap || !(o == 0x57 || ((o == 0x07 || o == 0x27) && (w == 0 || w > 4))) || ((x.insn >> 12 & 7) == 7 && x.insn >> 30 == 2)) return;    // (vsetvl is a system instruction)
         if (vsn == vcn) b.dbg_fail("the vector registers were not compared in time");
         vcn++; vcheck();
     };
@@ -388,6 +390,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     t->at_done = 0; t->cl_done = 0; t->iv_done = 0; t->ul_done = 0; t->rt_all = 0;     // (S2.3's: M4_CPU only)
     t->miss_done = 0; t->icf_v = 0; t->rt_v = 0; t->tl_v = 0; t->da_done = 0;           // (S3.2: no Sv39 without M4_CPU)
     t->dm_take = 0; t->dm_soon = 0; t->dm_done = 0; t->dcw_v = 0; t->dtw_v = 0; t->dr_take = 0; t->dr_done = 0;
+    t->pb_rdy = 0; t->pb_done = 0; t->rd_v = 0; t->v_rdy = 0; t->v_wpop = 0; t->rv_v = 0;    // (P2 V2: no vector loads and stores without M4_CPU)
 #endif
 #ifndef M4_CPU
     t->irq_m_soft = 0; t->irq_m_timer = 0; t->irq_m_ext = 0; t->irq_s_ext = 0; t->mtime = 0;

@@ -411,3 +411,11 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 - **`NVL=<n> ./build_core.sh cpu`**: レーンの数(既定 2、0 でベクトルなし)。
 - **バグ注入**(`vec/mutate_vec.py`): **59 件中 59 件を検出**。1 回目に 6 件が漏れ、5 件は専用のプログラム(`vec/dir`)を足して検出した: 捨てた `vmv.x.s` の値が別の µop を起こす、比較の書き込み先が `vs1` の中、VS の Dirty と SD、古い不正命令の `mtval`。残る 1 件は動作が変わらない変更だったので差し替え、`vsetvli` の AVL が外れたロードから来る場合のプログラムを足して検出した。RTL の誤りはなかった。
 - ほかの注入スクリプトの 16 件は、RTL の文が変わって当てられなくなっていたので直した(`mutate_core.py` 7、`fp/mutate_fp.py` 3、`priv/mutate_sys.py` 3、`M4_UNIT/M4_SYS/mutate.py` 3)。流し直して 16 件すべて検出。`M4_SYS` にはベクトルの CSR と `vsetvl` の 3 件も足した。
+
+### ロードとストア(P2 V2、2026-12-31、`Plan/P2_J.md` 8.4)
+
+- **`gen_v.py` の種類を 2 つ追加**: `vm` はスカラーとベクトルのロード・ストアが同じ場所を触る。`vp` はそれを Sv39 と PMP の下で動かし、ページの例外を起こす。`KIND=mp vec/run_vec.sh` でこの 2 つだけ流す。
+- トラップになったベクトルのロード・ストアは、Spike がその前に書いた分(レジスタ、`vstart`、メモリ)を戻してから比べる。
+- **`vec/dir` に追加**: `nols_dev`(デバイスはアクセス例外。Spike は通すので、比べずに自分で判定する)、`smc`(ベクトルのストアで書いた命令を実行する)、`twocause`(2 ページの例外)、`masklook`(要素を 1 つずつ調べる間の分岐ミス)、`vlslegal1`〜`3`(全 `vtype` での合法・不正。中身は `vlslegal.inc`)、`vsorder`(スカラーとベクトルの順序、L2 の追い出し)
+- **バグ注入 `vec/mutate_vls.py`**(L2 は 16 KB。結果は `results/mutate_vls.txt`)。`vec/run_vec.sh`、`vec/mutate_vec.py` と同時に流さないこと。どれも `vec/work` を作り直す。
+- `+vmem` を付けると、ベクトルのメモリ側の動きを表示する。

@@ -1,0 +1,94 @@
+top M4_DMISS  period 770 ps (1299 MHz)  ASAP7 RVT TT, placed and sized (OpenROAD)
+netlist        1 s  worst slack    105.5 ps  tns       0.0 ns  cells 17278  area 25501 um2
+placed       204 s  worst slack   -260.5 ps  tns     -24.2 ns  cells 16458  area 25552 um2
+repaired     207 s  worst slack   -184.5 ps  tns     -18.9 ns  cells 17491  area 25734 um2
+sized        209 s  worst slack     -0.5 ps  tns      -0.3 ns  cells 17521  area 25737 um2
+legal        224 s  worst slack    -34.3 ps  tns      -0.3 ns  cells 17521  area 25737 um2
+final        226 s  worst slack     -1.2 ps  tns      -0.3 ns  cells 17520  area 25737 um2
+time 229 s
+endpoints over the period: 1, total -0.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 2843 endpoints read): worst slack, endpoints, name
+      -1.2    64  p_d[]
+       1.5    28  n_vt[]
+       3.1    34  wr_line[]
+       7.3     4  e_k[]
+       7.8    64  a_n[]
+      12.5     1  x_hit
+      13.9    28  f_vt[]
+      14.6     1  f_hit
+      14.6     1  n_hit
+      17.2    64  us_data[]
+      18.8     1  x_miss
+      20.2     3  f_way[]
+      22.2     3  e_way[]
+      46.5     1  n_wt
+      49.4     8  us_be[]
+      49.9    37  us_pa[]
+      57.3     8  p_be[]
+      59.1     1  f_vv
+      59.7     1  n_vv
+      60.2    37  p_pa[]
+      60.6     3  x_way[]
+      82.2   512  g_dty[].dm[]
+     104.1     1  p_v
+     105.4    49  g_tag2[].tm
+     106.8     1  _29878_
+     107.0     1  _29882_
+     108.2     1  _29880_
+     108.2     1  x_uc
+     110.8     3  n_way[]
+     112.5     1  x_pt
+     115.3     1  _29877_
+     118.0     1  _29879_
+     118.1     1  _29881_
+     120.3     1  c_any
+     121.5     1  x_eb
+     126.8     4  a_op[]
+     138.2    10  q1_line[]
+     144.3     1  a_w
+all paths: worst slack -1.2 ps -> fmax 1297 MHz (771 ps), 19 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      -1.2  19  r_v -> p_d[1]$_DFF_P_
+       1.0  18  r_v -> p_d[5]$_DFF_P_
+       1.1  19  r_v -> p_d[0]$_DFF_P_
+       1.5  29  look$_DFF_PN0_ -> n_vt[26]$_DFF_P_
+       1.6  18  r_v -> p_d[62]$_DFF_P_
+       2.0  18  r_v -> p_d[41]$_DFF_P_
+       2.0  19  r_v -> p_d[34]$_DFF_P_
+       2.2  18  r_v -> p_d[7]$_DFF_P_
+       2.3  19  r_v -> p_d[46]$_DFF_P_
+       2.3  29  look$_DFF_PN0_ -> n_vt[27]$_DFF_P_
+       2.4  19  r_v -> p_d[10]$_DFF_P_
+       2.7  18  r_v -> p_d[9]$_DFF_P_
+       2.9  29  look$_DFF_PN0_ -> n_vt[20]$_DFF_P_
+       3.1  18  r_v -> p_d[14]$_DFF_P_
+       3.1  30  ns[0]$_DFF_PN0_ -> wr_line[13]$_DFF_P_
+       3.2  30  ns[0]$_DFF_PN0_ -> wr_line[24]$_DFF_P_
+       3.2  18  r_v -> p_d[45]$_DFF_P_
+       3.4  18  r_v -> p_d[15]$_DFF_P_
+       3.5  18  r_v -> p_d[12]$_DFF_P_
+       3.8  30  ns[0]$_DFF_PN0_ -> wr_line[29]$_DFF_P_
+  failing endpoints of these by name: p_d$_DFF_P_ 1
+reg2reg: worst slack -0.1 ps -> fmax 1299 MHz (770 ps), 23 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      -0.1  23  e_k[1]$_DFF_PN0_ -> p_d[1]$_DFF_P_
+       1.5  29  look$_DFF_PN0_ -> n_vt[26]$_DFF_P_
+       2.1  22  e_k[1]$_DFF_PN0_ -> p_d[5]$_DFF_P_
+       2.2  23  e_k[1]$_DFF_PN0_ -> p_d[0]$_DFF_P_
+       2.3  29  look$_DFF_PN0_ -> n_vt[27]$_DFF_P_
+       2.7  22  e_k[1]$_DFF_PN0_ -> p_d[62]$_DFF_P_
+       2.9  29  look$_DFF_PN0_ -> n_vt[20]$_DFF_P_
+       3.1  22  e_k[1]$_DFF_PN0_ -> p_d[41]$_DFF_P_
+       3.1  23  e_k[1]$_DFF_PN0_ -> p_d[34]$_DFF_P_
+       3.1  30  ns[0]$_DFF_PN0_ -> wr_line[13]$_DFF_P_
+       3.2  30  ns[0]$_DFF_PN0_ -> wr_line[24]$_DFF_P_
+       3.2  22  e_k[1]$_DFF_PN0_ -> p_d[7]$_DFF_P_
+       3.3  23  e_k[1]$_DFF_PN0_ -> p_d[46]$_DFF_P_
+       3.4  23  e_k[1]$_DFF_PN0_ -> p_d[10]$_DFF_P_
+       3.8  30  ns[0]$_DFF_PN0_ -> wr_line[29]$_DFF_P_
+       3.8  22  e_k[1]$_DFF_PN0_ -> p_d[9]$_DFF_P_
+       4.2  22  e_k[1]$_DFF_PN0_ -> p_d[14]$_DFF_P_
+       4.3  30  ns[0]$_DFF_PN0_ -> wr_line[22]$_DFF_P_
+       4.3  22  e_k[1]$_DFF_PN0_ -> p_d[45]$_DFF_P_
+       4.3  30  ns[0]$_DFF_PN0_ -> wr_line[39]$_DFF_P_
+  failing endpoints of these by name: p_d$_DFF_P_ 1

@@ -21,6 +21,10 @@
 // on beside them): the value answered, the line afterwards, an SC against a
 // reservation kept here; stores to a device: in order, once, no write of the D$;
 // S3.2: M4_MMU's reads (pt_*), at any time: the program's word as of a moment while it was asked.
+// P2 V2: the vector unit's lines (pb_*), a few at a time, with no atomic and no store to the same line
+// meanwhile (loads' lines, prefetches and M4_MMU go on): when one to be read is answered the L2 has the program's
+// words; one to be written is not in the D$ nor asked for, and is written some cycles later, reads of it by
+// M4_DMISS held until then (as M4_VLSU does).
 // the walk of fence.i: at its end the L2 has every line the D$ had at its start.
 //---------------------------------------------------------------------------
 #include "VM4_DMISS.h"
@@ -56,10 +60,11 @@ int main(int argc, char** argv)
     int usd = 0;                                        // the device's answers whose store is not done yet
     bool pt = false; uint64_t pa = 0, npt = 0; std::vector<uint64_t> pvs;   // M4_MMU's: the values its word has had
     bool rs = false; uint64_t rsa = 0; bool cl = false;
+    struct Vl { uint64_t l; bool st; int w; }; std::deque<Vl> pq, pw; size_t pn = 0; uint64_t npr = 0, npw = 0, nph = 0;   // the vector unit's lines: asked (pn taken), to be written
     int err = 0; uint64_t cyc = 0, nsoon = 0, npair = 0, nld = 0, nst = 0, nwr = 0, nrd = 0, idle = 0;
     auto bad = [&](const char* s) { if (err++ < 10) printf("cycle %llu: %s\n", (unsigned long long)cyc, s); };
     auto find = [&](uint64_t l) { for (int w = 0; w < 8; w++) if (dc[l & 63][w].v && dc[l & 63][w].l == l) return w; return -1; };
-    t.clk = 0; t.rst_n = 1; t.eb_v = t.eb_we = 0; t.at_v = t.pt_v = t.cl_v = t.us_done = t.ld_v = t.dr_v = t.rd_rdy = t.r_v = t.wr_done = 0; t.wr_word = 0; t.eval();
+    t.clk = 0; t.rst_n = 1; t.eb_v = t.eb_we = 0; t.at_v = t.pt_v = t.pb_v = t.cl_v = t.us_done = t.ld_v = t.dr_v = t.rd_rdy = t.r_v = t.wr_done = 0; t.wr_word = 0; t.eval();
     t.rst_n = 0; t.eval(); for (int i = 0; i < 3; i++) { t.clk = 1; t.eval(); t.clk = 0; t.eval(); }
     t.rst_n = 1; t.eval();
     std::deque<uint64_t> fin; bool ending = false;
@@ -73,9 +78,15 @@ int main(int argc, char** argv)
                 if (rng() % (ph & 1 ? 40 : 6) == 0 && find(l) < 0 && !in) lq.push_back(l);
             }
             else if (fin.size()) { lq.push_back(fin.front()); fin.pop_front(); }
-            else if (lq.empty() && sq.empty() && rq.empty() && !t.wr_v) break;
+            else if (lq.empty() && sq.empty() && rq.empty() && pq.empty() && pw.empty() && !t.wr_v) break;
         }
-        if (!have && !at && !cl && sq.empty() && !ending && rng() % 12 == 0) {
+        if (!have && !at && !cl && sq.empty() && !ending && pq.size() + pw.size() < 4 && rng() % (pq.size() + pw.size() ? 3 : 20) == 0) {
+            uint64_t l = lines[rng() % lines.size()];
+            if (rng() & 1) { int s = lines[rng() % lines.size()] & 63, w = rng() % 8; if (dc[s][w].v) l = dc[s][w].l; }
+            if (lq.size() && rng() % 4 == 0) l = lq[rng() % lq.size()];
+            pq.push_back({l, (bool)(rng() & 1), 0});
+        }
+        if (!have && !at && !cl && sq.empty() && !ending && pq.empty() && pw.empty() && rng() % 12 == 0) {
             if (rng() % 48 == 0) { cl = true; ncl++; }
             else {
                 at = true; aw = rng() & 1; aop = rng() % 12; aop = aop == 0 ? 13 : aop + 1; if (aop == 2 && (rng() & 1)) aop = 3;
@@ -92,12 +103,15 @@ int main(int argc, char** argv)
             // half of them to a line that is there (a hit, or a race with its eviction)
             if (rng() & 1) { int s = lines[rng() % lines.size()] & 63, w = rng() % 8; if (dc[s][w].v) l = dc[s][w].l; }
             cur = {(l << 3) | (rng() & 7), (uint8_t)(rng() & 1 ? 0xff : rng()), rng(), false};
-            if (rng() % 8 == 0) { cur.uc = true; cur.pa = (0x11000000ull >> 3) + (rng() & 0x1ff); }
+            for (auto& v : pq) if (v.l == l) have = false;
+            for (auto& v : pw) if (v.l == l) have = false;
+            if (rng() % 8 == 0) { have = true; cur.uc = true; cur.pa = (0x11000000ull >> 3) + (rng() & 0x1ff); }
         }
         if (!pt && !ending && rng() % 40 == 0) { pt = true; pa = (lines[rng() % lines.size()] << 3) | (rng() & 7); pvs.assign(1, ref[pa >> 3][pa & 7]); }
         t.pt_v = pt; t.pt_pa = pa;
         t.ld_v = lq.size() > lt; t.ld_line = lq.size() > lt ? lq[lt] : rng(); t.dr_v = have; t.dr_pa = cur.pa; t.dr_be = cur.be; t.dr_data = cur.d;
         t.at_v = at; t.at_op = aop; t.at_w = aw; t.at_pa = ax.pa; t.at_be = ax.be; t.at_data = ax.d; t.cl_v = cl;
+        t.pb_v = pq.size() > pn; if (t.pb_v) { t.pb_line = pq[pn].l; t.pb_st = pq[pn].st; }
         t.us_done = 0;
         if (t.us_v) {
             if (usw < 0) usw = rng() % 8;
@@ -110,6 +124,7 @@ int main(int argc, char** argv)
             }
         }
         t.rd_rdy = rq.size() < 2 && (rq.empty() || rk >= 5) && rng() % 4 != 0;
+        for (auto& v : pw) if (v.l == t.rd_line) t.rd_rdy = 0;
         t.r_v = 0;
         for (auto& r : rq) if (r.w > 0) { r.w--; }
         if (rq.size() && !rq[0].w && (rk || cyc >= lastw + 4) && (ph != 1 || rng() % 3)) { t.r_v = 1; t.r_data = l2[rq[0].l][rk]; }
@@ -132,6 +147,25 @@ int main(int argc, char** argv)
             nld++; idle = 0;
         }
         if (t.ld_take) { if (lt >= lq.size()) bad("a load taken that did not ask"); else lt++; }
+        // (the writes first: one answered in this cycle is written later)
+        for (auto& v : pw) v.w--;
+        if (pw.size() && pw[0].w <= 0) {
+            for (int k = 0; k < 8; k++) if (rng() & 1) { l2[pw[0].l][k] = ref[pw[0].l][k] = rng(); }
+            pw.pop_front(); npw++;
+        }
+        if (t.pb_done) {
+            if (!pn) bad("a vector line answered that nobody asked");
+            else {
+                Vl v = pq.front(); pq.pop_front(); pn--; idle = 0; npr++;
+                if (l2[v.l] != ref[v.l]) bad("a vector line answered, the L2 without the program's words");
+                if (v.st) {
+                    if (find(v.l) >= 0) bad("a vector line to be written still in the D$");
+                    for (auto& q : rq) if (q.l == v.l) bad("a vector line to be written being filled");
+                    v.w = 1 + rng() % 20; pw.push_back(v);
+                }
+            }
+        }
+        if (t.pb_v && t.pb_rdy) { nph += find(pq[pn].l) >= 0; pn++; }
         nsoon += t.ld_soon; npair += rq.size() == 2;
         if (t.rd_v && t.rd_rdy) {
             uint64_t rl = t.rd_line; rq.push_back({rl, 7 + (rng() & 1 ? 0 : (int)(rng() % 40))}); nrd++;
@@ -225,9 +259,9 @@ int main(int argc, char** argv)
     }
     if (cyc >= 2 * N) bad("the end not reached");
     for (uint64_t l : lines) { int w = find(l); if ((w >= 0 ? dc[l & 63][w].d : l2[l]) != ref[l]) { bad("at the end: not the program's memory"); break; } }
-    printf("tb_M4_DMISS: %llu cycles, loads %llu, stores %llu, atomics %llu (SCs done %llu), entries read %llu, device %llu, walks %llu, lines read %llu (2 asked: %llu cycles), written out %llu: %s\n", (unsigned long long)cyc,
+    printf("tb_M4_DMISS: %llu cycles, loads %llu, stores %llu, atomics %llu (SCs done %llu), entries read %llu, device %llu, walks %llu, vector lines %llu (in the D$ %llu, written %llu), lines read %llu (2 asked: %llu cycles), written out %llu: %s\n", (unsigned long long)cyc,
            (unsigned long long)nld, (unsigned long long)nst,
-           (unsigned long long)nat, (unsigned long long)nsc, (unsigned long long)npt, (unsigned long long)nus, (unsigned long long)ncl, (unsigned long long)nrd, (unsigned long long)npair, (unsigned long long)nwr, err ? "FAIL" : "PASS");
+           (unsigned long long)nat, (unsigned long long)nsc, (unsigned long long)npt, (unsigned long long)nus, (unsigned long long)ncl, (unsigned long long)npr, (unsigned long long)nph, (unsigned long long)npw, (unsigned long long)nrd, (unsigned long long)npair, (unsigned long long)nwr, err ? "FAIL" : "PASS");
     t.final();
     return err ? 1 : 0;
 }

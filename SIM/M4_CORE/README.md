@@ -410,3 +410,11 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - **`NVL=<n> ./build_core.sh cpu`**: the number of lanes (default 2; 0: no vectors).
 - **Bug injection** (`vec/mutate_vec.py`): **59 of 59 detected**. 6 were missed at first. 5 are detected with directed programs (`vec/dir`): the value of a dropped `vmv.x.s` that wakes another µop, a compare's destination inside `vs1`, VS dirty and SD, `mtval` of an older illegal instruction. The other one changed nothing in the behaviour and was replaced; with a program for a `vsetvli` whose AVL comes from a load that missed, it is detected too. None of them was an error in the RTL.
 - 16 injections of the other scripts no longer applied, their text in the RTL having changed, and were corrected (`mutate_core.py` 7, `fp/mutate_fp.py` 3, `priv/mutate_sys.py` 3, `M4_UNIT/M4_SYS/mutate.py` 3). Run again, all 16 are detected. `M4_SYS`'s has 3 new ones, for the vector CSRs and `vsetvl`.
+
+### Loads and stores (P2 V2, 2026-12-31, `Plan/P2.md` 8.4)
+
+- **2 more kinds in `gen_v.py`**: `vm`, scalar and vector loads and stores on the same places; `vp`, the same under Sv39 and the PMP, with page faults. `KIND=mp vec/run_vec.sh` runs these two only.
+- When a vector load or store traps, what Spike had written before (registers, `vstart`, memory) is put back before the comparison.
+- **New in `vec/dir`**: `nols_dev` (devices are access faults; Spike lets them through, so it judges by itself, not compared), `smc` (runs instructions written by a vector store), `twocause` (faults in 2 pages), `masklook` (mispredictions while the elements are looked at one by one), `vlslegal1` to `3` (legal or not, under every `vtype`; `vlslegal.inc`), `vsorder` (the order of scalars and vectors, evictions in the L2)
+- **Bug injection `vec/mutate_vls.py`** (an L2 of 16 KB; `results/mutate_vls.txt`). Do not run it together with `vec/run_vec.sh` or `vec/mutate_vec.py`: each of them makes `vec/work` again.
+- `+vmem` prints what the vector unit's memory side does.

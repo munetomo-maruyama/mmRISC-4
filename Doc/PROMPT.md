@@ -6666,3 +6666,24 @@ Vivado is done.
 
 **The SoC with 2 vector lanes meets 100 MHz: +0.122 ns, nothing failing. V1 is done.** 95.4k LUTs (71.3 %), 89.5 % of the slices, 51 DSPs; the vector part about 7,560 LUTs. The lanes' places did not have to be given, and their registers were not merged. The worst paths are outside the vector unit. The bitstream is saved but not run on the board yet. Asked: go on to V2, loads and stores?
 <!-- /answer -->
+
+## 131. 2026-12-31 00:55:21 JST
+
+```text
+Go on to V2.
+```
+
+<!-- answer -->
+**Claude Code's answer (over several turns, with background work between them)**
+
+**V2, the vectors' unit-stride loads and stores, is made and verified; the SoC's run in Vivado is under way.** (Details: `Plan/P2.md` 8.4.)
+
+- New: `M4_VAG` (addresses, exceptions), `M4_VLSU` (requests to the L2, 128 bits at a time), a vector port in the L2, a second copy of the D$'s tags for the coherence.
+- 3,738 vector runs against Spike and P1's regression without a failure; CoreMark 5.652/MHz, the same to the cycle.
+- Bug injection: all of 83 + 59 + 140 + 192 + 81 detected. In the first round 16 of the 87 for loads and stores were missed: 12 were holes in the tests, closed with new directed programs, 4 changed nothing that a program can see. One of the core's was ill-formed and was written anew.
+- One new program was cut off by the limit of cycles under the debugger. It was split into 3, with the same content and the settings unchanged.
+- Errors found and corrected on the way: a scalar load could get an older store's data past a vector store; `mtval` of a masked misaligned access one element too far.
+- Speed: a copy 7.4 bytes a cycle at LMUL 8 (scalar: 4.0), reads alone 12.8.
+- ASAP7 after placement: the vector unit 1,298 MHz (goal 1,299). **The L2, placed for the first time, only 488 MHz** (845 before V2), because of the long wires between its SRAMs: proposed as a piece of work of its own.
+- Asked: is the Vivado run finished?
+<!-- /answer -->

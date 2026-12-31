@@ -10,6 +10,12 @@
 #          data over vector instructions (mispredicted ones), the vector CSRs, fences, cbo.zero, atomics
 #     vx   the same with illegal ones: registers not aligned to LMUL, v0 written under a mask, a mask inside a
 #          source, forms that do not exist, vill, vstart not 0, writes of read-only CSRs, mstatus.VS off for a while
+#     vm   loads and stores (P2 V2): unit stride, masks, whole registers, masked or not, some not aligned, vstart not 0
+#          now and then, among scalar ones of all kinds and atomics on the same places (around the ends of a few pages
+#          mostly), and the arithmetic of vi
+#     vp   the same under Sv39 (M mode with MPRV, MPP = U): 16 pages of a window, each with any permission, two may
+#          be the same memory; PMP takes one away now and then; their entries are written anew all the time (by scalar and by vector stores), and the
+#          handler repairs the one that faulted and goes again
 #
 # The handler steps over an instruction that trapped, and returns from an interrupt (run with -irq). What vtype holds is
 # known here at every place (a branch's target starts with a vsetvli): multiplies at SEW 64 (not there before V3) are
@@ -20,6 +26,9 @@ import random, sys
 kind, seed, n = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 R = random.Random(kind + str(seed))
 ILL = kind == 'vx'
+PG = kind == 'vp'
+MEM = kind in ('vm', 'vp')
+NP = 16                               # the window's pages (x20)
 D = ['x%d' % i for i in range(5, 16)]
 out = []
 p = out.append
@@ -132,6 +141,71 @@ def vins():
     return '%s.v%s v%d, %s, v%d%s' % (op, f, vd, src(f), reg(), m)
 
 
+def addr(al):                                 # x28: a place in the window, a multiple of 1 << al mostly
+    k = R.random()
+    if k < .35:                               # a page's end
+        o = R.choice([1, 1, 1, 2, 5]) * 4096 + R.randint(-40, 8) * 8
+    elif k < .80:                             # a few lines, everything meets there
+        o = R.randint(0, 48) * 8
+    elif k < .93:                             # the same lines of the D$'s sets, other tags
+        o = R.randrange(NP) * 4096 % (NP * 4096 - 4096) + R.randint(0, 24) * 8
+    else: o = R.randrange(0, NP * 4096 - 512) & ~7
+    if al < 3 and R.random() < .6: o += R.randrange(0, 8) >> al << al
+    if al and R.random() < .02: o += R.randint(1, 7)
+    k = R.random()
+    if k < .5: p('li x28, %d\nadd x28, x28, x20' % o)
+    else:                                     # known late
+        a = R.choice(D)
+        p('andi x28, %s, %d' % (a, R.choice([0xf8, 0x78, 0x1f8]) if k < .8 else 0x40))
+        if k > .9: p('mul x28, x28, x28\nandi x28, x28, 0x7f8')
+        p('li x29, %d\nadd x28, x28, x29\nadd x28, x28, x20' % (o & ~7 if al == 3 else o))
+
+
+def vmem():
+    k = R.random()
+    st = R.random() < .5
+    if k < .16:                               # whole registers
+        g = R.randint(0, 3); e = 0 if st else R.randint(0, 3)
+        addr(e)
+        p('vs%dr.v v%d, (x28)' % (1 << g, R.randrange(0, 32 >> g) << g) if st else 'vl%dre%d.v v%d, (x28)' % (1 << g, 8 << e, R.randrange(0, 32 >> g) << g))
+        return
+    if vill: return
+    if k < .24:
+        addr(0); p('v%sm.v v%d, (x28)' % ('s' if st else 'l', R.randint(0, 31)))
+        return
+    e = R.choice([e for e in range(4) if -3 <= lm + e - sew <= 3])
+    l = max(lm + e - sew, 0)
+    m = mask()
+    vd = R.randrange(0, 32 >> l) << l
+    if m and vd == 0 and not st: vd = 1 << l
+    if R.random() < .04: p('csrwi vstart, %d' % R.choice([1, 2, 5, 31]))
+    addr(e)
+    p('v%se%d.v v%d, (x28)%s' % ('s' if st else 'l', 8 << e, vd, m))
+
+
+def smem():
+    k = R.random()
+    a = R.choice(D)
+    if k < .45: s = R.randint(0, 3); addr(s); p('%s %s, 0(x28)' % (R.choice([('lb', 'lbu'), ('lh', 'lhu'), ('lw', 'lwu'), ('ld', 'ld')][s]), a))
+    elif k < .85: s = R.randint(0, 3); addr(s); p('s%s %s, 0(x28)' % ('bhwd'[s], a))
+    elif k < .90: addr(3); p('fld f%d, 0(x28)' % R.randint(0, 7))
+    elif k < .95: addr(3); p('fsd f%d, 0(x28)' % R.randint(0, 7))
+    elif k < .98: addr(3); p('amo%s.d %s, %s, (x28)' % (R.choice(['add', 'swap', 'xor']), a, R.choice(D)))
+    else: addr(3); p('cbo.zero (x28)')
+
+
+def pte():
+    i = R.randrange(NP)
+    pg = '(buf + %d)' % (4096 * (i if R.random() < .7 else R.randrange(NP)))
+    f = R.choice([0xd7] * 5 + [0xd3, 0xd9, 0xd6, 0x97, 0x57, 0xc7, 0x17])     # R only, X only, V, A, D missing, not U's
+    p('la x28, pt0 + %d\nla x29, %s\nsrli x29, x29, 2\nori x29, x29, 0x%x' % (8 * i, pg, f))
+    if R.random() < .6: p('sd x29, 0(x28)\nsfence.vma')
+    else:
+        global sew, lm, vill
+        p('vsetivli x0, 1, e64, m1, ta, ma\nvmv.s.x v%d, x29\nvse64.v v%d, (x28)\nsfence.vma%s' % ((R.randint(0, 31),) * 2 + (R.choice(['', ' x0, x0']),)))
+        sew, lm, vill = 3, 0, False
+
+
 def odd():                                    # instructions that are not there
     f6, f3, vm, vs2 = R.choice([(0b000010, 3, 1, None), (0b000011, 0, 1, None), (0b000100, 3, 1, None), (0b000101, 3, 1, None),
         (0b000110, 3, 1, None), (0b000111, 3, 1, None), (0b011010, 3, 1, None), (0b011011, 3, 1, None), (0b011110, 0, 1, None),
@@ -174,6 +248,13 @@ def csr():
 
 def piece(depth=0):
     global lab, vson
+    if MEM and R.random() < .62:
+        k = R.random()
+        if PG and k < .06: return pte()
+        if PG and k < .075: return p('la x28, buf + %d\nsrli x28, x28, 2\nori x28, x28, 0x1ff\nli x29, 0x%x\ncsrw pmpaddr0, x28\ncsrw pmpcfg0, x29' % (4096 * R.randrange(NP), 0x1f18 | R.choice([0, 1, 3, 4, 7])))
+        if PG and k < .09: return p('li x28, 0x80000\n%s mstatus, x28' % R.choice(['csrs', 'csrc']))
+        for _ in range(R.choice([1, 1, 1, 2, 3, 8 if k < .2 else 2])): (vmem if R.random() < .6 else smem)()
+        return
     k = R.random()
     if k < .16: vset()
     elif k < .56:
@@ -217,6 +298,14 @@ p('la x28, handler\ncsrw mtvec, x28\nli x28, 0x%x\ncsrs mstatus, x28' % (0x2000 
 for i, r in enumerate(D): p('li %s, %d' % (r, val()))
 for i in range(8): p('fmv.d.x f%d, %s' % (i, D[i]))
 p('la x20, buf')
+if PG:
+    p('li x28, -1\ncsrw pmpaddr1, x28\nli x28, 0x1f00\ncsrw pmpcfg0, x28')
+    p('la x28, pt2\nsrli x28, x28, 12\nli x29, 8 << 60\nor x28, x28, x29\ncsrw satp, x28\nsfence.vma')
+    p('la x28, buf\nla x29, pt0\nli x27, %d\n7: srli x5, x28, 2\nori x5, x5, 0xd7\nsd x5, 0(x29)\nsd x5, 1024(x29)' % NP)
+    p('li x5, 4096\nadd x28, x28, x5\naddi x29, x29, 8\naddi x27, x27, -1\nbnez x27, 7b')
+    p('la x28, pt1\nsrli x28, x28, 2\nori x28, x28, 1\nla x29, pt2\nsd x28, 8(x29)\nli x28, 0x200000df\nsd x28, 16(x29)')
+    p('la x28, pt0\nsrli x28, x28, 2\nori x28, x28, 1\nla x29, pt1\nsd x28, 0(x29)')
+    p('li x28, 0x1800\ncsrc mstatus, x28\nli x28, 0x20000\ncsrs mstatus, x28\nsfence.vma\nli x20, 0x40000000')
 # every element of every register: vl from 32 down to 1 over 4 groups of 8
 p('li x27, 32\nli x28, 0x9E3779B97F4A7C15\n9:\nvsetvli x0, x27, e64, m8, tu, mu')
 for i, v in enumerate((0, 8, 16, 24)): p('mul x5, x5, x28\naddi x5, x5, %d\nvmv.v.x v%d, x5' % (2 * i + 1, v))
@@ -225,11 +314,19 @@ p('li x28, 0xA88\ncsrw mie, x28\ncsrsi mstatus, 8')
 p('li x27, %d\nloop:' % R.randint(3, 6))
 vset(True)
 for _ in range(n): piece()
+if MEM:                                       # the hot part read again by scalars, more by vectors
+    vset(True)
+    p('mv x28, x20\nli x29, 100\n6: ld x5, 0(x28)\nxor x6, x6, x5\naddi x28, x28, 8\naddi x29, x29, -1\nbnez x29, 6b')
+    p('mv x28, x20\nli x29, 28\n6: vl8re8.v v8, (x28)\nvadd.vv v0, v0, v8\naddi x28, x28, 256\naddi x29, x29, -1\nbnez x29, 6b')
 p('addi x27, x27, -1\nbeqz x27, 8f\nj loop\n8:')
 p('csrci mstatus, 8\nli x28, 0x600\ncsrs mstatus, x28\nfence\ncsrr x5, vl\ncsrr x6, vtype\ncsrr x7, vstart\ncsrr x8, vcsr\ncsrr x9, mstatus\nfence\nfence')
 p('.globl pass\npass: j pass')
-p('.align 2\nhandler:\ncsrr x31, mcause\nbltz x31, 1f\ncsrr x31, mepc\naddi x31, x31, 4\ncsrw mepc, x31\n%s\n1: mret' % R.choice(['', 'csrr x31, mtval', 'csrr x31, mstatus']))
+if PG: p('.align 2\nhandler:\ncsrr x31, mcause\nbltz x31, 1f\nandi x31, x31, 5\naddi x31, x31, -5\nbeqz x31, 2f\ncsrr x31, mepc\naddi x31, x31, 4\ncsrw mepc, x31\n1: mret\n'
+         '2: csrwi pmpcfg0, 0\nli x31, 0x1f00\ncsrw pmpcfg0, x31\ncsrr x31, mtval\nsrli x31, x31, 12\nandi x31, x31, 15\nla x30, pt0\nsh3add x30, x31, x30\nld x31, 1024(x30)\nsd x31, 0(x30)\nsfence.vma\nmret')
+else: p('.align 2\nhandler:\ncsrr x31, mcause\nbltz x31, 1f\ncsrr x31, mepc\naddi x31, x31, 4\ncsrw mepc, x31\n%s\n1: mret' % R.choice(['', 'csrr x31, mtval', 'csrr x31, mstatus']))
 p('.section .tohost,"aw"\n.align 6\n.globl tohost\ntohost: .dword 0\n.align 6\n.globl fromhost\nfromhost: .dword 0')
-p('.data\n.align 6\nbuf:')
-for _ in range(256): p('.dword 0x%x' % R.getrandbits(64))
+p('.data\n.align %d\nbuf:' % (12 if MEM else 6))
+for _ in range(NP * 512 if MEM else 256): p('.dword 0x%x' % R.getrandbits(64))
+if MEM: p('.zero 4096')
+if PG: p('.align 12\npt2: .zero 4096\npt1: .zero 4096\npt0: .zero 4096')
 print('\n'.join(out))

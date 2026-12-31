@@ -24,10 +24,10 @@ MUT = [
     (V, "assign tail_n = kf ? cp : kv", "assign tail_n = kv", 'a flush drops nothing'),
     (V, "tail + ptr_t'(d_v && d_cko);", "tail;", "a checkpoint's tail without the older one of its group"),
     (V, "tail + ptr_t'(d_v && d_cko);", "tail + ptr_t'(d_v);", "a checkpoint's tail with the younger one of its group"),
-    (V, "< ptr_t'(NE - 1);", "< ptr_t'(NE + 1);", 'one too many in the queue'),
+    (V, "< ptr_t'(NE - 1) && mt_rm;", "< ptr_t'(NE + 1) && mt_rm;", 'one too many in the queue'),
     (V, "if (ptr_t'(rp - ip) > ptr_t'(tail - ip)) rp <= tail;", "rp <= rp;", 'what was looked at of the dropped ones stays'),
     (V, "else if (kq2)      v_s <= vst_t'(b_st[rl]);\n", "\n", 'vl and vtype not taken back'),
-    (V, "if (sv_q)          b_st[rl]   <= v_s;\n        else if", "if", "vsetvl's state not kept for a restore"),
+    (V, "if (sv_q)    b_st[rl]   <= v_s;\n        else if", "if", "vsetvl's state not kept for a restore"),
     (V, "else if (go && !ok) bad <= 1'b1;", "", 'after an illegal one: it goes on'),
     (V, "bad <= bad && ptr_t'(rp - ip) < ptr_t'(tail - ip);", "bad <= bad;", 'an illegal one of a wrong path is not forgotten'),
     (V, "bad <= bad && ptr_t'(rp - ip) < ptr_t'(tail - ip);", "bad <= 1'b0;", 'an illegal one forgotten at the restore of a younger branch'),
@@ -46,7 +46,7 @@ MUT = [
     # legality
     (V, "ok = !v_s.vill && vst == '0 &&", "ok = vst == '0 &&", 'vill not looked at'),
     (V, "ok = !v_s.vill && vst == '0 &&", "ok = !v_s.vill &&", 'vstart not looked at'),
-    (V, "(r_cfg || vst == '0 || ip[EW-1:0] == r0_e);", "1'b1;", 'vstart looked at before an older vset* has set it to 0'),
+    (V, "(r_cfg || vz || r0_o)", "1'b1", 'vstart looked at before an older vset* has set it to 0'),
     (V, "if (!vm && mb && vd == 5'd0) ok = 1'b0;", "", 'v0 written under a mask'),
     (V, "if ((vs2[2:0] & lm) != 3'd0) ok = 1'b0;", "", 'vs2 not aligned'),
     (V, "if ((vs1[2:0] & lm) != 3'd0 && vv) ok = 1'b0;", "if ((vs1[2:0] & lm) != 3'd0) ok = 1'b0;", "a scalar's number taken for a register group"),
@@ -60,8 +60,8 @@ MUT = [
     (V, "(r1 ? big : rd) || a > vmax", "(r1 && big) || a > vmax", 'rs1 x0: vl kept'),
     (V, "r.vill = vill;", "r.vill = 1'b0;", 'vill never set'),
     (V, "r.t    = vill ? 8'd0 : t;", "r.t    = t;", 'vtype kept when it is illegal'),
-    (V, "else if (sv || (pop && h.cfg)) vst <= '0;\n        else", "else", 'vstart not set to 0'),
-    (V, "&& vu_e && !sv", "&& !sv", 'the unit not waited for'),
+    (V, "else if (sv || v_z) vst <= '0;\n        else", "else", 'vstart not set to 0'),
+    (V, "&& vu_e && ls_e && !sv", "&& ls_e && !sv", 'the unit not waited for'),
     (P, "|| (t[2] && t[4:3] >= t[1:0]);", "|| (t[2] && t[4:3] > t[1:0]);", 'SEW over LMUL * 64 taken'),
     (X, "isv ? (vs == 2'b00 && !dm) || (wants && a[11]) :", "isv ? (wants && a[11]) :", 'the vector CSRs with VS off'),
     (X, "isv ? (vs == 2'b00 && !dm) || (wants && a[11]) :", "isv ? (vs == 2'b00 && !dm) :", 'vl written by a CSR instruction'),
@@ -86,24 +86,29 @@ MUT = [
     (B, "2'(c[0] && hp[0].vc) + 2'(c[1] && hp[1].vc) + 2'(c[2] && hp[2].vc);", "2'(c[0] && hp[0].vc) + 2'(c[1] && hp[1].vc);", 'the third commit not counted'),
 ]
 
-def run_(i, m):
+ENV, TAG = {}, 'mv'                    # (mutate_vls.py's)
+def run_(i, m, unit=None):
     f, old, new, desc = m
     src = open(os.path.join(RTL, f)).read()
     if src.count(old) != 1:
         return i, 'NOT APPLIED', desc
-    d = os.path.join(HERE, '../obj/mv%d' % i)
+    d = os.path.join(HERE, '../obj/%s%d' % (TAG, i))
     shutil.rmtree(d, ignore_errors=True)
     for k in ('M4', 'CORE'): shutil.copytree(os.path.join(RTL, k), os.path.join(d, k))
     open(os.path.join(d, f), 'w').write(src.replace(old, new))
-    env = dict(os.environ, M4_RTL=os.path.join(d, 'M4'), CORE_RTL=os.path.join(d, 'CORE'), OBJ=os.path.join(d, 'obj'))
+    env = dict(os.environ, M4_RTL=os.path.join(d, 'M4'), CORE_RTL=os.path.join(d, 'CORE'), OBJ=os.path.join(d, 'obj'), **ENV)
     b = [os.path.join(HERE, '../build_core.sh'), 'cpu']
     if subprocess.run(b, env=env, capture_output=True).returncode and subprocess.run(b, env=env, capture_output=True).returncode:
         return i, 'BUILD FAILED', desc
     env.update(BIN=os.path.join(d, 'obj/VM4_CPU'), NOBUILD='1', J='2', FAST='1', OUT=os.path.join(d, 'out.txt'))
     r = subprocess.run([os.path.join(HERE, 'run_vec.sh')], env=env, capture_output=True, text=True, timeout=3000)
     n = [l for l in r.stdout.split('\n') if l.startswith('programs run')]
+    rc = r.returncode
+    if not rc and unit:
+        rc = subprocess.run([os.path.join(HERE, '../../M4_UNIT', unit, 'run.sh')], env=env, capture_output=True, timeout=900).returncode
+        if rc: desc += ' [the unit bench]'
     shutil.rmtree(d, ignore_errors=True)
-    return i, 'DETECTED' if r.returncode else 'NOT DETECTED', desc
+    return i, 'DETECTED' if rc else 'NOT DETECTED', desc
 
 run = part.keep(run_, os.path.abspath(__file__), RTL)
 

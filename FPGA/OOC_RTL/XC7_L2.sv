@@ -7,7 +7,7 @@ module XC7_L2 (
     input  logic rst_n,
     output logic o
 );
-    localparam int IW = 238, OW = 228;
+    localparam int IW = 423, OW = 359;
     logic [63:0]   lfsr;
     logic [IW-1:0] in, inq;
     logic [OW-1:0] out, outq;
@@ -30,7 +30,10 @@ module XC7_L2 (
         .r_data(out[11 +: 64]), .ev_req(out[75]), .ev_miss(out[76]), .ev_evict(out[77]),
         .m_arvalid(out[78]), .m_araddr(out[79 +: 40]), .m_rready(out[119]), .m_awvalid(out[120]),
         .m_awaddr(out[121 +: 40]), .m_wvalid(out[161]), .m_wdata(out[162 +: 64]), .m_wlast(out[226]),
-        .m_bready(out[227])
+        .m_bready(out[227]),
+        // (the vector unit's 128 bits: P2 V2)
+        .v_v(inq[238]), .v_we(inq[239]), .v_line(inq[240 +: 34]), .v_b0(inq[274 +: 2]), .v_b1(inq[276 +: 2]), .v_full(inq[278]),
+        .v_wd(inq[279 +: 128]), .v_wbe(inq[407 +: 16]), .v_rdy(out[228]), .v_wpop(out[229]), .rv_v(out[230]), .rv_d(out[231 +: 128])
     );
 
     always_ff @(posedge clk) begin

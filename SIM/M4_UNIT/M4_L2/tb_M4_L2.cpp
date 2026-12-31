@@ -15,6 +15,8 @@
 // not asked; no line read from memory while its write out is under way; the
 // bursts; a line among the last 2 different ones used in its set is a hit (the
 // PLRU tree never points at them); at the end every line used, read back. Half
+// The vector unit's port (P2 V2): some beats of a line, read or written with random byte enables (or whole
+// lines), often the line after the last one, in bursts; at the end the cycles of 64 whole lines in a row. Half
 // way the L2 is reset with its arrays full (what it held is forgotten: the
 // reference goes back to the memory), so old tags must not hit. The latency of a hit is shown.
 //---------------------------------------------------------------------------
@@ -70,7 +72,12 @@ int main(int argc, char** argv)
     // the memory's side
     bool rd = false, aw = false, wr = false, hold = false; uint64_t ra = 0, wa = 0; int rk = 0, rw = 0, wk = 0, bw = 0; Line wd{};
     std::deque<uint64_t> fin; bool ending = false;
-    t.clk = 0; t.rst_n = 1; t.i_v = t.d_v = t.w_v = 0; t.m_arready = t.m_rvalid = t.m_awready = t.m_wready = t.m_bvalid = 0; t.eval();
+    // the vector unit's: the request, the beats to be written, the reads awaited
+    struct Vb { uint64_t d[2]; };
+    bool vv = false, vwe = false, vfull = false; uint64_t vl = 0; int vb0 = 0, vb1 = 0; Vb vd[4]; uint16_t vbe[4];
+    std::deque<Vb> vq; struct Wb { Vb d; uint16_t be; }; std::deque<Wb> vwq; uint64_t nvr = 0, nvw = 0; int vburst = 0;
+    int strm = -1; uint64_t sl = 0, st0 = 0; double sres[3] = {}; int sk = 0; uint64_t sgot = 0;
+    t.clk = 0; t.rst_n = 1; t.i_v = t.d_v = t.w_v = t.v_v = 0; t.m_arready = t.m_rvalid = t.m_awready = t.m_wready = t.m_bvalid = 0; t.eval();
     t.rst_n = 0; t.eval();
     for (int i = 0; i < 3; i++) { t.clk = 1; t.eval(); t.clk = 0; t.eval(); }
     t.rst_n = 1; t.eval();
@@ -84,7 +91,7 @@ int main(int argc, char** argv)
         if (cyc >= N && !ending) { ending = true; for (auto& i : ref.m) fin.push_back(i.first); }
         // the reset half way: first no more requests, then the write out done
         quiet = cyc >= N / 2 && !did;
-        if (quiet && !pend[0] && !pend[1] && !wait_[0] && !wait_[1] && !wv && !aw && !t.m_awvalid && !t.m_wvalid && q.empty()) {
+        if (quiet && !pend[0] && !pend[1] && !wait_[0] && !wait_[1] && !wv && !vv && vq.empty() && vwq.empty() && !aw && !t.m_awvalid && !t.m_wvalid && q.empty()) {
             t.rst_n = 0; t.eval(); t.clk = 1; t.eval(); t.clk = 0; t.eval(); t.rst_n = 1; t.eval();
             for (auto& i : ref.m) i.second = mem.at(i.first);
             mru.clear(); did = true; quiet = false;
@@ -95,8 +102,23 @@ int main(int argc, char** argv)
                 else if (fin.size()) { pend[p] = true; pl[p] = fin.front(); fin.pop_front(); }
             }
         if (!wv && !ending && !quiet && rng() % (2 * pace) == 0) { wv = true; wl = pick(); for (auto& x : wx) x = rng(); }
-        if (ending && !fin.size() && !pend[0] && !pend[1] && !wait_[0] && !wait_[1] && !wv) break;
+        if (!vv && !ending && !quiet && (vburst ? rng() % 4 != 0 : rng() % (2 * pace) == 0)) {
+            if (vburst) { vburst--; if (rng() % 8) vl++; }
+            else { vl = pick(); if (rng() % 2) vburst = rng() % 12; vwe = rng() % 2; }
+            if (rng() % 4 == 0) vwe = !vwe;
+            vv = true; vb0 = rng() % 4; vb1 = vb0 + rng() % (4 - vb0); if (rng() % 2) { vb0 = 0; vb1 = 3; }
+            bool all = rng() % 2; vfull = vwe && all && vb0 == 0 && vb1 == 3;
+            for (int b = 0; b < 4; b++) { vd[b] = {{rng(), rng()}}; vbe[b] = all ? 0xffff : rng(); }
+        }
+        if (ending && !fin.size() && !pend[0] && !pend[1] && !wait_[0] && !wait_[1] && !wv && !vv && vq.empty() && vwq.empty()) {
+            // the last lines: 64 in a row, read twice (the first time perhaps not there), then written
+            if (strm < 0) { strm = 0; sl = lines[0] & ~63ull; sk = 0; st0 = cyc; sgot = 0; }
+            if (sk == 3) break;
+        }
         t.i_v = pend[0]; t.i_line = pl[0]; t.d_v = pend[1]; t.d_line = pl[1]; t.w_v = wv; t.w_line = wl;
+        if (strm >= 0 && !vv && strm < 64) { vv = true; vwe = sk == 2; vl = sl + strm; vb0 = 0; vb1 = 3; vfull = vwe; for (int b = 0; b < 4; b++) { vd[b] = {{rng(), rng()}}; vbe[b] = 0xffff; } }
+        t.v_v = vv; t.v_we = vwe; t.v_line = vl; t.v_b0 = vb0; t.v_b1 = vb1; t.v_full = vfull;
+        if (vwq.size()) { for (int j = 0; j < 4; j++) t.v_wd[j] = vwq[0].d.d[j / 2] >> (32 * (j % 2)); t.v_wbe = vwq[0].be; }
         auto luck = [&]() { return fast || rng() % 3; };
         t.m_arready = !rd && luck();
         t.m_rvalid = 0;
@@ -111,11 +133,33 @@ int main(int argc, char** argv)
             if (pend[p] && (p ? t.d_rdy : t.i_rdy)) {
                 q.push_back({p, ref.at(pl[p]), cyc, false}); pend[p] = false; wait_[p] = true; nr[p]++;
             }
-        if (t.i_rdy && t.d_rdy) bad("two requests taken");
+        if (t.i_rdy + t.d_rdy + (t.v_rdy && t.v_v) > 1) bad("two requests taken");
+        if (t.v_wpop) { if (vwq.empty()) bad("a beat to write that is not there"); else vwq.pop_front(); idle = 0; }
+        if (t.rv_v) {
+            idle = 0; sgot++;
+            if (vq.empty()) bad("a beat not asked for");
+            else {
+                for (int j = 0; j < 4; j++) if (t.rv_d[j] != (uint32_t)(vq[0].d[j / 2] >> (32 * (j % 2)))) { bad("a wrong beat"); break; }
+                vq.pop_front();
+            }
+        }
+        bool vtk = t.v_v && t.v_rdy;
+        if (vtk) {
+            vv = false; idle = 0;
+            Line& x = ref.at(vl);
+            for (int b = vb0; b <= vb1; b++)
+                if (!vwe) { vq.push_back({{x[2 * b], x[2 * b + 1]}}); nvr++; }
+                else {
+                    vwq.push_back({vd[b], vbe[b]}); nvw++;
+                    for (int j = 0; j < 16; j++) if ((vbe[b] >> j) & 1) { uint64_t m = 0xffull << (8 * (j % 8)); uint64_t& y = x[2 * b + j / 8]; y = (y & ~m) | (vd[b].d[j / 8] & m); }
+                }
+            if (strm >= 0) strm++;
+        }
+        if (strm == 64 && !vv && vq.empty() && vwq.empty()) { sres[sk] = (cyc - st0) / 256.0; sk++; strm = sk < 3 ? 0 : 65; st0 = cyc; }
         if (t.w_done) { if (!wv) bad("w_done without a line"); ref.at(wl) = wx; wv = false; nw++; }
         if (t.ev_miss && must) bad("a line just used in its set was evicted");
         if (t.ev_req) {
-            taken = t.i_rdy ? pl[0] : t.d_rdy ? pl[1] : wl;
+            taken = t.i_rdy ? pl[0] : t.d_rdy ? pl[1] : vtk ? vl : wl;
             auto i = mru.find(taken % SETS);
             if (i == mru.end()) { mru[taken % SETS] = {taken, ~0ull}; must = false; }
             else {
@@ -156,9 +200,9 @@ int main(int argc, char** argv)
         if (err > 20) break;
     }
     if (cyc >= N * 2) bad("the end not reached");
-    printf("tb_M4_L2 %d KB, %d ways: %llu cycles, reads %llu I$ / %llu D$, lines written %llu, misses %llu, dirty victims %llu, a hit's first word after %.2f cycles: %s\n",
+    printf("tb_M4_L2 %d KB, %d ways: %llu cycles, reads %llu I$ / %llu D$, lines written %llu, misses %llu, dirty victims %llu, a hit's first word after %.2f cycles; the vector unit's beats %llu read, %llu written, 256 in a row: %.2f, again %.2f, written %.2f cycles each: %s\n",
            SIZE / 1024, WAYS, (unsigned long long)cyc, (unsigned long long)nr[0], (unsigned long long)nr[1], (unsigned long long)nw,
-           (unsigned long long)nmiss, (unsigned long long)nev, latn ? (double)lat / latn : 0.0, err ? "FAIL" : "PASS");
+           (unsigned long long)nmiss, (unsigned long long)nev, latn ? (double)lat / latn : 0.0, (unsigned long long)nvr, (unsigned long long)nvw, sres[0], sres[1], sres[2], err ? "FAIL" : "PASS");
     t.final();
     return err ? 1 : 0;
 }
