@@ -18,7 +18,8 @@
 // The vector unit's port (P2 V2): some beats of a line, read or written with random byte enables (or whole
 // lines), often the line after the last one, in bursts; at the end the cycles of 64 whole lines in a row. Half
 // way the L2 is reset with its arrays full (what it held is forgotten: the
-// reference goes back to the memory), so old tags must not hit. The latency of a hit is shown.
+// reference goes back to the memory), so old tags must not hit; the first reads after
+// it have the tag that the walk leaves in every way (0: nothing was asked), in the 4 sets. The latency of a hit is shown.
 //---------------------------------------------------------------------------
 #include "VM4_L2.h"
 #include "verilated.h"
@@ -83,6 +84,7 @@ int main(int argc, char** argv)
     t.rst_n = 1; t.eval();
     uint64_t idle = 0;
     std::map<uint64_t, std::array<uint64_t, 2>> mru;     // a set's last 2 lines
+    int old = 0;                                        // after that reset: reads still to have the tag 0
     bool did = false, quiet = false; uint64_t taken = 0; bool must = false;
     for (; cyc < N * 2; cyc++) {
         int phase = (cyc >> 12) & 3;                    // busy / paced / no memory wait / both
@@ -94,11 +96,11 @@ int main(int argc, char** argv)
         if (quiet && !pend[0] && !pend[1] && !wait_[0] && !wait_[1] && !wv && !vv && vq.empty() && vwq.empty() && !aw && !t.m_awvalid && !t.m_wvalid && q.empty()) {
             t.rst_n = 0; t.eval(); t.clk = 1; t.eval(); t.clk = 0; t.eval(); t.rst_n = 1; t.eval();
             for (auto& i : ref.m) i.second = mem.at(i.first);
-            mru.clear(); did = true; quiet = false;
+            mru.clear(); did = true; quiet = false; old = 40;
         }
         for (int p = 0; p < 2; p++)
             if (!quiet && !pend[p] && !wait_[p]) {
-                if (!ending) { if (rng() % pace == 0) { pend[p] = true; pl[p] = pick(); } }
+                if (!ending) { if (rng() % pace == 0) { pend[p] = true; if (old) { old--; pl[p] = lines[rng() % 4 * 3 * WAYS] % SETS; } else pl[p] = pick(); } }
                 else if (fin.size()) { pend[p] = true; pl[p] = fin.front(); fin.pop_front(); }
             }
         if (!wv && !ending && !quiet && rng() % (2 * pace) == 0) { wv = true; wl = pick(); for (auto& x : wx) x = rng(); }

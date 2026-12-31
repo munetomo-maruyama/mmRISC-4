@@ -6699,3 +6699,35 @@ Vivado is done.
 
 **The SoC with the vectors' loads and stores meets 100 MHz: +0.111 ns, nothing failing. V2 is done.** 99.2k LUTs (74.2 %), 92.6 % of the slices, 51 DSPs; the vector unit about 11,890 LUTs. The worst paths are inside the L2, the block that is also far from the goal in ASAP7 (488 MHz). Not run on the board yet. Asked: do the L2's stages of wire first, or go on to V3?
 <!-- /answer -->
+
+## 133. 2026-12-31 11:30:06 JST
+
+```text
+The L2 first.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+The effect on speed turned out to be small: with 0, 1 and 2 stages of wire on each side an L2 hit takes 9, 11 and 13 cycles instead of 7. CoreMark loses 12 to 36 cycles of 1.77 million, vector copies next to nothing; a scalar copy of 64 KB takes 4, 9 or 16 % longer. The number of stages is chosen when the placements in ASAP7 are done.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background work)**
+
+- **`M4_L2` reaches 1,280 MHz after placement (the median of 5; 488 before, goal 1,299).** A floorplan for the SRAMs helped most; no stage of wire only was needed. An L2 hit takes 9 cycles instead of 7, CoreMark stays 5.652/MHz.
+- All 11 suites of the regression pass, and CPU_TOP, OpenOCD, the stress tests and LiteX's simulation. The SoC was generated for Vivado (the author's run).
+- One bug injection, "a hit on an invalid way", was not detected: V2's detection had been luck. The unit bench now detects it with every seed.
+<!-- /answer -->
+
+## 134. 2026-12-31 16:53:06 JST
+
+```text
+Vivado's synthesis is done.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+**The SoC with the new L2 meets 100 MHz: +0.056 ns, nothing failing.** 99.4k LUTs (74.3 %), 91.4 % of the slices. The L2 is gone from the worst paths, which are now inside `M4_EXU`; the slack is half of V2's (+0.111 ns), so V3's additions may miss 100 MHz. In ASAP7 the L2 is at 1,280 MHz after placement (488 before), a hit takes 2 cycles more, CoreMark stays 5.652/MHz. The regression passes and all 226 bug injections are detected. Not run on the board yet. Asked: go on to V3?
+<!-- /answer -->

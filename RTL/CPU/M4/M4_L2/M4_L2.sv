@@ -26,9 +26,10 @@
 //   c0  S_IDLE   a request taken; the tags and the PLRU bits read
 //   c1  S_CMP    the 8 tags compared; the victim's way
 //   c2  S_DEC    the way encoded; what to do
-//       S_HIT    read, hit: the 8 words asked, one a cycle (c3 the first):
-//                c4 the block RAMs, c5 their output registers, c6 the bank
-//                chosen: the first word on r_* in c7, then one a cycle
+//       S_HIT    read, hit: the 8 words asked, one a cycle (c3 the first): c4 the
+//                registers at the block RAMs, c5 the block RAMs, c6 their output
+//                registers, c7 the half of the 4 banks chosen (rv_* in c8), c8 the
+//                word: the first one on r_* in c9, then one a cycle
 //       S_WAIT   a miss that needs the memory, or a dirty victim, waits until
 //                the evict buffer is empty
 //       S_COPY   a dirty victim's 8 words into the evict buffer (the read of
@@ -116,7 +117,8 @@ module M4_L2 #(
     output logic             m_bready
 );
     typedef enum logic [3:0] { S_INIT, S_IDLE, S_CMP, S_DEC, S_HIT, S_WAIT, S_COPY, S_FW, S_VW, S_NX } st_t;
-    st_t              st;
+    st_t              st, st_n;
+    logic [9:0]       so;                // the same, a bit a state (what follows from a state is to be quick: it goes to the tags)
     logic             wr;                // the request: the D$'s dirty line
     logic             src;               // a read's port
     logic [PAW-1:6]   cur;
@@ -146,32 +148,33 @@ module M4_L2 #(
             2'd2:    gnt = req[3] ? 4'b1000 : req[0] ? 4'b0001 : req[1] ? 4'b0010 : {1'b0, req[2], 2'b0};
             default: gnt = req[0] ? 4'b0001 : req[1] ? 4'b0010 : req[2] ? 4'b0100 : {req[3], 3'b0};
         endcase
-        if (st != S_IDLE) gnt = 4'b1000;                          // (the successor's look-up)
+        if (!so[S_IDLE]) gnt = 4'b1000;                          // (the successor's look-up)
         ln = ({(PAW-6){gnt[0]}} & i_line) | ({(PAW-6){gnt[1]}} & d_line) | ({(PAW-6){gnt[2]}} & w_line) | ({(PAW-6){gnt[3]}} & v_line);
     end
-    assign take = st == S_IDLE && (|req);
-    assign {d_rdy, i_rdy} = gnt[1:0] & {2{st == S_IDLE}};
-    assign v_rdy = (st == S_IDLE && gnt[3] && v_v) || nx_t;
+    assign take = so[S_IDLE] && (|req);
+    assign {d_rdy, i_rdy} = gnt[1:0] & {2{so[S_IDLE]}};
+    assign v_rdy = (so[S_IDLE] && gnt[3] && v_v) || nx_t;
 
     //-----------------------------------------------------------------------
     // the tags {valid, dirty, tag} and the PLRU trees, block RAM
     //-----------------------------------------------------------------------
-    logic [SI-1:0]    ini;
+    logic [SI-1:0]    ini;               // the walk after reset: cur a cycle behind it (its last set: inl)
+    logic             inl;
     logic [WAYS-1:0]  tw;                // a tag's write, a bit a way
     logic             tw_vd, tw_di;
-    logic [SI-1:0]    ci;                // the set in hand, or the walk's
+    logic [SI-1:0]    ci;                // the set in hand, the walk's too
     logic [WAYS-1:0][TW+1:0] tq;         // (packed: else yosys takes it for a memory)
-    assign ci = st == S_INIT ? ini : cur[6 +: SI];
+    assign ci = cur[6 +: SI];
     for (genvar w = 0; w < WAYS; w++) begin : g_tag
         (* ram_style = "block" *) logic [TW+1:0] tm [SETS];
         always_ff @(posedge clk) if (tw[w]) tm[ci] <= {tw_vd, tw_di, cur[PAW-1 -: TW]};
-        always_ff @(posedge clk) if (st == S_IDLE || nx_go) tq[w] <= tm[ln[6 +: SI]];
+        always_ff @(posedge clk) if (so[S_IDLE] || nx_go) tq[w] <= tm[ln[6 +: SI]];
     end
     logic [WAYS-2:0]  pq, p_n;
     logic             pw;
     (* ram_style = "block" *) logic [WAYS-2:0] pm [SETS];
     always_ff @(posedge clk) if (pw) pm[ci] <= p_n;
-    always_ff @(posedge clk) if (st == S_IDLE || nx_go) pq <= pm[ln[6 +: SI]];
+    always_ff @(posedge clk) if (so[S_IDLE] || nx_go) pq <= pm[ln[6 +: SI]];
 
     // the way the tree points at (a bit: 1 = the right half is older)
     function automatic logic [WI-1:0] oldest(input logic [WAYS-2:0] t);
@@ -191,7 +194,7 @@ module M4_L2 #(
     //-----------------------------------------------------------------------
     // c1: the compare, the victim (an invalid way, else the tree's)
     //-----------------------------------------------------------------------
-    logic [WAYS-1:0]  hv;
+    logic [WAYS-1:0]  hv, dv;            // the ways that hit; the dirty ones
     logic             hit;
     logic [WI-1:0]    vic, hw, wy;
     logic [TW-1:0]    ct;              // the tag looked for: cur's, or the successor's
@@ -201,7 +204,8 @@ module M4_L2 #(
         for (int w = WAYS - 1; w >= 0; w--) if (!tq[w][TW+1]) v = WI'(w);
         vic <= v;
         for (int w = 0; w < WAYS; w++) hv[w] <= tq[w][TW+1] && tq[w][TW-1:0] == ct;
-        if (st == S_IDLE || nx_go) ct <= ln[PAW-1 -: TW];
+        for (int w = 0; w < WAYS; w++) dv[w] <= tq[w][TW+1] && tq[w][TW];
+        if (so[S_IDLE] || nx_go) ct <= ln[PAW-1 -: TW];
     end
 
     //-----------------------------------------------------------------------
@@ -214,68 +218,77 @@ module M4_L2 #(
         wy = hit ? hw : vic;
     end
     logic             vd;                // the victim dirty (c2 on: the tags' outputs stay until the next request)
-    assign vd = !hit && tq[vic][TW+1] && tq[vic][TW];
+    assign vd = !hit && dv[vic];
     logic             mr_go, rd_on, f_beat, f_last;
     // a read that misses needs the memory; a dirty victim the buffer
     logic             go;                // a miss goes on (c2, or after S_WAIT)
     logic             nr;                // nothing to read from memory
     assign nr    = wr || (cv && vw && full);
-    assign go    = (st == S_DEC && !hit && !(eb_v && (!nr || vd))) || (st == S_WAIT && !eb_v);
+    assign go    = (so[S_DEC] && !hit && !(eb_v && (!nr || vd))) || (so[S_WAIT] && !eb_v);
     assign mr_go = go && !nr;
-    assign rd_on = st == S_HIT || st == S_COPY;                   // a word (a beat) asked this cycle
-    assign v_wpop = st == S_VW;
-    assign ve    = cv && (st == S_HIT || st == S_VW) && vb == vl;
-    assign nx_go = cv && (st == S_HIT || st == S_VW) && nx == 2'd0 && v_v && !(vf && vn);
-    assign nx_t  = (ve || st == S_NX) && nx == 2'd2 && hit && !(|req[2:0]);
-    assign f_beat = st == S_FW && (wr || (m_rvalid && m_rready)); // a word written
+    assign rd_on = so[S_HIT] || so[S_COPY];                   // a word (a beat) asked this cycle
+    assign v_wpop = so[S_VW];
+    assign ve    = cv && (so[S_HIT] || so[S_VW]) && vb == vl;
+    assign nx_go = cv && (so[S_HIT] || so[S_VW]) && nx == 2'd0 && v_v && !(vf && vn);
+    assign nx_t  = (ve || so[S_NX]) && nx == 2'd2 && hit && !(|req[2:0]);
+    assign f_beat = so[S_FW] && (wr || (m_rvalid && m_rready)); // a word written
     assign f_last = f_beat && cnt == 3'd7;
     // (a dirty victim's words are asked by then; a line's first word on r_* at least 4 cycles
     // after the last one of the line before it: M4_DMISS asks for the next one early, P1 S2.4)
     logic [1:0]       r_q;
-    logic [2:0]       ps_v, ps_e, ps_s, ps_x;                       // the read pipe: valid, a victim's, its port, a vector's
-    assign m_rready = st == S_FW && !wr && (cnt != '0 || !(r_v || (|r_q) || (|ps_v)));
+    localparam int    PB = 3;  // the read pipe's stage where the words are at the choice of the bank
+    logic [PB+1:0]    ps_v, ps_e, ps_s, ps_x;                       // the read pipe: valid, a victim's, its port, a vector's
+    logic             pe;                // the pipe empty, r_* quiet (a register: a cycle late; no word is asked in S_FW)
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) pe <= 1'b0;
+        else        pe <= !(rd_on || (|ps_v) || r_v || r_q[0]);
+    assign m_rready = so[S_FW] && !wr && (cnt != '0 || pe);
+    always_comb begin
+        st_n = st;
+        case (st)
+            S_INIT: if (inl) st_n = S_IDLE;
+            S_IDLE: if (take) st_n = S_CMP;
+            S_CMP:  st_n = S_DEC;
+            S_DEC:  st_n = hit ? (wr ? S_FW : (cv && vw) ? S_VW : S_HIT) : !go ? S_WAIT : vd ? S_COPY : (cv && nr) ? S_VW : S_FW;
+            S_WAIT: if (go) st_n = vd ? S_COPY : (cv && nr) ? S_VW : S_FW;
+            S_HIT, S_VW, S_NX:
+                    if (!cv) begin if (cnt == 3'd7) st_n = S_IDLE; end
+                    else if (nx_t) st_n = v_we ? S_VW : S_HIT;
+                    else if (ve || so[S_NX]) st_n = ((nx == 2'd1 || nx_go) && !(|req[2:0])) ? S_NX : S_IDLE;
+            S_COPY: if (cnt == 3'd7) st_n = (cv && nr) ? S_VW : S_FW;
+            S_FW:   if (f_last) st_n = !cv ? S_IDLE : vw ? S_VW : S_HIT;
+            default: st_n = S_IDLE;
+        endcase
+    end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            st <= S_INIT; ini <= '0; last <= '0; cnt <= '0; nx <= '0;
+            st <= S_INIT; so <= 10'd1 << S_INIT; inl <= 1'b0; ini <= '0; last <= '0; cnt <= '0; nx <= '0;
         end else begin
-            case (st)
-                S_INIT: begin ini <= ini + SI'(1); if (&ini) st <= S_IDLE; end
-                S_IDLE: if (take) begin
-                            st <= S_CMP;
-                            last <= gnt[0] ? 2'd0 : gnt[1] ? 2'd1 : gnt[2] ? 2'd2 : 2'd3;
-                        end
-                S_CMP:  st <= S_DEC;
-                S_DEC:  st <= hit ? (wr ? S_FW : (cv && vw) ? S_VW : S_HIT) : !go ? S_WAIT : vd ? S_COPY : (cv && nr) ? S_VW : S_FW;
-                S_WAIT: if (go) st <= vd ? S_COPY : (cv && nr) ? S_VW : S_FW;
-                S_HIT, S_VW, S_NX:
-                        if (!cv) begin if (cnt == 3'd7) st <= S_IDLE; end
-                        else if (nx_t) st <= v_we ? S_VW : S_HIT;
-                        else if (ve || st == S_NX) st <= ((nx == 2'd1 || nx_go) && !(|req[2:0])) ? S_NX : S_IDLE;
-                S_COPY: if (cnt == 3'd7) st <= (cv && nr) ? S_VW : S_FW;
-                S_FW:   if (f_last) st <= !cv ? S_IDLE : vw ? S_VW : S_HIT;
-                default: st <= S_IDLE;
-            endcase
-            nx <= (st == S_IDLE || nx_t) ? 2'd0 : (nx_go || nx == 2'd1) ? nx + 2'd1 : nx;
-            if ((rd_on && !(st == S_HIT && cv)) || f_beat) cnt <= cnt + 3'd1;      // (8 words: 0 again after them)
+            st <= st_n; so <= 10'd1 << st_n; inl <= &ini;
+            if (so[S_INIT]) ini <= ini + SI'(1);
+            if (take) last <= gnt[0] ? 2'd0 : gnt[1] ? 2'd1 : gnt[2] ? 2'd2 : 2'd3;
+            nx <= (so[S_IDLE] || nx_t) ? 2'd0 : (nx_go || nx == 2'd1) ? nx + 2'd1 : nx;
+            if ((rd_on && !(so[S_HIT] && cv)) || f_beat) cnt <= cnt + 3'd1;      // (8 words: 0 again after them)
         end
     always_ff @(posedge clk) begin
-        if (st == S_IDLE) begin cur <= ln; wr <= gnt[2]; src <= gnt[1]; cv <= gnt[3]; end
+        if (so[S_IDLE]) begin cur <= ln; wr <= gnt[2]; src <= gnt[1]; cv <= gnt[3]; end
         if (nx_t) cur <= v_line;
-        if (st == S_DEC) way <= wy; else if (nx_t) way <= hw;
-        if (st == S_IDLE || nx_t) begin vw <= v_we; full <= v_full; vb <= v_b0; vl <= v_b1; vf <= 1'b1; end
-        else if (cv && (st == S_HIT || st == S_VW)) begin vb <= vb + 2'd1; vf <= 1'b0; end
-        if (st == S_IDLE || nx_t || st == S_FW) vn <= 1'b0; else if (go) vn <= 1'b1;
+        if (so[S_INIT]) cur[6 +: SI] <= ini;
+        if (so[S_DEC]) way <= wy; else if (nx_t) way <= hw;
+        if (so[S_IDLE] || nx_t) begin vw <= v_we; full <= v_full; vb <= v_b0; vl <= v_b1; vf <= 1'b1; end
+        else if (cv && (so[S_HIT] || so[S_VW])) begin vb <= vb + 2'd1; vf <= 1'b0; end
+        if (so[S_IDLE] || nx_t || so[S_FW]) vn <= 1'b0; else if (go) vn <= 1'b1;
     end
 
     // the tag's write: the walk; a dirty line that hits or came (dirty); a fill's end (clean)
     always_comb begin
-        tw = '0; tw_vd = 1'b1; tw_di = !(st == S_FW && !wr);
-        if (st == S_INIT)                     begin tw = '1; tw_vd = 1'b0; tw_di = 1'b0; end
-        else if (f_last || (st == S_VW && vf)) tw[way] = 1'b1;
+        tw = '0; tw_vd = 1'b1; tw_di = !(so[S_FW] && !wr);
+        if (so[S_INIT])                     begin tw = '1; tw_vd = 1'b0; tw_di = 1'b0; end
+        else if (f_last || (so[S_VW] && vf)) tw[way] = 1'b1;
     end
     // the tree: at the fill's or the write's end, and at a read hit's first word
-    assign pw  = st == S_INIT || f_last || (st == S_HIT && !cv && cnt == 3'd0) || (cv && (st == S_HIT || st == S_VW) && vf);
-    assign p_n = st == S_INIT ? '0 : used(pq, way);
+    assign pw  = so[S_INIT] || f_last || (so[S_HIT] && !cv && cnt == 3'd0) || (cv && (so[S_HIT] || so[S_VW]) && vf);
+    assign p_n = so[S_INIT] ? '0 : used(pq, way);
 
     //-----------------------------------------------------------------------
     // the data: 4 banks by the word's low 2 bits; the address {way, set, word[2]}
@@ -284,63 +297,86 @@ module M4_L2 #(
     // (Vivado run 20: a bank's address register drove its 32 block RAMs, fan-out 32
     // across the die, the net alone over the period)
     localparam int AW = WI + SI + 1;
-    (* keep = "true" *) logic [3:0][3:0][AW-1:0] ra, wa;           // (a copy a bank and slice)
-    logic [3:0]         we;
-    logic [3:0][7:0]    wbe;
+    // What the arrays get, reads and writes alike (so their order stays), in 8 lanes of 16 bits, each with the
+    // block RAMs of 2 banks: first the data as it comes and the address, then the data chosen, in registers at
+    // the block RAMs. (After P2 V2: 512 KB are about 0.8 mm across in 7 nm, Plan/P2.md 8.5.) The copies are in
+    // M4_L2_R, so that no tool makes them one
     logic               ab;              // the address's low bit
-    assign ab = (cv && (st == S_HIT || st == S_VW)) ? vb[1] : cnt[2];
-    (* keep = "true" *) logic [3:0][63:0]   wd;
+    assign ab = (cv && (so[S_HIT] || so[S_VW])) ? vb[1] : cnt[2];
+    logic [AW-1:0]      a0;
+    logic [3:0]         we0;
+    logic [15:0]        be0;
+    logic [127:0]       v0;
+    logic [63:0]        w0, m0;
+    always_ff @(posedge clk) begin
+        a0  <= {way, cur[6 +: SI], ab};
+        for (int b = 0; b < 4; b++) we0[b] <= (f_beat && cnt[1:0] == 2'(b)) || (so[S_VW] && vb[0] == 1'(b / 2));
+        be0 <= v_wbe;
+        v0  <= v_wd;
+        w0  <= w_data;
+        m0  <= m_rdata;
+    end
     logic [3:0][63:0]   bq;
-    for (genvar b = 0; b < 4; b++) begin : g_bank
-        for (genvar c = 0; c < 4; c++) begin : g_sl
+    localparam int LW = AW + 2 + 2 + 16; // a lane's: the address, its 2 banks' we, 2 bytes, the data
+    for (genvar l = 0; l < 8; l++) begin : g_ln
+        logic           sv, sw;          // the vector's, the D$'s
+        M4_L2_R #(2) u_s (.clk(clk), .d({so[S_VW], wr}), .q({sv, sw}));
+        logic [LW-1:0]  c;
+        assign c = {a0, we0[2 + l/4], we0[l/4], be0[2*l +: 2] | {2{~sv}},
+                       (v0[16*l +: 16] & {16{sv}}) | (w0[16*(l % 4) +: 16] & {16{~sv & sw}}) | (m0[16*(l % 4) +: 16] & {16{~sv & ~sw}})};
+        for (genvar h = 0; h < 2; h++) begin : g_h
+            logic [AW-1:0] ra;
+            logic          we;
+            logic [1:0]    be;
+            logic [15:0]   wd, q1;
+            M4_L2_R #(LW - 1) u_a (.clk(clk), .d({c[20 +: AW], c[18 + h], c[17:0]}), .q({ra, we, be, wd}));
             (* ram_style = "block" *) logic [15:0] dm [2**AW];
-            logic [15:0] q1;
             always_ff @(posedge clk) begin
-                if (we[b] && wbe[b][2*c])     dm[wa[b][c]][7:0]  <= wd[b][c*16 +: 8];
-                if (we[b] && wbe[b][2*c + 1]) dm[wa[b][c]][15:8] <= wd[b][c*16 + 8 +: 8];
+                if (we && be[0]) dm[ra][7:0]  <= wd[7:0];
+                if (we && be[1]) dm[ra][15:8] <= wd[15:8];
             end
-            always_ff @(posedge clk) begin q1 <= dm[ra[b][c]]; bq[b][c*16 +: 16] <= q1; end
+            always_ff @(posedge clk) begin q1 <= dm[ra]; bq[2*h + l/4][16*(l % 4) +: 16] <= q1; end
         end
     end
-    // the read pipe: p1 the address registers, p2 the block RAMs, p3 their
-    // output registers, then r_* (a read) or the evict buffer (a victim)
-    logic [2:0][2:0]  ps_w;
+    // the read pipe beside it: stage k is k + 1 cycles after the word was asked. PB: the 4 banks' words are at
+    // the first choice; PB + 1: 128 bits (hq: the vector unit's answer); then r_*, or a victim's word (r_data too)
+    logic [PB+1:0][2:0] ps_w;
+    logic [7:0]         sh;              // the half: a copy for each 16 bits
+    logic [3:0]         sw, sp;          // the word in it; r_data takes the pipe's
+    for (genvar l = 0; l < 8; l++) begin : g_sh M4_L2_R #(1) u_s (.clk(clk), .d(ps_w[PB-1][1]), .q(sh[l])); end
+    for (genvar l = 0; l < 4; l++) begin : g_sw M4_L2_R #(1) u_s (.clk(clk), .d(ps_w[PB][0]), .q(sw[l])); M4_L2_R #(1) u_p (.clk(clk), .d(ps_v[PB]), .q(sp[l])); end
+    logic [127:0]       hq;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) ps_v <= '0;
-        else        ps_v <= {ps_v[1:0], rd_on};
+        else        ps_v <= {ps_v[PB:0], rd_on};
     always_ff @(posedge clk) begin
-        ra   <= {16{way, cur[6 +: SI], ab}};
-        ps_x <= {ps_x[1:0], cv && st == S_HIT};
-        ps_e <= {ps_e[1:0], st == S_COPY};
-        ps_s <= {ps_s[1:0], src};
-        ps_w <= {ps_w[1:0], (cv && st == S_HIT) ? {vb, 1'b0} : cnt};
-        for (int b = 0; b < 4; b++) begin
-            we[b]  <= (f_beat && cnt[1:0] == 2'(b)) || (st == S_VW && vb[0] == 1'(b / 2));
-            wbe[b] <= st == S_VW ? v_wbe[8 * (b % 2) +: 8] : 8'hff;
-            wd[b]  <= st == S_VW ? v_wd[64 * (b % 2) +: 64] : wr ? w_data : m_rdata;
-        end
-        wa   <= {16{way, cur[6 +: SI], ab}};
+        ps_x <= {ps_x[PB:0], cv && so[S_HIT]};
+        ps_e <= {ps_e[PB:0], so[S_COPY]};
+        ps_s <= {ps_s[PB:0], src};
+        ps_w <= {ps_w[PB:0], (cv && so[S_HIT]) ? {vb, 1'b0} : cnt};
+        for (int i = 0; i < 8; i++) hq[16*i +: 16] <= sh[i] ? bq[2 + i/4][16*(i % 4) +: 16] : bq[i/4][16*(i % 4) +: 16];
     end
     assign w_word = cnt;
     assign w_done = wr && f_last;
-    // the words out: a hit's from the pipe, a fill's as they come (never both:
-    // a fill begins 3 cycles or more after the last request's words were asked,
-    // and its first beat later still)
-    logic [63:0] bw;
-    assign bw = bq[ps_w[2][1:0]];
+    // the words out: a hit's from the pipe, a fill's as they come (never both: m_rready waits until the pipe
+    // is empty; what is written for w_* or v_* does not come out). A victim's goes on to the evict buffer
+    logic             e_we;
     always_ff @(posedge clk or negedge rst_n)
-        if (!rst_n) begin r_v <= 1'b0; r_q <= '0; end
-        else begin  r_q <= {r_q[0], r_v}; r_v <= (ps_v[2] && !ps_e[2] && !ps_x[2]) || (f_beat && !wr && !cv); end
+        if (!rst_n) begin r_v <= 1'b0; r_q <= '0; e_we <= 1'b0; end
+        else begin
+            r_q  <= {r_q[0], r_v};
+            r_v  <= (ps_v[PB+1] && !ps_e[PB+1] && !ps_x[PB+1]) || (f_beat && !wr && !cv);
+            e_we <= ps_v[PB+1] && ps_e[PB+1];
+        end
     always_ff @(posedge clk) begin
-        r_d    <= (ps_v[2] && !ps_e[2]) ? ps_s[2] : src;
-        r_word <= (ps_v[2] && !ps_e[2]) ? ps_w[2] : cnt;
-        r_data <= (ps_v[2] && !ps_e[2]) ? bw : m_rdata;
+        r_d    <= ps_v[PB+1] ? ps_s[PB+1] : src;
+        r_word <= ps_v[PB+1] ? ps_w[PB+1] : cnt;
+        for (int i = 0; i < 4; i++) r_data[16*i +: 16] <= sp[i] ? (sw[i] ? hq[64 + 16*i +: 16] : hq[16*i +: 16]) : m_rdata[16*i +: 16];
     end
-
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) rv_v <= 1'b0;
-        else        rv_v <= ps_v[2] && ps_x[2];
-    always_ff @(posedge clk) rv_d <= ps_w[2][1] ? bq[3:2] : bq[1:0];
+        else        rv_v <= ps_v[PB] && ps_x[PB];
+    assign rv_d = hq;
 
     //-----------------------------------------------------------------------
     // the evict buffer and its write out
@@ -349,17 +385,19 @@ module M4_L2 #(
     logic [PAW-1:6]   eb_a;
     logic [3:0]       e_n;               // words in it
     logic [3:0]       e_w;               // words sent
-    logic             e_we;
-    assign e_we  = ps_v[2] && ps_e[2];
+    logic             evg;               // a victim goes: the cycle after (its first word comes later still)
+    logic [TW-1:0]    vt;
     always_ff @(posedge clk) begin
-        if (e_we) eb[ps_w[2]] <= bw;
-        if (go && vd) eb_a <= {tq[vic][TW-1:0], cur[6 +: SI]};
+        if (e_we) eb[r_word] <= r_data;
+        if (so[S_DEC]) vt <= tq[vic][TW-1:0];
+        if (evg) eb_a <= {vt, cur[6 +: SI]};
     end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            eb_v <= 1'b0; e_n <= '0; e_w <= '0; m_awvalid <= 1'b0;
+            eb_v <= 1'b0; e_n <= '0; e_w <= '0; m_awvalid <= 1'b0; evg <= 1'b0;
         end else begin
-            if (go && vd) begin
+            evg <= go && vd;
+            if (evg) begin
                 eb_v <= 1'b1; e_n <= '0; e_w <= '0; m_awvalid <= 1'b1;
             end else begin
                 if (e_we) e_n <= e_n + 4'd1;
@@ -368,7 +406,7 @@ module M4_L2 #(
                 if (m_wvalid && m_wready) e_w <= e_w + 4'd1;
             end
         end
-    assign m_wvalid = eb_v && !m_awvalid && e_w < e_n;             // (each word after the address)
+    assign m_wvalid = eb_v && !m_awvalid && e_w != e_n;             // (each word after the address)
     assign m_wdata  = eb[e_w[2:0]];
     assign m_wlast  = e_w[2:0] == 3'd7;
     assign m_bready = e_w[3];
@@ -382,6 +420,13 @@ module M4_L2 #(
     assign m_araddr = {cur, 6'd0};
 
     assign ev_req   = take || nx_t;
-    assign ev_miss  = st == S_DEC && !hit;
+    assign ev_miss  = so[S_DEC] && !hit;
     assign ev_evict = go && vd;
+endmodule
+
+// registers that are to stay as many as they are written (copies near what they drive)
+module M4_L2_R #(parameter int W = 1) (input logic clk, input logic [W-1:0] d, output logic [W-1:0] q);
+    (* keep = "true" *) logic [W-1:0] r;
+    always_ff @(posedge clk) r <= d;
+    assign q = r;
 endmodule

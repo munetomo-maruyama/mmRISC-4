@@ -102,12 +102,12 @@ MUT = [
     (D, "(e_on && e_line == q2_line);", "1'b0;", 'a line that is being written out'),
     (D, "assign pb_f    = st == F_PW && !e_on;", "assign pb_f    = st == F_PW;", 'done before the L2 has the dirty line'),
     # M4_L2: the vector unit's port
-    (L, "wbe[b] <= st == S_VW ? v_wbe[8 * (b % 2) +: 8] : 8'hff;", "wbe[b] <= 8'hff;", 'L2: the bytes enabled'),
+    (L, "be0[2*l +: 2] | {2{~sv}},", "2'b11,", 'L2: the bytes enabled'),
     (L, "assign nr    = wr || (cv && vw && full);", "assign nr    = wr || (cv && vw);", 'L2: a miss of part of a line: memory not read'),
     (L, "nx == 2'd2 && hit && !(|req[2:0]);", "nx == 2'd2 && !(|req[2:0]);", 'L2: the successor hits always'),
-    (L, "|| (st == S_VW && vf)) tw[way] = 1'b1;", ") tw[way] = 1'b1;", 'L2: a line the vector unit writes stays clean'),
+    (L, "|| (so[S_VW] && vf)) tw[way] = 1'b1;", ") tw[way] = 1'b1;", 'L2: a line the vector unit writes stays clean'),
     (L, "v_v && !(vf && vn);", "v_v;", 'L2: the successor looked up before a miss has its tag'),
-    (L, "rv_d <= ps_w[2][1] ? bq[3:2] : bq[1:0];", "rv_d <= bq[1:0];", 'L2: the upper half of the words'),
+    (L, ".d(ps_w[PB-1][1]), .q(sh[l]));", ".d(1'b0), .q(sh[l]));", 'L2: the upper half of the words'),
     (L, "if (nx_t) cur <= v_line;", "", "L2: the successor's line"),
 ]
 mv.ENV, mv.TAG = {'L2': '16384', 'KIND': 'mp'}, 'ml'

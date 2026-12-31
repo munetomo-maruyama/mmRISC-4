@@ -4,7 +4,7 @@
 #   ./place_asap7.sh [top [period_ps [tag]]]     after ./run_asap7.sh with the same arguments
 #
 #   floorplan (UTIL %, default 50), the pins on the edges, the SRAMs (sramlef.py) by the macro
-#   placer; ABC's and buftree.py's buffers taken out; global placement, timing driven;
+#   placer (or where FLOOR=<file.tcl> says, floor/); ABC's and buftree.py's buffers taken out; global placement, timing driven;
 #   repair_design (slew, load, fan-out), repair_timing (sizes, buffers, pin swaps), the
 #   detailed placement, repair_timing again. The wires' R and C from the placement
 #   (ASAP7's setRC.tcl values, estimate_parasitics -placement).
@@ -49,7 +49,14 @@ set_load 1.0 [all_outputs]
 catch { set_false_path -from [get_ports rst_n] }
 set_max_fanout 16 [current_design]
 set_dont_use {*x1p*_ASAP7* *xp*_ASAP7* SDF* ICG*}
-initialize_floorplan -utilization ${UTIL:-50} -aspect_ratio 1 -core_space 1 -site asap7sc7p5t
+if {[string length "$FLOOR"]} {
+  source $FLOOR
+  initialize_floorplan -die_area \$fl_die -core_area [list 1 1 [expr [lindex \$fl_die 2] - 1] [expr [lindex \$fl_die 3] - 1]] -site asap7sc7p5t
+  foreach e \$fl_pins { lappend fl_ex -exclude \$e:* }
+} else {
+  initialize_floorplan -utilization ${UTIL:-50} -aspect_ratio 1 -core_space 1 -site asap7sc7p5t
+  set fl_ex {}
+}
 source $PF/openRoad/make_tracks.tcl
 source $PF/setRC.tcl
 stage netlist
@@ -57,12 +64,14 @@ remove_buffers
 set nmac 0
 foreach i [[ord::get_db_block] getInsts] { if {[\$i isBlock]} { incr nmac } }
 if {\$nmac > 0} {
-  rtl_macro_placer -halo_width 1 -halo_height 1 -target_util 0.6 -report_directory $O/mpl
+  if {[string length "$FLOOR"]} {
+    foreach m \$fl_mac { place_macro -macro_name [lindex \$m 0] -location [lrange \$m 1 2] -orientation R0 }
+  } else { rtl_macro_placer -halo_width 1 -halo_height 1 -target_util 0.6 -report_directory $O/mpl }
   cut_rows -halo_width_x 0.5 -halo_width_y 0.5      ;# (no rows under the SRAMs)
 }
-place_pins -hor_layers M4 -ver_layers M5
+place_pins -hor_layers M4 -ver_layers M5 {*}\$fl_ex
 global_placement -skip_io -density ${DENS:-0.6}
-place_pins -hor_layers M4 -ver_layers M5
+place_pins -hor_layers M4 -ver_layers M5 {*}\$fl_ex
 global_placement -density ${DENS:-0.6} -timing_driven
 estimate_parasitics -placement
 stage placed

@@ -202,6 +202,25 @@ Each is of one mapping. The whole core is not measured.
 - After placement: `M4_VFE` (the whole vector unit) 1,298, `M4_LDP` 1,493, `M4_DMISS` 1,299, `M4_DECODE` 1,294 MHz.
 - **`M4_L2` 488 MHz (845 MHz before V2)**. The figure after synthesis (1,489 MHz) has nothing of the long wires between the SRAMs of 512 KB.
 
+### The L2's floorplan (2026-12-31, `Plan/P2.md` 8.5)
+
+With `FLOOR=<file>`, `place_asap7.sh` puts the SRAMs where the file says instead of leaving them to the macro placer (`floor/M4_L2.tcl`). `DENS` is the density, `PTAG` names the output (`place_<PTAG>`).
+
+```bash
+HIER=1 RF_MIN=1024 ./run_asap7.sh M4_L2 770 l2b
+```
+
+```bash
+FLOOR=floor/M4_L2.tcl DENS=0.6 PTAG=d60 RF_MIN=1024 ./place_asap7.sh M4_L2 770 l2b
+```
+
+| After placement, density 0.5 / 0.55 / 0.6 / 0.65 / 0.7 | Output | MHz | Median |
+|---|---|---|---|
+| V2's `M4_L2` (the same floorplan, only the SRAMs' names differ) | `_v2` | 1,140 / 1,182 / 1,128 / 1,093 / 1,154 | 1,140 |
+| **`M4_L2` now** | `_l2b` | 1,151 / 1,468 / 1,287 / 1,280 / 1,189 | **1,280** |
+
+`M4_L2` is synthesized with `HIER=1`; otherwise the copies of registers in `M4_L2_R` are merged into one.
+
 ## The flow
 
 | Step | Tool | What |
