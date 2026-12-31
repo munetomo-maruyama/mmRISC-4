@@ -562,7 +562,7 @@ module M4_DECODE
         assign v_ill = vs_off || (!vm && (vf3 == 3'd1 || vf3 == 3'd5)) || (v_sl && (xi[29:25] != 5'd0 || !S0));   // (OPFVV, OPFVF: V5)
         assign v_x   = vm || vf3 == 3'd4 || vf3 == 3'd6 || (v_cfg && !xi[31] && xi[19:15] != 5'd0);
         assign v_alu = v_cfg && !v_x && !v_sl;
-        assign v_xs  = !vm && vf3 == 3'd2 && xi[31:26] == 6'b010000 && xi[19:15] == 5'd0;
+        assign v_xs  = !vm && vf3 == 3'd2 && xi[31:26] == 6'b010000 && (xi[19:15] == 5'd0 || xi[19:16] == 4'b1000);    // (vcpop.m, vfirst.m)
         assign v_lg  = vt_lg(xi[27:20], xi[31] ? {1'b0, xi[29:28]} : xi[30:28]);
         assign v_max = v_lg[4] ? 9'd0 : 9'd1 << v_lg[3:0];
         assign v_imm = (xi[31] && 9'(xi[19:15]) < v_max) ? 9'(xi[19:15]) : v_max;

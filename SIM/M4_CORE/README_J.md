@@ -17,7 +17,7 @@ P1 のステップ S1(`Plan/P1_J.md`)。mmRISC-4 のコアを試すテストベ�
 | `run_cpu.sh` | S2.2 の `M4_CPU`(コア + ミス処理 + L2)を同じように流す → `results/cpu.txt` |
 | `mutate_cpu.py` | ミス処理と L2 へのバグ注入 → `results/mutate_cpu.txt` |
 | `cm/` | S2.4 の性能測定: `run_cm.sh`(CoreMark → `results/cm.txt`)、`nocsr.py`(CSR 命令の置き換え)、`mb/run_mb.sh`(メモリの小さなプログラム 6 本 → `results/mb.txt`) |
-| `arch/run_arch.sh` | riscv-arch-test の非特権の試験をロックステップで(S2.4)→ `results/arch.txt` |
+| `arch/run_arch.sh` | riscv-arch-test の非特権の試験をロックステップで(S2.4)→ `results/arch.txt`。`arch/run_arch.sh Vx`: ベクトルの整数命令(P2 V3)→ `results/arch_vx.txt` |
 | `s1/` | S1 のランダムなプログラム: `gen_s1.py`(種類 `alu`、`chain`、`br`、`x0`、`mem`、`wb`、`at`、`uc`、`fi`)、`build.sh`、`link.ld`。プログラムは `s1/work` |
 
 プログラムはほかのリポジトリから取る。riscv-tests は mmRISC-2 の `SIM/SIM_CORE/rvtests`、CoreMark は mmRISC-3 の `Plan/trace/work`(g14 の -O2 と sf + -flto)。Spike は `~/RISCV/toolchain/spike-install` を使う(別のものは `SPIKE=` で指定する)。
@@ -419,3 +419,10 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 - **`vec/dir` に追加**: `nols_dev`(デバイスはアクセス例外。Spike は通すので、比べずに自分で判定する)、`smc`(ベクトルのストアで書いた命令を実行する)、`twocause`(2 ページの例外)、`masklook`(要素を 1 つずつ調べる間の分岐ミス)、`vlslegal1`〜`3`(全 `vtype` での合法・不正。中身は `vlslegal.inc`)、`vsorder`(スカラーとベクトルの順序、L2 の追い出し)
 - **バグ注入 `vec/mutate_vls.py`**(L2 は 16 KB。結果は `results/mutate_vls.txt`)。`vec/run_vec.sh`、`vec/mutate_vec.py` と同時に流さないこと。どれも `vec/work` を作り直す。
 - `+vmem` を付けると、ベクトルのメモリ側の動きを表示する。
+
+### 残りの整数命令(P2 V3、2027-01-01、`Plan/P2_J.md` 8.6、8.7)
+
+- **`gen_v.py`**: 乱数のプログラムに V3 の命令(拡大と縮小、固定小数点、リダクション、並べ替え、マスク、除算)を足した。
+- **新しい種類 `vl`**: どんな符号でも試す。揃っていないレジスタや、一部だけ重なるグループを多く混ぜ、「不正な命令かどうか」を Spike と比べる。`KIND=l vec/run_vec.sh` でこの種類だけ流す。
+- **`arch/run_arch.sh Vx`**: riscv-arch-test のベクトルの整数命令 831 本。スイートにソースは入っていないので、付属の生成器で試験計画から `arch/work/gen` に作る(約 1.1 GB、git の外。2 回目からは使い回す)。約 1 時間。`J=` は並列数。
+- **バグ注入**: `vec/mutate_vec.py` 80 件、`vec/mutate_vls.py` 83 件、すべて検出。`MJ=` は並列数。単体は `M4_UNIT/M4_VLANE` 92 件、`M4_UNIT/M4_VU` 172 件(`M4_VSEQ` と `M4_VPERM`)、すべて検出。

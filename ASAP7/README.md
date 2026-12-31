@@ -221,6 +221,15 @@ FLOOR=floor/M4_L2.tcl DENS=0.6 PTAG=d60 RF_MIN=1024 ./place_asap7.sh M4_L2 770 l
 
 `M4_L2` is synthesized with `HIER=1`; otherwise the copies of registers in `M4_L2_R` are merged into one.
 
+### The vector unit of V3 (2027-01-01, `Plan/P2.md` 8.7)
+
+`HIER=1 ./run_asap7.sh M4_VFE 770 v3` and `RF_MIN=1024 ./run_asap7.sh M4_DECODE 770 v3`, placed at several densities (`_v3/place_d<density>`).
+
+| After placement, density 0.5 / 0.55 / 0.6 / 0.65 / 0.7 | MHz | Median |
+|---|---|---|
+| **`M4_VFE`** (with `M4_VPERM`) | 1,299 / 1,294 / 1,304 / 1,309 / 1,295 | **1,299** |
+| `M4_DECODE` (0.5 / 0.6 / 0.7) | 1,295 / 1,276 / 1,288 | 1,288 |
+
 ## The flow
 
 | Step | Tool | What |

@@ -4,8 +4,8 @@
 #
 #   ./gen_v.py <kind> <seed> <n> > prog.S
 #     vi   a loop of n pieces run 3 to 6 times: vset* of every kind (vsetvli, vsetivli, vsetvl; AVL from registers,
-#          x0, constants; reserved vtypes), the integer instructions of V1 (ALU, compares, carries, merges, moves,
-#          multiplies up to SEW 32), masked or not, vmv.x.s into scalar chains and branches, scalar operands from
+#          x0, constants; reserved vtypes), the integer instructions of V1 and V3 (ALU, compares, carries, merges, moves,
+#          multiplies, fixed point, what widens and narrows, reductions, permutations, masks, division), masked or not, vmv.x.s into scalar chains and branches, scalar operands from
 #          loads, multiplies and divides, runs of long ones (LMUL 8: the queue of M4_VFE fills), forward branches on
 #          data over vector instructions (mispredicted ones), the vector CSRs, fences, cbo.zero, atomics
 #     vx   the same with illegal ones: registers not aligned to LMUL, v0 written under a mask, a mask inside a
@@ -16,10 +16,11 @@
 #     vp   the same under Sv39 (M mode with MPRV, MPP = U): 16 pages of a window, each with any permission, two may
 #          be the same memory; PMP takes one away now and then; their entries are written anew all the time (by scalar and by vector stores), and the
 #          handler repairs the one that faulted and goes again
+#     vl   legal or not (P2 V3): any encoding of the integer instructions, with groups of registers that lie over each
+#          other in part or are not aligned, under every vtype
 #
 # The handler steps over an instruction that trapped, and returns from an interrupt (run with -irq). What vtype holds is
-# known here at every place (a branch's target starts with a vsetvli): multiplies at SEW 64 (not there before V3) are
-# not made. Registers: x5 .. x15 data, x20 a buffer, x27 the loop count, x28 x29 for a piece, x30 x31 the handler's
+# known here at every place (a branch's target starts with a vsetvli). Registers: x5 .. x15 data, x20 a buffer, x27 the loop count, x28 x29 for a piece, x30 x31 the handler's
 #---------------------------------------------------------------------------
 import random, sys
 
@@ -40,7 +41,12 @@ V3 = {  # funct6: the forms it has {vv, vx, vi}
     'vadd': 'vxi', 'vsub': 'vx', 'vrsub': 'xi', 'vminu': 'vx', 'vmin': 'vx', 'vmaxu': 'vx', 'vmax': 'vx',
     'vand': 'vxi', 'vor': 'vxi', 'vxor': 'vxi', 'vsll': 'vxi', 'vsrl': 'vxi', 'vsra': 'vxi'}
 CMP = {'vmseq': 'vxi', 'vmsne': 'vxi', 'vmsltu': 'vx', 'vmslt': 'vx', 'vmsleu': 'vxi', 'vmsle': 'vxi', 'vmsgtu': 'xi', 'vmsgt': 'xi'}
-MUL = ['vmul', 'vmacc', 'vnmsac', 'vmadd', 'vnmsub']
+MUL = ['vmul', 'vmacc', 'vnmsac', 'vmadd', 'vnmsub', 'vmulh', 'vmulhu', 'vmulhsu', 'vsmul']
+# P2 V3.1
+FIX = {'vsaddu': 'vxi', 'vsadd': 'vxi', 'vssubu': 'vx', 'vssub': 'vx', 'vaaddu': 'vx', 'vaadd': 'vx', 'vasubu': 'vx', 'vasub': 'vx', 'vssrl': 'vxi', 'vssra': 'vxi'}
+WID = ['vwaddu.v', 'vwadd.v', 'vwsubu.v', 'vwsub.v', 'vwaddu.w', 'vwadd.w', 'vwsubu.w', 'vwsub.w',
+       'vwmulu.v', 'vwmulsu.v', 'vwmul.v', 'vwmaccu.v', 'vwmacc.v', 'vwmaccsu.v', 'vwmaccus.v', 'vwmaccu.v', 'vwmacc.v']
+NAR = ['vnsrl.w', 'vnsra.w', 'vnclipu.w', 'vnclip.w']
 
 
 def vtype(s, l, ta=0, ma=0): return (ma << 7) | (ta << 6) | (s << 3) | (l & 7)
@@ -99,8 +105,122 @@ def src(f, vv='v%d', x='%s', i='%d'):
     return vv % reg() if f == 'v' else R.choice(D) if f == 'x' else '%d' % R.randint(-16, 15)
 
 
+def over(d, dn, s, sn, frac):                 # s inside d's group, not as its last part
+    return s < d + dn and s + sn > d and (frac or s != d + dn - sn)
+
+
+def v31(m):                                   # widening, narrowing, extension (P2 V3.1)
+    l = 1 << max(lm, 0)
+    any_ = ILL and R.random() < .1
+    k = R.random()
+    if k < .55:                               # widening
+        if (sew == 3 or lm == 3) and not any_: return None
+        op = R.choice(WID); f = 'x' if op == 'vwmaccus.v' else form('vx')
+        D2 = min(2 * l, 8) if lm >= 0 else 1
+        for _ in range(999):
+            vd = R.randrange(0, 32, D2); a = reg(); b = reg()
+            if op[-1] == 'w': a = R.randrange(0, 32, D2)
+            if R.random() < .2 and lm >= 0:
+                if op[-1] != 'w': a = (vd + D2 - l) % 32
+                if R.random() < .5: b = (vd + D2 - l) % 32
+            if any_ or not ((m and vd == 0) or (op[-1] != 'w' and over(vd, D2, a, l, lm < 0)) or (f == 'v' and over(vd, D2, b, l, lm < 0))): break
+        x = 'v%d' % b if f == 'v' else R.choice(D)
+        if 'macc' in op: return '%s%s v%d, %s, v%d%s' % (op, f, vd, x, a, m)
+        return '%s%s v%d, v%d, %s%s' % (op, f, vd, a, x, m)
+    if k < .85:                               # narrowing
+        if (sew == 3 or lm == 3) and not any_: return None
+        op = R.choice(NAR); f = form('vxi')
+        D2 = min(2 * l, 8) if lm >= 0 else 1
+        for _ in range(999):
+            vd = reg(); a = R.randrange(0, 32, D2); b = reg()
+            if R.random() < .3: vd = a
+            if any_ or not ((m and vd == 0) or (vd != a and a <= vd < a + D2)): break
+        return '%s%s v%d, v%d, %s%s' % (op, f, vd, a, 'v%d' % b if f == 'v' else R.choice(D) if f == 'x' else R.randint(0, 31), m)
+    e = R.randint(1, 3)
+    if (sew < e or lm - e < -3) and not any_: return None
+    s = 1 << max(lm - e, 0)
+    for _ in range(999):
+        vd = reg(); a = R.randrange(0, 32, s)
+        if R.random() < .3 and lm - e >= 0: a = (vd + l - s) % 32
+        if any_ or not ((m and vd == 0) or over(vd, l, a, s, lm - e < 0)): break
+    return 'v%sext.vf%d v%d, v%d%s' % (R.choice('zs'), 1 << e, vd, a, m)
+
+
+RED = ['vredsum', 'vredand', 'vredor', 'vredxor', 'vredminu', 'vredmin', 'vredmaxu', 'vredmax', 'vredsum', 'vwredsumu', 'vwredsum']
+
+
+def v32(m):                                   # M4_VPERM's (P2 V3.2)
+    l = 1 << max(lm, 0)
+    any_ = ILL and R.random() < .1
+    k = R.random()
+    one = lambda: R.randint(0, 31)
+    nov = lambda: R.randrange(l if m else 0, 32, l)       # vd of what is not a reduction
+    vl = 32 << max(lm, -3) if lm >= 0 else 32 >> -lm      # VLMAX in bytes
+    n = max(vl >> sew, 1)
+    if k < .20:
+        op = R.choice(RED)
+        if op[1] == 'w' and sew == 3 and not any_: return None
+        return '%s.vs v%d, v%d, v%d%s' % (op, one(), reg(), one(), m)
+    if k < .42:                               # slides, by a few elements mostly
+        op = R.choice(['vslideup', 'vslidedown', 'vslide1up', 'vslide1down']); f = form('xi') if op[6] in 'ud' else 'x'
+        vd = nov(); a = reg()
+        while op[-1] == 'p' and a == vd and not any_: a = reg(); vd = nov()
+        if f == 'i': return '%s.vi v%d, v%d, %d%s' % (op, vd, a, R.choice([R.randint(0, 31), R.randint(0, 3), R.randint(0, 3)]), m)
+        r = R.choice(D)
+        if op[6] in 'ud' and R.random() < .7: p('li %s, %d' % (r, R.choice([R.randint(0, n + 1), n - 1, n, R.randint(0, 4), 1 << 32, -1])))
+        return '%s.vx v%d, v%d, %s%s' % (op, vd, a, r, m)
+    if k < .62:                               # vrgather: indices in range mostly
+        f = form('vvxie')
+        vd = nov(); a = reg(); b = reg()
+        if f == 'e':
+            e = lm + 1 - sew
+            if (e < -3 or e > 3) and not any_: return None
+            g = 1 << min(max(e, 0), 3)
+            for _ in range(999):
+                vd = nov(); a = reg(); b = R.randrange(0, 32, g)
+                if any_ or (vd != a and (b + g <= vd or vd + l <= b)): break
+            return 'vrgatherei16.vv v%d, v%d, v%d%s' % (vd, a, b, m)
+        while vd in (a, b if f == 'v' else -1) and not any_: vd = nov(); a = reg(); b = reg()
+        if f == 'v' and R.random() < .8 and b != 0:
+            if R.random() < .4: p('vid.v v%d' % b)
+            else: p('li x28, %d\nvand.vx v%d, v%d, x28' % (n * R.choice([1, 1, 2]) - 1, b, reg()))
+            if R.random() < .3: p('vrsub.vi v%d, v%d, %d' % (b, b, R.randint(0, 15)))
+        if f == 'x' and R.random() < .7: r = R.choice(D); p('li %s, %d' % (r, R.randint(0, n))); return 'vrgather.vx v%d, v%d, %s%s' % (vd, a, r, m)
+        return 'vrgather.v%s v%d, v%d, %s%s' % (f, vd, a, 'v%d' % b if f == 'v' else R.choice(D) if f == 'x' else R.randint(0, 31), m)
+    if k < .67:
+        for _ in range(999):
+            vd = reg(); a = reg(); b = one()
+            if any_ or (vd != a and not vd <= b < vd + l): break
+        return 'vcompress.vm v%d, v%d, v%d' % (vd, a, b)
+    if k < .76: return '%s.mm v%d, v%d, v%d' % (R.choice(['vmand', 'vmnand', 'vmandn', 'vmxor', 'vmor', 'vmnor', 'vmorn', 'vmxnor']), R.choice([0, one()]), one(), one())
+    if k < .82:
+        vd = R.randint(1 if m else 0, 31); a = one()
+        while a == vd and not any_: a = one()
+        return '%s.m v%d, v%d%s' % (R.choice(['vmsbf', 'vmsif', 'vmsof']), vd, a, m)
+    if k < .87: return 'vid.v v%d%s' % (nov(), m)
+    if k < .90:
+        for _ in range(999):
+            vd = nov(); a = one()
+            if any_ or not vd <= a < vd + l: break
+        return 'viota.m v%d, v%d%s' % (vd, a, m)
+    if k < .94: return '%s.m %s, v%d%s' % (R.choice(['vcpop', 'vfirst']), R.choice(D + ['x0']), one(), m)
+    op = R.choice(['vdivu', 'vdiv', 'vremu', 'vrem']); f = form('vx')
+    return '%s.v%s v%d, v%d, %s%s' % (op, f, nov(), reg(), src(f), m)
+
+
 def vins():
     k = R.random()
+    if R.random() < .3 and not vill:
+        r = v32(mask())
+        if r: return r
+    if R.random() < .38 and not vill:
+        r = v31(mask()) if R.random() < .6 else None
+        if r: return r
+        m = mask(); vd = reg()
+        if m and vd == 0: vd = 1 << max(lm, 0)
+        op = R.choice(list(FIX)); f = form(FIX[op]); s = src(f)
+        if op in ('vssrl', 'vssra') and f == 'i': s = str(R.randint(0, 31))
+        return '%s.v%s v%d, v%d, %s%s' % (op, f, vd, reg(), s, m)
     m = mask()
     vd = reg()
     if m and vd == 0 and not (ILL and R.random() < .1): vd = max(1 << max(lm, 0), 1)
@@ -135,9 +255,9 @@ def vins():
     if k < .81: return 'vmv.s.x v%d, %s' % (R.randint(0, 31), R.choice(D))
     if k < .84:
         g = R.randint(0, 3); return 'vmv%dr.v v%d, v%d' % (1 << g, reg(g), reg(g))
-    if k < .90 or (sew == 3 and not vill): return 'vmv.x.s %s, v%d' % (R.choice(D + ['x0']), R.randint(0, 31))
+    if k < .88: return 'vmv.x.s %s, v%d' % (R.choice(D + ['x0']), R.randint(0, 31))
     op = R.choice(MUL); f = form('vx')
-    if op == 'vmul': return 'vmul.v%s v%d, v%d, %s%s' % (f, vd, reg(), src(f), m)
+    if op[-1] in 'lhu' or op == 'vmulhsu': return '%s.v%s v%d, v%d, %s%s' % (op, f, vd, reg(), src(f), m)
     return '%s.v%s v%d, %s, v%d%s' % (op, f, vd, src(f), reg(), m)
 
 
@@ -149,7 +269,7 @@ def addr(al):                                 # x28: a place in the window, a mu
         o = R.randint(0, 48) * 8
     elif k < .93:                             # the same lines of the D$'s sets, other tags
         o = R.randrange(NP) * 4096 % (NP * 4096 - 4096) + R.randint(0, 24) * 8
-    else: o = R.randrange(0, NP * 4096 - 512) & ~7
+    else: o = R.randrange(0, NP * 4096 - 4096) & ~7      # (up to 0x7f8 more, and 256 bytes: the handler knows no page after the last)
     if al < 3 and R.random() < .6: o += R.randrange(0, 8) >> al << al
     if al and R.random() < .02: o += R.randint(1, 7)
     k = R.random()
@@ -211,12 +331,43 @@ def odd():                                    # instructions that are not there
         (0b000110, 3, 1, None), (0b000111, 3, 1, None), (0b011010, 3, 1, None), (0b011011, 3, 1, None), (0b011110, 0, 1, None),
         (0b011111, 0, 1, None), (0b010000, 0, 1, None), (0b010000, 4, 1, None), (0b010000, 3, 1, None), (0b010010, 0, 1, None), (0b010010, 3, 0, None),
         (0b010011, 3, 1, None), (0b010111, 0, 1, 3), (0b010111, 4, 1, 8), (0b010111, 3, 1, 1), (0b010000, 6, 1, 4), (0b010000, 6, 0, 0),
-        (0b010000, 2, 0, None), (0b101100, 2, 1, None), (0b101100, 6, 1, None), (0b000001, 3, 1, None), (0b100111, 3, 0, None), (0b100111, 3, 1, None)])
+        (0b010000, 2, 0, None), (0b010000, 2, 1, None), (0b101100, 2, 1, None), (0b101100, 6, 1, None), (0b000001, 3, 1, None), (0b100111, 3, 0, None), (0b100111, 3, 1, None),
+        (0b100010, 3, 1, None), (0b100011, 3, 1, None), (0b110000, 3, 1, None), (0b111000, 3, 1, None), (0b111001, 2, 1, None), (0b111001, 6, 1, None),
+        (0b111110, 2, 1, None), (0b010010, 6, 1, None), (0b010010, 2, 1, None), (0b110110, 3, 1, None),
+        (0b001110, 2, 1, None), (0b001111, 2, 1, None), (0b001111, 0, 1, None), (0b001100, 2, 1, None), (0b010111, 2, 0, 5), (0b011001, 2, 0, 5), (0b011101, 6, 1, 5),
+        (0b010100, 2, 1, 3), (0b010100, 6, 1, 3), (0b000000, 6, 1, None), (0b110001, 4, 1, None), (0b100000, 3, 1, None), (0b001101, 2, 1, None)])
     vs1 = R.choice(D)[1:] if f3 >= 4 else reg()
-    if f6 == 0b010000 and f3 == 2: vs1 = 0
+    if f6 == 0b010000 and f3 == 2: vs1 = 0 if not vm else R.choice([1, 15, 18, 24, 31])
+    if f6 == 0b010100 and f3 == 2: vs1 = R.choice([0, 4, 7, 9, 17, 18, 31])
     if f6 == 0b100111: vs1 = R.choice([2, 4, 5, 6, 8, 9, 31]) if vm else R.choice([0, 1, 3, 7])
-    if f6 == 0b101100 and f3 == 6 and False: return
+    if f6 == 0b010010 and f3 == 2: vs1 = R.choice([0, 1, 8, 9, 18, 31])
     p('.word 0x%08x # odd' % (0x57 | f6 << 26 | vm << 25 | (reg() if vs2 is None else vs2) << 20 | int(vs1) << 15 | f3 << 12 | R.randint(0, 31) << 7))
+
+
+def raws():                                   # any encoding (vl)
+    vset(True)
+    if R.random() < .7: p('vsetivli x0, %d, e%d, %s, ta, ma' % (R.randint(1, 9), 8 << sew, 'm%d' % (1 << lm) if lm >= 0 else 'mf%d' % (1 << -lm)))
+    for _ in range(20):
+        f3 = R.choice([0, 0, 2, 2, 2, 3, 4, 6, 6])
+        f6 = R.randrange(64) if R.random() < .7 else R.choice([16, 18, 20, 39] if f3 in (2, 3) else [14, 12, 48, 49])
+        g = max(R.choice([lm, lm, lm, lm + 1, lm - 1]), 0) % 4
+        def r(): return R.randrange(0, 32 >> g) << g
+        vd = r()
+        def s(): return r() if R.random() < .5 else (vd + R.choice([0, 0, 1, 2, 3, 4, 6, 7, 8, -1, -2, -4, -8])) % 32
+        vs1, vs2 = s(), s()
+        if R.random() < .15: vd = R.randrange(32)
+        if R.random() < .08: vs2 = 0
+        if R.random() < .08: vs1 = R.randrange(32)
+        if f3 >= 4: vs1 = int(R.choice(D)[1:])
+        elif f3 == 2 and f6 in (16, 18, 20) and R.random() < .9: vs1 = R.choice({16: [0, 16, 17], 18: [2, 3, 4, 5, 6, 7], 20: [1, 2, 3, 16, 17]}[f6])
+        elif f3 == 3 and f6 == 39 and R.random() < .9: vs1 = R.choice([0, 1, 3, 7])
+        if f3 == 0 and f6 == 14 and R.random() < .6:                       # vrgatherei16: the indices' group and vd's
+            l, e = max(lm, 0), max(min(lm + 1 - sew, 3), 0)
+            vd = R.randrange(0, 32 >> l) << l
+            vs1 = ((vd + R.randrange(1 << l)) >> e << e) if R.random() < .7 else (R.randrange(0, 32 >> e) << e)
+            vs2 = R.randrange(0, 32 >> l) << l
+        if f3 == 2 and f6 == 16: vd = int(R.choice(D)[1:])                 # (vd is an x register)
+        p('.word 0x%08x' % (0x57 | f6 << 26 | (R.random() < .6) << 25 | vs2 << 20 | vs1 << 15 | f3 << 12 | vd << 7))
 
 
 def scalar():
@@ -248,6 +399,7 @@ def csr():
 
 def piece(depth=0):
     global lab, vson
+    if kind == 'vl': return raws()
     if MEM and R.random() < .62:
         k = R.random()
         if PG and k < .06: return pte()
@@ -311,7 +463,7 @@ p('li x27, 32\nli x28, 0x9E3779B97F4A7C15\n9:\nvsetvli x0, x27, e64, m8, tu, mu'
 for i, v in enumerate((0, 8, 16, 24)): p('mul x5, x5, x28\naddi x5, x5, %d\nvmv.v.x v%d, x5' % (2 * i + 1, v))
 p('addi x27, x27, -1\nbnez x27, 9b')
 p('li x28, 0xA88\ncsrw mie, x28\ncsrsi mstatus, 8')
-p('li x27, %d\nloop:' % R.randint(3, 6))
+p('li x27, %d\nloop:' % (1 if kind == 'vl' else R.randint(3, 6)))
 vset(True)
 for _ in range(n): piece()
 if MEM:                                       # the hot part read again by scalars, more by vectors

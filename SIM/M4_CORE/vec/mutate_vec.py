@@ -42,25 +42,47 @@ MUT = [
     (V, "xs_dr <= xs_b && !r_v;", "xs_dr <= 1'b0;", 'the value of a dropped vmv.x.s goes to the next'),
     (V, "fx_v <= r_v && !xs_dr && !(kq && ip == tail);", "fx_v <= r_v;", 'the half woken for a dropped one'),
     (V, "h.xs && !xs_s && !xs_b)", "h.xs && !xs_s)", 'the next vmv.x.s given while a dropped one is in the unit'),
-    (V, "b.vl = (VW+1)'(|v_s.vl);", "b.vl = (VW+1)'(1);", 'vmv.s.x writes at vl 0'),
+    (V, "p.b0 ? (VW+1)'(|v_s.vl) :", "p.b0 ? (VW+1)'(1) :", 'vmv.s.x writes at vl 0'),
     # legality
-    (V, "ok = !v_s.vill && vst == '0 &&", "ok = vst == '0 &&", 'vill not looked at'),
-    (V, "ok = !v_s.vill && vst == '0 &&", "ok = !v_s.vill &&", 'vstart not looked at'),
+    (V, "&& !v_s.vill && vst == '0;", "&& vst == '0;", 'vill not looked at'),
+    (V, "&& !v_s.vill && vst == '0;", "&& !v_s.vill;", 'vstart not looked at'),
     (V, "(r_cfg || vz || r0_o)", "1'b1", 'vstart looked at before an older vset* has set it to 0'),
-    (V, "if (!vm && mb && vd == 5'd0) ok = 1'b0;", "", 'v0 written under a mask'),
-    (V, "if ((vs2[2:0] & lm) != 3'd0) ok = 1'b0;", "", 'vs2 not aligned'),
-    (V, "if ((vs1[2:0] & lm) != 3'd0 && vv) ok = 1'b0;", "if ((vs1[2:0] & lm) != 3'd0) ok = 1'b0;", "a scalar's number taken for a register group"),
-    (V, "if ((vd[2:0] & lm) != 3'd0 && !cmp) ok = 1'b0;", "if ((vd[2:0] & lm) != 3'd0) ok = 1'b0;", 'a mask register has to be aligned'),
-    (V, "if (cmp && vd != vs2 && (vd & ~{2'd0, lm}) == vs2) ok = 1'b0;", "", 'a mask inside vs2'),
-    (V, "if (cmp && vv && vd != vs1 && (vd & ~{2'd0, lm}) == vs1) ok = 1'b0;", "", 'a mask inside vs1'),
+    (V, "ok = p.ok && !(p.v0 && p.nm) &&", "ok = p.ok &&", 'v0 written under a mask'),
+    (V, "if (p.k2 && (vs2[2:0] & (p.n || p.ww ? lw : lm)) != 3'd0) ok = 1'b0;", "", 'vs2 not aligned'),
+    (V, "if (p.k1 && !p.sx && (vs1[2:0] & lm)", "if (p.k1 && (vs1[2:0] & lm)", "a scalar's number taken for a register group"),
+    (V, "if (p.kd && !p.cmp && (vd", "if (p.kd && (vd", 'a mask register has to be aligned'),
+    (V, "if (p.cmp && vd != vs2 && (vd & ~{2'd0, lm}) == vs2) ok = 1'b0;", "", 'a mask inside vs2'),
+    (V, "if (p.cmp && !p.sx && vd != vs1 && (vd & ~{2'd0, lm}) == vs1) ok = 1'b0;", "", 'a mask inside vs1'),
     (V, "lm = v_s.t[2] ? 3'd0 :", "lm = 1'b0 ? 3'd0 :", 'a fraction of LMUL taken for a group'),
     (V, "fm = {3{!vm || vs2 == 5'd0}};", "fm = 3'b111;", 'vmv.v.* with a vs2'),
-    (V, "b.vs1 = vs2; b.sew = 2'd0;", "b.vs1 = vs2;", 'vmv<n>r.v: elements of SEW'),
+    (V, "b.sew = p.mvr ? 2'd0 :", "b.sew =", 'vmv<n>r.v: elements of SEW'),
+    # ... of what widens and narrows, extensions, M4_VPERM's (P2 V3)
+    (V, "if ((p.w || p.n || p.wr) && v_s.t[4:3] == 2'd3) ok = 1'b0;", "if ((p.w || p.n) && v_s.t[4:3] == 2'd3) ok = 1'b0;", 'vwredsum at SEW 64'),
+    (V, "if ((p.w || p.n) && v_s.t[2:0] == 3'd3) ok = 1'b0;", "", 'twice LMUL 8'),
+    (V, "(p.n || p.ww ? lw : lm)", "(p.n ? lw : lm)", 'vwadd.wv: vs2 not aligned to twice LMUL'),
+    (V, "(vd[2:0] & (p.w ? lw : lm))", "(vd[2:0] & lm)", 'a wide vd not aligned to twice LMUL'),
+    (V, "if (p.w && !p.ww && (vs2 & ~{2'd0, lw}) == vd && (fr || (vs2[2:0] & lw) == 3'd0)) ok = 1'b0;", "", 'vs2 as the lower half of a wide vd'),
+    (V, "(vs1 & ~{2'd0, lw}) == vd && (fr || (vs1[2:0] & lw) == 3'd0)", "(vs1 & ~{2'd0, lw}) == vd", 'vs1 as the upper half refused'),
+    (V, "if (p.n && vd != vs2 && (vd & ~{2'd0, lw}) == vs2) ok = 1'b0;", "", 'a narrow vd as the upper half of vs2'),
+    (V, "if (v_s.t[4:3] < p.e || ll < -4'sd3) ok = 1'b0;", "if (ll < -4'sd3) ok = 1'b0;", 'vzext: a source of less than 8 bits'),
+    (V, "if ((vs2[2:0] & le) != 3'd0) ok = 1'b0;", "", 'vzext: vs2 not aligned'),
+    (V, "(ll[3] || (vs2[2:0] & lm) != (lm & ~le))", "1'b1", 'vzext: the last part of vd refused'),
+    (V, "if ((p.nd2 && vd == vs2) || (p.nd1 && vd == vs1)) ok = 1'b0;", "if (p.nd1 && vd == vs1) ok = 1'b0;", 'vslideup over its source'),
+    (V, "if ((p.nd2 && vd == vs2) || (p.nd1 && vd == vs1)) ok = 1'b0;", "if (p.nd2 && vd == vs2) ok = 1'b0;", 'vrgather over its indices'),
+    (V, "if (p.o1 && (vs1 & ~{2'd0, lm}) == vd) ok = 1'b0;", "", 'vcompress over its mask'),
+    (V, "if (p.o2 && (vs2 & ~{2'd0, lm}) == vd) ok = 1'b0;", "", 'viota over its mask'),
+    (V, "(lg < -5'sd3 || lg > 5'sd3 ||", "(lg < -5'sd3 ||", 'vrgatherei16: indices of LMUL 16'),
+    (V, "|| (vd & ~{2'd0, l6}) == vs1)) ok", ")) ok", 'vrgatherei16: vd inside the indices'),
+    (V, "|| (vs1 & ~{2'd0, lm}) == vd || (vd & ~{2'd0, l6})", "|| (vd & ~{2'd0, l6})", 'vrgatherei16: the indices inside vd'),
+    (V, "b.vl  = p.mvr ? (VW+1)'({vs1[2:0], 5'd0}) + (VW+1)'(VLEN / 8) : p.b0 ?", "b.vl  = p.mvr ? (VW+1)'({vs1[2:0], 5'd0}) + (VW+1)'(VLEN / 8) : p.b0 || p.xs ?", 'vcpop.m of one element'),
+    (V, "b.fx[5:3] = v_s.t[2:0] + 3'd3;", "b.fx[5:3] = {1'b0, v_s.t[1:0]} + 3'd3;", 'M4_VPERM: a fraction of LMUL'),
+    (D, "(xi[19:15] == 5'd0 || xi[19:16] == 4'b1000)", "(xi[19:15] == 5'd0 || xi[19:15] == 5'd16)", 'vfirst.m gives no value'),
+    (V, "else if (v_sat) vxsat <= 1'b1;", "else if (1'b0) vxsat <= 1'b1;", 'vxsat not set'),
     # vset*, the CSRs
     (V, "(r1 ? big : rd) || a > vmax", "(r1 && big) || a > vmax", 'rs1 x0: vl kept'),
     (V, "r.vill = vill;", "r.vill = 1'b0;", 'vill never set'),
     (V, "r.t    = vill ? 8'd0 : t;", "r.t    = t;", 'vtype kept when it is illegal'),
-    (V, "else if (sv || v_z) vst <= '0;\n        else", "else", 'vstart not set to 0'),
+    (V, "else if (sv || v_z) begin vst <= '0; if", "else if (sv || v_z) begin if", 'vstart not set to 0'),
     (V, "&& vu_e && ls_e && !sv", "&& ls_e && !sv", 'the unit not waited for'),
     (P, "|| (t[2] && t[4:3] >= t[1:0]);", "|| (t[2] && t[4:3] > t[1:0]);", 'SEW over LMUL * 64 taken'),
     (X, "isv ? (vs == 2'b00 && !dm) || (wants && a[11]) :", "isv ? (wants && a[11]) :", 'the vector CSRs with VS off'),
@@ -115,7 +137,7 @@ run = part.keep(run_, os.path.abspath(__file__), RTL)
 if __name__ == '__main__':
     subprocess.run([os.path.join(HERE, 'build.sh'), os.environ.get('NP', '40')], check=True, capture_output=True)
     sel = [int(x) for x in sys.argv[1:]] or range(len(MUT))
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=int(os.environ.get('MJ', '4'))) as ex:
         res = []
         for r in ex.map(lambda i: run(i, MUT[i]), sel): res.append(r); print('%2d %-13s %s' % r, flush=True)
     det = sum(1 for r in res if r[1] == 'DETECTED')

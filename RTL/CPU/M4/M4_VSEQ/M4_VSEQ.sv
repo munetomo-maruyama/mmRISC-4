@@ -32,6 +32,15 @@
 // rules (h, now the last 7 cycles). So a store follows the arithmetic that follows a load, a beat behind.
 // lb_*: a load's beats, in order; sb_rdy: room for all that may be on its way (5 beats).
 //
+// What widens and narrows, and what takes passes (P2 V3, Plan/P2.md 8.6): the beats are counted at the wider of the
+// two sizes, so each is one step of the lanes: k is the beat of the wide side, and an operand of half the size
+// (a quarter, an eighth) is at beat k >> r1 (r2; vd: rd), of which each lane takes the word that its elements are in
+// (o_h1, o_h2). A beat of an instruction with passes stays for np + 1 cycles, one pass after the other: only the
+// first one waits for anything.
+//
+// What M4_VPERM does (in_op 96 up): it leaves F when all before it are done and nothing is on its way in the lanes, and
+// the next one waits until it is done. Its reads go the way of a store's, its writes that of a load's.
+//
 // The front end (M4_VFE) has checked everything: registers aligned to LMUL, SEW, vl <= VLMAX.
 // LMUL is not needed here: the number of beats comes from vl.
 //---------------------------------------------------------------------------
@@ -45,8 +54,9 @@ module M4_VSEQ #(
 
     input  logic          in_v,
     output logic          in_rdy,
-    input  logic [5:0]    in_op,              // M4_VLANE's
-    input  logic [1:0]    in_sew,
+    input  logic [6:0]    in_op,              // M4_VLANE's
+    input  logic [5:0]    in_fx,              // {SHR saturates and rounds; vs2, op1 signed; EXT from a quarter (1), an eighth (2); vs2 is wide already}; M4_VPERM's
+    input  logic [1:0]    in_sew,             // (what widens, narrows: the smaller size)
     input  logic [4:0]    in_vd,
     input  logic [4:0]    in_vs1,
     input  logic [4:0]    in_vs2,
@@ -80,10 +90,44 @@ module M4_VSEQ #(
     output logic          r_v,                // vmv.x.s's result
     output logic [63:0]   r_d,
 
+    // M4_VPERM
+    output logic          pm_st,
+    output logic [4:0]    pm_op,
+    output logic [5:0]    pm_fx,
+    output logic [1:0]    pm_sew,
+    output logic [4:0]    pm_vd,
+    output logic [4:0]    pm_vs1,
+    output logic [4:0]    pm_vs2,
+    output logic          pm_sx,
+    output logic [63:0]   pm_x,
+    output logic [$clog2(VLEN)-$clog2(8*NL)-1:0] pm_kl,
+    output logic [8*NL-1:0] pm_tl,
+    output logic          pm_m,
+    input  logic          pm_busy,
+    input  logic          pr_v,
+    input  logic [AW-1:0] pr_a,
+    input  logic [$clog2(VLEN)-$clog2(8*NL)-1:0] pr_k,
+    input  logic [1:0]    pr_sew,
+    input  logic [8*NL-1:0] pr_t,
+    input  logic          pr_m,
+    input  logic          pw_v,
+    input  logic [AW-1:0] pw_a,
+    input  logic [$clog2(VLEN)-$clog2(8*NL)-1:0] pw_k,
+    input  logic [1:0]    pw_sew,
+    input  logic [8*NL-1:0] pw_t,
+    input  logic          pw_m,
+    input  logic [64*NL-1:0] pw_d,
+    input  logic          px_e,
+    input  logic [63:0]   px_d,
+
     // the lanes (their registers, one of each for each lane, must not be merged: keep)
     (* keep = "true" *) output logic          o_v   [NL],
-    (* keep = "true" *) output logic [5:0]    o_op  [NL],
+    (* keep = "true" *) output logic [6:0]    o_op  [NL],
     (* keep = "true" *) output logic [1:0]    o_sew [NL],
+    (* keep = "true" *) output logic [1:0]    o_es  [NL],
+    (* keep = "true" *) output logic [14:0]   o_f   [NL],
+    (* keep = "true" *) output logic [$clog2(2*NL)-1:0] o_h1 [NL],
+    (* keep = "true" *) output logic [$clog2(2*NL)-1:0] o_h2 [NL],
     (* keep = "true" *) output logic [AW-1:0] o_vd  [NL],
     (* keep = "true" *) output logic [AW-1:0] o_vs1 [NL],
     (* keep = "true" *) output logic [AW-1:0] o_vs2 [NL],
@@ -114,15 +158,26 @@ module M4_VSEQ #(
     localparam int KW = VW - LB;              // the beats of a group of 8 registers
     localparam int BW = AW - 5;               // the beats of a register
     localparam int MW = 64 * NL;              // a word of a mask register
-    localparam logic [5:0] AND = 6'd3, OR = 6'd4, MERGE = 6'd13, ADC = 6'd14, SBC = 6'd15, MUL = 6'd16, CADC = 6'd40, CSBC = 6'd41;
+    localparam int HW = $clog2(2 * NL);       // a word of 32 bits of a beat
+    localparam logic [6:0] AND = 7'd3, OR = 7'd4, MERGE = 7'd13, ADC = 7'd14, SBC = 7'd15, MUL = 7'd16, MACC = 7'd17, NMSAC = 7'd18, CADC = 7'd40, CSBC = 7'd41,
+                           WMUL = 7'd80, WMACC = 7'd81, EXT = 7'd84, MULH = 7'd85, SMUL = 7'd86, SHR = 7'd87, SSHR = 7'd88;
+    typedef struct packed {                   // M4_VLANE's in_f
+        logic [1:0] hm; logic clip; logic [1:0] b1, e1; logic w2, w1, s2, s1, x64, lq; logic [1:0] q;
+    } f_t;
 
     typedef struct packed {
-        logic [5:0]    op;
-        logic [1:0]    sew;
+        logic [6:0]    op;
+        logic [1:0]    sew, es;               // the lanes' (the wider one of two); of what is written
+        logic [1:0]    r1;                    // vs1's beat: k >> r1
+        logic          r2, rd;                // vs2's, vd's: k >> 1
+        logic [1:0]    np;                    // the passes, less one
+        logic          hv, nc, acc;           // two passes, half of each lane's elements each; ends in N; reads the accumulator
+        f_t            f;
         logic [4:0]    vd, vs1, vs2, vs3;     // vd * op1 + vs2: turned already
         logic          ac, sx, xs;
         logic [63:0]   x;                     // over all elements
         logic [KW-1:0] k0, kl;                // the first beat, the last
+        logic [KW-1:0] kl1, kl2, kld;         // ... as vs1's, vs2's, vd's beat
         logic [BB-1:0] tf, tl;                // their bytes in the body
         logic          u1, u2, u3;            // registers read
         logic          wr, mul, cmp;
@@ -131,6 +186,8 @@ module M4_VSEQ #(
         logic [LB-1:0] r;                     //   its address's low bits
         logic          fe, fl;                //   sb_fe, sb_fl
         logic          men, mm, m1;           //   as the mask; as op1's choice or the carry; all ones instead
+        logic          pm;                    // M4_VPERM's
+        logic [5:0]    fx;
     } ins_t;
 
     //-----------------------------------------------------------------------
@@ -140,14 +197,28 @@ module M4_VSEQ #(
     always_comb begin
         logic [VW:0]   evl, el1;
         logic [VW-1:0] est;
-        logic          none, km;
+        logic          none, km, wide, shr, x64;
         d     = '0;
-        evl   = (VW+1)'(in_vl << in_sew);
+        wide  = in_op >= WMUL && in_op <= EXT; shr = in_op == SHR;
+        x64   = in_sew == 2'd3 && (in_op == MUL || in_op == MACC || in_op == NMSAC || in_op == MULH || in_op == SMUL);
+        d.hv  = in_sew != 2'd3 && (in_op == MULH || in_op == SMUL) || in_op == SSHR && in_sew == 2'd0;
+        d.np  = d.hv ? 2'd1 : !x64 ? 2'd0 : (in_op == MULH || in_op == SMUL) ? 2'd3 : 2'd2;
+        d.nc  = shr || d.hv || in_op == SMUL;
+        d.acc = in_op[6:4] == 3'd1 && in_op != MUL || in_op == WMACC;
+        d.r1  = wide ? 2'd1 + in_fx[2:1] : 2'(shr);
+        d.r2  = wide && !in_fx[0];
+        d.rd  = shr;
+        d.pm  = in_op[6:5] == 2'b11; d.fx = in_fx;
+        // (M4_VPERM: by the elements read; what works on bits: as if of SEW 8, 8 * NL bits a beat)
+        d.es  = d.pm && in_op[4:0] >= 5'd17 && in_op[4:0] <= 5'd23 && in_op[4:0] != 5'd21 ? 2'd0 : in_sew + 2'(wide);
+        d.f   = '{hm: 2'd0, clip: in_fx[5], b1: 2'd0, e1: in_fx[2:1], w2: d.r2 || d.hv || x64, w1: wide || shr || d.hv || x64,
+                  s2: in_fx[4], s1: in_fx[3], x64: x64, lq: 1'b1, q: 2'd0};
+        evl   = (VW+1)'(in_vl << d.es);
         el1   = evl - 1'b1;
-        est   = VW'(in_vst << in_sew);
-        none  = in_xs || {1'b0, in_vst} >= in_vl;     // one beat that writes nothing
+        est   = VW'(in_vst << d.es);
+        none  = (in_xs && !d.pm) || {1'b0, in_vst} >= in_vl;     // one beat that writes nothing
         km    = in_op == MERGE || in_op == ADC || in_op == SBC || in_op == CADC || in_op == CSBC;
-        d.op  = in_op; d.sew = in_sew; d.vd = in_vd; d.vs1 = in_vs1;
+        d.op  = in_op; d.sew = in_sew + 2'(wide || shr || d.hv); d.vd = in_vd; d.vs1 = in_vs1;
         d.mul = in_op[4]; d.cmp = in_op[5];
         d.vs2 = (in_mad && in_op[4]) ? in_vd : in_vs2;
         d.vs3 = (in_mad && in_op[4]) ? in_vs2 : in_vd;
@@ -159,8 +230,11 @@ module M4_VSEQ #(
             2'd2:    d.x = {2{in_x[31:0]}};
             default: d.x = in_x;
         endcase
-        d.k0  = none ? '0 : est[VW-1:LB];
-        d.kl  = none ? '0 : el1[VW-1:LB];
+        if (d.pm && (in_op[4:0] == 5'd10 || in_op[4:0] == 5'd11 || in_op[4:1] == 4'd7)) d.x = in_x;      // (an offset, an index)
+        // (a source of twice the size: twice as many beats)
+        d.k0  = none ? '0 : shr ? est[LB-1 +: KW] : est[VW-1:LB];
+        d.kl  = none ? '0 : shr ? el1[LB-1 +: KW] : el1[VW-1:LB];
+        d.kl1 = d.kl >> d.r1; d.kl2 = d.kl >> d.r2; d.kld = d.kl >> d.rd;
         for (int b = 0; b < BB; b++) begin
             d.tf[b] = LB'(b) >= est[LB-1:0];
             d.tl[b] = !none && LB'(b) <= el1[LB-1:0];
@@ -208,14 +282,18 @@ module M4_VSEQ #(
     logic          go, hz;
     logic [2:0]    cw;                        // cycles until the compare's bits are here
     logic [3:0]    c0;                        // ... until vm0 is up to date
-    typedef struct packed { logic v, mul, u, ac, a3; logic [AW-1:0] a; } h_t;
-    h_t            h [8];                     // h[i]: the beat given i cycles ago (v: it writes a; u: there was one; ac: it reads
-                                              // an accumulator from bank a3)
+    typedef struct packed { logic v, mul, n, u, ac, a3; logic [AW-1:0] a; } h_t;
+    h_t            h [9];                     // h[i]: the beat given i cycles ago (v: it writes a; u: there was one; ac: it reads
+                                              // an accumulator from bank a3; mul, n: a multiplier's; it ends in N)
+    logic [1:0]    pq;                        // the pass
+    logic          p0, pl;                    // the first, the last
+    logic [KW-1:0] k1, k2, kd;                // vs1's beat, vs2's, vd's
     // the load's place, the store's; who is older
     logic          l_v, s_v, lgo, sgo, l_end, s_end, c_end, col, cos, loa, los, soa, sol;
     ins_t          lc, sc;
     logic [KW-1:0] lk, sk;
     logic [AW-1:0] la, sa;                    // the words of their beats
+    logic          qz;
     logic          mhz;                       // the arithmetic's beat waits for one of them
 
     function automatic logic [AW-1:0] wd(input logic [4:0] r, input logic [KW-1:0] i);
@@ -236,6 +314,8 @@ module M4_VSEQ #(
     endfunction
     always_comb begin
         kend = k == c.kl;
+        p0 = pq == 2'd0; pl = pq == c.np;
+        k1 = k >> c.r1; k2 = c.r2 ? k >> 1 : k; kd = c.rd ? k >> 1 : k;
         case (c.sew)
             2'd0:    gend = kend || (&k[2:0]);
             2'd1:    gend = kend || (&(6'(k) | 6'h30));
@@ -244,26 +324,28 @@ module M4_VSEQ #(
         endcase
         gbeg = k == c.k0 || mi(k, c.sew) == 6'd0;
         am = wd(c.vd, mw(k, c.sew));
-        a1 = wd(c.vs1, k);
-        a2 = ph == P_BEAT ? wd(c.vs2, k) : am;
+        a1 = wd(c.vs1, k1);
+        a2 = ph == P_BEAT ? wd(c.vs2, k2) : am;
         a3 = wd(c.vs3, k);
-        ad = ph == P_BEAT ? wd(c.vd, k) : am;
+        ad = ph == P_BEAT ? wd(c.vd, kd) : am;
         u1 = ph == P_BEAT && c.u1;
         u2 = ph != P_BEAT || c.u2;
         u3 = ph == P_BEAT && c.u3;
         wr = ph != P_BEAT || c.wr;
         mul = c.mul;                          // (a compare is none)
         hz = 1'b0;
-        for (int i = 1; i <= 5; i++)
+        for (int i = 1; i <= 6; i++)
             if (h[i].v && ((u1 && h[i].a == a1) || (u2 && h[i].a == a2) || (u3 && h[i].a == a3)) &&
-                (h[i].mul ? (i <= 4 || mul) : (i <= 1 || (i <= 2 && mul)))) hz = 1'b1;
-        if (!mul && h[3].v && h[3].mul) hz = 1'b1;                                         // W at the same time
-        for (int i = 1; i <= 3; i++) if (!mul && wr && h[i].v && h[i].mul && h[i].a == ad) hz = 1'b1;
+                (h[i].n ? (i <= 5 || mul) : h[i].mul ? (i <= 4 || (i <= 5 && mul)) : (i <= 1 || (i <= 2 && mul)))) hz = 1'b1;
+        // W at the same time
+        if (!mul && ((h[3].u && h[3].mul && !h[3].n) || (h[4].u && h[4].n))) hz = 1'b1;
+        if (mul && !(c.nc && (c.hv || c.np == 2'd0)) && h[1].u && h[1].n) hz = 1'b1;
+        for (int i = 1; i <= 4; i++) if (!mul && wr && h[i].v && (h[i].n || (h[i].mul && i <= 3)) && h[i].a == ad) hz = 1'b1;
         if (c.m0 && ph == P_BEAT && c0 != 4'd0) hz = 1'b1;
         if (ph == P_OR && (cw != 3'd0 || (c.vd == 5'd0 && c0 != 4'd0))) hz = 1'b1;
-        go  = c_v && !hz && !mhz;
-        c_end = go && kend && (!c.cmp || ph == P_OR);
-        pop = fn != 2'd0 && (!f0.mem ? !c_v || c_end : f0.none || (f0.st ? !s_v || s_end : !l_v || l_end));
+        go  = c_v && (!p0 || (!hz && !mhz));      // (a pass follows at once)
+        c_end = go && kend && pl && (!c.cmp || ph == P_OR);
+        pop = fn != 2'd0 && !pm_busy && (f0.pm ? (f0.none && !f0.xs) || (qz && !c_v && !l_v && !s_v) : !f0.mem ? !c_v || c_end : f0.none || (f0.st ? !s_v || s_end : !l_v || l_end));
     end
 
     //-----------------------------------------------------------------------
@@ -289,21 +371,22 @@ module M4_VSEQ #(
 
         // the load's
         x = !lb_v;
-        if (loa && ((c.wr && in_g(la, c.vd, k, c.kl)) || (c.cmp && rg(la) == c.vd) || (c.u1 && in_g(la, c.vs1, k, c.kl)) ||
-                    (c.u2 && in_g(la, c.vs2, k, c.kl)) || (c.u3 && in_g(la, c.vs3, k, c.kl)) || (c.m0 && rg(la) == 5'd0) ||
+        if (loa && ((c.wr && in_g(la, c.vd, kd, c.kld)) || (c.cmp && rg(la) == c.vd) || (c.u1 && in_g(la, c.vs1, k1, c.kl1)) ||
+                    (c.u2 && in_g(la, c.vs2, k2, c.kl2)) || (c.u3 && in_g(la, c.vs3, k, c.kl)) || (c.m0 && rg(la) == 5'd0) ||
                     (lc.m0 && (c.wr || c.cmp) && c.vd == 5'd0))) x = 1'b1;
         if (los && (in_g(la, sc.vd, sk, sc.kl) || (sc.m0 && rg(la) == 5'd0))) x = 1'b1;
-        for (int i = 1; i <= 7; i++) if (h[i].v && h[i].a == la && (h[i].mul || i <= 4)) x = 1'b1;
-        if ((h[4].u && !h[4].mul && h[4].a[0] == la[0]) || (h[7].u && h[7].mul && h[7].a[0] == la[0])) x = 1'b1;   // the bank's write port
+        for (int i = 1; i <= 8; i++) if (h[i].v && h[i].a == la && (h[i].n || (h[i].mul && i <= 7) || i <= 4)) x = 1'b1;
+        if ((h[4].u && !h[4].mul && h[4].a[0] == la[0]) || (h[7].u && h[7].mul && !h[7].n && h[7].a[0] == la[0]) ||
+            (h[8].u && h[8].n && h[8].a[0] == la[0])) x = 1'b1;   // the bank's write port
         if (lc.m0 && c0 != 4'd0) x = 1'b1;
         lgo   = l_v && !x;
         l_end = lgo && lk == lc.kl;
 
         // the store's
         y = !sb_rdy;
-        if (soa && ((c.wr && in_g(sa, c.vd, k, c.kl)) || (c.cmp && rg(sa) == c.vd) || (sc.m0 && (c.wr || c.cmp) && c.vd == 5'd0))) y = 1'b1;
+        if (soa && ((c.wr && in_g(sa, c.vd, kd, c.kld)) || (c.cmp && rg(sa) == c.vd) || (sc.m0 && (c.wr || c.cmp) && c.vd == 5'd0))) y = 1'b1;
         if (sol && (in_g(sa, lc.vd, lk, lc.kl) || (sc.m0 && lc.vd == 5'd0))) y = 1'b1;
-        for (int i = 1; i <= 7; i++) if (h[i].v && h[i].a == sa && (h[i].mul || i <= 4)) y = 1'b1;
+        for (int i = 1; i <= 8; i++) if (h[i].v && h[i].a == sa && (h[i].n || (h[i].mul && i <= 7) || i <= 4)) y = 1'b1;
         if (h[1].ac && h[1].a3 == sa[0]) y = 1'b1;                                                             // the read port
         if (sc.m0 && c0 != 4'd0) y = 1'b1;
         sgo   = s_v && !y;
@@ -311,7 +394,17 @@ module M4_VSEQ #(
     end
     assign lb_pop = lgo;
     logic pop_a, pop_l, pop_s;
-    assign pop_a = pop && !f0.mem;
+    assign pop_a = pop && !f0.mem && !f0.pm;
+    assign pm_st = pop && f0.pm && !(f0.none && !f0.xs);
+    assign pm_op = f0.op[4:0]; assign pm_fx = f0.fx; assign pm_sew = f0.sew; assign pm_vd = f0.vd; assign pm_vs1 = f0.vs1; assign pm_vs2 = f0.vs2;
+    assign pm_sx = f0.sx; assign pm_x = f0.x; assign pm_kl = f0.kl; assign pm_tl = f0.tl; assign pm_m = f0.m0;
+    // nothing on its way (a cycle ago; what has begun since is still in S)
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) qz <= 1'b0;
+        else begin
+            qz <= !c_v && !l_v && !s_v && c0 == 4'd0;
+            for (int i = 1; i <= 8; i++) if (h[i].v && (h[i].n || (h[i].mul && i <= 7) || i <= 4)) qz <= 1'b0;
+        end
     assign pop_l = pop && f0.mem && !f0.none && !f0.st;
     assign pop_s = pop && f0.mem && !f0.none && f0.st;
     always_ff @(posedge clk or negedge rst_n)
@@ -333,12 +426,13 @@ module M4_VSEQ #(
     end
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            c_v <= 1'b0; ph <= P_BEAT; cw <= '0; c0 <= '0;
-            for (int i = 1; i <= 7; i++) begin h[i].v <= 1'b0; h[i].mul <= 1'b0; h[i].u <= 1'b0; h[i].ac <= 1'b0; end
+            c_v <= 1'b0; ph <= P_BEAT; cw <= '0; c0 <= '0; pq <= '0;
+            for (int i = 1; i <= 8; i++) begin h[i].v <= 1'b0; h[i].mul <= 1'b0; h[i].n <= 1'b0; h[i].u <= 1'b0; h[i].ac <= 1'b0; end
         end
         else begin
             if (pop_a) c_v <= 1'b1;
             else if (c_end) c_v <= 1'b0;
+            if (go) pq <= pl ? 2'd0 : pq + 1'b1;
             if (go && c.cmp)
                 case (ph)
                     P_BEAT:  if (gend) ph <= P_AND;
@@ -346,18 +440,18 @@ module M4_VSEQ #(
                     default: ph <= P_BEAT;
                 endcase
             if (go && ph == P_BEAT) cw <= 3'd5; else if (cw != 3'd0) cw <= cw - 1'b1;
-            if (go && ph == P_BEAT && c.wr && ad[AW-1:BW] == 5'd0 && (mul || c0 <= 4'd6)) c0 <= mul ? 4'd8 : 4'd5;
+            if (go && ph == P_BEAT && c.wr && ad[AW-1:BW] == 5'd0 && (mul || c0 <= 4'd6)) c0 <= c.nc ? 4'd9 : mul ? 4'd8 : 4'd5;
             else if (c0 != 4'd0) c0 <= c0 - 1'b1;
-            h[1].v <= go && wr; h[1].mul <= mul; h[1].u <= go; h[1].ac <= go && mul && c.op != MUL;
-            for (int i = 2; i <= 7; i++) begin h[i].v <= h[i-1].v; h[i].mul <= h[i-1].mul; h[i].u <= h[i-1].u; h[i].ac <= h[i-1].ac; end
+            h[1].v <= go && wr && (pl || c.hv); h[1].mul <= mul; h[1].n <= c.nc && (pl || c.hv); h[1].u <= go; h[1].ac <= go && c.acc && p0;
+            for (int i = 2; i <= 8; i++) begin h[i].v <= h[i-1].v; h[i].mul <= h[i-1].mul; h[i].n <= h[i-1].n; h[i].u <= h[i-1].u; h[i].ac <= h[i-1].ac; end
         end
     end
     always_ff @(posedge clk) begin
         if (!c_v || c_end) begin c <= f0; k <= f0.k0; end
-        else if (go && (c.cmp ? ph == P_OR : 1'b1)) k <= k + 1'b1;
-        else if (go && ph == P_BEAT && !gend) k <= k + 1'b1;
+        else if (go && pl && (c.cmp ? ph == P_OR : 1'b1)) k <= k + 1'b1;
+        else if (go && c.cmp && ph == P_BEAT && !gend) k <= k + 1'b1;
         h[1].a <= ad; h[1].a3 <= a3[0];
-        for (int i = 2; i <= 7; i++) begin h[i].a <= h[i-1].a; h[i].a3 <= h[i-1].a3; end
+        for (int i = 2; i <= 8; i++) begin h[i].a <= h[i-1].a; h[i].a3 <= h[i-1].a3; end
     end
     assign h[0] = '0;
 
@@ -365,8 +459,11 @@ module M4_VSEQ #(
     // E
     //-----------------------------------------------------------------------
     logic          e_v, e_ac, e_sx, e_xs, e_men, e_mm, e_m1, e_cmp, e_gb, e_and, e_or, e_v0;
-    logic [5:0]    e_op;
-    logic [1:0]    e_sew;
+    logic [6:0]    e_op;
+    logic [1:0]    e_sew, e_es, e_r1, e_np, e_pq;
+    logic          e_hv, e_mh;
+    f_t            e_f;
+    logic [KW-1:0] e_kd;
     logic [AW-1:0] e_d, e_1, e_2, e_3;
     logic [63:0]   e_x;
     logic [KW-1:0] e_k;
@@ -380,7 +477,9 @@ module M4_VSEQ #(
         e_ac <= c.ac; e_sx <= c.sx || ph != P_BEAT; e_xs <= c.xs;
         e_men <= c.men; e_mm <= c.mm; e_m1 <= c.m1;
         e_cmp <= c.cmp && ph == P_BEAT; e_gb <= gbeg;
-        e_t  <= (k == c.k0 ? c.tf : '1) & (kend ? c.tl : '1);
+        e_es <= c.es; e_r1 <= c.r1; e_np <= c.np; e_pq <= pq; e_hv <= c.hv; e_f <= c.f; e_kd <= kd; e_mh <= c.op == MULH || c.op == SMUL;
+        // (vd's beat; of a narrow one a half for each of the wide one's)
+        e_t  <= (kd == (c.rd ? c.k0 >> 1 : c.k0) ? c.tf : '1) & (kd == c.kld ? c.tl : '1) & (!c.rd ? '1 : k[0] ? {{BB/2{1'b1}}, {BB/2{1'b0}}} : {{BB/2{1'b0}}, {BB/2{1'b1}}});
     end
     logic [VLEN-1:0] vm0;                     // v0
     logic [MW-1:0]   cb, ca;                  // the compare's bits; the elements enabled
@@ -398,14 +497,38 @@ module M4_VSEQ #(
         return t;
     endfunction
     always_comb begin
-        mb = mbits(vm0, e_k, e_sew);
+        mb = mbits(vm0, e_kd, e_es);
         en = '0;
-        for (int i = 0; i < BB; i++) if ((i << e_sew) < BB) en[i] = e_t[(i << e_sew) % BB] && (!e_men || mb[i]);
+        for (int i = 0; i < BB; i++) if ((i << e_es) < BB) en[i] = e_t[(i << e_es) % BB] && (!e_men || mb[i]);
         m  = e_m1 ? '1 : e_mm ? mb : '0;
     end
+    // the pass's operands; each lane's words
+    f_t            f_n [NL];
+    logic [HW-1:0] h1_n [NL], h2_n [NL];
+    always_comb
+        for (int g = 0; g < NL; g++) begin
+            logic [HW+2:0] y;                 // the lane's place in the beat, counted in its pieces of vs1's
+            f_n[g] = e_f;
+            h1_n[g] = HW'(e_k[0] * NL + g);
+            h2_n[g] = h1_n[g];
+            y = '0;
+            if (e_f.e1 == 2'd1) begin y = (HW+3)'(e_k[1:0] * NL + g); h1_n[g] = y[HW:1];   f_n[g].b1 = {y[0], 1'b0}; end
+            if (e_f.e1 == 2'd2) begin y = (HW+3)'(e_k[2:0] * NL + g); h1_n[g] = y[HW+1:2]; f_n[g].b1 = y[1:0]; end
+            if (e_hv) begin
+                h1_n[g] = HW'(2 * g) | HW'(e_pq[0]); h2_n[g] = h1_n[g];
+                f_n[g].hm = e_pq[0] ? 2'b01 : 2'b10;
+            end
+            if (e_f.x64) begin
+                h1_n[g] = HW'(2 * g) | HW'(e_pq[0]); h2_n[g] = HW'(2 * g) | HW'(e_pq[1]);
+                f_n[g].s1 = e_f.s1 && e_pq[0] && e_mh; f_n[g].s2 = e_f.s2 && e_pq[1] && e_mh;
+                f_n[g].q = e_pq; f_n[g].lq = e_pq == e_np;
+            end
+        end
     always_ff @(posedge clk) begin
         for (int g = 0; g < NL; g++) begin
             logic [63:0] x;
+            o_f[g] <= f_n[g]; o_h1[g] <= h1_n[g]; o_h2[g] <= h2_n[g];
+            o_es[g] <= (e_and || e_or) ? 2'd0 : e_es;
             o_op[g] <= e_op; o_vd[g] <= e_d; o_vs1[g] <= e_1; o_vs2[g] <= e_2; o_vs3[g] <= e_3;
             o_ac[g] <= e_ac; o_sx[g] <= e_sx;
             o_t[g]  <= {e_sew, e_xs, e_and || e_or};
@@ -413,7 +536,7 @@ module M4_VSEQ #(
             x = e_and ? ~ca[64*g +: 64] : cb[64*g +: 64] & ca[64*g +: 64];
             o_x[g]   <= (e_and || e_or) ? x : e_x;
             o_sew[g] <= (e_and || e_or) ? 2'd0 : e_sew;
-            o_en[g]  <= (e_and || e_or) ? 8'hFF : 8'(en >> ((8 * g) >> e_sew));
+            o_en[g]  <= (e_and || e_or) ? 8'hFF : 8'(en >> ((8 * g) >> e_es));
             o_m[g]   <= 8'(m >> ((8 * g) >> e_sew));
         end
     end
@@ -423,6 +546,8 @@ module M4_VSEQ #(
 
     // the load's beat and the store's: the bytes enabled
     logic          le_v, le_m, se_m;
+    logic          pmq;                       // the write port is M4_VPERM's: a cycle after pm_busy (it writes later, and no load begins sooner)
+    always_ff @(posedge clk) pmq <= pm_busy;
     logic [1:0]    le_sew, se_sew;
     logic [KW-1:0] le_k, se_k;
     logic [AW-1:0] le_a, se_a;
@@ -431,6 +556,7 @@ module M4_VSEQ #(
     typedef struct packed { logic f, l, fe, fl; logic [LB-1:0] r; } sq_t;
     sq_t           se_q, sq [2:4];
     logic [4:1]    sv;                        // the store's beats: E, O, the lanes' read, their output
+    logic          pv;                        // M4_VPERM's: E
     logic [BB-1:0] sbe [2:4];
     function automatic logic [BB-1:0] ben(input logic [BB-1:0] t, input logic m, input logic [BB-1:0] b, input logic [1:0] sw);
         logic [BB-1:0] q;
@@ -441,17 +567,19 @@ module M4_VSEQ #(
     assign se_be = ben(se_t, se_m, mbits(vm0, se_k, se_sew), se_sew);
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-            le_v <= 1'b0; sv <= '0;
+            le_v <= 1'b0; sv <= '0; pv <= 1'b0;
             for (int g = 0; g < NL; g++) begin ol_v[g] <= 1'b0; os_v[g] <= 1'b0; end
         end else begin
-            le_v <= lgo; sv <= {sv[3:1], sgo};
-            for (int g = 0; g < NL; g++) begin ol_v[g] <= le_v; os_v[g] <= sv[1]; end
+            le_v <= lgo || pw_v; sv <= {sv[3:1], sgo}; pv <= pr_v;
+            for (int g = 0; g < NL; g++) begin ol_v[g] <= le_v; os_v[g] <= sv[1] || pv; end
         end
     always_ff @(posedge clk) begin
         le_a <= la; le_k <= lk; le_sew <= lc.sew; le_m <= lc.m0; le_d <= lb_d;
         le_t <= (lk == lc.k0 ? lc.tf : '1) & (lk == lc.kl ? lc.tl : '1);
+        if (pmq) begin le_a <= pw_a; le_k <= pw_k; le_sew <= pw_sew; le_m <= pw_m; le_d <= pw_d; le_t <= pw_t; end
         se_a <= sa; se_k <= sk; se_sew <= sc.sew; se_m <= sc.m0;
         se_t <= (sk == sc.k0 ? sc.tf : '1) & (sk == sc.kl ? sc.tl : '1);
+        if (pr_v) begin se_a <= pr_a; se_k <= pr_k; se_sew <= pr_sew; se_m <= pr_m; se_t <= pr_t; end
         se_q <= '{f: sk == sc.k0, l: sk == sc.kl, fe: sc.fe, fl: sc.fl, r: sc.r};
         sq[2] <= se_q; sq[3] <= sq[2]; sq[4] <= sq[3];
         sbe[2] <= se_be; sbe[3] <= sbe[2]; sbe[4] <= sbe[3];
@@ -507,18 +635,21 @@ module M4_VSEQ #(
 
     always_ff @(posedge clk) m_b <= vm0[m_i];
 
-    // vmv.x.s
-    always_ff @(posedge clk or negedge rst_n) if (!rst_n) r_v <= 1'b0; else r_v <= w_v && w_t[1];
+    // vmv.x.s; vcpop.m, vfirst.m
+    logic px_q;
+    always_ff @(posedge clk or negedge rst_n) if (!rst_n) px_q <= 1'b0; else px_q <= px_e;
+    always_ff @(posedge clk or negedge rst_n) if (!rst_n) r_v <= 1'b0; else r_v <= (w_v && w_t[1]) || px_q;
     always_ff @(posedge clk)
-        case (w_t[3:2])
+        if (px_q) r_d <= px_d;
+        else case (w_t[3:2])
             2'd0:    r_d <= {{56{w_d[0][7]}},  w_d[0][7:0]};
             2'd1:    r_d <= {{48{w_d[0][15]}}, w_d[0][15:0]};
             2'd2:    r_d <= {{32{w_d[0][31]}}, w_d[0][31:0]};
             default: r_d <= w_d[0];
         endcase
 
-    // (a beat in S at s is in the VRF, or at r_*, at s + 10 at the latest)
-    logic [9:0] fl;
-    always_ff @(posedge clk or negedge rst_n) if (!rst_n) fl <= '0; else fl <= {fl[8:0], go || lgo || sgo};
-    assign idle = !c_v && !l_v && !s_v && fn == 2'd0 && fl == '0;
+    // (a beat in S at s is in the VRF, or at r_*, or in vxsat, at s + 12 at the latest)
+    logic [11:0] fl;
+    always_ff @(posedge clk or negedge rst_n) if (!rst_n) fl <= '0; else fl <= {fl[10:0], go || lgo || sgo || pm_busy};
+    assign idle = !c_v && !l_v && !s_v && fn == 2'd0 && fl == '0 && !pm_busy;
 endmodule : M4_VSEQ

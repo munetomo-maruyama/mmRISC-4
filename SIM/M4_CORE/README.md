@@ -17,7 +17,7 @@ P1 step S1 (`Plan/P1.md`). This is the C++ side of the test bench of the mmRISC-
 | `run_cpu.sh` | The same for S2.2's `M4_CPU` (the core, its miss handlers, the L2) → `results/cpu.txt` |
 | `mutate_cpu.py` | Bug injection into the miss handlers, the L2 and S2.3's serial unit → `results/mutate_cpu.txt` |
 | `cm/` | S2.4's performance runs: `run_cm.sh` (CoreMark → `results/cm.txt`), `nocsr.py` (replaces the CSR instructions), `mb/run_mb.sh` (6 small memory programs → `results/mb.txt`) |
-| `arch/run_arch.sh` | riscv-arch-test's unprivileged tests in lock-step (S2.4) → `results/arch.txt` |
+| `arch/run_arch.sh` | riscv-arch-test's unprivileged tests in lock-step (S2.4) → `results/arch.txt`. `arch/run_arch.sh Vx`: the vectors' integer instructions (P2 V3) → `results/arch_vx.txt` |
 | `s1/` | S1's random programs: `gen_s1.py` (kinds `alu`, `chain`, `br`, `x0`, `mem`, `wb`, `at`, `uc`, `fi`), `build.sh`, `link.ld`; the programs in `s1/work` |
 
 The programs come from the other repositories: riscv-tests from mmRISC-2's `SIM/SIM_CORE/rvtests`, and CoreMark from mmRISC-3's `Plan/trace/work` (g14 -O2 and sf + -flto). Spike is `~/RISCV/toolchain/spike-install` (`SPIKE=` for another).
@@ -418,3 +418,10 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - **New in `vec/dir`**: `nols_dev` (devices are access faults; Spike lets them through, so it judges by itself, not compared), `smc` (runs instructions written by a vector store), `twocause` (faults in 2 pages), `masklook` (mispredictions while the elements are looked at one by one), `vlslegal1` to `3` (legal or not, under every `vtype`; `vlslegal.inc`), `vsorder` (the order of scalars and vectors, evictions in the L2)
 - **Bug injection `vec/mutate_vls.py`** (an L2 of 16 KB; `results/mutate_vls.txt`). Do not run it together with `vec/run_vec.sh` or `vec/mutate_vec.py`: each of them makes `vec/work` again.
 - `+vmem` prints what the vector unit's memory side does.
+
+### The rest of the integer instructions (P2 V3, 2027-01-01, `Plan/P2.md` 8.6, 8.7)
+
+- **`gen_v.py`**: the random programs have V3's instructions too (widening and narrowing, fixed point, reductions, permutations, masks, division).
+- **A new kind `vl`** tries any encoding, with many registers that are not aligned and groups that overlap in part, and compares with Spike whether each is legal. `KIND=l vec/run_vec.sh` runs this kind only.
+- **`arch/run_arch.sh Vx`**: riscv-arch-test's 831 tests of the vectors' integer instructions. The suite has no sources for them; its own generator makes them from its test plans in `arch/work/gen` (about 1.1 GB, not in git; used again the next time). About an hour. `J=` sets how many run at once.
+- **Bug injection**: `vec/mutate_vec.py` 80 and `vec/mutate_vls.py` 83, all detected; `MJ=` sets how many run at once. The unit benches: `M4_UNIT/M4_VLANE` 92 and `M4_UNIT/M4_VU` 172 (`M4_VSEQ` and `M4_VPERM`), all detected.

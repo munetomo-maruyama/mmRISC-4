@@ -6731,3 +6731,25 @@ Vivado's synthesis is done.
 
 **The SoC with the new L2 meets 100 MHz: +0.056 ns, nothing failing.** 99.4k LUTs (74.3 %), 91.4 % of the slices. The L2 is gone from the worst paths, which are now inside `M4_EXU`; the slack is half of V2's (+0.111 ns), so V3's additions may miss 100 MHz. In ASAP7 the L2 is at 1,280 MHz after placement (488 before), a hit takes 2 cycles more, CoreMark stays 5.652/MHz. The regression passes and all 226 bug injections are detected. Not run on the board yet. Asked: go on to V3?
 <!-- /answer -->
+
+## 135. 2026-12-31 17:06:19 JST
+
+```text
+Go on to V3.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+V3's circuits are done: the lanes and the sequencer widen, narrow, round and saturate, and the new block `M4_VPERM` has the reductions, slides, `vrgather`, `vcompress`, the operations on masks and the division. In the unit bench 1, 2 and 4 lanes pass, about 137,000 instructions each. The random programs named a register `v32` that does not exist; the generator was corrected.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background work)**
+
+- **All integer vector instructions of RVV 1.0 run.** arch-test's Vx: 831 of 831 pass. 4,648 random and directed runs agree with Spike.
+- **ASAP7 after placement: the vector unit 1,299 MHz (the median of 5; goal 1,299).** CoreMark stays 5.652/MHz, the same to the cycle.
+- **Bug injection: 427 of 427 detected.** About 20 were missed at first, through holes in the tests or because they changed nothing; none was an error in the RTL. Whether an instruction is legal was hardly tried before, so there is a new kind of random program, `vl`.
+- `vl` first ran out of time in 10 runs with very frequent halts and interrupts. 2 of them, given more cycles, ended and agreed with Spike; the halts are now further apart for this kind.
+- **The SoC meets 100 MHz in Vivado: +0.144 ns** (the author's run), 106.5k LUTs (79.6 %), 95.0 % of the slices. The vector unit has 18.9k LUTs, 1.4k over the estimate. Before V5 one FP unit is measured alone, since little room is left.
+<!-- /answer -->

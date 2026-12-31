@@ -7,7 +7,7 @@
 //
 //     tail  put in           d_*
 //     rp    looked at        in order, one a cycle: legal?; vl and vtype after it; what the unit
-//                            shall do. Then it completes in the ROB (c_*), with an exception if it
+//                            shall do (what the instruction alone says is decoded at dispatch: pd_t). Then it completes in the ROB (c_*), with an exception if it
 //                            is illegal (vtype, vstart, the registers' numbers; what the
 //                            instruction alone says is illegal is found here too)
 //     cp    committed        cmt_n, counted by the ROB
@@ -161,13 +161,144 @@ module M4_VFE
     //-----------------------------------------------------------------------
     // the entries as dispatched, and their operands
     //-----------------------------------------------------------------------
-    typedef struct packed { logic [31:7] i; logic m, st, x; logic [RW-1:0] rob; logic [IDXW-1:0] idx; } ea_t;
+    // what the instruction alone says: found at dispatch, kept in the entry
+    typedef struct packed {
+        logic         ok;                        // there is such a one
+        logic         v0, nm;                    // v0 under its own mask: not for this one
+        logic [6:0]   op;
+        logic [5:0]   fx;
+        logic         sx, im, iz, mad, xs;
+        logic         s1;                        // vs2 goes to the lanes as vs1
+        logic         mvr, b0;                   // vmv<n>r.v; one element (vmv.x.s, vmv.s.x)
+        logic         k1, k2, kd;                // vs1, vs2, vd are groups of LMUL registers:
+        logic         w, n, ww;                  // it widens (vd: twice LMUL), narrows (vs2: twice), vs2 is wide already
+        logic [1:0]   e;                         // vzext, vsext: from 1/2, 1/4, 1/8 (1, 2, 3)
+        logic         cmp;                       // a mask is written: not inside a source, but for its first register
+        logic         wr;                        // it sums elements of twice SEW (reductions)
+        logic         nd1, nd2;                  // vd is not vs1, vs2
+        logic         o1, o2;                    // the mask read, vs1 or vs2, is not inside vd's group
+        logic         g16;                       // vrgatherei16
+    } pd_t;
+    function automatic pd_t predec(input logic [31:7] i);
+        pd_t         p;
+        logic [2:0]  f3, fm;                     // fm: the forms it has: {vi, vx, vv}
+        logic [5:0]  f6;
+        logic [4:0]  vd, vs1, vs2;
+        logic        vm, vv, vx, vi, mb;
+        vd = i[11:7]; f3 = i[14:12]; vs1 = i[19:15]; vs2 = i[24:20]; vm = i[25]; f6 = i[31:26];
+        vv = f3 == 3'd0 || f3 == 3'd2; vx = f3 == 3'd4 || f3 == 3'd6; vi = f3 == 3'd3;
+        p = '0; fm = 3'b000;
+        p.sx = !vv; p.im = vi;
+        p.k1 = 1'b1; p.k2 = 1'b1; p.kd = 1'b1;
+        mb = 1'b1;                               // it writes registers under the mask: not v0 itself
+        if (!f3[1] || vi)                        // OPIVV, OPIVX, OPIVI
+            case (f6)
+                6'b000000: begin p.op = 7'd0;  fm = 3'b111; end              // vadd
+                6'b000010: begin p.op = 7'd1;  fm = 3'b011; end              // vsub
+                6'b000011: begin p.op = 7'd2;  fm = 3'b110; end              // vrsub
+                6'b000100: begin p.op = 7'd6;  fm = 3'b011; end              // vminu
+                6'b000101: begin p.op = 7'd7;  fm = 3'b011; end              // vmin
+                6'b000110: begin p.op = 7'd8;  fm = 3'b011; end              // vmaxu
+                6'b000111: begin p.op = 7'd9;  fm = 3'b011; end              // vmax
+                6'b001001: begin p.op = 7'd3;  fm = 3'b111; end              // vand
+                6'b001010: begin p.op = 7'd4;  fm = 3'b111; end              // vor
+                6'b001011: begin p.op = 7'd5;  fm = 3'b111; end              // vxor
+                6'b010000: begin p.op = 7'd14; fm = {3{!vm}}; end            // vadc
+                6'b010010: begin p.op = 7'd15; fm = {1'b0, {2{!vm}}}; end    // vsbc
+                6'b010001: begin p.op = 7'd40; fm = 3'b111; p.cmp = 1'b1; end  // vmadc
+                6'b010011: begin p.op = 7'd41; fm = 3'b011; p.cmp = 1'b1; end  // vmsbc
+                6'b010111: begin p.op = 7'd13; fm = {3{!vm || vs2 == 5'd0}}; end   // vmerge, vmv.v.*
+                6'b011000, 6'b011001, 6'b011100, 6'b011101:                  // vmseq, vmsne, vmsleu, vmsle
+                           begin p.op = {4'b0100, f6[2:0]}; fm = 3'b111; p.cmp = 1'b1; end
+                6'b011010, 6'b011011:                                        // vmsltu, vmslt
+                           begin p.op = {4'b0100, f6[2:0]}; fm = 3'b011; p.cmp = 1'b1; end
+                6'b011110, 6'b011111:                                        // vmsgtu, vmsgt
+                           begin p.op = {4'b0100, f6[2:0]}; fm = 3'b110; p.cmp = 1'b1; end
+                6'b100101: begin p.op = 7'd10; p.iz = 1'b1; fm = 3'b111; end // vsll
+                6'b101000: begin p.op = 7'd11; p.iz = 1'b1; fm = 3'b111; end // vsrl
+                6'b101001: begin p.op = 7'd12; p.iz = 1'b1; fm = 3'b111; end // vsra
+                // P2 V3: fixed point, what narrows
+                6'b100000, 6'b100001: begin p.op = {6'b100000, f6[0]}; fm = 3'b111; end             // vsaddu, vsadd
+                6'b100010, 6'b100011: begin p.op = {6'b100001, f6[0]}; fm = 3'b011; end             // vssubu, vssub
+                6'b101010, 6'b101011: begin p.op = 7'd88; p.iz = 1'b1; p.fx[4] = f6[0]; fm = 3'b111; end          // vssrl, vssra
+                6'b101100, 6'b101101, 6'b101110, 6'b101111:                                         // vnsrl, vnsra, vnclipu, vnclip
+                           begin p.op = 7'd87; p.iz = 1'b1; p.fx[4] = f6[0]; p.fx[5] = f6[1]; fm = 3'b111; p.n = 1'b1; end
+                6'b100111: if (!vi) begin p.op = 7'd86; p.fx[4:3] = 2'b11; fm = 3'b011; end          // vsmul
+                else begin                                                   // vmv<n>r.v: bytes, whatever vtype says
+                    p.op = 7'd13; p.sx = 1'b0; p.s1 = 1'b1; p.mvr = 1'b1; p.k1 = 1'b0;
+                    fm   = {vm && vs1[4:3] == 2'd0 && (vs1[2:0] == 3'd0 || vs1[2:0] == 3'd1 || vs1[2:0] == 3'd3 || vs1[2:0] == 3'd7), 2'b00};
+                end
+                // M4_VPERM's
+                6'b110000, 6'b110001:                                                               // vwredsumu, vwredsum
+                           begin p.op = {6'b110100, f6[0]}; p.wr = 1'b1; p.k1 = 1'b0; p.kd = 1'b0; mb = 1'b0; fm = 3'b001; end
+                6'b001110: if (vv) begin p.op = 7'd111; p.g16 = 1'b1; p.k1 = 1'b0; p.nd2 = 1'b1; fm = 3'b001; end      // vrgatherei16
+                           else begin p.op = 7'd106; p.iz = 1'b1; p.nd2 = 1'b1; fm = 3'b110; end    // vslideup
+                6'b001111: begin p.op = 7'd107; p.iz = 1'b1; fm = 3'b110; end                       // vslidedown
+                6'b001100: begin p.op = 7'd110; p.iz = 1'b1; p.nd2 = 1'b1; p.nd1 = vv; fm = 3'b111; end    // vrgather
+                default: ;
+            endcase
+        else                                     // OPMVV, OPMVX
+            case (f6)
+                6'b100101: begin p.op = 7'd16; fm = 3'b011; end              // vmul
+                6'b101001: begin p.op = 7'd17; fm = 3'b011; p.mad = 1'b1; end   // vmadd
+                6'b101011: begin p.op = 7'd18; fm = 3'b011; p.mad = 1'b1; end   // vnmsub
+                6'b101101: begin p.op = 7'd17; fm = 3'b011; end              // vmacc
+                6'b101111: begin p.op = 7'd18; fm = 3'b011; end              // vnmsac
+                // P2 V3
+                6'b001000, 6'b001001, 6'b001010, 6'b001011: begin p.op = {5'b10001, f6[1:0]}; fm = 3'b011; end    // vaaddu, vaadd, vasubu, vasub
+                6'b100100: begin p.op = 7'd85; fm = 3'b011; end                                     // vmulhu
+                6'b100110: begin p.op = 7'd85; p.fx[4] = 1'b1; fm = 3'b011; end                     // vmulhsu: vs2 signed
+                6'b100111: begin p.op = 7'd85; p.fx[4:3] = 2'b11; fm = 3'b011; end                  // vmulh
+                6'b110000, 6'b110001, 6'b110010, 6'b110011, 6'b110100, 6'b110101, 6'b110110, 6'b110111:   // vwadd*, vwsub*, .v* and .w*
+                           begin p.op = {6'b101001, f6[1]}; p.fx[4:3] = {2{f6[0]}}; p.fx[0] = f6[2]; p.ww = f6[2]; p.w = 1'b1; fm = 3'b011; end
+                6'b111000: begin p.op = 7'd80; p.w = 1'b1; fm = 3'b011; end                         // vwmulu
+                6'b111010: begin p.op = 7'd80; p.fx[4] = 1'b1; p.w = 1'b1; fm = 3'b011; end         // vwmulsu: vs2 signed
+                6'b111011: begin p.op = 7'd80; p.fx[4:3] = 2'b11; p.w = 1'b1; fm = 3'b011; end      // vwmul
+                6'b111100: begin p.op = 7'd81; p.w = 1'b1; fm = 3'b011; end                         // vwmaccu
+                6'b111101: begin p.op = 7'd81; p.fx[4:3] = 2'b11; p.w = 1'b1; fm = 3'b011; end      // vwmacc
+                6'b111110: begin p.op = 7'd81; p.fx[4] = 1'b1; p.w = 1'b1; fm = 3'b010; end         // vwmaccus: rs1 unsigned
+                6'b111111: begin p.op = 7'd81; p.fx[3] = 1'b1; p.w = 1'b1; fm = 3'b011; end         // vwmaccsu: vs1 signed
+                6'b010010: begin                                                                    // vzext, vsext (vs2: the lanes' op1)
+                    p.op = 7'd84; p.e = 2'd0 - vs1[2:1]; fm = {2'b00, vs1[4:3] == 2'd0 && vs1[2:1] != 2'd0};
+                    p.fx[3] = vs1[0]; p.fx[2:1] = p.e - 2'd1; p.s1 = 1'b1; p.k1 = 1'b0; p.k2 = 1'b0;
+                end
+                6'b010000: begin                                             // vmv.x.s, vmv.s.x; vcpop.m, vfirst.m
+                    p.k1 = 1'b0; p.k2 = 1'b0; p.kd = 1'b0;
+                    p.xs = vv;
+                    if (vv && vs1[4]) begin p.op = {6'b111011, vs1[0]}; mb = 1'b0; fm = {2'b00, vs1[3:1] == 3'd0}; end
+                    else begin p.op = 7'd13; p.b0 = 1'b1; fm = {1'b0, vm && vs2 == 5'd0, vm && vs1 == 5'd0}; end
+                end
+                // M4_VPERM's
+                6'b000000, 6'b000001, 6'b000010, 6'b000011, 6'b000100, 6'b000101, 6'b000110, 6'b000111:   // vredsum, vredand, vredor, vredxor, vredminu ...
+                           begin p.op = {4'b1100, f6[2:0]}; p.k1 = 1'b0; p.kd = 1'b0; mb = 1'b0; fm = 3'b001; end
+                6'b001110: begin p.op = 7'd108; p.nd2 = 1'b1; fm = 3'b010; end                      // vslide1up
+                6'b001111: begin p.op = 7'd109; fm = 3'b010; end                                    // vslide1down
+                6'b010111: begin p.op = 7'd112; p.k1 = 1'b0; p.nd2 = 1'b1; p.o1 = 1'b1; fm = {2'b00, vm}; end    // vcompress
+                6'b011000, 6'b011001, 6'b011010, 6'b011011, 6'b011100, 6'b011101, 6'b011110, 6'b011111:   // vmandn, vmand, vmor, vmxor, vmorn, vmnand ...
+                           begin p.op = 7'd113; p.fx[2:0] = f6[2:0]; p.k1 = 1'b0; p.k2 = 1'b0; p.kd = 1'b0; fm = {2'b00, vm}; end
+                6'b010100: begin
+                    p.k1 = 1'b0; p.k2 = 1'b0;
+                    if (vs1[4]) begin                                                               // viota, vid
+                        p.op = 7'd117; p.fx[0] = vs1[0]; p.o2 = !vs1[0]; fm = {2'b00, vs1[3:1] == 3'd0 && (!vs1[0] || vs2 == 5'd0)};
+                    end else begin                                                                  // vmsbf, vmsof, vmsif
+                        p.op = 7'd113 + 7'(vs1[1:0]); p.kd = 1'b0; p.nd2 = 1'b1; fm = {2'b00, vs1[3:2] == 2'd0 && vs1[1:0] != 2'd0};
+                    end
+                end
+                6'b100000, 6'b100001, 6'b100010, 6'b100011: begin p.op = {5'b11110, f6[1:0]}; fm = 3'b011; end   // vdivu, vdiv, vremu, vrem
+                default: ;
+            endcase
+        p.ok = (vv && fm[0]) || (vx && fm[1]) || (vi && fm[2]);
+        p.v0 = !vm && vd == 5'd0; p.nm = mb && !p.cmp;
+        return p;
+    endfunction
+
+    typedef struct packed { logic [31:7] i; logic m, st, x; logic [RW-1:0] rob; logic [IDXW-1:0] idx; pd_t pd; } ea_t;
     (* ram_style = "distributed" *) logic [$bits(ea_t)-1:0] a_m [NE];
     (* ram_style = "distributed" *) logic [63:0]   x_m [NE];
     (* ram_style = "distributed" *) logic [VW+1:0] v_m [NE];      // an AVL: {more than VLEN, its low bits}
     logic [NE-1:0] xr;                                            // the operand is there
     always_ff @(posedge clk) begin
-        if (d_v && q_f1) a_m[tail[EW-1:0]] <= {d_inst, d_mem, d_st, d_x, d_rob, d_idx};
+        if (d_v && q_f1) a_m[tail[EW-1:0]] <= {d_inst, d_mem, d_st, d_x, d_rob, d_idx, predec(d_inst)};
         if (i_v) begin x_m[i_e[EW-1:0]] <= i_d; v_m[i_e[EW-1:0]] <= {|i_d[63:VW+1], i_d[VW:0]}; end
         for (int i = 0; i < NE; i++)
             if (d_v && q_f1 && tail[EW-1:0] == EW'(i)) xr[i] <= 1'b0;
@@ -201,7 +332,8 @@ module M4_VFE
 
     // what the unit gets
     typedef struct packed {
-        logic [5:0]   op;
+        logic [6:0]   op;
+        logic [5:0]   fx;                       // M4_VSEQ's in_fx
         logic [1:0]   sew;
         logic [4:0]   vd, vs1, vs2;
         logic         mem, st, sx, im, iz, vm, mad, xs, cfg;    // (im: x is vs1's number, iz: not sign-extended)
@@ -212,84 +344,56 @@ module M4_VFE
     assign r_cfg = &r0.i[14:12] && !r0.m;
 
     always_comb begin : dec
-        logic [2:0]  f3, lm;
-        logic [5:0]  f6;
-        logic [4:0]  vd, vs1, vs2;
-        logic        vm, cmp, al, vv, vx, vi, mb;
-        logic [2:0]  fm;                         // the forms it has: {vi, vx, vv}
+        pd_t               p;
+        logic [2:0]        f3, lm;
+        logic [4:0]        vd, vs1, vs2;
+        logic              vm;
         logic [1:0]        eew;
         logic signed [4:0] el;
         logic              whole, mask;
-        vd = r0.i[11:7]; f3 = r0.i[14:12]; vs1 = r0.i[19:15]; vs2 = r0.i[24:20]; vm = r0.i[25]; f6 = r0.i[31:26];
-        vv = f3 == 3'd0 || f3 == 3'd2; vx = f3 == 3'd4 || f3 == 3'd6; vi = f3 == 3'd3;
+        logic [2:0]        lw, le, l6;           // the bits that must be 0 of a group of twice LMUL; of 1/2^e of it; of vrgatherei16's indices
+        logic              fr;                   // LMUL < 1
+        logic signed [3:0] ll;
+        logic signed [4:0] lg;
+        vd = r0.i[11:7]; f3 = r0.i[14:12]; vs1 = r0.i[19:15]; vs2 = r0.i[24:20]; vm = r0.i[25];
+        p  = r0.pd;
         lm = v_s.t[2] ? 3'd0 : {&v_s.t[1:0], v_s.t[1], |v_s.t[1:0]};         // LMUL 8, 4, 2: the bits that must be 0
+        fr = v_s.t[2]; lw = fr ? 3'd0 : {lm[1:0], 1'b1};
+        if (p.mvr) lm = vs1[2:0];
         b = '0;
-        b.sew = v_s.t[4:3]; b.vd = vd; b.vs1 = vs1; b.vs2 = vs2; b.sx = !vv; b.im = vi; b.vm = vm; b.vl = v_s.vl;
-        b.op  = 6'd0; fm = 3'b000; cmp = 1'b0;
-        mb = 1'b1;                               // it writes a register under the mask: not v0 itself
-        al = 1'b1;                               // its registers are groups
-        if (!f3[1] || vi)                        // OPIVV, OPIVX, OPIVI
-            case (f6)
-                6'b000000: begin b.op = 6'd0;  fm = 3'b111; end              // vadd
-                6'b000010: begin b.op = 6'd1;  fm = 3'b011; end              // vsub
-                6'b000011: begin b.op = 6'd2;  fm = 3'b110; end              // vrsub
-                6'b000100: begin b.op = 6'd6;  fm = 3'b011; end              // vminu
-                6'b000101: begin b.op = 6'd7;  fm = 3'b011; end              // vmin
-                6'b000110: begin b.op = 6'd8;  fm = 3'b011; end              // vmaxu
-                6'b000111: begin b.op = 6'd9;  fm = 3'b011; end              // vmax
-                6'b001001: begin b.op = 6'd3;  fm = 3'b111; end              // vand
-                6'b001010: begin b.op = 6'd4;  fm = 3'b111; end              // vor
-                6'b001011: begin b.op = 6'd5;  fm = 3'b111; end              // vxor
-                6'b010000: begin b.op = 6'd14; fm = {3{!vm}}; end            // vadc
-                6'b010010: begin b.op = 6'd15; fm = {1'b0, {2{!vm}}}; end    // vsbc
-                6'b010001: begin b.op = 6'd40; fm = 3'b111; cmp = 1'b1; end  // vmadc
-                6'b010011: begin b.op = 6'd41; fm = 3'b011; cmp = 1'b1; end  // vmsbc
-                6'b010111: begin b.op = 6'd13; fm = {3{!vm || vs2 == 5'd0}}; end   // vmerge, vmv.v.*
-                6'b011000, 6'b011001, 6'b011100, 6'b011101:                  // vmseq, vmsne, vmsleu, vmsle
-                           begin b.op = {3'b100, f6[2:0]}; fm = 3'b111; cmp = 1'b1; end
-                6'b011010, 6'b011011:                                        // vmsltu, vmslt
-                           begin b.op = {3'b100, f6[2:0]}; fm = 3'b011; cmp = 1'b1; end
-                6'b011110, 6'b011111:                                        // vmsgtu, vmsgt
-                           begin b.op = {3'b100, f6[2:0]}; fm = 3'b110; cmp = 1'b1; end
-                6'b100101: begin b.op = 6'd10; fm = 3'b111; end              // vsll
-                6'b101000: begin b.op = 6'd11; fm = 3'b111; end              // vsrl
-                6'b101001: begin b.op = 6'd12; fm = 3'b111; end              // vsra
-                6'b100111: begin                                             // vmv<n>r.v: bytes, whatever vtype says
-                    b.op = 6'd13; b.sx = 1'b0; b.vs1 = vs2; b.sew = 2'd0;
-                    b.vl = (VW+1)'({vs1[2:0], 5'd0}) + (VW+1)'(VLEN / 8);
-                    lm   = vs1[2:0];
-                    fm   = {vm && vs1[4:3] == 2'd0 && (vs1[2:0] == 3'd0 || vs1[2:0] == 3'd1 || vs1[2:0] == 3'd3 || vs1[2:0] == 3'd7), 2'b00};
-                end
-                default: ;
-            endcase
-        else                                     // OPMVV, OPMVX
-            case (f6)
-                6'b100101: begin b.op = 6'd16; fm = 3'b011; end              // vmul
-                6'b101001: begin b.op = 6'd17; fm = 3'b011; b.mad = 1'b1; end   // vmadd
-                6'b101011: begin b.op = 6'd18; fm = 3'b011; b.mad = 1'b1; end   // vnmsub
-                6'b101101: begin b.op = 6'd17; fm = 3'b011; end              // vmacc
-                6'b101111: begin b.op = 6'd18; fm = 3'b011; end              // vnmsac
-                6'b010000: begin                                             // vmv.x.s, vmv.s.x
-                    b.op = 6'd13; al = 1'b0;
-                    b.xs = vv;
-                    b.vl = (VW+1)'(|v_s.vl);
-                    fm   = {1'b0, vm && vs2 == 5'd0, vm && vs1 == 5'd0};
-                end
-                default: ;
-            endcase
-        b.iz = b.op == 6'd10 || b.op == 6'd11 || b.op == 6'd12;             // the shifts
-        if (cmp) mb = 1'b0;
-        ok = !v_s.vill && vst == '0 && ((vv && fm[0]) || (vx && fm[1]) || (vi && fm[2]));
-        if (!vm && mb && vd == 5'd0) ok = 1'b0;
-        if (b.op[4] && v_s.t[4:3] == 2'd3) ok = 1'b0;                        // (no multiplier for SEW 64 before V3)
-        if (al) begin
-            // what is written is a group too, or a mask: then not inside a source, but for its first register
-            if ((vs2[2:0] & lm) != 3'd0) ok = 1'b0;
-            if ((vs1[2:0] & lm) != 3'd0 && vv) ok = 1'b0;
-            if ((vd[2:0] & lm) != 3'd0 && !cmp) ok = 1'b0;
-            if (cmp && vd != vs2 && (vd & ~{2'd0, lm}) == vs2) ok = 1'b0;
-            if (cmp && vv && vd != vs1 && (vd & ~{2'd0, lm}) == vs1) ok = 1'b0;
+        b.op = p.op; b.fx = p.fx; b.sx = p.sx; b.im = p.im; b.iz = p.iz; b.mad = p.mad; b.xs = p.xs;
+        b.vd = vd; b.vs1 = p.s1 ? vs2 : vs1; b.vs2 = vs2; b.vm = vm;
+        b.sew = p.mvr ? 2'd0 : p.e != 2'd0 ? v_s.t[4:3] - 2'd1 : v_s.t[4:3];
+        b.vl  = p.mvr ? (VW+1)'({vs1[2:0], 5'd0}) + (VW+1)'(VLEN / 8) : p.b0 ? (VW+1)'(|v_s.vl) : v_s.vl;
+        if (&p.op[6:5]) b.fx[5:3] = v_s.t[2:0] + 3'd3;                       // (log2 of VLMAX in bytes, less 2)
+        ok = p.ok && !(p.v0 && p.nm) && !v_s.vill && vst == '0;
+        // vzext, vsext: the group read is LMUL / 2^e; it may be the last part of the one written, if it is 1 register or more
+        ll = $signed({v_s.t[2], v_s.t[2:0]}) - $signed({2'd0, p.e});
+        le = ll[3] ? 3'd0 : {&ll[1:0], ll[1], |ll[1:0]};
+        if (p.e != 2'd0) begin
+            if (v_s.t[4:3] < p.e || ll < -4'sd3) ok = 1'b0;
+            if ((vs2[2:0] & le) != 3'd0) ok = 1'b0;
+            if ((vs2 & ~{2'd0, lm}) == vd && (ll[3] || (vs2[2:0] & lm) != (lm & ~le))) ok = 1'b0;
         end
+        // twice SEW is 64 at most, twice LMUL 8
+        if ((p.w || p.n || p.wr) && v_s.t[4:3] == 2'd3) ok = 1'b0;
+        if ((p.w || p.n) && v_s.t[2:0] == 3'd3) ok = 1'b0;
+        if (p.k2 && (vs2[2:0] & (p.n || p.ww ? lw : lm)) != 3'd0) ok = 1'b0;
+        if (p.k1 && !p.sx && (vs1[2:0] & lm) != 3'd0) ok = 1'b0;
+        if (p.kd && !p.cmp && (vd[2:0] & (p.w ? lw : lm)) != 3'd0) ok = 1'b0;
+        // a source of half the size only as the last part of what is written; a narrow vd as the first of vs2
+        if (p.w && !p.ww && (vs2 & ~{2'd0, lw}) == vd && (fr || (vs2[2:0] & lw) == 3'd0)) ok = 1'b0;
+        if (p.w && !p.sx && (vs1 & ~{2'd0, lw}) == vd && (fr || (vs1[2:0] & lw) == 3'd0)) ok = 1'b0;
+        if (p.n && vd != vs2 && (vd & ~{2'd0, lw}) == vs2) ok = 1'b0;
+        if (p.cmp && vd != vs2 && (vd & ~{2'd0, lm}) == vs2) ok = 1'b0;
+        if (p.cmp && !p.sx && vd != vs1 && (vd & ~{2'd0, lm}) == vs1) ok = 1'b0;
+        // M4_VPERM's
+        if ((p.nd2 && vd == vs2) || (p.nd1 && vd == vs1)) ok = 1'b0;
+        if (p.o1 && (vs1 & ~{2'd0, lm}) == vd) ok = 1'b0;
+        if (p.o2 && (vs2 & ~{2'd0, lm}) == vd) ok = 1'b0;
+        lg = $signed({{2{v_s.t[2]}}, v_s.t[2:0]}) + 5'sd1 - $signed({3'd0, v_s.t[4:3]});                 // the indices' LMUL
+        l6 = lg <= 0 ? 3'd0 : {lg[1:0] == 2'd3, lg[1], 1'b1};
+        if (p.g16 && (lg < -5'sd3 || lg > 5'sd3 || (vs1[2:0] & l6) != 3'd0 || (vs1 & ~{2'd0, lm}) == vd || (vd & ~{2'd0, l6}) == vs1)) ok = 1'b0;
         // loads and stores: eew the elements' size, el the log2 of the registers used
         eew = '0; el = '0; whole = 1'b0; mask = 1'b0;
         if (r0.m) begin
@@ -297,7 +401,7 @@ module M4_VFE
             whole = vs2 == 5'b01000; mask = vs2 == 5'b01011;
             el    = $signed({{2{v_s.t[2]}}, v_s.t[2:0]}) + $signed({3'd0, eew}) - $signed({3'd0, v_s.t[4:3]});
             b     = '0;
-            b.op = 6'd13; b.sew = eew; b.vd = vd; b.sx = 1'b1; b.vm = vm; b.mem = 1'b1; b.st = r0.st;
+            b.op = 7'd13; b.sew = eew; b.vd = vd; b.sx = 1'b1; b.vm = vm; b.mem = 1'b1; b.st = r0.st;
             b.vl = whole ? (VW+1)'({r0.i[31:29], 5'd0} + 8'd32) >> eew : mask ? (VW+1)'((v_s.vl + 9'd7) >> 3) : v_s.vl;
             if (whole && (&r0.i[31:29])) b.vl = (VW+1)'(VLEN) >> eew;
             lm   = whole ? r0.i[31:29] : (mask || el <= 0) ? 3'd0 : {el[1:0] == 2'd3, el[1], 1'b1};
@@ -404,7 +508,8 @@ module M4_VFE
     eb_t           h;
     logic          h_v, pop, snd;                // the oldest has been looked at; it leaves; it is given
     logic          xs_s, xs_b, xs_dr;            // vmv.x.s given (the oldest); in the unit; its value for nobody
-    logic          o_v, o_rdy, vu_e, ls_e;
+    logic          o_v, o_rdy, vu_e, ls_e, v_sat;
+    logic [1:0]    vxrm;
     logic [VW-1:0] o_vst;
     eb_t           o;
     logic [63:0]   o_x;
@@ -451,7 +556,7 @@ module M4_VFE
         else        idle <= ip == tail && !(d_v && d_tk) && !k && !hold && !o_v && !snd && vu_e && ls_e && !sv && !sv_q;
 
     M4_VU #(.VLEN(VLEN), .NL(NL)) u_vu (
-        .clk(clk), .rst_n(rst_n), .in_v(o_v), .in_rdy(o_rdy), .in_op(o.op), .in_sew(o.sew), .in_vd(o.vd), .in_vs1(o.vs1), .in_vs2(o.vs2),
+        .clk(clk), .rst_n(rst_n), .in_v(o_v), .in_rdy(o_rdy), .in_op(o.op), .in_fx(o.fx), .vxrm(vxrm), .v_sat(v_sat), .in_sew(o.sew), .in_vd(o.vd), .in_vs1(o.vs1), .in_vs2(o.vs2),
         .in_sx(o.sx), .in_x(o_x), .in_vl(o.vl), .in_vst(o_vst), .in_vm(o.vm), .in_mad(o.mad), .in_xs(o.xs), .in_mem(o.mem), .in_st(o.st), .idle(vu_e), .*, .r_v(r_v), .r_d(r_d));
 
     //-----------------------------------------------------------------------
@@ -517,7 +622,6 @@ module M4_VFE
     //-----------------------------------------------------------------------
     // the CSRs, vsetvl
     //-----------------------------------------------------------------------
-    logic [1:0]  vxrm;
     logic        vxsat;
     logic        v_z;                            // a vset*, a load or a store has left: vstart 0 (r0_o is not up before)
     always_ff @(posedge clk or negedge rst_n) if (!rst_n) v_z <= 1'b0; else v_z <= pop && (h.cfg || h.mem);
@@ -547,7 +651,8 @@ module M4_VFE
             endcase
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin vst <= '0; vxrm <= '0; vxsat <= 1'b0; end
-        else if (sv || v_z) vst <= '0;
+        else if (sv || v_z) begin vst <= '0; if (v_sat) vxsat <= 1'b1; end
+        else if (v_sat) vxsat <= 1'b1;           // (the CSRs are written with nothing in the unit)
         else if (s_we)
             case (sa)
                 8'h08:   vst   <= s_d[VW-1:0];

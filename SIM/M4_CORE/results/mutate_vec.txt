@@ -31,30 +31,51 @@
 30 DETECTED      a fraction of LMUL taken for a group
 31 DETECTED      vmv.v.* with a vs2
 32 DETECTED      vmv<n>r.v: elements of SEW
-33 DETECTED      rs1 x0: vl kept
-34 DETECTED      vill never set
-35 DETECTED      vtype kept when it is illegal
-36 DETECTED      vstart not set to 0
-37 DETECTED      the unit not waited for
-38 DETECTED      SEW over LMUL * 64 taken
-39 DETECTED      the vector CSRs with VS off
-40 DETECTED      vl written by a CSR instruction
-41 DETECTED      a vector instruction does not make VS dirty
-42 DETECTED      a vector CSR write does not make VS dirty
-43 DETECTED      VS off: vectors go on
-44 DETECTED      SD without VS
-45 DETECTED      a CSR of the vector state does not wait
-46 DETECTED      two in a group
-47 DETECTED      two in a group, the third slot
-48 DETECTED      vsetivli: rd not limited to VLMAX
-49 DETECTED      a scalar operand not waited for
-50 DETECTED      vmv.x.s's half does not wait for the value
-51 DETECTED      an operand of a load that missed
-52 DETECTED      the same a cycle later
-53 DETECTED      done by the operand's half
-54 DETECTED      the full queue not looked at
-55 DETECTED      mtval of an illegal one
-56 DETECTED      mtval: of an older instruction's trap
-57 DETECTED      VLMAX cut to 6 bits
-58 DETECTED      the third commit not counted
-59 mutations, 59 detected
+33 DETECTED      vwredsum at SEW 64
+34 DETECTED      twice LMUL 8
+35 DETECTED      vwadd.wv: vs2 not aligned to twice LMUL
+36 DETECTED      a wide vd not aligned to twice LMUL
+37 DETECTED      vs2 as the lower half of a wide vd
+38 DETECTED      vs1 as the upper half refused
+39 DETECTED      a narrow vd as the upper half of vs2
+40 DETECTED      vzext: a source of less than 8 bits
+41 DETECTED      vzext: vs2 not aligned
+42 DETECTED      vzext: the last part of vd refused
+43 DETECTED      vslideup over its source
+44 DETECTED      vrgather over its indices
+45 DETECTED      vcompress over its mask
+46 DETECTED      viota over its mask
+47 DETECTED      vrgatherei16: indices of LMUL 16
+48 DETECTED      vrgatherei16: vd inside the indices
+49 DETECTED      vrgatherei16: the indices inside vd
+50 DETECTED      vcpop.m of one element
+51 DETECTED      M4_VPERM: a fraction of LMUL
+52 DETECTED      vfirst.m gives no value
+53 DETECTED      vxsat not set
+54 DETECTED      rs1 x0: vl kept
+55 DETECTED      vill never set
+56 DETECTED      vtype kept when it is illegal
+57 DETECTED      vstart not set to 0
+58 DETECTED      the unit not waited for
+59 DETECTED      SEW over LMUL * 64 taken
+60 DETECTED      the vector CSRs with VS off
+61 DETECTED      vl written by a CSR instruction
+62 DETECTED      a vector instruction does not make VS dirty
+63 DETECTED      a vector CSR write does not make VS dirty
+64 DETECTED      VS off: vectors go on
+65 DETECTED      SD without VS
+66 DETECTED      a CSR of the vector state does not wait
+67 DETECTED      two in a group
+68 DETECTED      two in a group, the third slot
+69 DETECTED      vsetivli: rd not limited to VLMAX
+70 DETECTED      a scalar operand not waited for
+71 DETECTED      vmv.x.s's half does not wait for the value
+72 DETECTED      an operand of a load that missed
+73 DETECTED      the same a cycle later
+74 DETECTED      done by the operand's half
+75 DETECTED      the full queue not looked at
+76 DETECTED      mtval of an illegal one
+77 DETECTED      mtval: of an older instruction's trap
+78 DETECTED      VLMAX cut to 6 bits
+79 DETECTED      the third commit not counted
+80 mutations, 80 detected

@@ -118,7 +118,7 @@ run = part.keep(lambda i, m: mv.run_(i, m, UNIT.get(m[0])), os.path.abspath(__fi
 if __name__ == '__main__':
     subprocess.run([os.path.join(HERE, 'build.sh'), os.environ.get('NP', '40')], check=True, capture_output=True)
     sel = [int(x) for x in sys.argv[1:]] or range(len(MUT))
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=int(os.environ.get('MJ', '4'))) as ex:
         res = []
         for r in ex.map(lambda i: run(i, MUT[i]), sel): res.append(r); print('%2d %-13s %s' % tuple(r), flush=True)
     det = sum(1 for r in res if r[1] == 'DETECTED')
