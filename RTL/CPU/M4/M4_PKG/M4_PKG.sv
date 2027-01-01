@@ -86,7 +86,7 @@ package M4_PKG;
                            C_ST  = 3'd4, C_AMO = 3'd5, C_FP = 3'd6, C_NONE = 3'd7;
     // the system µops (M4_SYS; P1 S3.1)
     localparam logic [2:0] Y_CSR = 3'd0, Y_MRET = 3'd1, Y_SRET = 3'd2, Y_WFI = 3'd3, Y_SFENCE = 3'd4,
-                           Y_VSET = 3'd5;                        // vsetvl (P2 V1.3)
+                           Y_VSET = 3'd5, Y_VELS = 3'd6;         // vsetvl (P2 V1.3); a vector load or store by elements (M4_VELS: P2 V4)
     localparam logic [1:0] X_NONE = 2'd0, X_ALUR = 2'd1, X_MUL = 2'd2, X_MDU = 2'd3;
 
     // ---- floating point (P1 S4.1): the formats (the ISA's fmt), the operations of M4_FMA, M4_FDS
@@ -232,6 +232,7 @@ package M4_PKG;
         logic          vc;         // goes to M4_VFE (P2 V1.3)
         logic [2:0]    vk;         // ... with a half in ALU queue 0: FK_VX, FK_XV
         logic          vsl;        // vsetvl, a system µop
+        logic          vel;        // a vector load or store by elements, likewise (P2 V4)
     } uop_t;
 
     localparam logic [1:0] A_RS1 = 2'd0, A_PC = 2'd1, A_ZERO = 2'd2;    // CORE_DEC's a_sel

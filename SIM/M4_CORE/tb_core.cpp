@@ -370,7 +370,7 @@ static int run(const std::string& elf, const std::string& exit_sym, uint64_t see
     auto vcount = [&](const Commit& x) {
         if (!b.refp()) return;
         unsigned o = x.insn & 0x7f, w = x.insn >> 12 & 7;
-        if (x.trap || !(o == 0x57 || ((o == 0x07 || o == 0x27) && (w == 0 || w > 4))) || ((x.insn >> 12 & 7) == 7 && x.insn >> 30 == 2)) return;    // (vsetvl is a system instruction)
+        if (x.trap || !(o == 0x57 || ((o == 0x07 || o == 0x27) && (w == 0 || w > 4))) || (o == 0x57 && w == 7 && x.insn >> 30 == 2)) return;    // (vsetvl is a system instruction)
         if (vsn == vcn) b.dbg_fail("the vector registers were not compared in time");
         vcn++; vcheck();
     };

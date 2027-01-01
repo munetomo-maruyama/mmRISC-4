@@ -17,7 +17,10 @@
 #          be the same memory; PMP takes one away now and then; their entries are written anew all the time (by scalar and by vector stores), and the
 #          handler repairs the one that faulted and goes again
 #     vl   legal or not (P2 V3): any encoding of the integer instructions, with groups of registers that lie over each
-#          other in part or are not aligned, under every vtype
+#          other in part or are not aligned, under every vtype; the loads' and stores' too (P2 V4)
+#     ve   the loads and stores by elements (P2 V4): strided, indexed, segments, and vle<w>ff.v, as in vm among the others
+#     vf   the same as in vp, under Sv39 and the PMP: they fault on the way, the handler repairs the page and they go on
+#          from vstart (or with the vl that is left)
 #
 # The handler steps over an instruction that trapped, and returns from an interrupt (run with -irq). What vtype holds is
 # known here at every place (a branch's target starts with a vsetvli). Registers: x5 .. x15 data, x20 a buffer, x27 the loop count, x28 x29 for a piece, x30 x31 the handler's
@@ -27,8 +30,9 @@ import random, sys
 kind, seed, n = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 R = random.Random(kind + str(seed))
 ILL = kind == 'vx'
-PG = kind == 'vp'
-MEM = kind in ('vm', 'vp')
+PG = kind in ('vp', 'vf')
+MEM = kind in ('vm', 'vp', 've', 'vf')
+ELS = kind in ('ve', 'vf')
 NP = 16                               # the window's pages (x20)
 D = ['x%d' % i for i in range(5, 16)]
 out = []
@@ -303,6 +307,65 @@ def vmem():
     p('v%se%d.v v%d, (x28)%s' % ('s' if st else 'l', 8 << e, vd, m))
 
 
+def velem():                                  # by elements (P2 V4): strided, indexed, segments; vle<w>ff
+    if vill: return
+    st = R.random() < .45
+    how = R.choice(['str', 'str', 'idx', 'idx', 'seg', 'ff'])
+    if how == 'ff': st = False
+    e = R.choice([e for e in range(4) if -3 <= lm + e - sew <= 3])        # the width: the indices' for 'idx'
+    el = lm + e - sew
+    d, dl = (sew, max(lm, 0)) if how == 'idx' else (e, max(el, 0))
+    nf = R.randint(1, 8 >> dl)
+    if how in ('str', 'idx', 'ff') and R.random() < .6: nf = 1
+    if how == 'seg': nf = max(nf, 2)
+    if nf << dl > 8: return
+    m = mask()
+    def grp(): return R.randrange(0, 33 - (nf << dl), 1 << dl)
+    vd = grp()
+    while m and vd == 0 and not st: vd = grp()
+    al = 0 if R.random() < .03 else d
+    top = NP * 4096 - 512
+    if how == 'str':
+        n = max(1 << max(5 + lm - sew, 0), 1)                              # VLMAX
+        big = (top - 4096) // n
+        s = R.choice([0, 1, -1, nf, -nf, nf + 1, 2, 3, 8, -8]) << d if R.random() < .6 else R.choice([64, -64, 72, 256, 1024, 4096, -4096, 4104, R.randint(-600, 600), R.randint(-90, 90)])
+        s = max(-big, min(big, s)) >> al << al
+        lo, hi = (-s * n if s < 0 else 0), top - (s * n if s > 0 else 0)
+        o = R.randint(lo, max(lo, hi))
+        if R.random() < .4: o = max(lo, min(hi, R.choice([1, 1, 2, 5]) * 4096 + R.randint(-64, 8) * 8))
+        if R.random() < .3: o = max(lo, min(hi, R.randint(0, 48) * 8))
+        o = o >> al << al
+        if s == 0 and R.random() < .5: st2 = 'x0'
+        else: p('li x29, %d' % s); st2 = 'x29'
+        a = R.choice(D)
+        if R.random() < .7: p('li x28, %d\nadd x28, x28, x20' % o)
+        else: p('li x28, %d\nadd x28, x28, x20\nxor x28, x28, %s\nmul x30, x28, x28\nxor x28, x28, %s' % (o, a, a))
+    elif how == 'idx':
+        il = max(el, 0)
+        for _ in range(20):
+            vs2 = R.randrange(0, 32 >> il) << il
+            if R.random() < .3: vs2 = vd >> il << il
+            if R.random() < .1: vs2 = (vd + (1 << dl) - (1 << il)) % 32
+            ov = vs2 < vd + (nf << dl) and vd < vs2 + (1 << il)
+            if vs2 % (1 << il) == 0 and (st or not ov or (nf == 1 and (e == d or (e > d and vs2 == vd) or (e < d and el >= 0 and vd < vs2 and vs2 + (1 << il) == vd + (1 << dl))))): break
+        else: return
+        mk = R.choice([0xf8, 0x1f8, 0x7f8, 0x3ff8, 0x38, 0xff, 0x1007, 0x3f]) & min((1 << (8 << e)) - 1, 0x3fff) >> al << al
+        t = 'm%d' % (1 << el) if el >= 0 else 'mf%d' % (1 << -el)
+        u = 'm%d' % (1 << lm) if lm >= 0 else 'mf%d' % (1 << -lm)
+        p('li x29, %d\nvsetvli x0, x0, e%d, %s, ta, ma\nvand.vx v%d, v%d, x29\nvsetvli x0, x0, e%d, %s, ta, ma' % (mk, 8 << e, t, vs2, R.choice([vs2, vs2, R.randrange(0, 32 >> il) << il]), 8 << sew, u))
+        p('li x28, %d\nadd x28, x28, x20' % (R.choice([0, 4096, 4000, 8184, 12280, R.randrange(0, top - 0x4000)]) >> al << al))
+    else: addr(al)
+    if R.random() < .04: p('csrwi vstart, %d' % R.choice([1, 2, 5, 31]))
+    c = 's' if st else 'l'
+    sg = 'seg%d' % nf if nf > 1 else ''
+    if how == 'str': p('v%ss%se%d.v v%d, (x28), %s%s' % (c, sg, 8 << e, vd, st2, m))
+    elif how == 'idx': p('v%s%sx%sei%d.v v%d, (x28), v%d%s' % (c, R.choice('uo'), sg, 8 << e, vd, vs2, m))
+    elif how == 'seg': p('v%s%se%d.v v%d, (x28)%s' % (c, sg, 8 << e, vd, m))
+    else:
+        p('vl%se%dff.v v%d, (x28)%s' % (sg, 8 << e, vd, m))
+        if R.random() < .3: p('csrr %s, vl' % R.choice(D))
+
+
 def smem():
     k = R.random()
     a = R.choice(D)
@@ -344,7 +407,22 @@ def odd():                                    # instructions that are not there
     p('.word 0x%08x # odd' % (0x57 | f6 << 26 | vm << 25 | (reg() if vs2 is None else vs2) << 20 | int(vs1) << 15 | f3 << 12 | R.randint(0, 31) << 7))
 
 
+def rawm():                                   # any encoding of a load or a store: with vl 0, or the whole registers'
+    vset(True)
+    p('vsetivli x0, 0, e%d, %s, ta, ma' % (8 << sew, 'm%d' % (1 << lm) if lm >= 0 else 'mf%d' % (1 << -lm)))
+    for _ in range(20):
+        w = R.choice([0, 5, 6, 7])
+        mop = R.randrange(4)
+        g = max(R.choice([lm, lm + R.choice([0, 1, 2, 3]) - sew, 0]), 0) % 4
+        vd = R.randrange(0, 32 >> g) << g if R.random() < .9 else R.randrange(32)
+        vs2 = (vd + R.choice([0, 0, 1, 2, 3, 4, 6, 7, 8, 12, -1, -2, -4, -8])) % 32 if R.random() < .6 else R.randrange(0, 32 >> g) << g
+        if mop == 0: vs2 = R.choice([0, 0, 0, 8, 11, 16, 16, R.randrange(32)])
+        nf = R.choice([0, 0, 0, 1, 1, 2, 3, 7, R.randrange(8)])
+        p('.word 0x%08x' % ((0x27 if R.random() < .35 else 0x07) | nf << 29 | (R.random() < .02) << 28 | mop << 26 | (R.random() < .6) << 25 | vs2 << 20 | 20 << 15 | w << 12 | vd << 7))
+
+
 def raws():                                   # any encoding (vl)
+    if R.random() < .3: return rawm()
     vset(True)
     if R.random() < .7: p('vsetivli x0, %d, e%d, %s, ta, ma' % (R.randint(1, 9), 8 << sew, 'm%d' % (1 << lm) if lm >= 0 else 'mf%d' % (1 << -lm)))
     for _ in range(20):
@@ -405,7 +483,7 @@ def piece(depth=0):
         if PG and k < .06: return pte()
         if PG and k < .075: return p('la x28, buf + %d\nsrli x28, x28, 2\nori x28, x28, 0x1ff\nli x29, 0x%x\ncsrw pmpaddr0, x28\ncsrw pmpcfg0, x29' % (4096 * R.randrange(NP), 0x1f18 | R.choice([0, 1, 3, 4, 7])))
         if PG and k < .09: return p('li x28, 0x80000\n%s mstatus, x28' % R.choice(['csrs', 'csrc']))
-        for _ in range(R.choice([1, 1, 1, 2, 3, 8 if k < .2 else 2])): (vmem if R.random() < .6 else smem)()
+        for _ in range(R.choice([1, 1, 1, 2, 3, 8 if k < .2 else 2])): (smem if R.random() > .6 else velem if R.random() < (.75 if ELS else .12) else vmem)()
         return
     k = R.random()
     if k < .16: vset()

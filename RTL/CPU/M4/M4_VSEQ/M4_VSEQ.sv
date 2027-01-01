@@ -90,6 +90,18 @@ module M4_VSEQ #(
     output logic          r_v,                // vmv.x.s's result
     output logic [63:0]   r_d,
 
+    // M4_VELS (P2 V4), with nothing else here: a beat read, for M4_VLSU (xr_s; its bytes xr_t, turned by xr_r) or on
+    // sb_d alone 4 cycles later; lb_d's bytes ew_t written
+    input  logic          xr_v,
+    input  logic          xr_s,
+    input  logic [AW-1:0] xr_a,
+    input  logic [8*NL-1:0] xr_t,
+    input  logic [$clog2(8*NL)-1:0] xr_r,
+    input  logic          xr_f,
+    input  logic          ew_v,
+    input  logic [AW-1:0] ew_a,
+    input  logic [8*NL-1:0] ew_t,
+
     // M4_VPERM
     output logic          pm_st,
     output logic [4:0]    pm_op,
@@ -392,7 +404,7 @@ module M4_VSEQ #(
         sgo   = s_v && !y;
         s_end = sgo && sk == sc.kl;
     end
-    assign lb_pop = lgo;
+    assign lb_pop = lgo || ew_v;
     logic pop_a, pop_l, pop_s;
     assign pop_a = pop && !f0.mem && !f0.pm;
     assign pm_st = pop && f0.pm && !(f0.none && !f0.xs);
@@ -570,17 +582,20 @@ module M4_VSEQ #(
             le_v <= 1'b0; sv <= '0; pv <= 1'b0;
             for (int g = 0; g < NL; g++) begin ol_v[g] <= 1'b0; os_v[g] <= 1'b0; end
         end else begin
-            le_v <= lgo || pw_v; sv <= {sv[3:1], sgo}; pv <= pr_v;
+            le_v <= lgo || pw_v || ew_v; sv <= {sv[3:1], sgo || (xr_v && xr_s)}; pv <= pr_v || xr_v;
             for (int g = 0; g < NL; g++) begin ol_v[g] <= le_v; os_v[g] <= sv[1] || pv; end
         end
     always_ff @(posedge clk) begin
         le_a <= la; le_k <= lk; le_sew <= lc.sew; le_m <= lc.m0; le_d <= lb_d;
         le_t <= (lk == lc.k0 ? lc.tf : '1) & (lk == lc.kl ? lc.tl : '1);
         if (pmq) begin le_a <= pw_a; le_k <= pw_k; le_sew <= pw_sew; le_m <= pw_m; le_d <= pw_d; le_t <= pw_t; end
+        if (ew_v) begin le_a <= ew_a; le_m <= 1'b0; le_t <= ew_t; end
         se_a <= sa; se_k <= sk; se_sew <= sc.sew; se_m <= sc.m0;
         se_t <= (sk == sc.k0 ? sc.tf : '1) & (sk == sc.kl ? sc.tl : '1);
         if (pr_v) begin se_a <= pr_a; se_k <= pr_k; se_sew <= pr_sew; se_m <= pr_m; se_t <= pr_t; end
+        if (xr_v) begin se_a <= xr_a; se_m <= 1'b0; se_t <= xr_t; end
         se_q <= '{f: sk == sc.k0, l: sk == sc.kl, fe: sc.fe, fl: sc.fl, r: sc.r};
+        if (xr_v) se_q <= '{f: xr_f, l: 1'b0, fe: 1'b0, fl: 1'b0, r: xr_r};
         sq[2] <= se_q; sq[3] <= sq[2]; sq[4] <= sq[3];
         sbe[2] <= se_be; sbe[3] <= sbe[2]; sbe[4] <= sbe[3];
         for (int g = 0; g < NL; g++) begin

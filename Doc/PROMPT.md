@@ -6753,3 +6753,69 @@ V3's circuits are done: the lanes and the sequencer widen, narrow, round and sat
 - `vl` first ran out of time in 10 runs with very frequent halts and interrupts. 2 of them, given more cycles, ended and agreed with Spike; the halts are now further apart for this kind.
 - **The SoC meets 100 MHz in Vivado: +0.144 ns** (the author's run), 106.5k LUTs (79.6 %), 95.0 % of the slices. The vector unit has 18.9k LUTs, 1.4k over the estimate. Before V5 one FP unit is measured alone, since little room is left.
 <!-- /answer -->
+
+## 136. 2027-01-01 08:07:18 JST
+
+```text
+Go on to V4.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+V4's circuits run; the whole regression (11 suites) is under way, about 3 hours.
+
+- arch-test's Vls: all 1,240 pass. The new random programs (page faults, interrupts, debug halts): no failure in 340 after the corrections. The directed faults (882 traps) agree with Spike.
+- CoreMark 5.652/MHz, the same to the cycle. LUTs of the vector unit (yosys): 21.3k → 22.3k.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background work)**
+
+- **The regression: all 11 suites without a failure**, the vectors' 6,477 runs among them.
+- **ASAP7 after placement: the vector unit 1,286 MHz, the median of 5, 1 % under the goal of 1,299.** Shortening one more path changed nothing (1,287 before); placements differ by more than that, so the circuit stays as it is and the paths left are recorded.
+- The decoder had fallen to 1,228 MHz and is back at 1,295, the same as V3's, without a change of its logic.
+- Bug injection begun: V4's 76, then the 163 from before.
+<!-- /answer -->
+
+## 137. 2027-01-01 08:10:43 JST
+
+```text
+If I want to add matrix operations as custom instructions after P2, will the room in LUTs be tight?
+```
+
+## 138. 2027-01-01 12:10:29 JST
+
+```text
+I want to put the PC to sleep for now; please suspend the current work so that it can be resumed later.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Stopped; **the PC can sleep.** V4's circuits are done and the regression passes. Bug injection was stopped just after its start and begins anew. Everything is on disk, nothing is committed yet. Left: bug injection (239), the stress, OpenOCD and LiteX simulations, the SoC for Vivado (soc7), the documents and the commit.
+
+**On the matrix operations (prompt 137): yes, tight.** The SoC has 106.5k LUTs (79.6 %) and 95 % of the slices used. After V4 to V6 about 114k (86 %), with a matrix unit (estimated 7k) about 121k (91 %); the largest that has met 100 MHz so far had about 109k. DSPs and BRAMs have plenty of room. When the FP unit is measured alone before V5, a small matrix unit should be tried and measured too, to settle its size.
+<!-- /answer -->
+
+## 139. 2027-01-01 12:12:32 JST
+
+```text
+Resume.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+Resumed: nothing was lost, the bug injection runs, and V4's sections of the plan and the READMEs are written in both languages.
+<!-- /answer -->
+
+<!-- answer -->
+**Claude Code's answer (continued: turns after background work)**
+
+- **V4 is done but for Vivado: all loads and stores of RVV 1.0 run.** arch-test's Vls: 1,240 of 1,240 pass, run again on the final circuits.
+- **Bug injection: 411 of 411 detected** (76 new, 163 and 172 from before). 4 that changed nothing were replaced, and 2 directed programs were added for what random ones found late. Two builds failed once while it ran; run again, both were detected.
+- CPU_TOP, OpenOCD, the BIOS in simulation and the 3 stress tests pass. Without vectors the 450 scalar programs pass and CoreMark is 5.652/MHz too.
+- The vector unit in ASAP7 is at 1,286 MHz, 1 % under the goal. Strided and indexed accesses of 8 elements are slower than scalar loads (about 50 cycles of beginning and end); V6 decides about it.
+- The SoC (soc7) is generated for the author's Vivado run.
+<!-- /answer -->

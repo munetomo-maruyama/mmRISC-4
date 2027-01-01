@@ -147,8 +147,13 @@ module M4_DECODE
     function automatic logic vcp(input logic [31:0] w);
         return VEC && (w[6:0] == 7'b1010111 || vmp(w));
     endfunction
+    // the vector loads and stores that go by elements (P2 V4): strided, indexed, segments. System µops too (M4_VELS)
+    function automatic logic velp(input logic [31:0] w);
+        return vmp(w) && !w[28] && (w[27:26] != 2'b00 || (w[31:29] != 3'd0 && (w[24:20] == 5'd0 || (w[24:20] == 5'b10000 && !w[5]))));
+    endfunction
     function automatic logic vslp(input logic [31:0] w);
-        return VEC && w[6:0] == 7'b1010111 && w[14:12] == 3'b111 && w[31:30] == 2'b10;
+        return (vmp(w) && (|{w[31:29], w[27:26]})) || VEC &&       // (velp, and the whole registers' of more than one)
+                w[6:0] == 7'b1010111 && w[14:12] == 3'b111 && w[31:30] == 2'b10;
     endfunction
     function automatic logic ckp(input logic [15:0] p);     // a branch or a jalr
         if (p[1:0] == 2'b11) return p[6:0] == 7'b1100011 || p[6:0] == 7'b1100111;
@@ -204,7 +209,7 @@ module M4_DECODE
     always_comb begin
         logic [15:0] par [9];
         logic [15:0] fp;
-        logic [7:0][31:0] pw;
+        logic [7:0][31:0] pw, pz;                // (pz: as they come: a vector instruction has no RVC form)
         logic [7:0][15:0] pp;
         logic [7:0]  pr, pc, px, pm, pn, pv, pi;
         logic [2:0]  rk;
@@ -221,11 +226,12 @@ module M4_DECODE
             fp = (p == 0 && f_hin) ? hpar : par[p];
             pr[p] = rarep(fp);
             pc[p] = ckp(fp);
+            pz[p] = {(p == 0 && f_hin) ? par[0] : par[p+1], fp};
         end
         if (f_hin) begin pw[0] = {par[0], hpar}; pv[0] = 1'b0; end
         for (int p = 0; p < 8; p++) begin
-            px[p] = x0p(pw[p]) || vcp(pw[p]); pm[p] = mp(pw[p]); pn[p] = vcp(pw[p]);
-            pr[p] = pr[p] || vslp(pw[p]);
+            pn[p] = vcp(pz[p]); px[p] = x0p(pw[p]) || pn[p]; pm[p] = mp(pw[p]);
+            pr[p] = pr[p] || vslp(pz[p]);
         end
         // packed by start
         w_w = '0; w_par = '0; w_pos = '0; w_rare = '0; w_ck = '0; w_x0 = '0; w_mm = '0; w_vv = '0; w_rvc = '0; w_cill = '0;
@@ -550,7 +556,7 @@ module M4_DECODE
 
         // vectors (P2 V1.3): what the scalar side needs of them; whether one is legal otherwise M4_VFE says.
         //   vset*: rd by an ALU (VLMAX, or a constant AVL's), or the x0 port's minu (rs1 the AVL)
-        logic       vc, vm, v_ill, v_cfg, v_sl, v_x, v_xs, v_alu;
+        logic       vc, vm, v_ill, v_cfg, v_sl, v_el, v_sy, v_x, v_xs, v_alu;
         logic [2:0] vf3;
         logic [4:0] v_lg;
         logic [8:0] v_max, v_imm;
@@ -559,8 +565,10 @@ module M4_DECODE
         assign vf3   = xi[14:12];
         assign v_cfg = vc && !vm && vf3 == 3'd7;
         assign v_sl  = v_cfg && xi[31:30] == 2'b10;
-        assign v_ill = vs_off || (!vm && (vf3 == 3'd1 || vf3 == 3'd5)) || (v_sl && (xi[29:25] != 5'd0 || !S0));   // (OPFVV, OPFVF: V5)
-        assign v_x   = vm || vf3 == 3'd4 || vf3 == 3'd6 || (v_cfg && !xi[31] && xi[19:15] != 5'd0);
+        assign v_el  = velp(xi);
+        assign v_sy  = v_sl || v_el;
+        assign v_ill = vs_off || (v_el && !S0) || (!vm && (vf3 == 3'd1 || vf3 == 3'd5)) || (v_sl && (xi[29:25] != 5'd0 || !S0));   // (OPFVV, OPFVF: V5)
+        assign v_x   = (vm && !v_el) || vf3 == 3'd4 || vf3 == 3'd6 || (v_cfg && !xi[31] && xi[19:15] != 5'd0);
         assign v_alu = v_cfg && !v_x && !v_sl;
         assign v_xs  = !vm && vf3 == 3'd2 && xi[31:26] == 6'b010000 && (xi[19:15] == 5'd0 || xi[19:16] == 4'b1000);    // (vcpop.m, vfirst.m)
         assign v_lg  = vt_lg(xi[27:20], xi[31] ? {1'b0, xi[29:28]} : xi[30:28]);
@@ -634,18 +642,18 @@ module M4_DECODE
             u.fp_int_signed = l_fp_int_signed; u.fp_int_w = l_fp_int_w;
             if (vc) begin
                 u.ill = d1_ff[k][0] || v_ill;
-                u.cls = u.ill ? C_NONE : v_sl ? C_AMO : v_alu ? C_ALU : C_X0;
+                u.cls = u.ill ? C_NONE : v_sy ? C_AMO : v_alu ? C_ALU : C_X0;
                 u.x0k = (!u.ill && v_cfg && v_x) ? X_ALUR : X_NONE;
-                u.ck  = !u.ill && v_sl; u.nonspec = !u.ill && v_sl;
+                u.ck  = !u.ill && v_sy; u.nonspec = !u.ill && v_sy;
                 u.rd  = (!u.ill && (v_cfg || v_xs)) ? xi[11:7] : 5'd0;
-                u.use_rs1 = v_x || v_sl; u.use_rs2 = v_sl;
-                u.imm = v_sl ? 32'd0 : 32'(v_imm);
+                u.use_rs1 = v_x || v_sy; u.use_rs2 = v_sl || (v_el && xi[27:26] == 2'b10);
+                u.imm = v_sy ? 32'd0 : 32'(v_imm);
                 u.alu_op = v_x ? 6'd14 : 6'd0; u.a_sel = v_alu ? A_ZERO : A_RS1; u.b_sel = 1'b1;      // (minu; add)
                 u.a_uw = 1'b0; u.a_shift = 2'd0; u.word_op = 1'b0;
                 u.mem_size = 2'd3; u.mem_cmd = '0;
                 u.is_fp = 1'b0; u.fp_we_rd = 1'b0; u.use_fs = '0;
-                u.vc  = !u.ill && !v_sl; u.vsl = !u.ill && v_sl;
-                u.vk  = (u.ill || v_sl) ? FK_NONE : v_x ? FK_VX : v_xs ? FK_XV : FK_NONE;
+                u.vc  = !u.ill && !v_sy; u.vsl = !u.ill && v_sl; u.vel = !u.ill && v_el;
+                u.vk  = (u.ill || v_sy) ? FK_NONE : v_x ? FK_VX : v_xs ? FK_XV : FK_NONE;
             end
             dg[k] = u;
         end

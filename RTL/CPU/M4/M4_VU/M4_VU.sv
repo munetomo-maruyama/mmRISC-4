@@ -43,6 +43,15 @@ module M4_VU #(
     output logic          sb_l,
     output logic          sb_fe,
     output logic          sb_fl,
+    input  logic          xr_v,               // M4_VELS's (P2 V4)
+    input  logic          xr_s,
+    input  logic [4+$clog2(VLEN/(64*NL)):0] xr_a,
+    input  logic [8*NL-1:0] xr_t,
+    input  logic [$clog2(8*NL)-1:0] xr_r,
+    input  logic          xr_f,
+    input  logic          ew_v,
+    input  logic [4+$clog2(VLEN/(64*NL)):0] ew_a,
+    input  logic [8*NL-1:0] ew_t,
     output logic          r_v,
     output logic [63:0]   r_d
 );

@@ -17,7 +17,7 @@ P1 のステップ S1(`Plan/P1_J.md`)。mmRISC-4 のコアを試すテストベ�
 | `run_cpu.sh` | S2.2 の `M4_CPU`(コア + ミス処理 + L2)を同じように流す → `results/cpu.txt` |
 | `mutate_cpu.py` | ミス処理と L2 へのバグ注入 → `results/mutate_cpu.txt` |
 | `cm/` | S2.4 の性能測定: `run_cm.sh`(CoreMark → `results/cm.txt`)、`nocsr.py`(CSR 命令の置き換え)、`mb/run_mb.sh`(メモリの小さなプログラム 6 本 → `results/mb.txt`) |
-| `arch/run_arch.sh` | riscv-arch-test の非特権の試験をロックステップで(S2.4)→ `results/arch.txt`。`arch/run_arch.sh Vx`: ベクトルの整数命令(P2 V3)→ `results/arch_vx.txt` |
+| `arch/run_arch.sh` | riscv-arch-test の非特権の試験をロックステップで(S2.4)→ `results/arch.txt`。`arch/run_arch.sh Vx`: ベクトルの整数命令(P2 V3)→ `results/arch_vx.txt`。`Vls`: ベクトルのロードとストア(P2 V4)→ `results/arch_vls.txt` |
 | `s1/` | S1 のランダムなプログラム: `gen_s1.py`(種類 `alu`、`chain`、`br`、`x0`、`mem`、`wb`、`at`、`uc`、`fi`)、`build.sh`、`link.ld`。プログラムは `s1/work` |
 
 プログラムはほかのリポジトリから取る。riscv-tests は mmRISC-2 の `SIM/SIM_CORE/rvtests`、CoreMark は mmRISC-3 の `Plan/trace/work`(g14 の -O2 と sf + -flto)。Spike は `~/RISCV/toolchain/spike-install` を使う(別のものは `SPIKE=` で指定する)。
@@ -426,3 +426,12 @@ S2.1 では `mem` の IPC は低くて当然である。ミスはどれもベン
 - **新しい種類 `vl`**: どんな符号でも試す。揃っていないレジスタや、一部だけ重なるグループを多く混ぜ、「不正な命令かどうか」を Spike と比べる。`KIND=l vec/run_vec.sh` でこの種類だけ流す。
 - **`arch/run_arch.sh Vx`**: riscv-arch-test のベクトルの整数命令 831 本。スイートにソースは入っていないので、付属の生成器で試験計画から `arch/work/gen` に作る(約 1.1 GB、git の外。2 回目からは使い回す)。約 1 時間。`J=` は並列数。
 - **バグ注入**: `vec/mutate_vec.py` 80 件、`vec/mutate_vls.py` 83 件、すべて検出。`MJ=` は並列数。単体は `M4_UNIT/M4_VLANE` 92 件、`M4_UNIT/M4_VU` 172 件(`M4_VSEQ` と `M4_VPERM`)、すべて検出。
+
+### 残りのロードとストア(P2 V4、2027-01-01、`Plan/P2_J.md` 8.8)
+
+- **`gen_v.py` の種類を 2 つ追加**: `ve` はストライド、インデックス、セグメント、`vle<w>ff.v` をほかの命令と混ぜる。`vf` はそれを Sv39 と PMP の下で動かし、途中のページフォールトから `vstart` で再開する。`vl` はロードとストアの符号も試す。`KIND=ef vec/run_vec.sh` でこの 2 つだけ流す。
+- トラップしたとき、要素ごとの命令(`lockstep.cc` の `velem`)は Spike の状態を戻さない。フォールトの前の要素は済んでいて、`vstart` がその番号になる。ほかのベクトルのロードとストアは、これまでどおり戻す。
+- **`vec/dir/velsflt.S`**: 途中のフォールトを、境目の位置を変えて全種類で試す。
+- `vec/dir/velslong.S`、`velsvs.S`: 乱数では見つかりにくい場合(`vill`、正規でない番地、`mstatus.VS`、違法な命令のあとの `vstart` など)。
+- **`arch/run_arch.sh Vls`**: riscv-arch-test のベクトルのロードとストア 1,240 本。ソースは `Vx` と同じく生成器で作る。約 5 分。
+- **バグ注入 `vec/mutate_els.py`**: 76 件、すべて検出(結果は `results/mutate_els.txt`)。ほかの `vec` の台本と同時に流さないこと。

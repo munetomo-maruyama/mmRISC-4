@@ -17,7 +17,7 @@ P1 step S1 (`Plan/P1.md`). This is the C++ side of the test bench of the mmRISC-
 | `run_cpu.sh` | The same for S2.2's `M4_CPU` (the core, its miss handlers, the L2) → `results/cpu.txt` |
 | `mutate_cpu.py` | Bug injection into the miss handlers, the L2 and S2.3's serial unit → `results/mutate_cpu.txt` |
 | `cm/` | S2.4's performance runs: `run_cm.sh` (CoreMark → `results/cm.txt`), `nocsr.py` (replaces the CSR instructions), `mb/run_mb.sh` (6 small memory programs → `results/mb.txt`) |
-| `arch/run_arch.sh` | riscv-arch-test's unprivileged tests in lock-step (S2.4) → `results/arch.txt`. `arch/run_arch.sh Vx`: the vectors' integer instructions (P2 V3) → `results/arch_vx.txt` |
+| `arch/run_arch.sh` | riscv-arch-test's unprivileged tests in lock-step (S2.4) → `results/arch.txt`. `arch/run_arch.sh Vx`: the vectors' integer instructions (P2 V3) → `results/arch_vx.txt`. `Vls`: the vector loads and stores (P2 V4) → `results/arch_vls.txt` |
 | `s1/` | S1's random programs: `gen_s1.py` (kinds `alu`, `chain`, `br`, `x0`, `mem`, `wb`, `at`, `uc`, `fi`), `build.sh`, `link.ld`; the programs in `s1/work` |
 
 The programs come from the other repositories: riscv-tests from mmRISC-2's `SIM/SIM_CORE/rvtests`, and CoreMark from mmRISC-3's `Plan/trace/work` (g14 -O2 and sf + -flto). Spike is `~/RISCV/toolchain/spike-install` (`SPIKE=` for another).
@@ -425,3 +425,12 @@ These run on `M4_CPU` only (`run_cpu.sh`). `run_core.sh` leaves them out: `M4_CO
 - **A new kind `vl`** tries any encoding, with many registers that are not aligned and groups that overlap in part, and compares with Spike whether each is legal. `KIND=l vec/run_vec.sh` runs this kind only.
 - **`arch/run_arch.sh Vx`**: riscv-arch-test's 831 tests of the vectors' integer instructions. The suite has no sources for them; its own generator makes them from its test plans in `arch/work/gen` (about 1.1 GB, not in git; used again the next time). About an hour. `J=` sets how many run at once.
 - **Bug injection**: `vec/mutate_vec.py` 80 and `vec/mutate_vls.py` 83, all detected; `MJ=` sets how many run at once. The unit benches: `M4_UNIT/M4_VLANE` 92 and `M4_UNIT/M4_VU` 172 (`M4_VSEQ` and `M4_VPERM`), all detected.
+
+### The rest of the loads and stores (P2 V4, 2027-01-01, `Plan/P2.md` 8.8)
+
+- **2 more kinds in `gen_v.py`**: `ve`, strided, indexed and segment accesses and `vle<w>ff.v` among the others; `vf`, the same under Sv39 and the PMP, with page faults on the way and a restart from `vstart`. `vl` tries the loads' and stores' encodings too. `KIND=ef vec/run_vec.sh` runs these two only.
+- When one that goes by elements traps (`velem` in `lockstep.cc`), Spike's state is not put back: the elements before the fault are done and `vstart` is its number. The other vector loads and stores are put back as before.
+- **`vec/dir/velsflt.S`**: faults on the way in every kind, at every place around a boundary.
+- `vec/dir/velslong.S`, `velsvs.S`: what random programs hardly find (`vill`, addresses not canonical, `mstatus.VS`, `vstart` after an illegal one and others).
+- **`arch/run_arch.sh Vls`**: riscv-arch-test's 1,240 tests of the vector loads and stores, made by its generator like `Vx`. About 5 minutes.
+- **Bug injection `vec/mutate_els.py`**: 76, all detected (results in `results/mutate_els.txt`). Not at the same time as the other scripts in `vec`.

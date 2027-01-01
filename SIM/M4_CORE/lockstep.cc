@@ -277,8 +277,10 @@ struct Lockstep::Impl {
     // given as the next commit
     // vector loads and stores (P2 V2): the opcodes of the FP ones with other widths. Of one that traps the core has done
     // nothing, vstart is as it was (the specification allows it; Spike has done the elements before the exception's):
-    // the registers, vstart and the memory are put back
+    // the registers, vstart and the memory are put back. Not so of those by elements (P2 V4: velem): the elements before it
+    // are done, and vstart is the exception's, in both
     static bool vmem(uint32_t i) { unsigned o = i & 0x7f, w = i >> 12 & 7; return (o == 0x07 || o == 0x27) && (w == 0 || w > 4); }
+    static bool velem(uint32_t i) { unsigned m = i >> 26 & 3, u = i >> 20 & 31; return vmem(i) && !(i >> 28 & 1) && (m || (i >> 29 && (!u || (u == 16 && !(i & 0x20))))); }
     std::vector<std::pair<uint64_t, uint8_t>> vst;     // a vector store's bytes
     std::vector<char> v_regs, v_mem;
     reg_t v_start = 0;
@@ -380,7 +382,7 @@ struct Lockstep::Impl {
                 pend_v = true;
             }
             r.trap = true;
-            if (vm) {
+            if (vm && !velem(r.insn)) {
                 std::memcpy(proc->VU.reg_file, v_regs.data(), 1024);
                 if (proc->VU.vstart->read() != v_start) proc->VU.vstart->write_raw(v_start);
                 for (size_t k = 0; k < v_at.size(); k++) if (v_at[k]) *v_at[k] = v_mem[k];

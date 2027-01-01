@@ -96,7 +96,7 @@ MUT = [
     (D, "~(scc[0] & scc[1]) & ~(svv[0] & svv[1]);", "~(scc[0] & scc[1]);", 'two in a group'),
     (D, "& ~((svv[0] | svv[1]) & svv[2]);", ";", 'two in a group, the third slot'),
     (D, "(xi[31] && 9'(xi[19:15]) < v_max) ?", "xi[31] ?", "vsetivli: rd not limited to VLMAX"),
-    (D, "u.use_rs1 = v_x || v_sl;", "u.use_rs1 = v_sl || v_cfg;", "a scalar operand not waited for"),
+    (D, "u.use_rs1 = v_x || v_sy;", "u.use_rs1 = v_sy || v_cfg;", "a scalar operand not waited for"),
     (C, "|| dp[k].fk == FK_XV;", ";", "vmv.x.s's half does not wait for the value"),
     (C, "rf0_fk == FK_VX && rf0_ok && !k_v;", "rf0_fk == FK_VX && rf0_ok;", 'an operand of a load that missed'),
     (C, "iv_x   <= ex0_vv && !k_v;", "iv_x   <= ex0_vv;", 'the same a cycle later'),

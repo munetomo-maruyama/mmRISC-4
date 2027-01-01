@@ -33,6 +33,10 @@
 //   vstart: loads and stores begin there (M4_VAG, M4_VSEQ), alone. Arithmetic with one that is not 0 is illegal (the specification allows it, and Spike
 //   does it), so only a vset* or a load or a store gets past it, which sets it to 0 when it leaves.
 //
+//   The loads and stores by elements (P2 V4: strided, indexed, segments) do not come here: they are M4_SER's, which gives
+//   them to M4_VELS (e_*) when nothing is here. It uses M4_VU, M4_VLSU and M4_VAG's TLB, and writes vstart (and vl).
+//   vle<w>ff.v (P2 V4) goes to M4_VAG as any load, but nothing after it is looked at until that has vl (ff_*)
+//
 //   The CSRs vstart, vxrm, vxsat, vl, vtype and vsetvl (its vtype is in a register): M4_SYS's, at the
 //   ROB's head with nothing here (idle).
 //---------------------------------------------------------------------------
@@ -98,6 +102,14 @@ module M4_VFE
     output logic [63:0]      s_q,                // the CSR's value, vsetvl's vl (a cycle after s_*)
     input  logic             s_we,
     input  logic [63:0]      s_d,
+    // a load or a store by elements (M4_SER): held until e_done; its instruction, its operands in s_a, s_b
+    input  logic             e_st,
+    input  logic [31:0]      e_inst,
+    output logic             e_done,
+    output logic             e_exc,
+    output logic             e_ill,
+    output logic [4:0]       e_cause,
+    output logic [63:0]      e_tv,
     // the data side's translation, a page looked up (M4_VAG); the store queue, the scalar loads (M4_VLSU)
     input  logic             tr,
     input  logic             sv39,
@@ -312,6 +324,17 @@ module M4_VFE
     //-----------------------------------------------------------------------
     // the look at them: read (r0), then decided
     //-----------------------------------------------------------------------
+    // M4_VELS's signals (P2 V4)
+    logic            e_on, e_we, e_wl, eg_v, eg_ok, xr_v, xr_s, xr_f, el_v, el_n, pc_v, x_rm, x_fl, x_e, ew_v;
+    logic [1:0]      e_sz, eg_flt;
+    logic [VW:0]     e_vl;
+    logic [VW-1:0]   e_vst, em_i, vm_i;
+    logic [63:12]    eg_vpn;
+    logic [PAW-1:12] eg_ppn;
+    logic [5:0]      xr_a, el_a, ew_a;
+    logic [15:0]     xr_t, ew_t;
+    logic [3:0]      xr_r, el_r, el_d;
+    logic [PAW-1:4]  pc_pa;
     logic          r0_v, go, ok;
     ea_t           r0;
     logic [EW-1:0] r0_e;
@@ -329,6 +352,8 @@ module M4_VFE
     logic [VW-1:0] vst;                          // vstart
 
     always_ff @(posedge clk) if (!r0_v || go) begin r0 <= ea_t'(a_m[ra[EW-1:0]]); r0_e <= ra[EW-1:0]; end
+    logic          r0_f;                         // (r0's, from the instruction alone)
+    assign r0_f = r0.m && !r0.st && r0.i[24:20] == 5'b10000;
 
     // what the unit gets
     typedef struct packed {
@@ -340,7 +365,9 @@ module M4_VFE
         logic [VW:0]  vl;
     } eb_t;
     eb_t           b;
-    logic          r_cfg;
+    logic          r_cfg, ff;                    // (ff: vle<w>ff.v)
+    logic          ff_s, ff_w, ff_ok, ff_r, fr_v; // it is given to M4_VAG; it was, that was right; vl is there
+    logic [VW:0]   ff_vl, fr_vl;
     assign r_cfg = &r0.i[14:12] && !r0.m;
 
     always_comb begin : dec
@@ -395,7 +422,7 @@ module M4_VFE
         l6 = lg <= 0 ? 3'd0 : {lg[1:0] == 2'd3, lg[1], 1'b1};
         if (p.g16 && (lg < -5'sd3 || lg > 5'sd3 || (vs1[2:0] & l6) != 3'd0 || (vs1 & ~{2'd0, lm}) == vd || (vd & ~{2'd0, l6}) == vs1)) ok = 1'b0;
         // loads and stores: eew the elements' size, el the log2 of the registers used
-        eew = '0; el = '0; whole = 1'b0; mask = 1'b0;
+        eew = '0; el = '0; whole = 1'b0; mask = 1'b0; ff = 1'b0;
         if (r0.m) begin
             eew   = {f3[2] && f3[1], f3[2] && f3[0]};                        // 000 8, 101 16, 110 32, 111 64
             whole = vs2 == 5'b01000; mask = vs2 == 5'b01011;
@@ -405,8 +432,9 @@ module M4_VFE
             b.vl = whole ? (VW+1)'({r0.i[31:29], 5'd0} + 8'd32) >> eew : mask ? (VW+1)'((v_s.vl + 9'd7) >> 3) : v_s.vl;
             if (whole && (&r0.i[31:29])) b.vl = (VW+1)'(VLEN) >> eew;
             lm   = whole ? r0.i[31:29] : (mask || el <= 0) ? 3'd0 : {el[1:0] == 2'd3, el[1], 1'b1};
+            ff   = !r0.st && vs2 == 5'b10000;
             ok   = r0.i[28:26] == 3'd0 && (whole ? vm && (r0.i[31:29] == 3'd0 || r0.i[31:29] == 3'd1 || r0.i[31:29] == 3'd3 || (&r0.i[31:29])) && (!r0.st || f3 == 3'd0)
-                                                 : !v_s.vill && r0.i[31:29] == 3'd0 && (mask ? vm && f3 == 3'd0 : vs2 == 5'd0 && el >= -5'sd3 && el <= 5'sd3)) &&
+                                                 : !v_s.vill && r0.i[31:29] == 3'd0 && (mask ? vm && f3 == 3'd0 : (vs2 == 5'd0 || ff) && el >= -5'sd3 && el <= 5'sd3)) &&
                    (vd[2:0] & lm) == 3'd0 && (vm || r0.st || vd != 5'd0);
         end
         if (r_cfg) ok = 1'b1;
@@ -433,13 +461,26 @@ module M4_VFE
         g   = vt_lg(r0.i[27:20], ii ? 3'({1'b0, r0.i[29:28]}) : r0.i[30:28]);
         v   = v_m[r0_e];
         n_s = v_s;
+        if (ff && ok) n_s.vl = ff_vl;
         if (r_cfg)
             n_s = vset(g[4], r0.i[27:20], g[4] ? '0 : (VW+1)'(1) << g[3:0], ii || r0.i[19:15] != 5'd0, r0.i[11:7] != 5'd0,
                        !ii && v[VW+1], ii ? (VW+1)'(r0.i[19:15]) : v[VW:0], v_s.vl);
     end
 
     // it goes when its operand is there. With vstart not 0, one older may still set it to 0 (a vset*)
-    assign go = r0_v && !hold && !bad && (!r0.x || xr[r0_e]) && (r_cfg || vz || r0_o) && (!r0.m || g_rdy);
+    assign go = r0_v && !hold && !bad && (!r0.x || xr[r0_e]) && (r_cfg || vz || r0_o) && (!r0.m || (r0_f ? ff_r : g_rdy));
+    assign ff_s = r0_v && r0_f && !ff_w && !hold && !bad && xr[r0_e] && (vz || r0_o) && g_rdy;
+    // vle<w>ff.v stays in r0 until M4_VAG has its vl. A restore that leaves it in the queue leaves it in M4_VAG too
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin ff_w <= 1'b0; ff_r <= 1'b0; end
+        else if (kq) begin
+            if (!(ptr_t'(rp - ip) < ptr_t'(tail - ip))) begin ff_w <= 1'b0; ff_r <= 1'b0; end
+        end else if (go) begin ff_w <= 1'b0; ff_r <= 1'b0; end
+        else begin
+            if (ff_s) ff_w <= 1'b1;
+            if (fr_v || (ff_w && !ff_ok)) ff_r <= 1'b1;
+        end
+    always_ff @(posedge clk) begin if (ff_s) ff_ok <= ok; if (fr_v) ff_vl <= fr_vl; end
     // (registers: r0 stays the oldest once it is, vstart is written with nothing here, or goes to 0)
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin vz <= 1'b0; r0_o <= 1'b0; end
@@ -475,7 +516,7 @@ module M4_VFE
             cp   <= cp + ptr_t'(cmt_n);
             kq   <= k;
             kq2  <= kq;
-            sv_q <= sv;
+            sv_q <= sv || e_wl;
             cl_v <= go && !hold && (!ok || !(r_cfg || b.xs || b.mem));
             // a restore, a flush: what is read is dropped; a cycle later rp is taken back if it is
             // past the tail, then the state read
@@ -499,6 +540,7 @@ module M4_VFE
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n)        v_s <= '{vill: 1'b1, t: '0, vl: '0};
         else if (sv)       v_s <= s_s;
+        else if (e_wl)     v_s.vl <= e_vl;
         else if (kq2)      v_s <= vst_t'(b_st[rl]);
         else if (go)       v_s <= n_s;                                // (an illegal one's n_s is v_s)
 
@@ -553,7 +595,17 @@ module M4_VFE
     end
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) idle <= 1'b0;
-        else        idle <= ip == tail && !(d_v && d_tk) && !k && !hold && !o_v && !snd && vu_e && ls_e && !sv && !sv_q;
+        else        idle <= ip == tail && !(d_v && d_tk) && !k && !hold && !o_v && !snd && vu_e && ls_e && !sv && !sv_q && !e_st && !e_on;
+
+    // M4_VELS (P2 V4)
+    always_ff @(posedge clk) m_i <= e_on ? em_i : vm_i;
+    M4_VELS #(.PAW(PAW), .VLEN(VLEN)) u_els (
+        .clk(clk), .rst_n(rst_n), .st(e_st), .inst(e_inst), .x(s_a), .y(s_b), .vill(v_s.vill), .vsew(v_s.t[4:3]), .vlmul(v_s.t[2:0]), .vl(v_s.vl), .vst(vst),
+        .done(e_done), .exc(e_exc), .ill(e_ill), .cause(e_cause), .tv(e_tv), .wl(e_wl), .nvl(e_vl), .nvst(e_vst), .m_i(em_i), .m_b(m_b),
+        .pg_v(eg_v), .pg_vpn(eg_vpn), .pg_ok(eg_ok), .pg_ppn(eg_ppn), .pg_flt(eg_flt),
+        .xr_v(xr_v), .xr_s(xr_s), .xr_a(xr_a), .xr_t(xr_t), .xr_r(xr_r), .xr_f(xr_f), .sb_rdy(sb_rdy), .rd(sb_d),
+        .on(e_on), .we(e_we), .sz(e_sz), .el_v(el_v), .el_n(el_n), .el_r(el_r), .el_a(el_a), .el_d(el_d), .pc_v(pc_v), .pc_pa(pc_pa), .rm(x_rm), .fl(x_fl), .ls_e(x_e)
+    );
 
     M4_VU #(.VLEN(VLEN), .NL(NL)) u_vu (
         .clk(clk), .rst_n(rst_n), .in_v(o_v), .in_rdy(o_rdy), .in_op(o.op), .in_fx(o.fx), .vxrm(vxrm), .v_sat(v_sat), .in_sew(o.sew), .in_vd(o.vd), .in_vs1(o.vs1), .in_vs2(o.vs2),
@@ -585,8 +637,9 @@ module M4_VFE
         else if (wp != cp) wp <= wp + ptr_t'(1);
     always_ff @(posedge clk) if (d_v && q_f1) begin mt_m[tail[EW-1:0]] <= mt; mm[tail[EW-1:0]] <= d_mem; end
     M4_VAG #(.PAW(PAW), .VLEN(VLEN), .RW(RW), .PW(EW + 1)) u_vag (
-        .clk(clk), .rst_n(rst_n), .in_v(go && ok && r0.m), .in_rdy(g_rdy), .in_e(r0_p), .in_rob(r0.rob), .in_st(r0.st), .in_vm(b.vm), .in_sew(b.sew),
-        .in_vl(b.vl), .in_vst(vst), .in_x(x_m[r0_e]), .kq(kq), .ip(ip), .tail(tail), .alone(vu_e && !o_v && g_old), .m_i(m_i), .m_b(m_b),
+        .clk(clk), .rst_n(rst_n), .in_v((go && ok && r0.m && !r0_f) || (ff_s && ok)), .in_ff(r0_f), .pg_v(eg_v), .pg_st(e_we), .pg_vpn(eg_vpn), .pg_ok(eg_ok), .pg_ppn(eg_ppn), .pg_flt(eg_flt), .fr_v(fr_v), .fr_vl(fr_vl),
+        .in_rdy(g_rdy), .in_e(r0_p), .in_rob(r0.rob), .in_st(r0.st), .in_vm(b.vm), .in_sew(b.sew),
+        .in_vl(b.vl), .in_vst(vst), .in_x(x_m[r0_e]), .kq(kq), .ip(ip), .tail(tail), .alone(vu_e && !o_v && g_old), .m_i(vm_i), .m_b(m_b),
         .tr(tr), .sv(sv39), .um(um), .sum(sum), .mxr(mxr), .tlb_fl(tlb_fl),
         .vt_v(vt_v), .vt_vpn(vt_vpn), .vt_rob(vt_rob), .vt_done(vt_done), .vt_dvpn(vt_dvpn), .vt_ppn(vt_ppn), .vt_perm(vt_perm),
         .a_v(a_v), .a_none(a_none), .a_vm(a_vm), .a_p0(a_p0), .a_p1(a_p1), .a_off(a_off), .a_rem(a_rem),
@@ -602,7 +655,9 @@ module M4_VFE
         .v_v(v_v), .v_we(v_we), .v_line(v_line), .v_b0(v_b0), .v_b1(v_b1), .v_full(v_full), .v_rdy(v_rdy), .v_wpop(v_wpop), .v_wd(v_wd), .v_wbe(v_wbe),
         .rv_v(rv_v), .rv_d(rv_d),
         .ld_v(o_v && o_rdy && o.mem && !o.st && {1'b0, o_vst} < o.vl), .ld_r(o_x[3:0]), .ld_f(VW'(o_vst << o.sew)), .ld_l(VW'((o.vl << o.sew) - (VW+1)'(1))),
-        .lb_v(lb_v), .lb_d(lb_d), .lb_pop(lb_pop), .sb_v(sb_v), .sb_d(sb_d), .sb_be(sb_be), .sb_r(sb_r), .sb_f(sb_f), .sb_l(sb_l), .sb_fe(sb_fe), .sb_fl(sb_fl), .sb_rdy(sb_rdy)
+        .lb_v(lb_v), .lb_d(lb_d), .lb_pop(lb_pop), .sb_v(sb_v), .sb_d(sb_d), .sb_be(sb_be), .sb_r(sb_r), .sb_f(sb_f), .sb_l(sb_l), .sb_fe(sb_fe), .sb_fl(sb_fl), .sb_rdy(sb_rdy),
+        .e_on(e_on), .e_we(e_we), .e_sz(e_sz), .e_v(el_v), .e_n(el_n), .e_r(el_r), .e_a(el_a), .e_d(el_d), .e_pc(pc_v), .e_pa(pc_pa), .e_rm(x_rm), .e_fl(x_fl), .e_e(x_e),
+        .ew_v(ew_v), .ew_a(ew_a), .ew_t(ew_t)
     );
 
 `ifdef M4_TRACE
@@ -652,6 +707,7 @@ module M4_VFE
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin vst <= '0; vxrm <= '0; vxsat <= 1'b0; end
         else if (sv || v_z) begin vst <= '0; if (v_sat) vxsat <= 1'b1; end
+        else if (e_done) begin if (!e_ill) vst <= e_exc ? e_vst : '0; end
         else if (v_sat) vxsat <= 1'b1;           // (the CSRs are written with nothing in the unit)
         else if (s_we)
             case (sa)

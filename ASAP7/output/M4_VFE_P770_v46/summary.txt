@@ -1,0 +1,112 @@
+top M4_VFE  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 95 s, STA 11 s
+cells 274721, area 35929.756440 um2, flip-flops 38534, 0 SRAM shapes
+buffer trees: 1387 trees, 5799 buffers; the largest fan-outs: 2036 1276 1198 1197 1068 1062 991 985 979 979
+endpoints over the period: 121, total -0.5 ns
+  the tightest registers (slack under 20 % of the period; the worst 20000 endpoints read): worst slack, endpoints, name
+     -28.1    18  u_lsu.g_lm[].cl[]
+     -27.6     2  u_lsu.g_lm[].can
+     -18.1    56  u_lsu.g_lm[].q0[]
+     -18.1    56  u_lsu.g_lm[].q1[]
+      -5.4     4  u_lsu.lb_c[]
+      -4.9   128  u_lsu.l1_d[]
+      -2.6     1  u_lsu.g_lm[].vm
+       0.0     5  rp[]
+       3.2   128  u_vu.g_ln[].u_ln.w_d[]
+       4.9   288  b_st[][]
+       9.6    64  x_d[]
+      14.2     1  u_lsu.s1_k
+      14.7   253  u_vu.g_ln[].u_ln.mb[]
+      15.1   105  u_vu.g_ln[].u_ln.nr[]
+      15.8    10  u_lsu.pt[]
+      16.6   320  a_m[][]
+      17.4     1  u_vu.u_pm.busy
+      20.9    23  u_lsu.g_r[]
+      21.0     6  u_lsu.lq_c[]
+      21.0     1  u_vu.u_seq.sol
+      21.1     1  u_vu.u_seq.soa
+      22.6     1  u_vu.u_seq.loa
+      22.6     1  u_vu.u_seq.los
+      24.0     2  u_vu.u_seq.fn[]
+      24.1     1  r0_o
+      27.9     1  u_vu.u_seq.c_v
+      28.9     1  u_vu.u_seq.col
+      28.9     1  u_vu.u_seq.cos
+      30.4   763  u_vu.g_ln[].u_ln.g_mu[].mm[]
+      30.4   128  u_lsu.s1_d[]
+      31.9  2304  u_lsu.sq[][]
+      34.4     2  u_lsu.gp[]
+      35.5     1  r0_v
+      36.4     5  u_vag.ip[]
+      36.5     3  u_vag.s[]
+      37.6     1  u_lsu.g_lm[].oh
+      37.6     1  _319224_
+      37.6     4  r0_e[]
+      37.6   174  u_vu.u_seq.c[]
+      39.1     1  q_f1
+      40.9     1  xs_dr
+      41.0     5  u_lsu.sq_c[]
+      41.0     1  _319222_
+      41.0     1  _319221_
+      41.0     1  _319223_
+      43.0     4  u_vu.g_ln[].u_ln.w_x[]
+      43.2     9  v_s[]
+      44.6    16  u_lsu.s1_be[]
+      45.2    64  u_vu.in_x[]
+      45.3     1  u_lsu.s1_f
+      45.6     1  u_vu.u_pm.ph[]
+      46.9     1  u_vag.g1_v
+      47.5    72  r0[]
+      47.7     6  u_vag.in_rob[]
+      47.7     1  u_vag.in_st
+      48.0     4  u_vu.u_seq.k[]
+      49.1   180  u_lsu.rq[][]
+      49.8   128  v_wd[]
+      50.6   768  b_m[][]
+      50.6    96  b_x[][]
+all paths: worst slack -28.1 ps -> fmax 1253 MHz (798 ps), 19 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -28.1  19  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].cl[10]$_DFF_P_
+     -27.6  18  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].can$_DFF_PN0_
+     -26.3  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].can$_DFF_PN0_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[20]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[37]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[34]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[17]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q1[15]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[35]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[19]$_DFF_P_
+     -13.6  20  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].cl[11]$_DFF_P_
+      -5.4  17  u_lsu.xp[0]$_DFF_PN0_ -> u_lsu.lb_c[3]$_DFF_PN1_
+      -4.9  17  u_lsu.xp[0]$_DFF_PN0_ -> u_lsu.l1_d[47]$_DFF_P_
+      -4.5  19  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].cl[12]$_DFF_P_
+      -3.1  16  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q1[37]$_DFF_P_
+      -3.0  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].q1[35]$_DFF_P_
+      -3.0  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].q1[14]$_DFF_P_
+      -3.0  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].q1[28]$_DFF_P_
+      -3.0  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].q1[21]$_DFF_P_
+      -3.0  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].q1[20]$_DFF_P_
+  failing endpoints of these by name: u_lsu.g_lm.q1$_DFF_P_ 31, u_lsu.g_lm.q0$_DFF_P_ 11, u_lsu.g_lm.cl$_DFF_P_ 3, u_lsu.g_lm.can$_DFF_PN0_ 2, u_lsu.lb_c$_DFF_PN1_ 1, u_lsu.l1_d$_DFF_P_ 1, u_lsu.g_lm.vm$_DFF_P_ 1
+reg2reg: worst slack -28.1 ps -> fmax 1253 MHz (798 ps), 19 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+     -28.1  19  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].cl[10]$_DFF_P_
+     -27.6  18  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].can$_DFF_PN0_
+     -26.3  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].can$_DFF_PN0_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[20]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[37]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[34]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[17]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q1[15]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[35]$_DFF_P_
+     -18.1  17  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q0[19]$_DFF_P_
+     -13.6  20  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].cl[11]$_DFF_P_
+      -5.4  17  u_lsu.xp[0]$_DFF_PN0_ -> u_lsu.lb_c[3]$_DFF_PN1_
+      -4.9  17  u_lsu.xp[0]$_DFF_PN0_ -> u_lsu.l1_d[47]$_DFF_P_
+      -4.5  19  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].cl[12]$_DFF_P_
+      -3.1  16  u_lsu.pt[5]$_DFF_PN0_ -> u_lsu.g_lm[1].q1[37]$_DFF_P_
+      -3.0  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].q1[35]$_DFF_P_
+      -3.0  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].q1[14]$_DFF_P_
+      -3.0  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].q1[28]$_DFF_P_
+      -3.0  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].q1[21]$_DFF_P_
+      -3.0  16  u_lsu.pt[0]$_DFF_PN0_ -> u_lsu.g_lm[0].q1[20]$_DFF_P_
+  failing endpoints of these by name: u_lsu.g_lm.q1$_DFF_P_ 31, u_lsu.g_lm.q0$_DFF_P_ 11, u_lsu.g_lm.cl$_DFF_P_ 3, u_lsu.g_lm.can$_DFF_PN0_ 2, u_lsu.lb_c$_DFF_PN1_ 1, u_lsu.l1_d$_DFF_P_ 1, u_lsu.g_lm.vm$_DFF_P_ 1

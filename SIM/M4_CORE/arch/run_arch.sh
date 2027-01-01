@@ -1,10 +1,11 @@
 #!/bin/bash
 #---------------------------------------------------------------------------
 # run_arch.sh : riscv-arch-test's unprivileged RV64 tests (I M A F D C B, Zfh, Zfa, Zcb, Zicond, Zicboz,
-# Zifencei, Zimop, Zcmop) on M4_CPU in lock-step with Spike (P1 S2.4) -> results/arch.txt, arch_vx.txt
+# Zifencei, Zimop, Zcmop) on M4_CPU in lock-step with Spike (P1 S2.4) -> results/arch.txt, arch_vx.txt, arch_vls.txt
 #   ./arch/run_arch.sh [extension ...]     OBJ=<dir> another build
 #   ./arch/run_arch.sh Vx                  the vector integer instructions (P2 V3): the suite brings no
 #              sources for them, its generator makes them here from its test plans -> work/gen (1.1 GB; kept)
+#   ./arch/run_arch.sh Vls                 the vector loads and stores (P2 V4), made the same way
 #
 # The suite (ARCH, riscv/riscv-arch-test: the version with tests/rv64i) is built as for a
 # core with no M-mode CSRs (its RVI20U64 configuration: no trap handler). Its own
@@ -34,9 +35,9 @@ one() {
 }
 export -f one
 F=0; R=arch; T=$ARCH/tests/rv64i
-if [ "$E" = Vx ]; then
-    E="Vx8 Vx16 Vx32 Vx64"; R=arch_vx; T=work/gen/rv64i
-    [ -d $T/Vx64 ] || PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$ARCH/generators/testgen/src python3 -m testgen.cli -o work/gen -e ${E// /,} -j 8 $ARCH/testplans || exit 1
+if [ "$E" = Vx ] || [ "$E" = Vls ]; then
+    R=arch_${E,,}; T=work/gen/rv64i; E="${E}8 ${E}16 ${E}32 ${E}64"
+    [ -d $T/${E##* } ] || PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$ARCH/generators/testgen/src python3 -m testgen.cli -o work/gen -e ${E// /,} -j 8 $ARCH/testplans || exit 1
 fi
 for e in $E; do
     ls $T/$e/*.S | xargs -P ${J:-8} -I{} bash -c 'one {}' | sort > work/$e.txt

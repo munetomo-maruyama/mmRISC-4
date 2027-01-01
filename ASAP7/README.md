@@ -230,6 +230,16 @@ FLOOR=floor/M4_L2.tcl DENS=0.6 PTAG=d60 RF_MIN=1024 ./place_asap7.sh M4_L2 770 l
 | **`M4_VFE`** (with `M4_VPERM`) | 1,299 / 1,294 / 1,304 / 1,309 / 1,295 | **1,299** |
 | `M4_DECODE` (0.5 / 0.6 / 0.7) | 1,295 / 1,276 / 1,288 | 1,288 |
 
+### V4's vector unit (2027-01-01, `Plan/P2.md` 8.8)
+
+`HIER=1 ./run_asap7.sh M4_VFE 770 v46` and `RF_MIN=1024 ./run_asap7.sh M4_DECODE 770 v47`, placed at several densities (`place_d<density>`).
+
+| After placement, density 0.5 / 0.55 / 0.6 / 0.65 / 0.7 | MHz | Median |
+|---|---|---|
+| **`M4_VFE`** (with `M4_VELS`) | 1,268 / 1,233 / 1,299 / 1,299 / 1,286 | **1,286** |
+| `M4_DECODE` | 1,301 / 1,295 / 1,292 / 1,298 / 1,290 | 1,295 |
+| `M4_DECODE`, V3 (`_v3`, now 5 points) | 1,295 / 1,313 / 1,276 / 1,306 / 1,288 | 1,295 |
+
 ## The flow
 
 | Step | Tool | What |

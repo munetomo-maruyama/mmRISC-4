@@ -479,8 +479,8 @@ module M4_CORE
             p.mem_size = u.is_csr ? 2'd3 : u.mem_size; p.mem_signed = u.mem_signed;
             p.at_op = u.sys[2] ? AT_ZERO : u.mem_cmd[3:0]; p.fence = u.sys[0]; p.fencei = u.sys[1];
             p.ecall = u.sys[3]; p.ebreak = u.sys[4];
-            p.sy  = !u.ill && (u.is_csr || u.is_sfence || u.vsl || (|u.sys[7:5]));
-            p.yop = u.vsl ? Y_VSET : u.is_csr ? Y_CSR : u.is_sfence ? Y_SFENCE : u.sys[5] ? Y_MRET : u.sys[6] ? Y_SRET : Y_WFI;
+            p.sy  = !u.ill && (u.is_csr || u.is_sfence || u.vsl || u.vel || (|u.sys[7:5]));
+            p.yop = u.vsl ? Y_VSET : u.vel ? Y_VELS : u.is_csr ? Y_CSR : u.is_sfence ? Y_SFENCE : u.sys[5] ? Y_MRET : u.sys[6] ? Y_SRET : Y_WFI;
             p.fwr = in_fwr[k];
             p.iwr = in_wr[k];
             p.fst = u.is_fp && u.cls == C_ST;
@@ -1567,6 +1567,9 @@ module M4_CORE
     logic [2:0]    x_op;
     logic [31:0]   x_inst;
     logic [63:0]   x_q;
+    logic          ve_done, ve_exc, ve_ill;       // M4_VELS (P2 V4), for M4_SER as M4_SYS
+    logic [4:0]    ve_c;
+    logic [63:0]   ve_tv;
     logic [VA-1:1] x_pc;
     logic          irq, ser_act;
     logic [4:0]    irq_code, t_icode;
@@ -1578,7 +1581,7 @@ module M4_CORE
     always_comb begin
         logic [11:0] a;
         a = dp[0].inst[31:20];
-        d_sve = VEC && (dp[0].sy ? dp[0].yop == Y_VSET || dp[0].yop == Y_SFENCE || (dp[0].yop == Y_CSR && (a[11:4] == 8'h00 || a[11:2] == 10'h308 || a == 12'h180))
+        d_sve = VEC && (dp[0].sy ? dp[0].yop == Y_VSET || dp[0].yop == Y_VELS || dp[0].yop == Y_SFENCE || (dp[0].yop == Y_CSR && (a[11:4] == 8'h00 || a[11:2] == 10'h308 || a == 12'h180))
                                  : 1'b1);
     end
     logic          s_clv, s_ivv, b_clv, b_ivv, b_xv;  // M4_SER's, M4_DBG's (never both)
@@ -1595,7 +1598,8 @@ module M4_CORE
         .head_v(head_v), .head_rob(head_rob), .sq_e(sq_e), .kv(restore), .kr(restore_rob), .knb(knb), .kf(flush),
         .at_v(at_v), .at_op(at_op), .at_w(at_w), .at_pa(at_pa), .at_be(at_be), .at_data(at_data), .at_done(at_done), .at_q(at_q),
         .cl_v(s_clv), .cl_done(cl_done), .iv_v(s_ivv), .iv_done(iv_done),
-        .x_v(x_v), .x_op(x_op), .x_inst(x_inst), .x_done(x_done), .x_q(x_q), .x_exc(x_exc), .x_rf(x_rf), .x_pc(x_pc), .cbze(cbze),
+        .x_v(x_v), .x_op(x_op), .x_inst(x_inst), .x_done(x_done || ve_done), .x_q(x_q), .x_exc(ve_done ? ve_exc : x_exc), .x_rf(x_rf && !ve_done), .x_pc(x_pc), .cbze(cbze),
+        .x_cause(ve_ill ? 5'd2 : ve_c), .x_ill(ve_ill), .x_tv(ve_tv),
         .hold(irq), .cmt(|cmt_v), .act(ser_act), .c_exc(se_x), .c_cause(se_c), .c_tv(se_tv),
         .c_fi(fi_v), .c_mp(fi_mp), .c_rob(fi_rob), .c_next(fi_next), .c_nx(fi_nx), .c_ck(fi_ck), .c_ftq(fi_ftq),
         .u_req(o_ld && !o_ok && !o_x && o_miss && o_uc), .u_rob(o_tag.rob), .u_pa(o_pa), .u_size(o_sz), .u_sgn(o_sg),
@@ -1718,7 +1722,7 @@ module M4_CORE
     );
     M4_SYS #(.VEC(VEC)) u_sys (
         .clk(clk), .rst_n(rst_n),
-        .x_v(x_v || b_xv), .x_op(b_xv ? Y_CSR : x_op), .x_inst(b_xv ? b_xi : x_inst), .x_src(b_xv ? b_xs : at_data), .x_next(fi_nx), .x_done(x_done), .x_q(x_q),
+        .x_v((x_v && x_op != Y_VELS) || b_xv), .x_op(b_xv ? Y_CSR : x_op), .x_inst(b_xv ? b_xi : x_inst), .x_src(b_xv ? b_xs : at_data), .x_next(fi_nx), .x_done(x_done), .x_q(x_q),
         .x_exc(x_exc), .x_rf(x_rf), .x_pc(x_pc), .x_tlb(x_tlb),
         .t_v(flush), .t_int(!trap), .t_cause(trap_cause), .t_icode(t_icode), .t_hlt(t_hlt), .t_pc(trap_pc),
         .t_inst((vf_x && vf_xr == cq) ? vf_i : td_i), .t_addr(t_addr), .v_v(v_v), .v_pc(v_pc),
@@ -1726,7 +1730,7 @@ module M4_CORE
         .irq(irq), .irq_h(irq_h), .irq_code(irq_code), .tg_x(tg_x), .tg_l(tg_l), .tg_s(tg_s), .tg_a(tg_a),
         .d_halt(hart_haltreq), .d_rhalt(hart_resethaltreq), .d_run(b_run), .d_res(b_res), .d_end(b_end), .d_ok(b_ok), .dm(dbg_m), .one(stp),
         .cmt_v(cmt_v), .ff_we(ff_we), .ff_set(ff_set), .ff_dirty(ff_dirty), .frm(frm), .fs_off(fs_off), .hpm_ev(hpm_ev),
-        .v_vs(vs_vs), .v_inst(vs_inst), .v_q(vs_q), .v_we(vs_we), .v_d(vs_d), .v_dirty(cmt_vc_n != 2'd0), .vs_off(vs_off),
+        .v_vs(vs_vs), .v_inst(vs_inst), .v_q(vs_q), .v_we(vs_we), .v_d(vs_d), .v_dirty(cmt_vc_n != 2'd0 || ve_done), .vs_off(vs_off),
         .priv(priv), .satp(satp), .sum(sum), .mxr(mxr), .mprv(mprv), .mpp(mpp), .cbze(cbze),
         .lock(lock), .pm_pg(pm_pg), .pm_m(pm_m), .pm_deny(pm_deny)
     );
@@ -1905,14 +1909,15 @@ module M4_CORE
             .rv_v(rv_v), .rv_d(rv_d),
             .cmt_n(cmt_vc_n), .kv(restore), .kck(restore_ck), .kf(flush),
             .fx_v(fx_v[2]), .fx_idx(fx_idx[2]), .x_d(vx_d),
-            .s_vs(vs_vs), .s_inst(vs_inst), .s_a(se_tv), .s_b(at_data), .s_q(vs_q), .s_we(vs_we), .s_d(vs_d), .idle(v_e)
+            .s_vs(vs_vs), .s_inst(vs_inst), .s_a(se_tv), .s_b(at_data), .s_q(vs_q), .s_we(vs_we), .s_d(vs_d), .idle(v_e),
+            .e_st(x_v && x_op == Y_VELS), .e_inst(x_inst), .e_done(ve_done), .e_exc(ve_exc), .e_ill(ve_ill), .e_cause(ve_c), .e_tv(ve_tv)
         );
 `ifdef M4_TRACE
         logic [31:0] vnc;                         // the vector instructions committed
         always_ff @(posedge clk or negedge rst_n)
             if (!rst_n) begin vnc <= '0; tr_vn <= '0; tr_vv <= 1'b0; end
             else begin
-                vnc   <= vnc + 32'(cmt_vc_n);
+                vnc   <= vnc + 32'(cmt_vc_n) + 32'(ve_done && !ve_exc);
                 tr_vv <= v_e && vnc != tr_vn;
                 if (v_e) tr_vn <= vnc;
             end
@@ -1931,6 +1936,7 @@ module M4_CORE
     end else begin : g_vec
         assign vq_e = '0; assign vq_f1 = 1'b1; assign vf_v = 1'b0; assign vf_exc = 1'b0; assign vf_rob = '0; assign vf_i = '0; assign vf_xr = '0;
         assign fx_v[2] = 1'b0; assign fx_idx[2] = '0; assign vx_d = '0; assign vs_q = '0; assign v_e = 1'b1; assign vf_x = 1'b0;
+        assign ve_done = 1'b0; assign ve_exc = 1'b0; assign ve_ill = 1'b0; assign ve_c = '0; assign ve_tv = '0;
         assign vf_c = '0; assign vm_x = 1'b0; assign vm_r = '0; assign vm_a = '0; assign vt_v = 1'b0; assign vt_vpn = '0; assign vt_rob = '0;
         assign dr_hold = 1'b0; assign v_mt = '0; assign v_cf = 1'b0; assign v_rel = 1'b0; assign d_ok = 1'b1;
         assign pb_v = 1'b0; assign pb_line = '0; assign pb_st = 1'b0; assign vq_v = 1'b0; assign v_we = 1'b0; assign v_line = '0;

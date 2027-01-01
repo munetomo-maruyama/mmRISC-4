@@ -1,14 +1,14 @@
 # part.py : the results of a long bug injection kept one by one, so that a run that was stopped goes on
 # where it was: PART=<file> ./mutate_cpu.py (without PART nothing is kept). The file is used only as
 # long as the script and the RTL are the ones it was begun with; otherwise it is begun again.
-import hashlib, json, os, threading
+import hashlib, json, os, sys, threading
 
 LOCK = threading.Lock()
 
 
 def keep(run, script, rtl):
     p = os.environ.get('PART')
-    if not p:
+    if not p or os.path.abspath(sys.argv[0]) != os.path.abspath(script):     # (a script that is imported by another: not its file)
         return run
     h = hashlib.sha256(open(script, 'rb').read())
     for d, sub, fs in sorted(os.walk(rtl)):

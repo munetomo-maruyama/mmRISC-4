@@ -102,7 +102,7 @@ module M4_SER
     input  logic             at_done,
     input  logic [63:0]      at_q,               // (with at_done) the old value, or an SC's 0 / 1
     // the system µops: M4_SYS (rs1 in at_data)
-    output logic             x_v,                // until x_done (vsetvl's rs1 in c_tv, rs2 in at_data)
+    output logic             x_v,                // until x_done (vsetvl's, Y_VELS's rs1 in c_tv, rs2 in at_data)
     output logic [2:0]       x_op,
     output logic [31:0]      x_inst,
     input  logic             x_done,
@@ -110,6 +110,9 @@ module M4_SER
     input  logic             x_exc,
     input  logic             x_rf,
     input  logic [VA-1:1]    x_pc,
+    input  logic [4:0]       x_cause,            // (Y_VELS: M4_VELS's; its address, or an illegal one)
+    input  logic             x_ill,
+    input  logic [63:0]      x_tv,
     input  logic             cbze,               // cbo.zero is allowed
     // interrupts
     input  logic             hold,
@@ -213,7 +216,8 @@ module M4_SER
         if (x_done) begin c_mp <= x_rf; c_next <= x_pc; end
         if (st == S_HEAD) c_cause <= (s_sy || s_zb) ? 5'd2 : s_tg ? (at_op == AT_LR ? 5'd25 : (at_op == AT_SC || at_op == AT_ZERO) ? 5'd26 : 5'd27) : s_ma ? (at_op == AT_LR ? 5'd4 : 5'd6) :
                                      s_flt[0] ? (at_op == AT_LR ? 5'd13 : 5'd15) : (at_op == AT_LR ? 5'd5 : 5'd7);
-        if (st == S_HEAD && ((s_sy && x_op != Y_VSET) || s_zb)) c_tv <= {32'd0, x_inst};
+        if (st == S_HEAD && ((s_sy && x_op != Y_VSET && x_op != Y_VELS) || s_zb)) c_tv <= {32'd0, x_inst};
+        if (st == S_SYS && x_done && x_op == Y_VELS) begin c_cause <= x_cause; if (x_exc) c_tv <= x_ill ? {32'd0, x_inst} : x_tv; end
     end
     assign in_v  = st == S_IN;
     assign c_fi  = st == S_FI;

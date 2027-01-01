@@ -40,7 +40,7 @@ module tb_M4_VU;
     logic [LB-1:0] sb_r;
     logic [$clog2(VLEN)-1:0] m_i = 0;          // (M4_VAG's look at v0: vec/mutate_vec.py)
     logic          m_b;
-    M4_VU #(.VLEN(VLEN), .NL(NL)) dut (.*);
+    M4_VU #(.VLEN(VLEN), .NL(NL)) dut (.xr_v(1'b0), .xr_s(1'b0), .xr_a('0), .xr_t('0), .xr_r('0), .xr_f(1'b0), .ew_v(1'b0), .ew_a('0), .ew_t('0), .*);      // (M4_VELS's: the programs)
 
     typedef struct { logic [8*BB-1:0] d; logic [BB-1:0] be; logic [LB-1:0] r; logic f, l, fe, fl; } sb_t;
     logic [8*BB-1:0] lq [$];                   // the loads' beats to come

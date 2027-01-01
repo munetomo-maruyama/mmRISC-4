@@ -22,6 +22,10 @@
 //   LQ   32 pieces of 16 bytes from the L2; then turned by the address's low bits, two pieces put
 //        together: beats for M4_VSEQ (lb_*)
 //   SQ   the store's beats turned and put together likewise, 16 pieces with their bytes enabled
+//   M4_VELS's (P2 V4; e_*), when nothing else is here (its instruction is not in MT): PQ, the pieces of 16 bytes asked
+//        for, each a line of RQ. XQ, a load's elements: each piece stays at LQ's head until an element of the
+//        next one comes, and is turned for each so that the element is where it belongs in its beat (ew_*).
+//        A store's elements are put together in the register behind the turning (s3) until the piece changes
 //
 // The order with the scalar loads and stores (Plan/P2.md 2.3):
 //   - a vector instruction begins when all older stores of the store queue are written into the D$:
@@ -112,7 +116,24 @@ module M4_VLSU #(
     input  logic             sb_l,
     input  logic             sb_fe,
     input  logic             sb_fl,
-    output logic             sb_rdy
+    output logic             sb_rdy,
+    // M4_VELS: a piece, a load's element; no more will come; all is done. An element for M4_VSEQ with lb_*
+    input  logic             e_on,
+    input  logic             e_we,
+    input  logic [1:0]       e_sz,
+    input  logic             e_v,
+    input  logic             e_n,
+    input  logic [3:0]       e_r,
+    input  logic [5:0]       e_a,
+    input  logic [3:0]       e_d,
+    input  logic             e_pc,
+    input  logic [PAW-1:4]   e_pa,
+    output logic             e_rm,
+    input  logic             e_fl,
+    output logic             e_e,
+    output logic             ew_v,
+    output logic [5:0]       ew_a,
+    output logic [15:0]      ew_t
 );
     localparam int MI = MW - 1;
     typedef logic [MW-1:0] mp_t;
@@ -255,6 +276,22 @@ module M4_VLSU #(
         assign g_n[g]      = 3'(g_r[g].b1 - g_r[g].b0) + 3'd1;
         assign g_ok[g]     = g_v[g] && (g == 0 ? !fresh && !oh && lq_c >= 6'(g_n[g]) : sq_c >= 5'(g_n[g]));
     end
+    // (M4_VELS begins cycles after e_on is up; keep: two registers for what it leads to)
+    (* keep = "true" *) logic ea_on, eb_on;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin ea_on <= 1'b0; eb_on <= 1'b0; end
+        else        begin ea_on <= e_on; eb_on <= e_on; end
+    // PQ: M4_VELS's pieces
+    (* ram_style = "distributed" *) logic [PAW-1:4] pq [16];
+    logic [4:0]      pqt, pqh;
+    logic            pq_go;
+    logic [PAW-1:4]  pqd;
+    assign pqd   = pq[pqh[3:0]];
+    assign pq_go = pqh != pqt && rq_rm && (e_we ? sq_c != 5'd0 : lq_c != 6'd0);
+    always_ff @(posedge clk) if (e_pc) pq[pqt[3:0]] <= e_pa;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin pqt <= '0; pqh <= '0; end
+        else        begin pqt <= pqt + 5'(e_pc); pqh <= pqh + 5'(pq_go); end
     assign g_go = {g_ok[1] && rq_rm, g_ok[0] && !g_ok[1] && rq_rm};
 
     //-----------------------------------------------------------------------
@@ -263,7 +300,7 @@ module M4_VLSU #(
     rq_t             rq [4];
     logic [2:0]      rt, rp, rd, rh;             // put in, given to M4_DMISS, answered, given to the L2
     rq_t             rn, rhq;
-    assign rn     = g_go[1] ? g_r[1] : g_r[0];
+    assign rn     = ea_on ? '{we: e_we, line: pqd[PAW-1:6], b0: pqd[5:4], b1: pqd[5:4], full: 1'b0, last: 1'b0, i: '0} : g_ok[1] ? g_r[1] : g_r[0];
     assign rq_rm  = 3'(rt - rh) != 3'd4;
     assign pb_v   = rp != rt;
     assign pb_line = rq[rp[1:0]].line;
@@ -277,12 +314,12 @@ module M4_VLSU #(
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin rt <= '0; rp <= '0; rd <= '0; rh <= '0; end
         else begin
-            rt <= rt + 3'(|g_go);
+            rt <= rt + 3'((|g_go) || pq_go);
             rp <= rp + 3'(pb_v && pb_rdy);
             rd <= rd + 3'(pb_done);
             rh <= rh + 3'(rq_tk);
         end
-    always_ff @(posedge clk) if (|g_go) rq[rt[1:0]] <= rn;
+    always_ff @(posedge clk) if (rq_rm) rq[rt[1:0]] <= rn;      // (a free place is written again and again until rt goes on)
     // M4_DMISS's read against the stores' lines looked up: compared a cycle ahead (its request is held); without one, free
     logic            w_any, w_ne;
     logic [2:0]      wn;                         // the stores' lines in [rh, rd)
@@ -305,13 +342,14 @@ module M4_VLSU #(
     (* ram_style = "distributed" *) logic [127:0] lq [32];
     logic [5:0]      lqt, lqh;
     logic            lq_pop;
+    logic            x_pop, x_go;                // (M4_VELS) the head's piece goes; an element is turned
     always_ff @(posedge clk) if (rv_v) lq[lqt[4:0]] <= rv_d;
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin lqt <= '0; lqh <= '0; lq_c <= 6'd32; end
         else begin
             lqt  <= lqt + 6'(rv_v);
-            lqh  <= lqh + 6'(lq_pop);
-            lq_c <= lq_c + 6'(lq_pop) - (g_go[0] ? 6'(g_n[0]) : 6'd0);
+            lqh  <= lqh + 6'(lq_pop || x_pop);
+            lq_c <= lq_c + 6'(lq_pop || x_pop) - (g_go[0] ? 6'(g_n[0]) : 6'(pq_go && !e_we));
         end
     // the loads given to M4_VSEQ, 4 of them: r; the first piece holds no byte of the beat before it (fk: kept
     // only); the pieces; one more step without a piece for the last beat (fl)
@@ -349,6 +387,33 @@ module M4_VLSU #(
             dhp <= dhp + 3'(d_end);
             if (l_go) dk <= d_end ? 5'd0 : dk + 5'd1;
         end
+    // XQ: M4_VELS's elements. xh: one has used the head's piece
+    typedef struct packed { logic n; logic [3:0] r; logic [5:0] a; logic [3:0] d; } xe_t;
+    (* ram_style = "distributed" *) logic [$bits(xe_t)-1:0] xq [32];
+    logic [5:0]      xt, xp;
+    logic            xh;
+    xe_t             xe;
+    assign xe    = xe_t'(xq[xp[4:0]]);
+    assign x_pop = xh && (xp != xt ? xe.n : e_fl);
+    assign x_go  = xp != xt && !(xe.n && xh) && lqh != lqt;
+    always_ff @(posedge clk) if (e_v) xq[xt[4:0]] <= {e_n, e_r, e_a, e_d};
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin xt <= '0; xp <= '0; xh <= 1'b0; e_rm <= 1'b0; end
+        else begin
+            xt   <= xt + 6'(e_v); xp <= xp + 6'(x_go);
+            xh   <= x_go || (xh && !x_pop);
+            e_rm <= 6'(xt - xp) <= 6'd26 && 5'(pqt - pqh) <= 5'd10;      // (5 more may come after it falls)
+        end
+    logic            x1_v, x2_v;
+    logic [5:0]      x1_a, x2_a;
+    logic [3:0]      x1_d, x2_d, x3_d;
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) begin x1_v <= 1'b0; x2_v <= 1'b0; ew_v <= 1'b0; end
+        else        begin x1_v <= x_go; x2_v <= x1_v; ew_v <= x2_v; end
+    always_ff @(posedge clk) begin x1_a <= xe.a; x2_a <= x1_a; ew_a <= x2_a; x1_d <= xe.d; x2_d <= x1_d; x3_d <= x2_d; end
+    assign ew_t = ((16'd1 << (5'd1 << e_sz)) - 16'd1) << x3_d;
+    logic [3:0]      l_r;
+    assign l_r = ea_on ? xe.r : dh.r;
     // turned: byte p of a piece is byte p - r of a beat (this one's, or for p < r the one before's)
     logic            l1_v, l2_v, l1_k, l2_k;     // (k: kept only)
     logic [3:0]      l1_r, l2_r;
@@ -362,14 +427,14 @@ module M4_VLSU #(
         if (!rst_n) begin l1_v <= 1'b0; l2_v <= 1'b0; end
         else        begin l1_v <= l_go; l2_v <= l1_v; end
     always_ff @(posedge clk) begin
-        l1_d <= ror(lq[lqh[4:0]], {dh.r[3:2], 2'd0}); l1_r <= dh.r; l1_k <= dh.fk && dk == 5'd0;
-        l2_d <= ror(l1_d, {2'd0, l1_r[1:0]});         l2_r <= l1_r; l2_k <= l1_k;
+        l1_d <= ror(lq[lqh[4:0]], {l_r[3:2], 2'd0}); l1_r <= l_r; l1_k <= dh.fk && dk == 5'd0;
+        l2_d <= ror(l1_d, {2'd0, l1_r[1:0]});         l2_r <= ea_on ? 4'd0 : l1_r; l2_k <= l1_k;
         if (l2_v) l3_d <= l2_d;
     end
     (* ram_style = "distributed" *) logic [127:0] bq [8];
     logic [3:0]      bt, bh;
     logic            b_we;
-    assign b_we = l2_v && !l2_k;
+    assign b_we = (l2_v && !l2_k) || x2_v;
     always_ff @(posedge clk) if (b_we)
         for (int b = 0; b < 16; b++) bq[bt[2:0]][8*b +: 8] <= (l2_r != 4'd0 && {1'b0, 4'(b)} < 5'd16 - {1'b0, l2_r}) ? l3_d[8*b +: 8] : l2_d[8*b +: 8];
     always_ff @(posedge clk or negedge rst_n)
@@ -377,7 +442,7 @@ module M4_VLSU #(
         else begin
             bt   <= bt + 4'(b_we);
             bh   <= bh + 4'(lb_pop);
-            lb_c <= lb_c - 4'(l_go) + 4'(lb_pop) + 4'(l2_v && l2_k);
+            lb_c <= lb_c - 4'(l_go || x_go) + 4'(lb_pop) + 4'(l2_v && l2_k);
         end
     assign lb_v = bh != bt;
     assign lb_d = bq[bh[2:0]];
@@ -401,12 +466,14 @@ module M4_VLSU #(
             it <= it + 5'(sb_v);
             ih <= ih + 5'(i_pop);
             if (s_go) i_fl <= !i_pop;
-            sb_rdy <= 5'(it - ih) <= 5'd9;       // (6 more may come after it falls)
+            sb_rdy <= 5'(it - ih) <= (eb_on ? 5'd7 : 5'd9);       // (6 more may come after it falls; M4_VELS's: 8)
         end
     logic            s1_v, s2_v, s1_k, s2_k, s1_f, s2_f, s1_l, s2_l;
-    logic [3:0]      s1_r, s2_r;
+    logic [3:0]      s1_r;
     logic [127:0]    s1_d, s2_d, s3_d;
     logic [15:0]     s1_be, s2_be, s3_be;
+    logic [15:0]     s2_s;                       // the piece's bytes that are this beat's (M4_VELS's: all s3's)
+    logic            s3_v, s3_e;                 // (M4_VELS) s3 holds a piece; the last one goes
     function automatic logic [15:0] rob(input logic [15:0] d, input logic [3:0] n);
         logic [15:0] r;
         for (int b = 0; b < 16; b++) r[b] = d[4'(4'(b) + n)];
@@ -418,24 +485,34 @@ module M4_VLSU #(
     // (to the left by r: to the right by 16 - r)
     always_ff @(posedge clk) begin
         s1_d <= ror(ib.d, {2'(-ib.r[3:2]), 2'd0}); s1_be <= rob(ib.be, {2'(-ib.r[3:2]), 2'd0}); s1_r <= ib.r;
-        s1_k <= ib.f && ib.fe && !i_fl; s1_f <= ib.f && !i_fl; s1_l <= i_fl;
-        s2_d <= ror(s1_d, {{2{|s1_r[1:0]}}, 2'(-s1_r[1:0])}); s2_be <= rob(s1_be, {{2{|s1_r[1:0]}}, 2'(-s1_r[1:0])}); s2_r <= s1_r;
+        s1_k <= eb_on ? !ib.f : ib.f && ib.fe && !i_fl; s1_f <= ib.f && !i_fl; s1_l <= i_fl;
+        s2_d <= ror(s1_d, {{2{|s1_r[1:0]}}, 2'(-s1_r[1:0])}); s2_be <= rob(s1_be, {{2{|s1_r[1:0]}}, 2'(-s1_r[1:0])}); 
         s2_k <= s1_k; s2_f <= s1_f; s2_l <= s1_l;
-        if (s2_v) begin s3_d <= s2_d; s3_be <= s2_be; end
+        for (int p = 0; p < 16; p++) begin
+            s2_s[p] <= !eb_on && 4'(p) >= s1_r;
+            if (s2_v && (!eb_on || s2_be[p])) s3_d[8*p +: 8] <= s2_d[8*p +: 8];
+        end
+        if (s2_v) s3_be <= s2_be | (s3_be & {16{eb_on && !s2_f}});
     end
     // byte p of a piece: this beat's for p >= r (none in the step without one), else the one before's (none for the first)
     logic [127:0]    pd;
     logic [15:0]     pe;
     always_comb
         for (int p = 0; p < 16; p++) begin
-            pd[8*p +: 8] = 4'(p) >= s2_r ? s2_d[8*p +: 8] : s3_d[8*p +: 8];
-            pe[p]        = 4'(p) >= s2_r ? s2_be[p] && !s2_l : s3_be[p] && !s2_f;
+            pd[8*p +: 8] = s2_s[p] ? s2_d[8*p +: 8] : s3_d[8*p +: 8];
+            pe[p]        = s2_s[p] ? s2_be[p] && !s2_l : s3_be[p] && !(s2_f && !eb_on);
         end
     (* ram_style = "distributed" *) logic [143:0] sq [16];
     logic [4:0]      qt, qh;
     logic            q_we;
-    assign q_we = s2_v && !s2_k;
-    always_ff @(posedge clk) if (q_we) sq[qt[3:0]] <= {pe, pd};
+    assign q_we = eb_on ? (s2_v && s2_f && s3_v) || s3_e : s2_v && !s2_k;
+    assign s3_e = e_fl && s3_v && ih == it && !s1_v && !s2_v;
+    always_ff @(posedge clk or negedge rst_n) if (!rst_n) s3_v <= 1'b0; else s3_v <= (eb_on && s2_v) || (s3_v && !s3_e);
+    // M4_VELS's all done (what the L2 has taken it does in order)
+    always_ff @(posedge clk or negedge rst_n)
+        if (!rst_n) e_e <= 1'b0;
+        else        e_e <= e_fl && xp == xt && !xh && pqh == pqt && rh == rt && qh == qt && !s3_v && !q_we && !x1_v && !x2_v && !ew_v;
+    always_ff @(posedge clk) if (5'(qt - qh) != 5'd16) sq[qt[3:0]] <= {pe, pd};      // (likewise)
     assign {v_wbe, v_wd} = sq[qh[3:0]];
     always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin qt <= '0; qh <= '0; sp_c <= 5'd16; sq_c <= '0; end
@@ -443,7 +520,7 @@ module M4_VLSU #(
             qt   <= qt + 5'(q_we);
             qh   <= qh + 5'(v_wpop);
             sp_c <= sp_c - 5'(s_go) + 5'(v_wpop) + 5'(s2_v && s2_k);
-            sq_c <= sq_c + 5'(q_we) - (g_go[1] ? 5'(g_n[1]) : 5'd0);
+            sq_c <= sq_c + 5'(q_we) - (g_go[1] ? 5'(g_n[1]) : 5'(pq_go && e_we));
         end
 
 `ifndef SYNTHESIS
@@ -454,6 +531,8 @@ module M4_VLSU #(
         if (lb_pop && !lb_v)                        $error("M4_VLSU: no beat to take");
         if (sb_v && 5'(it - ih) >= 5'd16)           $error("M4_VLSU: no room for a store's beat");
         if (v_wpop && qh == qt)                     $error("M4_VLSU: no piece to write");
+        if (e_v && 6'(xt - xp) >= 6'd32)            $error("M4_VLSU: XQ is full");
+        if (e_pc && 5'(pqt - pqh) >= 5'd16)         $error("M4_VLSU: PQ is full");
         if (i_v && 3'(dt - dhp) >= 3'd4)           $error("M4_VLSU: a load too many");
         if (mp_t'(mc - mh) > mp_t'(ma - mh) || mp_t'(ma - mh) > mp_t'(NM)) $error("M4_VLSU: the order of the pointers");
     end

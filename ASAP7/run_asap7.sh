@@ -57,7 +57,7 @@ ABCLIB=""; for f in $LIBS; do ABCLIB="$ABCLIB -liberty $f"; done
 KEEP=; UNKEEP=; KH=
 if [ -n "$HIER" ]; then
   KH=--keep-hierarchy; KEEP="setattr -mod -set keep_hierarchy 1"
-  for b in FETCH DECODE RENAME ROB SCHED LDP SER SYS EXU X0 TRAIN FPC FMA FMSC FDS VLANE VSEQ VPERM VFE L2_R; do KEEP="$KEEP M4_$b*"; done
+  for b in FETCH DECODE RENAME ROB SCHED LDP SER SYS EXU X0 TRAIN FPC FMA FMSC FDS VLANE VSEQ VPERM VELS VFE L2_R; do KEEP="$KEEP M4_$b*"; done
   KEEP="$KEEP;"; UNKEEP="setattr -mod -unset keep_hierarchy *; flatten;"
 fi
 
