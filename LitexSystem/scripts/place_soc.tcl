@@ -11,12 +11,13 @@
 #      meets after routing gets the bitstream, and the script ends
 #   3. if none meets ROUTE_AT, the best is routed, unless it misses by more
 #      than LIMIT
+# (TRY leaves out Explore, build_soc.sh's default since soc7, which met with it)
 # Results: place/<directive>*; of the one that met also the usual file names
 #---------------------------------------------------------------------------
 set N        digilent_nexys_video
 set ROUTE_AT 0.0
 set LIMIT    -0.25
-set TRY      {Explore ExtraNetDelay_high ExtraPostPlacementOpt AltSpreadLogic_medium ExtraNetDelay_low}
+set TRY      {ExtraTimingOpt ExtraNetDelay_high ExtraPostPlacementOpt AltSpreadLogic_medium ExtraNetDelay_low}
 file mkdir place
 
 proc wns {} { return [get_property SLACK [get_timing_paths -setup -max_paths 1 -nworst 1]] }

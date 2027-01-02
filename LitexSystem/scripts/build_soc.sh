@@ -16,7 +16,9 @@
 #              build_linux.sh's CPU_CLK). Not set: one clock, no crossings
 #   REMOTE_IP  the TFTP server, 192.168.0.42 (or eth_remote_ip at the prompt)
 #   SYNTH_DIR, OPT_DIR, PLACE_DIR, ROUTE_DIR  Vivado's directives; the default is
-#              what FPGA/VIVADO/M4_OOC's runs of the CPU alone met 100 MHz with
+#              what FPGA/VIVADO/M4_OOC's runs of the CPU alone met 100 MHz with,
+#              but for the placement: Explore (soc7, Plan/P2.md 8.8). If it misses,
+#              place_soc.bat tries others without synthesizing again
 #
 # What comes out, in LitexSystem/build/ (not in git):
 #   gateware/digilent_nexys_video.v / .xdc / .tcl  the SoC and its Vivado script
@@ -59,7 +61,7 @@ python3 "$HERE/nexys_video_target.py" \
     --l2-size 0 \
     --vivado-synth-directive "${SYNTH_DIR:-default}" \
     --vivado-opt-directive "${OPT_DIR:-default}" \
-    --vivado-place-directive "${PLACE_DIR:-ExtraTimingOpt}" \
+    --vivado-place-directive "${PLACE_DIR:-Explore}" \
     --vivado-post-place-phys-opt-directive AggressiveExplore \
     --vivado-route-directive "${ROUTE_DIR:-AggressiveExplore}" \
     --vivado-post-route-phys-opt-directive AggressiveExplore \

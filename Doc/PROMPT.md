@@ -6834,3 +6834,17 @@ Vivado is running, but it seems to be struggling with the routing.
 - New `LitexSystem/scripts/place_soc.bat`/`.tcl`: places the synthesized netlist again with up to 5 directives and routes only a placement that meets the timing. Its branches are checked with Vivado's commands replaced by stubs; not yet run in Vivado.
 - If no placement meets, the circuit needs room before V5.
 <!-- /answer -->
+
+## 141. 2027-01-02 13:40:02 JST
+
+```text
+I have redone the placement.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+- soc7 meets 100 MHz: +0.184 ns setup, +0.051 ns hold, all nets routed, with the first directive tried (`Explore`). 107.1k LUTs (80.0 %), slices 89.9 % (95.1 % in the run that was stopped). V4 is done.
+- `build_soc.sh` now places with `Explore` by default; `place_soc.bat` remains for a netlist that misses.
+- Not yet run on the board. Next: V5, after measuring an FP unit (and a small matrix unit) alone.
+<!-- /answer -->
