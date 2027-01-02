@@ -294,3 +294,14 @@ ASAP7 には配線負荷モデルがないので、`wirelib.py` がすべての�
 | ASAP7 のライブラリ(RVT、TT、NLDM) | `~/tools/asap7/lib` | OpenROAD-flow-scripts の `flow/platforms/asap7/lib/NLDM` を展開 |
 
 LEF、配線トラック、配線の R と C は OpenROAD-flow-scripts から読む(`ASAP7_PLATFORM`)。別の場所のものを使うときは `YOSYS`、`STA`、`OPENROAD`、`ASAP7_LIB` で指定する。
+
+## V5 の前の試作(2027-01-02、`Plan/P2_J.md` 8.9)
+
+配置後、レジスタ間、MHz。`RTL/TRIAL/` の回路は `RTL/CPU/M4` のコピーに入れ、`M4_RTL=` で渡して測る。
+
+| 密度 | 0.5 | 0.55 | 0.6 | 0.65 | 0.7 | 中央値 |
+|---|---|---|---|---|---|---|
+| `M4_VFMA`、`WIDE=1`(`_ts`) | 1,725 | 1,833 | 1,804 | 1,825 | 1,844 | **1,825** |
+| `M4_VFMA`、`WIDE=0`(`_th`) | 2,208 | 2,224 | 2,216 | 2,217 | 2,236 | **2,217** |
+
+配置なし: `M4_MAT` 8 × 8(`_m8`)1,292、使わなかった共有版 `M4_VFMA2`(`_f2`)1,330。`_fs` と `_fh` は整数への変換を足す前。

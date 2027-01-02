@@ -1,0 +1,42 @@
+  0 M4_VFMA  detected      'f4_st || |sf[LI-3:0]' -> '|sf[LI-3:0]'
+  1 M4_VFMA  detected      'f3_st <= f2_st' -> "f3_st <= 1'b0"
+  2 M4_VFMA  detected      'f2_st <= |al_x[P-1:0]' -> 'f2_st <= |al_x[P-1:1]'
+  3 M4_VFMA  detected      "!f3_st}} & WW'(f3_w1)" -> "1'b1}} & WW'(f3_w1)"
+  4 M4_VFMA  detected      'f5_tz && !(f5_o && inc_u)' -> 'f5_tz'
+  5 M4_VFMA  detected      'f5_gu, f5_r)' -> "f5_gu, 1'b0)"
+  6 M4_VFMA  detected      "f1_s > EW'(WW)" -> "f1_s > EW'(WW+1)"
+  7 M4_VFMA  detected      '|| (pinf && f1_z.inf && sub && !anan)' -> ''
+  8 M4_VFMA  detected      'f1_y.snan || f1_z.snan' -> 'f1_y.snan'
+  9 M4_VFMA  detected      '{3{!z.ex[4]}}' -> "3'b111"
+ 10 M4_VFMA  detected      "? f4_c.rm == 3'b010 : f4_s" -> "? f4_c.rm == 3'b011 : f4_s"
+ 11 M4_VFMA  detected      'neg ? f3_c.zs : f3_c.ps' -> 'f3_c.ps'
+ 12 M4_VFMA  detected      '&& &f5_f;' -> '&& &f5_f[P-2:1];'
+ 13 M4_VFMA  detected      '&& !f1_i) || z_far' -> '&& !f1_i)'
+ 14 M4_VFMA  detected      "f5_rm == 3'd5 && nx" -> "1'b0"
+ 15 M4_VFMA  detected      'f2_c.sps <= pinf ? f1_ps : f1_zs' -> 'f2_c.sps <= f1_ps'
+ 16 M4_VFMA  detected      '{WW{fb}} & MB' -> '{WW{fb}} & MH'
+ 17 M4_VFMA  detected      'e[0] || ez}' -> 'e[0]}'
+ 18 M4_VFMA  detected      'f2_c.far <= z_far' -> "f2_c.far <= 1'b0"
+ 19 M4_VFMA  detected      'inc ^ (f5_toi & f5_s)' -> 'inc'
+ 20 M4_VFMA  detected      '^ {DW{f4_s}}' -> "^ {DW{1'b0}}"
+ 21 M4_VFMA  detected      '(f4_c.toi & sf[LI-1])' -> "1'b0"
+ 22 M4_VFMA  detected      '(f4_c.toi & sf[LI-2])' -> "1'b0"
+ 23 M4_VFMA  detected      'f5_ob && (f5_o0 || inc)' -> 'f5_ob && f5_o0'
+ 24 M4_VFMA  detected      'f5_ob || (f5_o1 && inc)' -> 'f5_ob'
+ 25 M4_VFMA  detected      'f5_ob || f5_o0 || inc :' -> 'f5_ob || f5_o0 :'
+ 26 M4_VFMA  detected      'f5_ob && f5_o1 && inc)' -> "1'b0)"
+ 27 M4_VFMA  detected      '(f5_s && !f5_nan)' -> 'f5_s'
+ 28 M4_VFMA  detected      'nx && !iov' -> 'nx'
+ 29 M4_VFMA  detected      'f4_c.far || f4_c.nan || f4_c.inf' -> 'f4_c.far || f4_c.nan'
+ 30 M4_VFMA  detected      "bias(in_fx) + EW'(DW)" -> "bias(2'd0) + EW'(DW)"
+ 31 M4_VFMA  detected      'in_fd != FH && !in_toi' -> 'in_fd != FH'
+ 32 M4_MAT   detected      '!in_ua & in_a' -> 'in_a'
+ 33 M4_MAT   detected      'k < i; k++) d[k]' -> 'k < i - 1; k++) d[k]'
+ 34 M4_MAT   detected      'd[i-1];' -> 'd[0];'
+ 35 M4_MAT   detected      "? 7'b0010000" -> "? 7'b0100000"
+ 36 M4_MAT   detected      "(c[1] ? 7'b0000101" -> "(1'b0 ? 7'b0000101"
+ 37 M4_MAT   detected      ": 7'b0100000;" -> ": 7'b0000000;"
+ 38 M4_MAT   detected      'c <= rc[i];' -> "c <= {1'b0, rc[i][0]};"
+ 39 M4_MAT   detected      'N/4 * rd_q + j' -> 'N/4 * rd_q + (j ^ 1)'
+ 40 M4_MAT   detected      "if (!rst_n) rd <= 1'b0;\n        else        rd <= rd_v" -> "if (!rst_n) rd <= 1'b0;\n        else        rd <= 1'b0"
+41 of 41 detected

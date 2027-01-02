@@ -1,0 +1,66 @@
+top M4_VFMA  period 770 ps (1299 MHz)  ASAP7 RVT TT, yosys + OpenSTA
+synthesis 2 s, STA 1 s
+cells 3027, area 423.723960 um2, flip-flops 459, 0 SRAM shapes
+buffer trees: 18 trees, 48 buffers; the largest fan-outs: 52 51 43 38 25 25 22 21 20 20
+endpoints over the period: 0, total 0.0 ns
+  the tightest registers (slack under 20 % of the period; the worst 479 endpoints read): worst slack, endpoints, name
+      71.8     5  f1_ep[]
+      81.7     6  f4_n[]
+      85.8     6  f1_s[]
+     104.0    14  out_d[]
+     105.8     1  z_far
+     116.9     1  out_dfl[]
+     121.5     3  f5_e[]
+     122.5     7  f3_w0[]
+     122.5     1  neg
+     126.5     3  a3[]
+     133.8     2  f1_m[]
+     137.4     5  f2_al[]
+     138.4     1  f5_o0
+     142.9     1  f5_oh
+     146.6     1  f2_st
+     147.2     5  u_inc.g_l[].p[]
+all paths: worst slack 71.8 ps -> fmax 1432 MHz (698 ps), 12 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      71.8  12  in_int -> f1_ep[6]$_DFF_P_
+      71.8  12  in_int -> f1_ep[7]$_DFF_P_
+      72.0  12  in_int -> f1_ep[4]$_DFF_P_
+      74.5  13  in_int -> f1_ep[5]$_DFF_P_
+      81.7  14  neg$_DFF_P_ -> f4_n[1]$_DFF_P_
+      85.8  11  in_int -> f1_s[5]$_DFF_P_
+      87.8  14  neg$_DFF_P_ -> f4_n[3]$_DFF_P_
+      88.9  14  neg$_DFF_P_ -> f4_n[2]$_DFF_P_
+     101.3  11  in_int -> f1_s[4]$_DFF_P_
+     104.0  11  f5_s$_DFF_P_ -> out_d[0]
+     104.0  11  f5_s$_DFF_P_ -> out_d[1]
+     104.0  11  f5_s$_DFF_P_ -> out_d[2]
+     104.0  11  f5_s$_DFF_P_ -> out_d[3]
+     104.0  11  f5_s$_DFF_P_ -> out_d[4]
+     104.0  11  f5_s$_DFF_P_ -> out_d[5]
+     104.0  11  f5_s$_DFF_P_ -> out_d[6]
+     104.0  11  f5_s$_DFF_P_ -> out_d[8]
+     105.8  10  in_int -> f1_s[6]$_DFF_P_
+     105.8  10  in_int -> z_far$_DFF_P_
+     108.0  13  neg$_DFF_P_ -> f4_n[4]$_DFF_P_
+reg2reg: worst slack 81.7 ps -> fmax 1453 MHz (688 ps), 14 gates deep
+  50 worst endpoints (one path each): slack depth start -> end
+      81.7  14  neg$_DFF_P_ -> f4_n[1]$_DFF_P_
+      87.8  14  neg$_DFF_P_ -> f4_n[3]$_DFF_P_
+      88.9  14  neg$_DFF_P_ -> f4_n[2]$_DFF_P_
+     108.0  13  neg$_DFF_P_ -> f4_n[4]$_DFF_P_
+     113.5  12  neg$_DFF_P_ -> f4_n[0]$_DFF_P_
+     121.5  13  f4_n[0]$_DFF_P_ -> f5_e[5]$_DFF_P_
+     122.5  14  m_s[12]$_DFF_P_ -> f3_w0[26]$_DFF_P_
+     122.5  14  m_s[12]$_DFF_P_ -> f3_w0[27]$_DFF_P_
+     122.5  14  m_s[12]$_DFF_P_ -> f3_w0[28]$_DFF_P_
+     122.5  14  m_s[12]$_DFF_P_ -> f3_w0[29]$_DFF_P_
+     122.5  14  m_s[12]$_DFF_P_ -> f3_w0[30]$_DFF_P_
+     122.5  14  m_s[12]$_DFF_P_ -> f3_w0[31]$_DFF_P_
+     122.5  14  m_s[12]$_DFF_P_ -> f3_w0[32]$_DFF_P_
+     122.5  14  m_s[12]$_DFF_P_ -> neg$_DFF_P_
+     124.9  13  f4_n[0]$_DFF_P_ -> f5_e[6]$_DFF_P_
+     127.8  12  neg$_DFF_P_ -> f4_n[5]$_DFF_P_
+     137.4  13  f1_y[19]$_DFF_P_ -> f2_al[11]$_DFF_P_
+     138.4  15  f4_n[0]$_DFF_P_ -> f5_o0$_DFF_P_
+     139.3  14  f1_x[19]$_DFF_P_ -> f2_al[24]$_DFF_P_
+     141.3  13  f1_y[19]$_DFF_P_ -> f2_al[13]$_DFF_P_

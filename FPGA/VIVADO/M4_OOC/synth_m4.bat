@@ -19,6 +19,7 @@ REM   synth_m4.bat core        M4_CORE (P1 S1.1: the skeleton, ALU only, XC7_COR
 REM   synth_m4.bat cpu         M4_CPU (P1 S2.2, S2.3: the core, its miss handlers, the 512 KB L2, the uncached port, XC7_CPU) at 10.0 ns (100 MHz), normal
 REM   synth_m4.bat cpux        the same with the Explore directives (impl 2), if cpu misses 10.0 ns
 REM   synth_m4.bat l2          M4_L2 alone (XC7_L2) at 8.7 ns, normal
+REM   synth_m4.bat v5          P2 V5's trials (RTL/TRIAL): M4_VFMA for FP32 and for FP16 alone, M4_MAT of 16 x 16, at 10.0 ns, normal
 REM   synth_m4.bat all         sched, then ldp, then exu, then ren, then fet, then vec
 REM   synth_m4.bat schedbig    M4_SCHED with queues of 12 / 16 at 8.0 ns (the model's alternative)
 REM   synth_m4.bat <top> [period [impl [NAME=value ...]]]   one run
@@ -40,6 +41,7 @@ if /i "%~1"=="core"     goto :core
 if /i "%~1"=="cpu"      goto :cpu
 if /i "%~1"=="cpux"     goto :cpux
 if /i "%~1"=="l2"       goto :l2
+if /i "%~1"=="v5"       goto :v5
 if /i "%~1"=="all"      goto :all
 if not "%~1"=="" (
     call vivado -mode batch -source synth_m4.tcl -log output\vivado_%~1.log -journal output\vivado_%~1.jou -tclargs %*
@@ -98,6 +100,12 @@ goto :done
 
 :l2
 call vivado -mode batch -source synth_m4.tcl -log output\vivado_l2_T87.log -journal output\vivado_l2_T87.jou -tclargs XC7_L2 8.7 1
+goto :done
+
+:v5
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_vfma1_T10.log -journal output\vivado_vfma1_T10.jou -tclargs M4_VFMA 10.0 1 WIDE=1
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_vfma0_T10.log -journal output\vivado_vfma0_T10.jou -tclargs M4_VFMA 10.0 1 WIDE=0
+call vivado -mode batch -source synth_m4.tcl -log output\vivado_mat_T10.log -journal output\vivado_mat_T10.jou -tclargs M4_MAT 10.0 1
 goto :done
 
 :rob

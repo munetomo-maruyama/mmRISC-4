@@ -48,7 +48,7 @@ puts "INFO: $top $gens, clock period $period ns, place and route: $impl"
 
 set_part $part
 # the package first; mmRISC-2's decoder (RTL/CPU/CORE) for M4_DECODE
-read_verilog -sv [concat $m4/M4_PKG/M4_PKG.sv [lsearch -all -inline -not [glob $m4/*/*.sv] *M4_PKG.sv] [glob ../../../RTL/CPU/CORE/*/*.sv] [glob ../../OOC_RTL/*.sv]]
+read_verilog -sv [concat $m4/M4_PKG/M4_PKG.sv [lsearch -all -inline -not [glob $m4/*/*.sv] *M4_PKG.sv] [glob ../../../RTL/CPU/CORE/*/*.sv] [glob ../../OOC_RTL/*.sv] [glob ../../../RTL/TRIAL/*.sv]]
 
 set gargs {}
 foreach g $gens { lappend gargs -generic $g }

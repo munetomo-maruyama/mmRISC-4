@@ -294,3 +294,14 @@ In bold: the core and the blocks with a loop that has to stay one cycle. `M4_COR
 | ASAP7 libraries (RVT, TT, NLDM) | `~/tools/asap7/lib` | OpenROAD-flow-scripts, `flow/platforms/asap7/lib/NLDM`, unpacked |
 
 The LEF files, the tracks and the wires' R and C are read from OpenROAD-flow-scripts (`ASAP7_PLATFORM`). `YOSYS`, `STA`, `OPENROAD` and `ASAP7_LIB` point to others.
+
+## The trials before V5 (2027-01-02, `Plan/P2.md` 8.9)
+
+After placement, register to register, MHz. To measure a circuit of `RTL/TRIAL/`, put it into a copy of `RTL/CPU/M4` and give that as `M4_RTL=`.
+
+| Density | 0.5 | 0.55 | 0.6 | 0.65 | 0.7 | Median |
+|---|---|---|---|---|---|---|
+| `M4_VFMA`, `WIDE=1` (`_ts`) | 1,725 | 1,833 | 1,804 | 1,825 | 1,844 | **1,825** |
+| `M4_VFMA`, `WIDE=0` (`_th`) | 2,208 | 2,224 | 2,216 | 2,217 | 2,236 | **2,217** |
+
+Not placed: `M4_MAT` of 8 × 8 (`_m8`) 1,292; the shared form `M4_VFMA2` (`_f2`), not used, 1,330. `_fs` and `_fh`: before the conversions to integers were added.

@@ -6848,3 +6848,18 @@ I have redone the placement.
 - `build_soc.sh` now places with `Explore` by default; `place_soc.bat` remains for a netlist that misses.
 - Not yet run on the board. Next: V5, after measuring an FP unit (and a small matrix unit) alone.
 <!-- /answer -->
+
+## 142. 2027-01-02 13:41:46 JST
+
+```text
+Go on to V5's measurement.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+- An FP32 / FP16 / BF16 multiply-add (`RTL/TRIAL/M4_VFMA.sv`) and a 16 x 16 int8 matrix array (`RTL/TRIAL/M4_MAT.sv`) were made and measured alone (Plan/P2.md 8.9).
+- FP is larger than its estimate of 5k: about 10.7k for 4 FP32 / 8 FP16 a cycle, 7.9k for 4 / 4, 6.2k for 2 / 4. Recommended: 2 FP32 / 4 FP16, the number a parameter. The author decides.
+- The matrix array takes about 310 LUTs and 256 DSPs, not 7k LUTs, so a matrix unit after P2 is possible as far as LUTs go; its timing in the full SoC is not checked.
+- Verified against SoftFloat and by 41 of 41 injected bugs. ASAP7: 1,825 MHz after placement (goal 1,299).
+<!-- /answer -->

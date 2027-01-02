@@ -1,0 +1,2098 @@
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_s[9]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 ^ input external delay
+     3    4.6    0.0    0.0  154.0 ^ in_fx[1] (in)
+    11   18.3   46.7   39.4  193.4 ^ fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   49.6   38.8  232.3 v _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   30.9   42.9  275.1 v _11686_/Y (BUFx4f_ASAP7_75t_R)
+     7   11.8  105.4   60.1  335.3 ^ _12827_/Y (NOR2x1_ASAP7_75t_R)
+     6   10.3   90.4   74.5  409.8 v _12841_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.6   63.1   49.5  459.3 ^ _12846_/Y (NOR2x1_ASAP7_75t_R)
+     2    4.1   40.4   40.2  499.5 ^ _06777_/Y (AO21x1_ASAP7_75t_R)
+     1    1.9   13.8   44.5  544.0 v _06780_/Y (XNOR2x2_ASAP7_75t_R)
+     2    3.6   21.9   40.5  584.5 ^ _06786_/Y (XOR2x2_ASAP7_75t_R)
+     2    3.6   27.8   21.3  605.8 v _06789_/Y (INVx1_ASAP7_75t_R)
+     2    4.0   44.3   29.8  635.6 ^ _06790_/Y (NAND2x1_ASAP7_75t_R)
+     2    4.1   37.2   26.2  661.8 v _06800_/Y (AOI21x1_ASAP7_75t_R)
+     1    2.1   30.9   27.5  689.3 ^ _06845_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.7   43.0   28.2  717.6 v _06894_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.1   24.5   21.3  738.9 ^ _06895_/Y (INVx2_ASAP7_75t_R)
+     2    3.1   19.5   31.2  770.1 ^ _06923_/Y (OA21x2_ASAP7_75t_R)
+     1    1.6   13.7   26.0  796.1 ^ _10291_/Y (OA21x2_ASAP7_75t_R)
+                13.7    0.0  796.1 ^ f1_s[9]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             796.1   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_s[9]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.7  756.3   library setup time
+                             756.3   data required time
+-------------------------------------------------------------------------
+                             756.3   data required time
+                            -796.1   data arrival time
+-------------------------------------------------------------------------
+                             -39.8   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: z_far$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 ^ input external delay
+     3    4.6    0.0    0.0  154.0 ^ in_fx[1] (in)
+    11   18.3   46.7   39.4  193.4 ^ fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   49.6   38.8  232.3 v _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   30.9   42.9  275.1 v _11686_/Y (BUFx4f_ASAP7_75t_R)
+     7   11.8  105.4   60.1  335.3 ^ _12827_/Y (NOR2x1_ASAP7_75t_R)
+     6   10.3   90.4   74.5  409.8 v _12841_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.6   63.1   49.5  459.3 ^ _12846_/Y (NOR2x1_ASAP7_75t_R)
+     2    4.1   40.4   40.2  499.5 ^ _06777_/Y (AO21x1_ASAP7_75t_R)
+     1    1.9   13.8   44.5  544.0 v _06780_/Y (XNOR2x2_ASAP7_75t_R)
+     2    3.6   21.9   40.5  584.5 ^ _06786_/Y (XOR2x2_ASAP7_75t_R)
+     2    3.6   27.8   21.3  605.8 v _06789_/Y (INVx1_ASAP7_75t_R)
+     2    4.0   44.3   29.8  635.6 ^ _06790_/Y (NAND2x1_ASAP7_75t_R)
+     2    4.1   37.2   26.2  661.8 v _06800_/Y (AOI21x1_ASAP7_75t_R)
+     1    2.1   30.9   27.5  689.3 ^ _06845_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.7   43.0   28.2  717.6 v _06894_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.1   24.5   21.3  738.9 ^ _06895_/Y (INVx2_ASAP7_75t_R)
+     2    3.1   19.5   31.2  770.1 ^ _06923_/Y (OA21x2_ASAP7_75t_R)
+     1    1.6   13.7   26.0  796.1 ^ _06926_/Y (OA21x2_ASAP7_75t_R)
+                13.7    0.0  796.1 ^ z_far$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             796.1   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ z_far$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.7  756.3   library setup time
+                             756.3   data required time
+-------------------------------------------------------------------------
+                             756.3   data required time
+                            -796.1   data arrival time
+-------------------------------------------------------------------------
+                             -39.8   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_s[6]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   19.6   40.6   41.4  195.4 v fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   63.0   42.4  237.8 ^ _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   65.6   58.2  295.9 ^ _11464_/Y (BUFx2_ASAP7_75t_R)
+     4    7.3  105.3   68.1  364.0 v _12789_/Y (AOI221x1_ASAP7_75t_R)
+     3    5.8   74.0   57.4  421.4 ^ _12817_/Y (NOR2x1_ASAP7_75t_R)
+     4    7.2   31.5   49.5  470.9 v _12819_/Y (XOR2x2_ASAP7_75t_R)
+     3    5.5   30.1   49.7  520.6 ^ _06848_/Y (XOR2x2_ASAP7_75t_R)
+     2    3.8   39.7   26.0  546.6 v _06868_/Y (NOR2x1_ASAP7_75t_R)
+     1    2.2   29.3   24.8  571.5 ^ _06882_/Y (INVx1_ASAP7_75t_R)
+     2    3.5   30.5   24.0  595.5 v _06883_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.8   24.1   36.2  631.7 v _06884_/Y (AND2x2_ASAP7_75t_R)
+     1    2.2   25.2   19.9  651.6 ^ _10261_/Y (INVx1_ASAP7_75t_R)
+     3    5.6   42.1   28.9  680.5 v _10262_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.5   56.3   38.6  719.2 ^ _10272_/Y (AOI21x1_ASAP7_75t_R)
+     2    3.5   33.1   26.5  745.6 v _10278_/Y (OAI21x1_ASAP7_75t_R)
+     1    2.0   12.3   29.8  775.4 v _10279_/Y (AND2x2_ASAP7_75t_R)
+     1    1.6   23.1   15.0  790.5 ^ _10281_/Y (NOR2x1_ASAP7_75t_R)
+                23.1    0.0  790.5 ^ f1_s[6]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             790.5   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_s[6]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -15.8  754.2   library setup time
+                             754.2   data required time
+-------------------------------------------------------------------------
+                             754.2   data required time
+                            -790.5   data arrival time
+-------------------------------------------------------------------------
+                             -36.3   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_s[8]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 ^ input external delay
+     3    4.6    0.0    0.0  154.0 ^ in_fx[1] (in)
+    11   18.3   46.7   39.4  193.4 ^ fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   49.6   38.8  232.3 v _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   30.9   42.9  275.1 v _11686_/Y (BUFx4f_ASAP7_75t_R)
+     7   11.8  105.4   60.1  335.3 ^ _12827_/Y (NOR2x1_ASAP7_75t_R)
+     6   10.3   90.4   74.5  409.8 v _12841_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.6   63.1   49.5  459.3 ^ _12846_/Y (NOR2x1_ASAP7_75t_R)
+     2    4.1   40.4   40.2  499.5 ^ _06777_/Y (AO21x1_ASAP7_75t_R)
+     1    1.9   13.8   44.5  544.0 v _06780_/Y (XNOR2x2_ASAP7_75t_R)
+     2    3.6   21.9   40.5  584.5 ^ _06786_/Y (XOR2x2_ASAP7_75t_R)
+     2    3.6   27.8   21.3  605.8 v _06789_/Y (INVx1_ASAP7_75t_R)
+     2    4.0   44.3   29.8  635.6 ^ _06790_/Y (NAND2x1_ASAP7_75t_R)
+     2    4.1   37.2   26.2  661.8 v _06800_/Y (AOI21x1_ASAP7_75t_R)
+     1    2.1   30.9   27.5  689.3 ^ _06845_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.7   43.0   28.2  717.6 v _06894_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.5   41.4   30.8  748.4 ^ _10286_/Y (AOI21x1_ASAP7_75t_R)
+     1    2.0   32.2   19.1  767.5 v _10289_/Y (OAI21x1_ASAP7_75t_R)
+     1    1.6   23.8   19.2  786.7 ^ _10290_/Y (NOR2x1_ASAP7_75t_R)
+                23.8    0.0  786.7 ^ f1_s[8]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             786.7   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_s[8]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -16.1  753.9   library setup time
+                             753.9   data required time
+-------------------------------------------------------------------------
+                             753.9   data required time
+                            -786.7   data arrival time
+-------------------------------------------------------------------------
+                             -32.8   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_ep[10]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   18.4   38.6   40.3  194.3 v fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   60.3   41.5  235.8 ^ _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   38.2   43.4  279.2 ^ _11686_/Y (BUFx4f_ASAP7_75t_R)
+     1    2.2   25.3   19.6  298.8 v _12087_/Y (NAND3x1_ASAP7_75t_R)
+     4    7.6   80.1   47.3  346.1 ^ _12109_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   33.9   32.4  378.5 v _12781_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.9   60.8   42.0  420.5 ^ _12783_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   38.0   27.5  448.1 v _12785_/Y (OAI21x1_ASAP7_75t_R)
+     5    9.3   91.1   52.7  500.7 ^ _12786_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.1   47.5   37.6  538.3 v _12816_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.6   28.7   42.2  580.5 v _12824_/Y (AO21x1_ASAP7_75t_R)
+     3    4.7   48.8   33.4  613.9 ^ _12825_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.1   31.4   27.5  641.4 v _12826_/Y (INVx1_ASAP7_75t_R)
+     2    3.5   27.7   38.0  679.3 v _12879_/Y (AO21x1_ASAP7_75t_R)
+     3    5.2   38.5   42.6  721.9 v _12893_/Y (AO21x1_ASAP7_75t_R)
+     2    3.2   35.9   28.9  750.9 ^ _12894_/Y (INVx1_ASAP7_75t_R)
+     1    1.6   20.9   34.3  785.1 ^ _12902_/Y (AND3x1_ASAP7_75t_R)
+                20.9    0.0  785.1 ^ f1_ep[10]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             785.1   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_ep[10]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -15.1  754.9   library setup time
+                             754.9   data required time
+-------------------------------------------------------------------------
+                             754.9   data required time
+                            -785.1   data arrival time
+-------------------------------------------------------------------------
+                             -30.2   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_ep[9]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   18.4   38.6   40.3  194.3 v fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   60.3   41.5  235.8 ^ _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   38.2   43.4  279.2 ^ _11686_/Y (BUFx4f_ASAP7_75t_R)
+     1    2.2   25.3   19.6  298.8 v _12087_/Y (NAND3x1_ASAP7_75t_R)
+     4    7.6   80.1   47.3  346.1 ^ _12109_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   33.9   32.4  378.5 v _12781_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.9   60.8   42.0  420.5 ^ _12783_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   38.0   27.5  448.1 v _12785_/Y (OAI21x1_ASAP7_75t_R)
+     5    9.3   91.1   52.7  500.7 ^ _12786_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.1   47.5   37.6  538.3 v _12816_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.6   28.7   42.2  580.5 v _12824_/Y (AO21x1_ASAP7_75t_R)
+     3    4.7   48.8   33.4  613.9 ^ _12825_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.1   31.4   27.5  641.4 v _12826_/Y (INVx1_ASAP7_75t_R)
+     2    3.5   27.7   38.0  679.3 v _12879_/Y (AO21x1_ASAP7_75t_R)
+     3    5.2   38.5   42.6  721.9 v _12893_/Y (AO21x1_ASAP7_75t_R)
+     2    3.2   35.9   28.9  750.9 ^ _12894_/Y (INVx1_ASAP7_75t_R)
+     1    1.6   20.9   34.3  785.1 ^ _11824_/Y (AND3x1_ASAP7_75t_R)
+                20.9    0.0  785.1 ^ f1_ep[9]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             785.1   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_ep[9]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -15.1  754.9   library setup time
+                             754.9   data required time
+-------------------------------------------------------------------------
+                             754.9   data required time
+                            -785.1   data arrival time
+-------------------------------------------------------------------------
+                             -30.2   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: a3[24]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   19.6   40.6   41.4  195.4 v fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   63.0   42.4  237.8 ^ _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   15.0   48.5   49.0  286.8 ^ _12209_/Y (BUFx3_ASAP7_75t_R)
+     5    7.8   72.6   62.5  349.3 ^ _11435_/Y (AND3x1_ASAP7_75t_R)
+     2    3.9   41.9   36.4  385.7 v _11436_/Y (INVx1_ASAP7_75t_R)
+     2    4.0   23.8   50.3  436.1 ^ _11437_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.6   18.5   14.3  450.4 v _11439_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.2   31.2   21.7  472.1 ^ _11440_/Y (INVx1_ASAP7_75t_R)
+     2    3.2   33.5   40.2  512.3 ^ _11451_/Y (AND3x1_ASAP7_75t_R)
+     1    1.6   22.2   38.4  550.7 ^ _11452_/Y (AND4x1_ASAP7_75t_R)
+     4    6.3   59.4   43.5  594.2 ^ _11459_/Y (AO21x1_ASAP7_75t_R)
+     3    4.8   46.0   42.7  636.9 ^ _11483_/Y (AO21x1_ASAP7_75t_R)
+     3    4.8   45.8   41.1  678.0 ^ _11495_/Y (AO21x1_ASAP7_75t_R)
+     4    6.9   64.2   49.6  727.7 ^ _11506_/Y (AO21x1_ASAP7_75t_R)
+     1    1.5   18.8   29.6  757.2 ^ _11513_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   12.6   24.0  781.3 ^ _11514_/Y (AND2x2_ASAP7_75t_R)
+                12.6    0.0  781.3 ^ a3[24]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             781.3   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ a3[24]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.5  756.5   library setup time
+                             756.5   data required time
+-------------------------------------------------------------------------
+                             756.5   data required time
+                            -781.3   data arrival time
+-------------------------------------------------------------------------
+                             -24.8   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_s[7]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 ^ input external delay
+     3    4.6    0.0    0.0  154.0 ^ in_fx[1] (in)
+    11   18.3   46.7   39.4  193.4 ^ fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   49.6   38.8  232.3 v _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   30.9   42.9  275.1 v _11686_/Y (BUFx4f_ASAP7_75t_R)
+     7   11.8  105.4   60.1  335.3 ^ _12827_/Y (NOR2x1_ASAP7_75t_R)
+     6   10.3   90.4   74.5  409.8 v _12841_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.6   63.1   49.5  459.3 ^ _12846_/Y (NOR2x1_ASAP7_75t_R)
+     2    4.1   40.4   40.2  499.5 ^ _06777_/Y (AO21x1_ASAP7_75t_R)
+     1    1.9   13.8   44.5  544.0 v _06780_/Y (XNOR2x2_ASAP7_75t_R)
+     2    3.6   19.1   33.9  577.9 v _06786_/Y (XOR2x2_ASAP7_75t_R)
+     2    3.6   34.8   23.6  601.5 ^ _06789_/Y (INVx1_ASAP7_75t_R)
+     2    4.0   32.4   25.2  626.7 v _06790_/Y (NAND2x1_ASAP7_75t_R)
+     2    4.1   44.1   30.7  657.4 ^ _06800_/Y (AOI21x1_ASAP7_75t_R)
+     1    2.1   24.0   19.2  676.6 v _06845_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.7   57.7   36.0  712.6 ^ _06894_/Y (OAI21x1_ASAP7_75t_R)
+     1    1.6   14.2   35.2  747.8 ^ _10282_/Y (OA21x2_ASAP7_75t_R)
+     1    1.6   13.2   24.2  772.0 ^ _10283_/Y (OA21x2_ASAP7_75t_R)
+                13.2    0.0  772.0 ^ f1_s[7]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             772.0   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_s[7]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.6  756.4   library setup time
+                             756.4   data required time
+-------------------------------------------------------------------------
+                             756.4   data required time
+                            -772.0   data arrival time
+-------------------------------------------------------------------------
+                             -15.6   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: a3[23]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 ^ input external delay
+     3    4.6    0.0    0.0  154.0 ^ in_fx[1] (in)
+    11   19.6   49.5   40.8  194.8 ^ fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   52.3   41.7  236.5 v _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   51.7   55.6  292.1 v _11464_/Y (BUFx2_ASAP7_75t_R)
+     2    3.1   44.8   35.9  328.0 ^ _11886_/Y (AOI22x1_ASAP7_75t_R)
+     4    6.3   49.2   38.3  366.2 v _09701_/Y (INVx1_ASAP7_75t_R)
+     3    5.4   59.5   43.5  409.7 ^ _11444_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.0   24.9   53.0  462.7 v _11449_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.5   10.7   26.2  488.9 v _11455_/Y (AND2x2_ASAP7_75t_R)
+     1    1.6   15.3   24.9  513.8 v _11457_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   15.4   26.9  540.7 v _11458_/Y (AO21x1_ASAP7_75t_R)
+     4    6.4   46.9   43.6  584.3 v _11459_/Y (AO21x1_ASAP7_75t_R)
+     3    4.9   36.9   46.4  630.7 v _11483_/Y (AO21x1_ASAP7_75t_R)
+     3    4.9   36.7   44.2  674.9 v _11495_/Y (AO21x1_ASAP7_75t_R)
+     4    7.0   50.8   51.4  726.3 v _11506_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   14.1   44.6  770.9 ^ _11510_/Y (XOR2x2_ASAP7_75t_R)
+                14.1    0.0  770.9 ^ a3[23]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             770.9   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ a3[23]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.8  756.2   library setup time
+                             756.2   data required time
+-------------------------------------------------------------------------
+                             756.2   data required time
+                            -770.9   data arrival time
+-------------------------------------------------------------------------
+                             -14.6   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_ep[8]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   18.4   38.6   40.3  194.3 v fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   60.3   41.5  235.8 ^ _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   38.2   43.4  279.2 ^ _11686_/Y (BUFx4f_ASAP7_75t_R)
+     1    2.2   25.3   19.6  298.8 v _12087_/Y (NAND3x1_ASAP7_75t_R)
+     4    7.6   80.1   47.3  346.1 ^ _12109_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   33.9   32.4  378.5 v _12781_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.9   60.8   42.0  420.5 ^ _12783_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   38.0   27.5  448.1 v _12785_/Y (OAI21x1_ASAP7_75t_R)
+     5    9.3   91.1   52.7  500.7 ^ _12786_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.1   47.5   37.6  538.3 v _12816_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.6   28.7   42.2  580.5 v _12824_/Y (AO21x1_ASAP7_75t_R)
+     3    4.7   48.8   33.4  613.9 ^ _12825_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.1   31.4   27.5  641.4 v _12826_/Y (INVx1_ASAP7_75t_R)
+     2    3.5   27.7   38.0  679.3 v _12879_/Y (AO21x1_ASAP7_75t_R)
+     3    5.2   38.5   42.6  721.9 v _12893_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   26.6   21.6  743.6 ^ _11822_/Y (AOI21x1_ASAP7_75t_R)
+     1    1.6   13.6   26.9  770.4 ^ _11823_/Y (OA21x2_ASAP7_75t_R)
+                13.6    0.0  770.4 ^ f1_ep[8]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             770.4   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_ep[8]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.7  756.3   library setup time
+                             756.3   data required time
+-------------------------------------------------------------------------
+                             756.3   data required time
+                            -770.4   data arrival time
+-------------------------------------------------------------------------
+                             -14.1   slack (VIOLATED)
+
+
+Startpoint: in_fz[1] (input port clocked by clk)
+Endpoint: f1_s[4]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     2    3.1    0.0    0.0  154.0 v in_fz[1] (in)
+    10   15.7   34.2   37.9  191.9 v fobuf_208/Y (BUFx4_ASAP7_75t_R)
+     6   12.7  113.4   64.9  256.8 ^ _12364_/Y (INVx1_ASAP7_75t_R)
+     8   13.4   63.2   64.2  321.1 ^ _12575_/Y (BUFx2_ASAP7_75t_R)
+     1    2.2   29.9   23.0  344.1 v _12586_/Y (NAND3x1_ASAP7_75t_R)
+     2    4.0   48.6   34.4  378.5 ^ _12609_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   27.3   26.1  404.6 v _06856_/Y (NOR2x1_ASAP7_75t_R)
+     1    2.0   27.9   21.2  425.8 ^ _06857_/Y (NAND2x1_ASAP7_75t_R)
+     2    4.0   52.4   22.7  448.5 v _06858_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.5   42.8   33.1  481.5 ^ _06859_/Y (NOR2x1_ASAP7_75t_R)
+     4    7.1   56.7   43.1  524.6 v _06872_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.7   27.3   50.1  574.7 v _06873_/Y (MAJx2_ASAP7_75t_R)
+     2    3.5   39.6   27.3  602.0 ^ _06883_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.8   30.7   39.1  641.1 ^ _06884_/Y (AND2x2_ASAP7_75t_R)
+     1    2.3   21.8   19.1  660.2 v _10261_/Y (INVx1_ASAP7_75t_R)
+     3    5.6   58.2   22.1  682.3 ^ _10262_/Y (OAI21x1_ASAP7_75t_R)
+     1    1.9   22.0   30.8  713.1 ^ _10269_/Y (AO21x1_ASAP7_75t_R)
+     1    2.0   14.0   40.1  753.2 v _10270_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.6   21.7   14.4  767.6 ^ _10271_/Y (NOR2x1_ASAP7_75t_R)
+                21.7    0.0  767.6 ^ f1_s[4]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             767.6   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_s[4]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -15.4  754.6   library setup time
+                             754.6   data required time
+-------------------------------------------------------------------------
+                             754.6   data required time
+                            -767.6   data arrival time
+-------------------------------------------------------------------------
+                             -13.0   slack (VIOLATED)
+
+
+Startpoint: in_fz[1] (input port clocked by clk)
+Endpoint: f1_s[5]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     2    3.1    0.0    0.0  154.0 v in_fz[1] (in)
+    10   15.7   34.2   37.9  191.9 v fobuf_208/Y (BUFx4_ASAP7_75t_R)
+     6   12.7  113.4   64.9  256.8 ^ _12364_/Y (INVx1_ASAP7_75t_R)
+     8   13.4   63.2   64.2  321.1 ^ _12575_/Y (BUFx2_ASAP7_75t_R)
+     1    2.2   29.9   23.0  344.1 v _12586_/Y (NAND3x1_ASAP7_75t_R)
+     2    4.0   48.6   34.4  378.5 ^ _12609_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   27.3   26.1  404.6 v _06856_/Y (NOR2x1_ASAP7_75t_R)
+     1    2.0   27.9   21.2  425.8 ^ _06857_/Y (NAND2x1_ASAP7_75t_R)
+     2    4.0   52.4   22.7  448.5 v _06858_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.5   42.8   33.1  481.5 ^ _06859_/Y (NOR2x1_ASAP7_75t_R)
+     4    7.1   56.7   43.1  524.6 v _06872_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.7   27.3   50.1  574.7 v _06873_/Y (MAJx2_ASAP7_75t_R)
+     2    3.5   39.6   27.3  602.0 ^ _06883_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.8   30.7   39.1  641.1 ^ _06884_/Y (AND2x2_ASAP7_75t_R)
+     1    2.3   21.8   19.1  660.2 v _10261_/Y (INVx1_ASAP7_75t_R)
+     3    5.6   58.2   22.1  682.3 ^ _10262_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.5   44.6   33.3  715.6 v _10272_/Y (AOI21x1_ASAP7_75t_R)
+     1    1.6   27.2   22.7  738.3 ^ _10274_/Y (AOI21x1_ASAP7_75t_R)
+     1    1.6   13.9   27.0  765.3 ^ _10275_/Y (OA21x2_ASAP7_75t_R)
+                13.9    0.0  765.3 ^ f1_s[5]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             765.3   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_s[5]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.7  756.3   library setup time
+                             756.3   data required time
+-------------------------------------------------------------------------
+                             756.3   data required time
+                            -765.3   data arrival time
+-------------------------------------------------------------------------
+                              -9.0   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_ep[6]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   18.4   38.6   40.3  194.3 v fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   60.3   41.5  235.8 ^ _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   38.2   43.4  279.2 ^ _11686_/Y (BUFx4f_ASAP7_75t_R)
+     1    2.2   25.3   19.6  298.8 v _12087_/Y (NAND3x1_ASAP7_75t_R)
+     4    7.6   80.1   47.3  346.1 ^ _12109_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   33.9   32.4  378.5 v _12781_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.9   60.8   42.0  420.5 ^ _12783_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   38.0   27.5  448.1 v _12785_/Y (OAI21x1_ASAP7_75t_R)
+     5    9.3   91.1   52.7  500.7 ^ _12786_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.1   47.5   37.6  538.3 v _12816_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.6   28.7   42.2  580.5 v _12824_/Y (AO21x1_ASAP7_75t_R)
+     3    4.7   48.8   33.4  613.9 ^ _12825_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.5   52.3   44.2  658.0 ^ _08234_/Y (AO21x1_ASAP7_75t_R)
+     2    3.4   39.9   25.3  683.4 v _11901_/Y (AOI21x1_ASAP7_75t_R)
+     1    1.8   17.7   34.5  717.9 v _11902_/Y (AO21x1_ASAP7_75t_R)
+     1    2.0   14.0   30.7  748.6 v _11903_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.6   21.7   14.4  763.0 ^ _11904_/Y (NOR2x1_ASAP7_75t_R)
+                21.7    0.0  763.0 ^ f1_ep[6]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             763.0   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_ep[6]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -15.4  754.6   library setup time
+                             754.6   data required time
+-------------------------------------------------------------------------
+                             754.6   data required time
+                            -763.0   data arrival time
+-------------------------------------------------------------------------
+                              -8.4   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: a3[25]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   19.6   40.6   41.4  195.4 v fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   63.0   42.4  237.8 ^ _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   15.0   48.5   49.0  286.8 ^ _12209_/Y (BUFx3_ASAP7_75t_R)
+     5    7.8   72.6   62.5  349.3 ^ _11435_/Y (AND3x1_ASAP7_75t_R)
+     2    3.9   41.9   36.4  385.7 v _11436_/Y (INVx1_ASAP7_75t_R)
+     2    4.0   23.8   50.3  436.1 ^ _11437_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.6   18.5   14.3  450.4 v _11439_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.2   31.2   21.7  472.1 ^ _11440_/Y (INVx1_ASAP7_75t_R)
+     2    3.2   33.5   40.2  512.3 ^ _11451_/Y (AND3x1_ASAP7_75t_R)
+     1    1.6   22.2   38.4  550.7 ^ _11452_/Y (AND4x1_ASAP7_75t_R)
+     4    6.3   59.4   43.5  594.2 ^ _11459_/Y (AO21x1_ASAP7_75t_R)
+     3    4.8   46.0   42.7  636.9 ^ _11483_/Y (AO21x1_ASAP7_75t_R)
+     3    4.8   45.8   41.1  678.0 ^ _11495_/Y (AO21x1_ASAP7_75t_R)
+     4    6.9   64.2   49.6  727.7 ^ _11506_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   14.9   36.4  764.0 ^ _11748_/Y (OA21x2_ASAP7_75t_R)
+                14.9    0.0  764.0 ^ a3[25]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             764.0   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ a3[25]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.9  756.1   library setup time
+                             756.1   data required time
+-------------------------------------------------------------------------
+                             756.1   data required time
+                            -764.0   data arrival time
+-------------------------------------------------------------------------
+                              -7.9   slack (VIOLATED)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: a3[14]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   19.6   40.6   41.4  195.4 v fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   63.0   42.4  237.8 ^ _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   65.6   58.2  295.9 ^ _11464_/Y (BUFx2_ASAP7_75t_R)
+     8   11.9   55.9   54.2  350.1 ^ _11475_/Y (BUFx2_ASAP7_75t_R)
+     5    8.4   78.1   66.4  416.5 ^ _11391_/Y (AND3x1_ASAP7_75t_R)
+     2    3.9   24.5   47.0  463.5 ^ _11392_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.6   19.2   18.1  481.7 v _11397_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.6   47.7   43.6  525.3 v _11400_/Y (AO21x1_ASAP7_75t_R)
+     1    1.5   11.5   32.8  558.1 v _11412_/Y (AND2x2_ASAP7_75t_R)
+     3    5.0   37.5   37.1  595.3 v _11415_/Y (AO21x1_ASAP7_75t_R)
+     3    4.9   36.8   44.4  639.7 v _11427_/Y (AO21x1_ASAP7_75t_R)
+     2    3.3   26.9   38.9  678.6 v _11443_/Y (AO21x1_ASAP7_75t_R)
+     1    1.9   19.7   36.7  715.3 v _11447_/Y (AO22x1_ASAP7_75t_R)
+     1    1.6   13.4   37.3  752.6 ^ _11450_/Y (XOR2x2_ASAP7_75t_R)
+                13.4    0.0  752.6 ^ a3[14]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             752.6   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ a3[14]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.7  756.3   library setup time
+                             756.3   data required time
+-------------------------------------------------------------------------
+                             756.3   data required time
+                            -752.6   data arrival time
+-------------------------------------------------------------------------
+                               3.7   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: a3[22]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 ^ input external delay
+     3    4.6    0.0    0.0  154.0 ^ in_fx[1] (in)
+    11   19.6   49.5   40.8  194.8 ^ fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   52.3   41.7  236.5 v _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   51.7   55.6  292.1 v _11464_/Y (BUFx2_ASAP7_75t_R)
+     2    3.1   44.8   35.9  328.0 ^ _11886_/Y (AOI22x1_ASAP7_75t_R)
+     4    6.3   49.2   38.3  366.2 v _09701_/Y (INVx1_ASAP7_75t_R)
+     3    5.4   59.5   43.5  409.7 ^ _11444_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.0   24.9   53.0  462.7 v _11449_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.5   10.7   26.2  488.9 v _11455_/Y (AND2x2_ASAP7_75t_R)
+     1    1.6   15.3   24.9  513.8 v _11457_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   15.4   26.9  540.7 v _11458_/Y (AO21x1_ASAP7_75t_R)
+     4    6.4   46.9   43.6  584.3 v _11459_/Y (AO21x1_ASAP7_75t_R)
+     3    4.9   36.9   46.4  630.7 v _11483_/Y (AO21x1_ASAP7_75t_R)
+     3    4.9   36.7   44.2  674.9 v _11495_/Y (AO21x1_ASAP7_75t_R)
+     1    1.9   19.5   39.8  714.7 v _11500_/Y (AO22x1_ASAP7_75t_R)
+     1    1.6   13.2   37.2  751.9 ^ _11503_/Y (XOR2x2_ASAP7_75t_R)
+                13.2    0.0  751.9 ^ a3[22]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             751.9   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ a3[22]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.6  756.4   library setup time
+                             756.4   data required time
+-------------------------------------------------------------------------
+                             756.4   data required time
+                            -751.9   data arrival time
+-------------------------------------------------------------------------
+                               4.4   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_ep[7]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   18.4   38.6   40.3  194.3 v fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   60.3   41.5  235.8 ^ _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   38.2   43.4  279.2 ^ _11686_/Y (BUFx4f_ASAP7_75t_R)
+     1    2.2   25.3   19.6  298.8 v _12087_/Y (NAND3x1_ASAP7_75t_R)
+     4    7.6   80.1   47.3  346.1 ^ _12109_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   33.9   32.4  378.5 v _12781_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.9   60.8   42.0  420.5 ^ _12783_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   38.0   27.5  448.1 v _12785_/Y (OAI21x1_ASAP7_75t_R)
+     5    9.3   91.1   52.7  500.7 ^ _12786_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.1   47.5   37.6  538.3 v _12816_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.6   28.7   42.2  580.5 v _12824_/Y (AO21x1_ASAP7_75t_R)
+     3    4.7   48.8   33.4  613.9 ^ _12825_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.1   31.4   27.5  641.4 v _12826_/Y (INVx1_ASAP7_75t_R)
+     2    3.5   27.7   38.0  679.3 v _12879_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   13.4   39.4  718.7 ^ _12555_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.6   19.1   22.4  741.1 ^ _12556_/Y (AO21x1_ASAP7_75t_R)
+                19.1    0.0  741.1 ^ f1_ep[7]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             741.1   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_ep[7]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -14.6  755.4   library setup time
+                             755.4   data required time
+-------------------------------------------------------------------------
+                             755.4   data required time
+                            -741.1   data arrival time
+-------------------------------------------------------------------------
+                              14.3   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_ep[5]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   18.4   38.6   40.3  194.3 v fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   60.3   41.5  235.8 ^ _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   38.2   43.4  279.2 ^ _11686_/Y (BUFx4f_ASAP7_75t_R)
+     1    2.2   25.3   19.6  298.8 v _12087_/Y (NAND3x1_ASAP7_75t_R)
+     4    7.6   80.1   47.3  346.1 ^ _12109_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   33.9   32.4  378.5 v _12781_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.9   60.8   42.0  420.5 ^ _12783_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   38.0   27.5  448.1 v _12785_/Y (OAI21x1_ASAP7_75t_R)
+     5    9.3   91.1   52.7  500.7 ^ _12786_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.1   47.5   37.6  538.3 v _12816_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.6   28.7   42.2  580.5 v _12824_/Y (AO21x1_ASAP7_75t_R)
+     3    4.7   48.8   33.4  613.9 ^ _12825_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.5   52.3   44.2  658.0 ^ _08234_/Y (AO21x1_ASAP7_75t_R)
+     2    3.4   39.9   25.3  683.4 v _11901_/Y (AOI21x1_ASAP7_75t_R)
+     1    2.0   14.1   35.7  719.1 v _12552_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.6   26.1   16.0  735.2 ^ _12554_/Y (AOI21x1_ASAP7_75t_R)
+                26.1    0.0  735.2 ^ f1_ep[5]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             735.2   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_ep[5]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -16.9  753.1   library setup time
+                             753.1   data required time
+-------------------------------------------------------------------------
+                             753.1   data required time
+                            -735.2   data arrival time
+-------------------------------------------------------------------------
+                              17.9   slack (MET)
+
+
+Startpoint: neg$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: f4_n[1]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ neg$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     3    4.6   13.7   65.6   65.6 v neg$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     9   18.1   38.1   44.7  110.3 v fobuf_22/Y (BUFx4_ASAP7_75t_R)
+     6   10.7   52.2   37.2  147.5 ^ _12956_/Y (INVx2_ASAP7_75t_R)
+     2    3.1   33.2   44.1  191.6 ^ _06401_/Y (AND3x1_ASAP7_75t_R)
+     8   12.7   59.0   49.1  240.7 ^ _06402_/Y (BUFx2_ASAP7_75t_R)
+     8   12.3   57.6   53.8  294.4 ^ _06417_/Y (BUFx2_ASAP7_75t_R)
+     3    4.6   46.5   50.5  345.0 ^ _06448_/Y (AO221x1_ASAP7_75t_R)
+     1    1.5   21.3   19.3  364.3 v _06449_/Y (INVx1_ASAP7_75t_R)
+     2    4.1   30.1   32.4  396.6 v _06450_/Y (AND3x1_ASAP7_75t_R)
+     4    6.8   67.5   43.9  440.5 ^ _06460_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   41.3   37.6  478.2 v _06476_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.9   70.1   48.6  526.8 ^ _06514_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.5   39.0   34.1  560.9 v _06515_/Y (INVx1_ASAP7_75t_R)
+     2    4.0   46.1   36.3  597.1 ^ _06581_/Y (NAND2x1_ASAP7_75t_R)
+     5    9.7   71.7   51.3  648.5 v _06582_/Y (NOR2x1_ASAP7_75t_R)
+     3    6.0   42.8   36.5  685.0 ^ _12518_/Y (INVx2_ASAP7_75t_R)
+     1    2.1   26.9   25.5  710.5 v _12525_/Y (NOR2x1_ASAP7_75t_R)
+     1    1.6   24.5   20.3  730.8 ^ _12526_/Y (AOI21x1_ASAP7_75t_R)
+                24.5    0.0  730.8 ^ f4_n[1]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             730.8   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f4_n[1]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -16.3  753.7   library setup time
+                             753.7   data required time
+-------------------------------------------------------------------------
+                             753.7   data required time
+                            -730.8   data arrival time
+-------------------------------------------------------------------------
+                              22.9   slack (MET)
+
+
+Startpoint: neg$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: f4_n[2]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ neg$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     3    4.6   13.7   65.6   65.6 v neg$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     9   18.1   38.1   44.7  110.3 v fobuf_22/Y (BUFx4_ASAP7_75t_R)
+     6   10.7   52.2   37.2  147.5 ^ _12956_/Y (INVx2_ASAP7_75t_R)
+     2    3.1   33.2   44.1  191.6 ^ _06401_/Y (AND3x1_ASAP7_75t_R)
+     8   12.7   59.0   49.1  240.7 ^ _06402_/Y (BUFx2_ASAP7_75t_R)
+     8   12.3   57.6   53.8  294.4 ^ _06417_/Y (BUFx2_ASAP7_75t_R)
+     3    4.6   46.5   50.5  345.0 ^ _06448_/Y (AO221x1_ASAP7_75t_R)
+     1    1.5   21.3   19.3  364.3 v _06449_/Y (INVx1_ASAP7_75t_R)
+     2    4.1   30.1   32.4  396.6 v _06450_/Y (AND3x1_ASAP7_75t_R)
+     4    6.8   67.5   43.9  440.5 ^ _06460_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   41.3   37.6  478.2 v _06476_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.9   70.1   48.6  526.8 ^ _06514_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.5   39.0   34.1  560.9 v _06515_/Y (INVx1_ASAP7_75t_R)
+     2    4.0   46.1   36.3  597.1 ^ _06581_/Y (NAND2x1_ASAP7_75t_R)
+     5    9.7   71.7   51.3  648.5 v _06582_/Y (NOR2x1_ASAP7_75t_R)
+     3    6.0   42.8   36.5  685.0 ^ _12518_/Y (INVx2_ASAP7_75t_R)
+     1    2.1   24.7   23.3  708.3 v _12538_/Y (NOR2x1_ASAP7_75t_R)
+     1    1.6   23.9   19.7  727.9 ^ _12539_/Y (AOI21x1_ASAP7_75t_R)
+                23.9    0.0  727.9 ^ f4_n[2]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             727.9   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f4_n[2]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -16.1  753.9   library setup time
+                             753.9   data required time
+-------------------------------------------------------------------------
+                             753.9   data required time
+                            -727.9   data arrival time
+-------------------------------------------------------------------------
+                              25.9   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_s[3]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   18.4   38.6   40.3  194.3 v fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   60.3   41.5  235.8 ^ _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   38.2   43.4  279.2 ^ _11686_/Y (BUFx4f_ASAP7_75t_R)
+     1    2.2   25.3   19.6  298.8 v _12087_/Y (NAND3x1_ASAP7_75t_R)
+     4    7.6   80.1   47.3  346.1 ^ _12109_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   33.9   32.4  378.5 v _12781_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.9   60.8   42.0  420.5 ^ _12783_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   38.0   27.5  448.1 v _12785_/Y (OAI21x1_ASAP7_75t_R)
+     5    9.3   91.1   52.7  500.7 ^ _12786_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.5   26.3   48.4  549.1 v _06877_/Y (XOR2x2_ASAP7_75t_R)
+     2    4.6   27.0   46.4  595.5 ^ _06878_/Y (XOR2x2_ASAP7_75t_R)
+     3    5.5   24.3   19.4  614.9 v _06879_/Y (NAND2x2_ASAP7_75t_R)
+     3    5.6   53.3   33.7  648.6 ^ _06880_/Y (NOR2x1_ASAP7_75t_R)
+     2    3.5   32.9   25.9  674.5 v _06885_/Y (AOI21x1_ASAP7_75t_R)
+     1    2.1   19.3   33.6  708.1 v _10266_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   24.8   18.2  726.3 ^ _10267_/Y (AOI21x1_ASAP7_75t_R)
+                24.8    0.0  726.3 ^ f1_s[3]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             726.3   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_s[3]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -16.4  753.6   library setup time
+                             753.6   data required time
+-------------------------------------------------------------------------
+                             753.6   data required time
+                            -726.3   data arrival time
+-------------------------------------------------------------------------
+                              27.3   slack (MET)
+
+
+Startpoint: neg$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: f4_n[3]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ neg$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     3    4.6   13.7   65.6   65.6 v neg$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     9   18.1   38.1   44.7  110.3 v fobuf_22/Y (BUFx4_ASAP7_75t_R)
+     6   10.7   52.2   37.2  147.5 ^ _12956_/Y (INVx2_ASAP7_75t_R)
+     2    3.1   33.2   44.1  191.6 ^ _06401_/Y (AND3x1_ASAP7_75t_R)
+     8   12.7   59.0   49.1  240.7 ^ _06402_/Y (BUFx2_ASAP7_75t_R)
+     8   12.3   57.6   53.8  294.4 ^ _06417_/Y (BUFx2_ASAP7_75t_R)
+     3    4.6   46.5   50.5  345.0 ^ _06448_/Y (AO221x1_ASAP7_75t_R)
+     1    1.5   21.3   19.3  364.3 v _06449_/Y (INVx1_ASAP7_75t_R)
+     2    4.1   30.1   32.4  396.6 v _06450_/Y (AND3x1_ASAP7_75t_R)
+     4    6.8   67.5   43.9  440.5 ^ _06460_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   41.3   37.6  478.2 v _06476_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.9   70.1   48.6  526.8 ^ _06514_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.5   39.0   34.1  560.9 v _06515_/Y (INVx1_ASAP7_75t_R)
+     2    4.0   46.1   36.3  597.1 ^ _06581_/Y (NAND2x1_ASAP7_75t_R)
+     5    9.7   71.7   51.3  648.5 v _06582_/Y (NOR2x1_ASAP7_75t_R)
+     3    6.0   42.8   36.5  685.0 ^ _12518_/Y (INVx2_ASAP7_75t_R)
+     1    2.0   23.2   19.5  704.5 v _12545_/Y (NAND2x1_ASAP7_75t_R)
+     1    1.6   23.8   18.3  722.8 ^ _12546_/Y (OAI21x1_ASAP7_75t_R)
+                23.8    0.0  722.8 ^ f4_n[3]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             722.8   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f4_n[3]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -16.1  753.9   library setup time
+                             753.9   data required time
+-------------------------------------------------------------------------
+                             753.9   data required time
+                            -722.8   data arrival time
+-------------------------------------------------------------------------
+                              31.1   slack (MET)
+
+
+Startpoint: neg$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: f4_n[4]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ neg$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     3    4.6   16.7   70.6   70.6 ^ neg$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     9   18.2   46.4   45.1  115.6 ^ fobuf_22/Y (BUFx4_ASAP7_75t_R)
+     5    8.4   57.6   40.1  155.7 v _12905_/Y (AOI21x1_ASAP7_75t_R)
+     4    6.3   40.0   33.5  189.2 ^ _12906_/Y (INVx2_ASAP7_75t_R)
+     8   12.8   41.6   41.9  231.1 ^ _12907_/Y (BUFx3_ASAP7_75t_R)
+     3    4.6   37.3   27.7  258.9 v _12963_/Y (OAI21x1_ASAP7_75t_R)
+     1    1.6   23.6   20.5  279.4 ^ _12964_/Y (INVx1_ASAP7_75t_R)
+     2    3.0   32.5   37.4  316.7 ^ _12966_/Y (AND3x1_ASAP7_75t_R)
+     3    5.2   39.8   30.3  347.0 v _12967_/Y (INVx1_ASAP7_75t_R)
+     4    6.2   50.0   63.7  410.7 v _12977_/Y (OR4x1_ASAP7_75t_R)
+     1    1.5   26.1   22.8  433.5 ^ _12978_/Y (INVx1_ASAP7_75t_R)
+     3    5.2   27.8   33.0  466.5 ^ _13000_/Y (AND2x2_ASAP7_75t_R)
+     5    7.8   58.2   34.4  500.9 v _13001_/Y (NAND2x1_ASAP7_75t_R)
+     1    1.5   28.0   24.3  525.3 ^ _13002_/Y (INVx1_ASAP7_75t_R)
+     6   10.8   51.8   44.9  570.2 ^ _06440_/Y (AND2x2_ASAP7_75t_R)
+     3    5.1   28.2   25.0  595.1 v _06441_/Y (INVx2_ASAP7_75t_R)
+     5    9.7   87.8   51.3  646.4 ^ _06582_/Y (NOR2x1_ASAP7_75t_R)
+     3    6.3   57.7   46.2  692.6 v _09235_/Y (NAND2x1_ASAP7_75t_R)
+     1    1.6   36.1   24.2  716.8 ^ _12548_/Y (OAI22x1_ASAP7_75t_R)
+                36.1    0.0  716.8 ^ f4_n[4]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             716.8   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f4_n[4]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -20.5  749.5   library setup time
+                             749.5   data required time
+-------------------------------------------------------------------------
+                             749.5   data required time
+                            -716.8   data arrival time
+-------------------------------------------------------------------------
+                              32.7   slack (MET)
+
+
+Startpoint: neg$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: f4_n[5]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ neg$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     3    4.6   16.7   70.6   70.6 ^ neg$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     9   18.2   46.4   45.1  115.6 ^ fobuf_22/Y (BUFx4_ASAP7_75t_R)
+     5    8.4   57.6   40.1  155.7 v _12905_/Y (AOI21x1_ASAP7_75t_R)
+     4    6.3   40.0   33.5  189.2 ^ _12906_/Y (INVx2_ASAP7_75t_R)
+     8   12.8   41.6   41.9  231.1 ^ _12907_/Y (BUFx3_ASAP7_75t_R)
+     3    4.6   37.3   27.7  258.9 v _12963_/Y (OAI21x1_ASAP7_75t_R)
+     1    1.6   23.6   20.5  279.4 ^ _12964_/Y (INVx1_ASAP7_75t_R)
+     2    3.0   32.5   37.4  316.7 ^ _12966_/Y (AND3x1_ASAP7_75t_R)
+     3    5.2   39.8   30.3  347.0 v _12967_/Y (INVx1_ASAP7_75t_R)
+     4    6.2   50.0   63.7  410.7 v _12977_/Y (OR4x1_ASAP7_75t_R)
+     1    1.5   26.1   22.8  433.5 ^ _12978_/Y (INVx1_ASAP7_75t_R)
+     3    5.2   27.8   33.0  466.5 ^ _13000_/Y (AND2x2_ASAP7_75t_R)
+     5    7.8   58.2   34.4  500.9 v _13001_/Y (NAND2x1_ASAP7_75t_R)
+     1    1.5   28.0   24.3  525.3 ^ _13002_/Y (INVx1_ASAP7_75t_R)
+     6   10.8   51.8   44.9  570.2 ^ _06440_/Y (AND2x2_ASAP7_75t_R)
+     3    5.1   28.2   25.0  595.1 v _06441_/Y (INVx2_ASAP7_75t_R)
+     5    9.7   87.8   51.3  646.4 ^ _06582_/Y (NOR2x1_ASAP7_75t_R)
+     3    6.3   57.7   46.2  692.6 v _09235_/Y (NAND2x1_ASAP7_75t_R)
+     1    1.6   30.1   24.6  717.2 ^ _09237_/Y (OAI21x1_ASAP7_75t_R)
+                30.1    0.0  717.2 ^ f4_n[5]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             717.2   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f4_n[5]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -18.3  751.7   library setup time
+                             751.7   data required time
+-------------------------------------------------------------------------
+                             751.7   data required time
+                            -717.2   data arrival time
+-------------------------------------------------------------------------
+                              34.4   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: a3[12]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   19.6   40.6   41.4  195.4 v fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   63.0   42.4  237.8 ^ _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   65.6   58.2  295.9 ^ _11464_/Y (BUFx2_ASAP7_75t_R)
+     8   11.9   55.9   54.2  350.1 ^ _11475_/Y (BUFx2_ASAP7_75t_R)
+     5    8.4   78.1   66.4  416.5 ^ _11391_/Y (AND3x1_ASAP7_75t_R)
+     2    3.9   24.5   47.0  463.5 ^ _11392_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.6   19.2   18.1  481.7 v _11397_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.6   47.7   43.6  525.3 v _11400_/Y (AO21x1_ASAP7_75t_R)
+     1    1.5   11.5   32.8  558.1 v _11412_/Y (AND2x2_ASAP7_75t_R)
+     3    5.0   37.5   37.1  595.3 v _11415_/Y (AO21x1_ASAP7_75t_R)
+     3    4.9   36.8   44.4  639.7 v _11427_/Y (AO21x1_ASAP7_75t_R)
+     1    1.9   19.8   44.2  683.8 v _11434_/Y (AO32x1_ASAP7_75t_R)
+     1    1.6   13.3   37.3  721.1 ^ _11438_/Y (XOR2x2_ASAP7_75t_R)
+                13.3    0.0  721.1 ^ a3[12]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             721.1   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ a3[12]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.6  756.4   library setup time
+                             756.4   data required time
+-------------------------------------------------------------------------
+                             756.4   data required time
+                            -721.1   data arrival time
+-------------------------------------------------------------------------
+                              35.2   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_ep[4]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   18.4   38.6   40.3  194.3 v fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   60.3   41.5  235.8 ^ _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   38.2   43.4  279.2 ^ _11686_/Y (BUFx4f_ASAP7_75t_R)
+     1    2.2   25.3   19.6  298.8 v _12087_/Y (NAND3x1_ASAP7_75t_R)
+     4    7.6   80.1   47.3  346.1 ^ _12109_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   33.9   32.4  378.5 v _12781_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.9   60.8   42.0  420.5 ^ _12783_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   38.0   27.5  448.1 v _12785_/Y (OAI21x1_ASAP7_75t_R)
+     5    9.3   91.1   52.7  500.7 ^ _12786_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.1   47.5   37.6  538.3 v _12816_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.6   28.7   42.2  580.5 v _12824_/Y (AO21x1_ASAP7_75t_R)
+     3    4.7   48.8   33.4  613.9 ^ _12825_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.5   52.3   44.2  658.0 ^ _08234_/Y (AO21x1_ASAP7_75t_R)
+     1    1.5   12.7   44.2  702.2 v _12549_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.6   16.2   25.5  727.7 v _12551_/Y (AO21x1_ASAP7_75t_R)
+                16.2    0.0  727.7 v f1_ep[4]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             727.7   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_ep[4]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                       -6.0  764.0   library setup time
+                             764.0   data required time
+-------------------------------------------------------------------------
+                             764.0   data required time
+                            -727.7   data arrival time
+-------------------------------------------------------------------------
+                              36.3   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: a3[13]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   19.6   40.6   41.4  195.4 v fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   63.0   42.4  237.8 ^ _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   65.6   58.2  295.9 ^ _11464_/Y (BUFx2_ASAP7_75t_R)
+     8   11.9   55.9   54.2  350.1 ^ _11475_/Y (BUFx2_ASAP7_75t_R)
+     5    8.4   78.1   66.4  416.5 ^ _11391_/Y (AND3x1_ASAP7_75t_R)
+     2    3.9   24.5   47.0  463.5 ^ _11392_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.6   19.2   18.1  481.7 v _11397_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.6   47.7   43.6  525.3 v _11400_/Y (AO21x1_ASAP7_75t_R)
+     1    1.5   11.5   32.8  558.1 v _11412_/Y (AND2x2_ASAP7_75t_R)
+     3    5.0   37.5   37.1  595.3 v _11415_/Y (AO21x1_ASAP7_75t_R)
+     3    4.9   36.8   44.4  639.7 v _11427_/Y (AO21x1_ASAP7_75t_R)
+     2    3.3   26.9   38.9  678.6 v _11443_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   13.5   39.1  717.7 ^ _11446_/Y (XOR2x2_ASAP7_75t_R)
+                13.5    0.0  717.7 ^ a3[13]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             717.7   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ a3[13]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.7  756.3   library setup time
+                             756.3   data required time
+-------------------------------------------------------------------------
+                             756.3   data required time
+                            -717.7   data arrival time
+-------------------------------------------------------------------------
+                              38.6   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: a3[21]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 ^ input external delay
+     3    4.6    0.0    0.0  154.0 ^ in_fx[1] (in)
+    11   19.6   49.5   40.8  194.8 ^ fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   52.3   41.7  236.5 v _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   51.7   55.6  292.1 v _11464_/Y (BUFx2_ASAP7_75t_R)
+     2    3.1   44.8   35.9  328.0 ^ _11886_/Y (AOI22x1_ASAP7_75t_R)
+     4    6.3   49.2   38.3  366.2 v _09701_/Y (INVx1_ASAP7_75t_R)
+     3    5.4   59.5   43.5  409.7 ^ _11444_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.0   24.9   53.0  462.7 v _11449_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.5   10.7   26.2  488.9 v _11455_/Y (AND2x2_ASAP7_75t_R)
+     1    1.6   15.3   24.9  513.8 v _11457_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   15.4   26.9  540.7 v _11458_/Y (AO21x1_ASAP7_75t_R)
+     4    6.4   46.9   43.6  584.3 v _11459_/Y (AO21x1_ASAP7_75t_R)
+     3    4.9   36.9   46.4  630.7 v _11483_/Y (AO21x1_ASAP7_75t_R)
+     3    4.9   36.7   44.2  674.9 v _11495_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   13.7   41.7  716.6 ^ _11499_/Y (XOR2x2_ASAP7_75t_R)
+                13.7    0.0  716.6 ^ a3[21]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             716.6   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ a3[21]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.7  756.3   library setup time
+                             756.3   data required time
+-------------------------------------------------------------------------
+                             756.3   data required time
+                            -716.6   data arrival time
+-------------------------------------------------------------------------
+                              39.6   slack (MET)
+
+
+Startpoint: in_fz[1] (input port clocked by clk)
+Endpoint: f1_s[2]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     2    3.1    0.0    0.0  154.0 v in_fz[1] (in)
+    10   15.7   34.2   37.9  191.9 v fobuf_208/Y (BUFx4_ASAP7_75t_R)
+     6   12.7  113.4   64.9  256.8 ^ _12364_/Y (INVx1_ASAP7_75t_R)
+     8   13.4   63.2   64.2  321.1 ^ _12575_/Y (BUFx2_ASAP7_75t_R)
+     1    2.2   29.9   23.0  344.1 v _12586_/Y (NAND3x1_ASAP7_75t_R)
+     2    4.0   48.6   34.4  378.5 ^ _12609_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   27.3   26.1  404.6 v _06856_/Y (NOR2x1_ASAP7_75t_R)
+     1    2.0   27.9   21.2  425.8 ^ _06857_/Y (NAND2x1_ASAP7_75t_R)
+     2    4.0   52.4   22.7  448.5 v _06858_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.5   42.8   33.1  481.5 ^ _06859_/Y (NOR2x1_ASAP7_75t_R)
+     4    7.1   56.7   43.1  524.6 v _06872_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.7   27.3   50.1  574.7 v _06873_/Y (MAJx2_ASAP7_75t_R)
+     2    3.5   39.6   27.3  602.0 ^ _06883_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.8   30.7   39.1  641.1 ^ _06884_/Y (AND2x2_ASAP7_75t_R)
+     2    3.5   35.1   25.5  666.6 v _10258_/Y (NOR2x1_ASAP7_75t_R)
+     1    1.6   26.8   20.9  687.5 ^ _10259_/Y (AOI21x1_ASAP7_75t_R)
+     1    1.6   13.8   26.9  714.5 ^ _10260_/Y (OA21x2_ASAP7_75t_R)
+                13.8    0.0  714.5 ^ f1_s[2]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             714.5   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_s[2]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.7  756.3   library setup time
+                             756.3   data required time
+-------------------------------------------------------------------------
+                             756.3   data required time
+                            -714.5   data arrival time
+-------------------------------------------------------------------------
+                              41.8   slack (MET)
+
+
+Startpoint: f5_gu$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: out_d[10] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f5_gu$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     2    3.6   14.7   69.3   69.3 ^ f5_gu$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     3    4.7   37.2   25.3   94.6 v _08309_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.8   27.7   40.2  134.8 v _08320_/Y (AND2x2_ASAP7_75t_R)
+     2    3.4   32.3   49.8  184.6 v _08353_/Y (OR4x1_ASAP7_75t_R)
+     3    5.2   54.7   38.5  223.1 ^ _08431_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.3   34.3   31.0  254.1 v _08687_/Y (NOR2x1_ASAP7_75t_R)
+     1    2.0   21.0   41.6  295.7 v _08798_/Y (AO221x1_ASAP7_75t_R)
+     1    2.0   25.4   19.5  315.2 ^ _08809_/Y (NAND2x1_ASAP7_75t_R)
+     5    8.3   63.5   39.4  354.7 v _08821_/Y (NOR2x1_ASAP7_75t_R)
+     7   10.8   41.4   53.6  408.3 v _09392_/Y (AND2x2_ASAP7_75t_R)
+     4    6.2   60.0   42.1  450.4 ^ _09393_/Y (INVx1_ASAP7_75t_R)
+     8   16.7   76.8   62.7  513.1 ^ _09423_/Y (BUFx2_ASAP7_75t_R)
+     1    1.6   28.0   26.2  539.3 v _09552_/Y (NOR2x1_ASAP7_75t_R)
+     1    1.0   14.6   34.0  573.3 v _09554_/Y (OR3x1_ASAP7_75t_R)
+                14.6    0.0  573.3 v out_d[10] (out)
+                             573.3   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                     -154.0  616.0   output external delay
+                             616.0   data required time
+-------------------------------------------------------------------------
+                             616.0   data required time
+                            -573.3   data arrival time
+-------------------------------------------------------------------------
+                              42.7   slack (MET)
+
+
+Startpoint: f5_gu$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: out_d[6] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f5_gu$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     2    3.6   14.7   69.3   69.3 ^ f5_gu$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     3    4.7   37.2   25.3   94.6 v _08309_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.8   27.7   40.2  134.8 v _08320_/Y (AND2x2_ASAP7_75t_R)
+     2    3.4   32.3   49.8  184.6 v _08353_/Y (OR4x1_ASAP7_75t_R)
+     3    5.2   54.7   38.5  223.1 ^ _08431_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.3   34.3   31.0  254.1 v _08687_/Y (NOR2x1_ASAP7_75t_R)
+     1    2.0   21.0   41.6  295.7 v _08798_/Y (AO221x1_ASAP7_75t_R)
+     1    2.0   25.4   19.5  315.2 ^ _08809_/Y (NAND2x1_ASAP7_75t_R)
+     5    8.3   63.5   39.4  354.7 v _08821_/Y (NOR2x1_ASAP7_75t_R)
+     7   10.8   41.4   53.6  408.3 v _09392_/Y (AND2x2_ASAP7_75t_R)
+     4    6.2   60.0   42.1  450.4 ^ _09393_/Y (INVx1_ASAP7_75t_R)
+     8   16.7   76.8   62.7  513.1 ^ _09423_/Y (BUFx2_ASAP7_75t_R)
+     1    1.6   28.0   26.2  539.3 v _09499_/Y (NOR2x1_ASAP7_75t_R)
+     1    1.0   14.6   34.0  573.3 v _09500_/Y (OR3x1_ASAP7_75t_R)
+                14.6    0.0  573.3 v out_d[6] (out)
+                             573.3   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                     -154.0  616.0   output external delay
+                             616.0   data required time
+-------------------------------------------------------------------------
+                             616.0   data required time
+                            -573.3   data arrival time
+-------------------------------------------------------------------------
+                              42.7   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: a3[20]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 ^ input external delay
+     3    4.6    0.0    0.0  154.0 ^ in_fx[1] (in)
+    11   19.6   49.5   40.8  194.8 ^ fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   52.3   41.7  236.5 v _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   51.7   55.6  292.1 v _11464_/Y (BUFx2_ASAP7_75t_R)
+     2    3.1   44.8   35.9  328.0 ^ _11886_/Y (AOI22x1_ASAP7_75t_R)
+     4    6.3   49.2   38.3  366.2 v _09701_/Y (INVx1_ASAP7_75t_R)
+     3    5.4   59.5   43.5  409.7 ^ _11444_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.0   24.9   53.0  462.7 v _11449_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.5   10.7   26.2  488.9 v _11455_/Y (AND2x2_ASAP7_75t_R)
+     1    1.6   15.3   24.9  513.8 v _11457_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   15.4   26.9  540.7 v _11458_/Y (AO21x1_ASAP7_75t_R)
+     4    6.4   46.9   43.6  584.3 v _11459_/Y (AO21x1_ASAP7_75t_R)
+     3    4.9   36.9   46.4  630.7 v _11483_/Y (AO21x1_ASAP7_75t_R)
+     1    1.9   19.7   39.9  670.6 v _11489_/Y (AO22x1_ASAP7_75t_R)
+     1    1.6   13.2   37.3  707.9 ^ _11492_/Y (XOR2x2_ASAP7_75t_R)
+                13.2    0.0  707.9 ^ a3[20]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             707.9   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ a3[20]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.6  756.4   library setup time
+                             756.4   data required time
+-------------------------------------------------------------------------
+                             756.4   data required time
+                            -707.9   data arrival time
+-------------------------------------------------------------------------
+                              48.5   slack (MET)
+
+
+Startpoint: neg$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: f4_n[0]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ neg$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     3    4.6   13.7   65.6   65.6 v neg$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     9   18.1   38.1   44.7  110.3 v fobuf_22/Y (BUFx4_ASAP7_75t_R)
+     6   10.7   52.2   37.2  147.5 ^ _12956_/Y (INVx2_ASAP7_75t_R)
+     2    3.1   33.2   44.1  191.6 ^ _06401_/Y (AND3x1_ASAP7_75t_R)
+     8   12.7   59.0   49.1  240.7 ^ _06402_/Y (BUFx2_ASAP7_75t_R)
+     8   12.3   57.6   53.8  294.4 ^ _06417_/Y (BUFx2_ASAP7_75t_R)
+     3    4.6   46.5   50.5  345.0 ^ _06448_/Y (AO221x1_ASAP7_75t_R)
+     1    1.5   21.3   19.3  364.3 v _06449_/Y (INVx1_ASAP7_75t_R)
+     2    4.1   30.1   32.4  396.6 v _06450_/Y (AND3x1_ASAP7_75t_R)
+     4    6.8   67.5   43.9  440.5 ^ _06460_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   41.3   37.6  478.2 v _06476_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.9   70.1   48.6  526.8 ^ _06514_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.5   39.0   34.1  560.9 v _06515_/Y (INVx1_ASAP7_75t_R)
+     2    4.0   46.1   36.3  597.1 ^ _06581_/Y (NAND2x1_ASAP7_75t_R)
+     5    9.7   71.7   51.3  648.5 v _06582_/Y (NOR2x1_ASAP7_75t_R)
+     1    1.6   32.9   29.9  678.3 ^ _12494_/Y (NAND2x1_ASAP7_75t_R)
+     1    1.6   13.1   28.1  706.5 ^ _12495_/Y (OA21x2_ASAP7_75t_R)
+                13.1    0.0  706.5 ^ f4_n[0]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             706.5   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f4_n[0]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.6  756.4   library setup time
+                             756.4   data required time
+-------------------------------------------------------------------------
+                             756.4   data required time
+                            -706.5   data arrival time
+-------------------------------------------------------------------------
+                              49.9   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_y[32]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 ^ input external delay
+     3    4.6    0.0    0.0  154.0 ^ in_fx[1] (in)
+    11   19.6   49.5   40.8  194.8 ^ fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   52.3   41.7  236.5 v _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   51.7   55.6  292.1 v _11464_/Y (BUFx2_ASAP7_75t_R)
+     8   11.9   44.2   51.8  343.8 v _11475_/Y (BUFx2_ASAP7_75t_R)
+     8   11.7   43.5   49.7  393.5 v _11487_/Y (BUFx2_ASAP7_75t_R)
+     8   12.9   47.3   51.4  445.0 v _06602_/Y (BUFx2_ASAP7_75t_R)
+     3    5.1   58.7   42.8  487.7 ^ _06618_/Y (AOI22x1_ASAP7_75t_R)
+     1    1.5   24.1   51.2  538.9 ^ _06623_/Y (AND5x1_ASAP7_75t_R)
+     1    1.5   23.0   42.0  580.9 ^ _06637_/Y (AND5x1_ASAP7_75t_R)
+     2    3.1   37.0   50.4  631.4 ^ _06651_/Y (AND5x1_ASAP7_75t_R)
+     2    3.6   21.7   33.7  665.1 ^ _06652_/Y (AND2x2_ASAP7_75t_R)
+     2    3.1   31.6   21.1  686.2 v _06653_/Y (NOR2x1_ASAP7_75t_R)
+     1    1.6   10.8   28.4  714.5 v _06654_/Y (AND2x2_ASAP7_75t_R)
+                10.8    0.0  714.5 v f1_y[32]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             714.5   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_y[32]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                       -5.0  765.0   library setup time
+                             765.0   data required time
+-------------------------------------------------------------------------
+                             765.0   data required time
+                            -714.5   data arrival time
+-------------------------------------------------------------------------
+                              50.4   slack (MET)
+
+
+Startpoint: f5_gu$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: out_d[14] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f5_gu$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     2    3.6   14.7   69.3   69.3 ^ f5_gu$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     3    4.7   37.2   25.3   94.6 v _08309_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.8   27.7   40.2  134.8 v _08320_/Y (AND2x2_ASAP7_75t_R)
+     2    3.4   32.3   49.8  184.6 v _08353_/Y (OR4x1_ASAP7_75t_R)
+     3    5.2   54.7   38.5  223.1 ^ _08431_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.3   34.3   31.0  254.1 v _08687_/Y (NOR2x1_ASAP7_75t_R)
+     1    2.0   21.0   41.6  295.7 v _08798_/Y (AO221x1_ASAP7_75t_R)
+     1    2.0   25.4   19.5  315.2 ^ _08809_/Y (NAND2x1_ASAP7_75t_R)
+     5    8.3   63.5   39.4  354.7 v _08821_/Y (NOR2x1_ASAP7_75t_R)
+     7   10.8   41.4   53.6  408.3 v _09392_/Y (AND2x2_ASAP7_75t_R)
+     4    6.2   60.0   42.1  450.4 ^ _09393_/Y (INVx1_ASAP7_75t_R)
+     8   16.7   76.8   62.7  513.1 ^ _09423_/Y (BUFx2_ASAP7_75t_R)
+     1    1.6   30.4   20.6  533.7 v _09600_/Y (OAI21x1_ASAP7_75t_R)
+     1    1.0   12.6   28.1  561.8 v _09601_/Y (AO21x1_ASAP7_75t_R)
+                12.6    0.0  561.8 v out_d[14] (out)
+                             561.8   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                     -154.0  616.0   output external delay
+                             616.0   data required time
+-------------------------------------------------------------------------
+                             616.0   data required time
+                            -561.8   data arrival time
+-------------------------------------------------------------------------
+                              54.2   slack (MET)
+
+
+Startpoint: f5_gu$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: out_d[1] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f5_gu$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     2    3.6   14.7   69.3   69.3 ^ f5_gu$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     3    4.7   37.2   25.3   94.6 v _08309_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.8   27.7   40.2  134.8 v _08320_/Y (AND2x2_ASAP7_75t_R)
+     2    3.4   32.3   49.8  184.6 v _08353_/Y (OR4x1_ASAP7_75t_R)
+     3    5.2   54.7   38.5  223.1 ^ _08431_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.3   34.3   31.0  254.1 v _08687_/Y (NOR2x1_ASAP7_75t_R)
+     1    2.0   21.0   41.6  295.7 v _08798_/Y (AO221x1_ASAP7_75t_R)
+     1    2.0   25.4   19.5  315.2 ^ _08809_/Y (NAND2x1_ASAP7_75t_R)
+     5    8.3   63.5   39.4  354.7 v _08821_/Y (NOR2x1_ASAP7_75t_R)
+     7   10.8   41.4   53.6  408.3 v _09392_/Y (AND2x2_ASAP7_75t_R)
+     4    6.2   60.0   42.1  450.4 ^ _09393_/Y (INVx1_ASAP7_75t_R)
+     8   16.7   76.8   62.7  513.1 ^ _09423_/Y (BUFx2_ASAP7_75t_R)
+     1    1.6   30.4   20.6  533.7 v _09424_/Y (OAI21x1_ASAP7_75t_R)
+     1    1.0   12.6   28.1  561.8 v _09425_/Y (AO21x1_ASAP7_75t_R)
+                12.6    0.0  561.8 v out_d[1] (out)
+                             561.8   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                     -154.0  616.0   output external delay
+                             616.0   data required time
+-------------------------------------------------------------------------
+                             616.0   data required time
+                            -561.8   data arrival time
+-------------------------------------------------------------------------
+                              54.2   slack (MET)
+
+
+Startpoint: f5_gu$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: out_d[24] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f5_gu$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     2    3.6   14.7   69.3   69.3 ^ f5_gu$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     3    4.7   37.2   25.3   94.6 v _08309_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.8   27.7   40.2  134.8 v _08320_/Y (AND2x2_ASAP7_75t_R)
+     2    3.4   32.3   49.8  184.6 v _08353_/Y (OR4x1_ASAP7_75t_R)
+     3    5.2   54.7   38.5  223.1 ^ _08431_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.3   34.3   31.0  254.1 v _08687_/Y (NOR2x1_ASAP7_75t_R)
+     1    2.0   21.0   41.6  295.7 v _08798_/Y (AO221x1_ASAP7_75t_R)
+     1    2.0   25.4   19.5  315.2 ^ _08809_/Y (NAND2x1_ASAP7_75t_R)
+     5    8.3   63.5   39.4  354.7 v _08821_/Y (NOR2x1_ASAP7_75t_R)
+     7   10.8   41.4   53.6  408.3 v _09392_/Y (AND2x2_ASAP7_75t_R)
+     4    6.2   60.0   42.1  450.4 ^ _09393_/Y (INVx1_ASAP7_75t_R)
+     8   16.7   76.8   62.7  513.1 ^ _09423_/Y (BUFx2_ASAP7_75t_R)
+     1    1.6   28.3   20.6  533.7 v _09636_/Y (OAI21x1_ASAP7_75t_R)
+     1    1.0   12.3   27.6  561.4 v _09637_/Y (AO21x1_ASAP7_75t_R)
+                12.3    0.0  561.4 v out_d[24] (out)
+                             561.4   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                     -154.0  616.0   output external delay
+                             616.0   data required time
+-------------------------------------------------------------------------
+                             616.0   data required time
+                            -561.4   data arrival time
+-------------------------------------------------------------------------
+                              54.6   slack (MET)
+
+
+Startpoint: f5_gu$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: out_d[12] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f5_gu$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     2    3.6   14.7   69.3   69.3 ^ f5_gu$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     3    4.7   37.2   25.3   94.6 v _08309_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.8   27.7   40.2  134.8 v _08320_/Y (AND2x2_ASAP7_75t_R)
+     2    3.4   32.3   49.8  184.6 v _08353_/Y (OR4x1_ASAP7_75t_R)
+     3    4.7   21.0   36.1  220.7 v _08710_/Y (AND2x2_ASAP7_75t_R)
+     1    2.0   18.4   29.8  250.4 v _08876_/Y (AO21x1_ASAP7_75t_R)
+     5    7.8   75.0   43.5  293.9 ^ _08898_/Y (NAND2x1_ASAP7_75t_R)
+     8   12.5   58.8   57.2  351.2 ^ _09400_/Y (BUFx2_ASAP7_75t_R)
+     2    3.9   42.3   54.4  405.6 ^ _09529_/Y (AND4x1_ASAP7_75t_R)
+     2    3.6   19.1   47.5  453.1 v _09530_/Y (XNOR2x2_ASAP7_75t_R)
+     3    4.5   42.0   27.0  480.1 ^ _09532_/Y (INVx1_ASAP7_75t_R)
+     1    1.6   22.0   34.8  515.0 ^ _09576_/Y (AO221x1_ASAP7_75t_R)
+     1    1.6   19.0   24.1  539.1 ^ _09577_/Y (AO21x1_ASAP7_75t_R)
+     1    1.0   14.5   21.1  560.2 ^ _09579_/Y (AO21x1_ASAP7_75t_R)
+                14.5    0.0  560.2 ^ out_d[12] (out)
+                             560.2   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                     -154.0  616.0   output external delay
+                             616.0   data required time
+-------------------------------------------------------------------------
+                             616.0   data required time
+                            -560.2   data arrival time
+-------------------------------------------------------------------------
+                              55.8   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: a3[18]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 ^ input external delay
+     3    4.6    0.0    0.0  154.0 ^ in_fx[1] (in)
+    11   19.6   49.5   40.8  194.8 ^ fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   52.3   41.7  236.5 v _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   51.7   55.6  292.1 v _11464_/Y (BUFx2_ASAP7_75t_R)
+     2    3.1   44.8   35.9  328.0 ^ _11886_/Y (AOI22x1_ASAP7_75t_R)
+     4    6.3   49.2   38.3  366.2 v _09701_/Y (INVx1_ASAP7_75t_R)
+     3    5.4   59.5   43.5  409.7 ^ _11444_/Y (NAND2x1_ASAP7_75t_R)
+     3    5.0   24.9   53.0  462.7 v _11449_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.5   10.7   26.2  488.9 v _11455_/Y (AND2x2_ASAP7_75t_R)
+     1    1.6   15.3   24.9  513.8 v _11457_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   15.4   26.9  540.7 v _11458_/Y (AO21x1_ASAP7_75t_R)
+     4    6.4   46.9   43.6  584.3 v _11459_/Y (AO21x1_ASAP7_75t_R)
+     2    3.3   27.1   41.2  625.5 v _11470_/Y (AO21x1_ASAP7_75t_R)
+     1    1.9   20.0   36.8  662.3 v _11474_/Y (AO22x1_ASAP7_75t_R)
+     1    1.6   13.3   37.4  699.7 ^ _11478_/Y (XOR2x2_ASAP7_75t_R)
+                13.3    0.0  699.7 ^ a3[18]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             699.7   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ a3[18]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.6  756.4   library setup time
+                             756.4   data required time
+-------------------------------------------------------------------------
+                             756.4   data required time
+                            -699.7   data arrival time
+-------------------------------------------------------------------------
+                              56.7   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_y[34]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 ^ input external delay
+     3    4.6    0.0    0.0  154.0 ^ in_fx[1] (in)
+    11   19.6   49.5   40.8  194.8 ^ fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   52.3   41.7  236.5 v _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   51.7   55.6  292.1 v _11464_/Y (BUFx2_ASAP7_75t_R)
+     8   11.9   44.2   51.8  343.8 v _11475_/Y (BUFx2_ASAP7_75t_R)
+     8   11.7   43.5   49.7  393.5 v _11487_/Y (BUFx2_ASAP7_75t_R)
+     8   12.9   47.3   51.4  445.0 v _06602_/Y (BUFx2_ASAP7_75t_R)
+     3    5.1   58.7   42.8  487.7 ^ _06618_/Y (AOI22x1_ASAP7_75t_R)
+     1    1.5   24.1   51.2  538.9 ^ _06623_/Y (AND5x1_ASAP7_75t_R)
+     1    1.5   23.0   42.0  580.9 ^ _06637_/Y (AND5x1_ASAP7_75t_R)
+     2    3.1   37.0   50.4  631.4 ^ _06651_/Y (AND5x1_ASAP7_75t_R)
+     2    3.6   21.7   33.7  665.1 ^ _06652_/Y (AND2x2_ASAP7_75t_R)
+     1    2.0   18.3   15.8  680.9 v _06656_/Y (INVx1_ASAP7_75t_R)
+     1    1.6   22.5   15.8  696.7 ^ _06657_/Y (NOR2x1_ASAP7_75t_R)
+                22.5    0.0  696.7 ^ f1_y[34]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             696.7   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_y[34]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -15.6  754.4   library setup time
+                             754.4   data required time
+-------------------------------------------------------------------------
+                             754.4   data required time
+                            -696.7   data arrival time
+-------------------------------------------------------------------------
+                              57.7   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: f1_ep[3]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   18.4   38.6   40.3  194.3 v fobuf_40/Y (BUFx4_ASAP7_75t_R)
+     3    6.3   60.3   41.5  235.8 ^ _11675_/Y (INVx1_ASAP7_75t_R)
+     8   15.3   38.2   43.4  279.2 ^ _11686_/Y (BUFx4f_ASAP7_75t_R)
+     1    2.2   25.3   19.6  298.8 v _12087_/Y (NAND3x1_ASAP7_75t_R)
+     4    7.6   80.1   47.3  346.1 ^ _12109_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   33.9   32.4  378.5 v _12781_/Y (NOR2x1_ASAP7_75t_R)
+     3    5.9   60.8   42.0  420.5 ^ _12783_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.6   38.0   27.5  448.1 v _12785_/Y (OAI21x1_ASAP7_75t_R)
+     5    9.3   91.1   52.7  500.7 ^ _12786_/Y (OAI21x1_ASAP7_75t_R)
+     3    5.1   47.5   37.6  538.3 v _12816_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.6   28.7   42.2  580.5 v _12824_/Y (AO21x1_ASAP7_75t_R)
+     3    4.7   48.8   33.4  613.9 ^ _12825_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.1   31.4   27.5  641.4 v _12826_/Y (INVx1_ASAP7_75t_R)
+     1    1.5   18.0   36.9  678.2 v _08233_/Y (OR3x1_ASAP7_75t_R)
+     1    1.6   16.0   27.2  705.4 v _08235_/Y (AO21x1_ASAP7_75t_R)
+                16.0    0.0  705.4 v f1_ep[3]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             705.4   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_ep[3]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                       -5.9  764.1   library setup time
+                             764.1   data required time
+-------------------------------------------------------------------------
+                             764.1   data required time
+                            -705.4   data arrival time
+-------------------------------------------------------------------------
+                              58.7   slack (MET)
+
+
+Startpoint: f5_gu$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: out_d[9] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f5_gu$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     2    3.6   14.7   69.3   69.3 ^ f5_gu$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     3    4.7   37.2   25.3   94.6 v _08309_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.8   27.7   40.2  134.8 v _08320_/Y (AND2x2_ASAP7_75t_R)
+     2    3.4   32.3   49.8  184.6 v _08353_/Y (OR4x1_ASAP7_75t_R)
+     3    4.7   21.0   36.1  220.7 v _08710_/Y (AND2x2_ASAP7_75t_R)
+     1    2.0   18.4   29.8  250.4 v _08876_/Y (AO21x1_ASAP7_75t_R)
+     5    7.8   75.0   43.5  293.9 ^ _08898_/Y (NAND2x1_ASAP7_75t_R)
+     8   12.5   58.8   57.2  351.2 ^ _09400_/Y (BUFx2_ASAP7_75t_R)
+     2    3.9   42.3   54.4  405.6 ^ _09529_/Y (AND4x1_ASAP7_75t_R)
+     2    3.6   22.0   38.8  444.4 ^ _09530_/Y (XNOR2x2_ASAP7_75t_R)
+     3    4.4   33.1   24.1  468.6 v _09532_/Y (INVx1_ASAP7_75t_R)
+     1    1.5   17.9   37.2  505.8 v _09533_/Y (AO22x1_ASAP7_75t_R)
+     1    1.5   16.1   27.2  533.0 v _09537_/Y (AO21x1_ASAP7_75t_R)
+     1    1.0   12.6   24.3  557.3 v _09540_/Y (AO21x1_ASAP7_75t_R)
+                12.6    0.0  557.3 v out_d[9] (out)
+                             557.3   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                     -154.0  616.0   output external delay
+                             616.0   data required time
+-------------------------------------------------------------------------
+                             616.0   data required time
+                            -557.3   data arrival time
+-------------------------------------------------------------------------
+                              58.7   slack (MET)
+
+
+Startpoint: f5_gu$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: out_d[7] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f5_gu$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     2    3.6   14.7   69.3   69.3 ^ f5_gu$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     3    4.7   37.2   25.3   94.6 v _08309_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.8   27.7   40.2  134.8 v _08320_/Y (AND2x2_ASAP7_75t_R)
+     2    3.4   32.3   49.8  184.6 v _08353_/Y (OR4x1_ASAP7_75t_R)
+     3    4.7   21.0   36.1  220.7 v _08710_/Y (AND2x2_ASAP7_75t_R)
+     1    2.0   18.4   29.8  250.4 v _08876_/Y (AO21x1_ASAP7_75t_R)
+     5    7.8   75.0   43.5  293.9 ^ _08898_/Y (NAND2x1_ASAP7_75t_R)
+     8   12.5   58.8   57.2  351.2 ^ _09400_/Y (BUFx2_ASAP7_75t_R)
+     2    3.4   36.9   46.7  397.9 ^ _09479_/Y (AND3x1_ASAP7_75t_R)
+     1    1.8   22.8   35.8  433.7 ^ _09506_/Y (AND3x1_ASAP7_75t_R)
+     2    3.3   18.3   34.9  468.6 v _09507_/Y (XOR2x2_ASAP7_75t_R)
+     1    1.6   17.4   32.7  501.3 v _09508_/Y (AO22x1_ASAP7_75t_R)
+     1    1.5   16.1   27.4  528.6 v _09510_/Y (AO21x1_ASAP7_75t_R)
+     1    1.0   12.6   24.3  553.0 v _09515_/Y (AO21x1_ASAP7_75t_R)
+                12.6    0.0  553.0 v out_d[7] (out)
+                             553.0   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                     -154.0  616.0   output external delay
+                             616.0   data required time
+-------------------------------------------------------------------------
+                             616.0   data required time
+                            -553.0   data arrival time
+-------------------------------------------------------------------------
+                              63.0   slack (MET)
+
+
+Startpoint: f5_gu$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: out_d[3] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f5_gu$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     2    3.6   14.7   69.3   69.3 ^ f5_gu$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     3    4.7   37.2   25.3   94.6 v _08309_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.8   27.7   40.2  134.8 v _08320_/Y (AND2x2_ASAP7_75t_R)
+     2    3.4   32.3   49.8  184.6 v _08353_/Y (OR4x1_ASAP7_75t_R)
+     3    4.7   21.0   36.1  220.7 v _08710_/Y (AND2x2_ASAP7_75t_R)
+     1    2.0   18.4   29.8  250.4 v _08876_/Y (AO21x1_ASAP7_75t_R)
+     5    7.8   75.0   43.5  293.9 ^ _08898_/Y (NAND2x1_ASAP7_75t_R)
+     8   12.5   58.8   57.2  351.2 ^ _09400_/Y (BUFx2_ASAP7_75t_R)
+     1    1.9   27.8   52.0  403.2 ^ _09445_/Y (AND5x1_ASAP7_75t_R)
+     2    3.7   19.5   45.1  448.3 v _09446_/Y (XNOR2x2_ASAP7_75t_R)
+     3    4.4   41.5   26.9  475.1 ^ _09447_/Y (INVx1_ASAP7_75t_R)
+     1    1.6   20.5   31.9  507.1 ^ _09448_/Y (AO22x1_ASAP7_75t_R)
+     1    1.6   19.1   23.9  530.9 ^ _09454_/Y (AO21x1_ASAP7_75t_R)
+     1    1.0   14.5   21.1  552.0 ^ _09458_/Y (AO21x1_ASAP7_75t_R)
+                14.5    0.0  552.0 ^ out_d[3] (out)
+                             552.0   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                     -154.0  616.0   output external delay
+                             616.0   data required time
+-------------------------------------------------------------------------
+                             616.0   data required time
+                            -552.0   data arrival time
+-------------------------------------------------------------------------
+                              64.0   slack (MET)
+
+
+Startpoint: f5_gu$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: out_d[4] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f5_gu$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     2    3.6   14.7   69.3   69.3 ^ f5_gu$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     3    4.7   37.2   25.3   94.6 v _08309_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.8   27.7   40.2  134.8 v _08320_/Y (AND2x2_ASAP7_75t_R)
+     2    3.4   32.3   49.8  184.6 v _08353_/Y (OR4x1_ASAP7_75t_R)
+     3    4.7   21.0   36.1  220.7 v _08710_/Y (AND2x2_ASAP7_75t_R)
+     1    2.0   18.4   29.8  250.4 v _08876_/Y (AO21x1_ASAP7_75t_R)
+     5    7.8   75.0   43.5  293.9 ^ _08898_/Y (NAND2x1_ASAP7_75t_R)
+     8   12.5   58.8   57.2  351.2 ^ _09400_/Y (BUFx2_ASAP7_75t_R)
+     1    1.9   26.0   45.4  396.6 ^ _09404_/Y (AND4x1_ASAP7_75t_R)
+     2    3.6   19.3   44.6  441.2 v _09405_/Y (XNOR2x2_ASAP7_75t_R)
+     3    4.4   41.6   26.8  468.0 ^ _09459_/Y (INVx1_ASAP7_75t_R)
+     1    1.6   20.5   36.3  504.3 ^ _09466_/Y (AO22x1_ASAP7_75t_R)
+     1    1.6   19.1   23.9  528.2 ^ _09470_/Y (AO21x1_ASAP7_75t_R)
+     1    1.0   14.5   21.1  549.3 ^ _09472_/Y (AO21x1_ASAP7_75t_R)
+                14.5    0.0  549.3 ^ out_d[4] (out)
+                             549.3   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                     -154.0  616.0   output external delay
+                             616.0   data required time
+-------------------------------------------------------------------------
+                             616.0   data required time
+                            -549.3   data arrival time
+-------------------------------------------------------------------------
+                              66.7   slack (MET)
+
+
+Startpoint: f4_n[0]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: f5_o$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f4_n[0]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+    11   16.9   41.9   83.6   83.6 ^ f4_n[0]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    12   21.8   54.4   57.0  140.6 ^ fobuf_7/Y (BUFx4_ASAP7_75t_R)
+     5    8.1   62.7   47.4  188.0 v _08598_/Y (INVx1_ASAP7_75t_R)
+     8   14.2   52.3   58.3  246.3 v _08931_/Y (BUFx2_ASAP7_75t_R)
+     1    1.6   28.5   23.0  269.2 ^ _07420_/Y (NOR2x1_ASAP7_75t_R)
+     2    3.9   38.7   33.4  302.7 ^ _07431_/Y (AO21x1_ASAP7_75t_R)
+     2    4.0   38.6   24.9  327.6 v _07488_/Y (AOI21x1_ASAP7_75t_R)
+     1    2.2   35.1   26.2  353.8 ^ _08260_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.5   34.5   25.6  379.4 v _08261_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.5   17.3   33.4  412.8 v _08262_/Y (AND2x2_ASAP7_75t_R)
+     2    3.1   28.2   39.2  452.1 v _08268_/Y (OR3x1_ASAP7_75t_R)
+     1    1.6   14.6   24.0  476.1 v _08277_/Y (AND3x1_ASAP7_75t_R)
+     2    3.9   19.7   32.0  508.1 v _08281_/Y (OA21x2_ASAP7_75t_R)
+     6   11.3  100.8   54.2  562.3 ^ _08282_/Y (INVx1_ASAP7_75t_R)
+     1    2.3   43.5   37.6  599.8 v _08913_/Y (NOR2x1_ASAP7_75t_R)
+     1    2.0   37.7   27.8  627.6 ^ _08916_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   25.1   21.5  649.1 v _08917_/Y (NOR2x1_ASAP7_75t_R)
+     2    3.9   41.8   28.7  677.8 ^ _08918_/Y (NAND2x1_ASAP7_75t_R)
+     1    1.6   21.8   17.6  695.4 v _08980_/Y (OAI21x1_ASAP7_75t_R)
+                21.8    0.0  695.4 v f5_o$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             695.4   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f5_o$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                       -6.8  763.2   library setup time
+                             763.2   data required time
+-------------------------------------------------------------------------
+                             763.2   data required time
+                            -695.4   data arrival time
+-------------------------------------------------------------------------
+                              67.9   slack (MET)
+
+
+Startpoint: f4_n[0]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: f5_o1$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f4_n[0]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+    11   16.9   41.9   83.6   83.6 ^ f4_n[0]$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+    12   21.8   54.4   57.0  140.6 ^ fobuf_7/Y (BUFx4_ASAP7_75t_R)
+     5    8.1   62.7   47.4  188.0 v _08598_/Y (INVx1_ASAP7_75t_R)
+     8   14.2   52.3   58.3  246.3 v _08931_/Y (BUFx2_ASAP7_75t_R)
+     1    1.6   28.5   23.0  269.2 ^ _07420_/Y (NOR2x1_ASAP7_75t_R)
+     2    3.9   38.7   33.4  302.7 ^ _07431_/Y (AO21x1_ASAP7_75t_R)
+     2    4.0   38.6   24.9  327.6 v _07488_/Y (AOI21x1_ASAP7_75t_R)
+     1    2.2   35.1   26.2  353.8 ^ _08260_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.5   34.5   25.6  379.4 v _08261_/Y (OAI21x1_ASAP7_75t_R)
+     2    3.5   17.3   33.4  412.8 v _08262_/Y (AND2x2_ASAP7_75t_R)
+     2    3.1   28.2   39.2  452.1 v _08268_/Y (OR3x1_ASAP7_75t_R)
+     1    1.6   14.6   24.0  476.1 v _08277_/Y (AND3x1_ASAP7_75t_R)
+     2    3.9   19.7   32.0  508.1 v _08281_/Y (OA21x2_ASAP7_75t_R)
+     6   11.3  100.8   54.2  562.3 ^ _08282_/Y (INVx1_ASAP7_75t_R)
+     1    2.3   43.5   37.6  599.8 v _08913_/Y (NOR2x1_ASAP7_75t_R)
+     1    2.0   37.7   27.8  627.6 ^ _08916_/Y (NAND3x1_ASAP7_75t_R)
+     1    2.0   25.1   21.5  649.1 v _08917_/Y (NOR2x1_ASAP7_75t_R)
+     2    3.9   41.8   28.7  677.8 ^ _08918_/Y (NAND2x1_ASAP7_75t_R)
+     1    1.6   20.6   17.4  695.2 v _08936_/Y (AOI21x1_ASAP7_75t_R)
+                20.6    0.0  695.2 v f5_o1$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             695.2   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f5_o1$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                       -6.7  763.3   library setup time
+                             763.3   data required time
+-------------------------------------------------------------------------
+                             763.3   data required time
+                            -695.2   data arrival time
+-------------------------------------------------------------------------
+                              68.1   slack (MET)
+
+
+Startpoint: f5_gu$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Endpoint: out_d[11] (output port clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                 0.0    0.0    0.0 ^ f5_gu$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+     2    3.6   14.7   69.3   69.3 ^ f5_gu$_DFF_P_/Q (DFFHQx4_ASAP7_75t_R)
+     3    4.7   37.2   25.3   94.6 v _08309_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.8   27.7   40.2  134.8 v _08320_/Y (AND2x2_ASAP7_75t_R)
+     2    3.4   32.3   49.8  184.6 v _08353_/Y (OR4x1_ASAP7_75t_R)
+     3    4.7   21.0   36.1  220.7 v _08710_/Y (AND2x2_ASAP7_75t_R)
+     1    2.0   18.4   29.8  250.4 v _08876_/Y (AO21x1_ASAP7_75t_R)
+     5    7.8   75.0   43.5  293.9 ^ _08898_/Y (NAND2x1_ASAP7_75t_R)
+     8   12.5   58.8   57.2  351.2 ^ _09400_/Y (BUFx2_ASAP7_75t_R)
+     1    1.8   26.8   51.6  402.8 ^ _09518_/Y (AND5x1_ASAP7_75t_R)
+     3    4.6   22.2   37.9  440.6 v _09519_/Y (XOR2x2_ASAP7_75t_R)
+     2    3.9   38.1   26.0  466.6 ^ _09557_/Y (INVx1_ASAP7_75t_R)
+     1    1.6   25.9   17.1  483.7 v _09561_/Y (OAI21x1_ASAP7_75t_R)
+     1    2.0   18.6   30.9  514.6 v _09562_/Y (AO21x1_ASAP7_75t_R)
+     1    2.0   29.1   18.8  533.4 ^ _09565_/Y (AOI21x1_ASAP7_75t_R)
+     1    1.0   16.9   13.5  546.8 v _09567_/Y (OAI21x1_ASAP7_75t_R)
+                16.9    0.0  546.8 v out_d[11] (out)
+                             546.8   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                     -154.0  616.0   output external delay
+                             616.0   data required time
+-------------------------------------------------------------------------
+                             616.0   data required time
+                            -546.8   data arrival time
+-------------------------------------------------------------------------
+                              69.2   slack (MET)
+
+
+Startpoint: in_a[2] (input port clocked by clk)
+Endpoint: f1_m[29]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     5    7.4    0.0    0.0  154.0 v in_a[2] (in)
+     5    8.3   74.9   35.4  189.4 ^ _11342_/Y (INVx1_ASAP7_75t_R)
+     4    6.7   63.8   61.6  251.0 ^ _06749_/Y (AND3x1_ASAP7_75t_R)
+     5    8.3   77.3   67.3  318.3 ^ _06750_/Y (AND3x1_ASAP7_75t_R)
+     5    8.3   77.5   69.7  388.0 ^ _06751_/Y (AND3x1_ASAP7_75t_R)
+     3    5.1   50.4   56.7  444.7 ^ _06756_/Y (AND3x1_ASAP7_75t_R)
+     7   11.4   54.8   52.5  497.2 ^ _06757_/Y (AND2x2_ASAP7_75t_R)
+     1    2.0   24.4   39.7  536.9 ^ _06760_/Y (AND3x1_ASAP7_75t_R)
+     3    4.7   34.5   24.3  561.2 v _06761_/Y (NAND2x1_ASAP7_75t_R)
+     2    3.2   17.5   35.0  596.2 v _10235_/Y (OA21x2_ASAP7_75t_R)
+     2    3.1   30.9   21.2  617.4 ^ _10236_/Y (INVx1_ASAP7_75t_R)
+     2    3.5   35.5   33.8  651.3 ^ _10239_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   27.9   16.4  667.7 v _10240_/Y (AOI21x1_ASAP7_75t_R)
+     1    1.6   12.4   24.9  692.6 v _10241_/Y (OA21x2_ASAP7_75t_R)
+                12.4    0.0  692.6 v f1_m[29]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             692.6   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ f1_m[29]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                       -5.3  764.7   library setup time
+                             764.7   data required time
+-------------------------------------------------------------------------
+                             764.7   data required time
+                            -692.6   data arrival time
+-------------------------------------------------------------------------
+                              72.1   slack (MET)
+
+
+Startpoint: in_fx[1] (input port clocked by clk)
+Endpoint: a3[11]$_DFF_P_ (rising edge-triggered flip-flop clocked by clk)
+Path Group: clk
+Path Type: max
+
+Fanout    Cap   Slew  Delay   Time   Description
+-------------------------------------------------------------------------
+                 0.0    0.0    0.0   clock clk (rise edge)
+                        0.0    0.0   clock network delay (ideal)
+                      154.0  154.0 v input external delay
+     3    4.6    0.0    0.0  154.0 v in_fx[1] (in)
+    11   19.6   40.6   41.4  195.4 v fobuf_39/Y (BUFx4_ASAP7_75t_R)
+     7   12.8   63.0   42.4  237.8 ^ _11309_/Y (NOR2x2_ASAP7_75t_R)
+     8   14.1   65.6   58.2  295.9 ^ _11464_/Y (BUFx2_ASAP7_75t_R)
+     8   11.9   55.9   54.2  350.1 ^ _11475_/Y (BUFx2_ASAP7_75t_R)
+     5    8.4   78.1   66.4  416.5 ^ _11391_/Y (AND3x1_ASAP7_75t_R)
+     2    3.9   24.5   47.0  463.5 ^ _11392_/Y (XNOR2x2_ASAP7_75t_R)
+     1    1.6   19.2   18.1  481.7 v _11397_/Y (NOR2x1_ASAP7_75t_R)
+     4    6.6   47.7   43.6  525.3 v _11400_/Y (AO21x1_ASAP7_75t_R)
+     1    1.5   11.5   32.8  558.1 v _11412_/Y (AND2x2_ASAP7_75t_R)
+     3    5.0   37.5   37.1  595.3 v _11415_/Y (AO21x1_ASAP7_75t_R)
+     3    4.9   36.8   44.4  639.7 v _11427_/Y (AO21x1_ASAP7_75t_R)
+     1    1.6   13.7   41.7  681.4 ^ _11432_/Y (XOR2x2_ASAP7_75t_R)
+                13.7    0.0  681.4 ^ a3[11]$_DFF_P_/D (DFFHQx4_ASAP7_75t_R)
+                             681.4   data arrival time
+
+                 0.0  770.0  770.0   clock clk (rise edge)
+                        0.0  770.0   clock network delay (ideal)
+                        0.0  770.0   clock reconvergence pessimism
+                             770.0 ^ a3[11]$_DFF_P_/CLK (DFFHQx4_ASAP7_75t_R)
+                      -13.7  756.3   library setup time
+                             756.3   data required time
+-------------------------------------------------------------------------
+                             756.3   data required time
+                            -681.4   data arrival time
+-------------------------------------------------------------------------
+                              74.9   slack (MET)
+
+
