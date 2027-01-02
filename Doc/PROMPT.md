@@ -6819,3 +6819,18 @@ Resumed: nothing was lost, the bug injection runs, and V4's sections of the plan
 - The vector unit in ASAP7 is at 1,286 MHz, 1 % under the goal. Strided and indexed accesses of 8 elements are slower than scalar loads (about 50 cycles of beginning and end); V6 decides about it.
 - The SoC (soc7) is generated for the author's Vivado run.
 <!-- /answer -->
+
+## 140. 2027-01-02 12:44:55 JST
+
+```text
+Vivado is running, but it seems to be struggling with the routing.
+```
+
+<!-- answer -->
+**Claude Code's answer**
+
+- This run of soc7 will not meet 100 MHz: stop it. After 3 h 20 min of routing the worst slack is -2.4 ns (soc6 finished in 19 min with +0.144 ns).
+- It was lost at the placement: -2.5 ns right after `place_design` (soc6: +0.18 ns). The worst paths are mostly in the scalar FPU's multiply-adder (`M4_FMA`), which V4 did not change. The SoC grew by 1.2 % only (107.7k LUTs, 80.5 %), but 95 % of the slices are in use and the result now hangs on the placement.
+- New `LitexSystem/scripts/place_soc.bat`/`.tcl`: places the synthesized netlist again with up to 5 directives and routes only a placement that meets the timing. Its branches are checked with Vivado's commands replaced by stubs; not yet run in Vivado.
+- If no placement meets, the circuit needs room before V5.
+<!-- /answer -->

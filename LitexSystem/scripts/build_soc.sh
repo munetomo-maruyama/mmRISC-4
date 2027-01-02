@@ -92,7 +92,7 @@ set_property IOB TRUE [get_ports {sdcard_clk sdcard_cmd {sdcard_data[*]}}]
 EOF2
     echo "  SD card registers put in the I/O blocks"
 fi
-cp "$HERE/build_nexys_video.bat" "$HERE/program_nexys_video.bat" "$HERE/program_nexys_video.tcl" "$G/"
+cp "$HERE/build_nexys_video.bat" "$HERE/place_soc.bat" "$HERE/place_soc.tcl" "$HERE/program_nexys_video.bat" "$HERE/program_nexys_video.tcl" "$G/"
 echo ""
 echo "SoC built in $BUILD"
 echo "  next (Windows VM): gateware\\build_nexys_video.bat"
